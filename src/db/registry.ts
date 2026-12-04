@@ -256,6 +256,58 @@ export const migrations: readonly Migration[] = [
         updated_at TEXT NOT NULL
       )`,
       `CREATE INDEX idx_support_agent_presence_available ON support_agent_presence (is_available, last_seen_at)`,
+
+      `CREATE TRIGGER trg_support_messages_validate BEFORE INSERT ON support_messages
+      BEGIN
+        SELECT CASE WHEN NOT EXISTS (
+          SELECT 1 FROM support_conversations c
+          WHERE c.conversation_id = NEW.conversation_id
+            AND c.status IN ('active', 'paused')
+            AND NEW.conversation_sequence = c.last_committed_sequence + 1
+        ) THEN RAISE(ABORT, 'conversation_sequence_or_status_conflict') END;
+        SELECT CASE WHEN NEW.ticket_id IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM support_tickets t
+          WHERE t.ticket_id = NEW.ticket_id
+            AND t.human_conversation_id = NEW.conversation_id
+            AND t.status NOT IN ('closed', 'archived', 'converted')
+            AND NEW.ticket_sequence = t.last_committed_sequence + 1
+        ) THEN RAISE(ABORT, 'ticket_sequence_or_status_conflict') END;
+      END`,
+      `CREATE TRIGGER trg_support_messages_commit AFTER INSERT ON support_messages
+      BEGIN
+        UPDATE support_conversations
+           SET last_committed_sequence = NEW.conversation_sequence,
+               message_count = message_count + 1,
+               updated_at = NEW.created_at
+         WHERE conversation_id = NEW.conversation_id;
+        UPDATE support_tickets
+           SET last_committed_sequence = NEW.ticket_sequence,
+               last_activity_at = NEW.created_at,
+               unread_agent_count = unread_agent_count + CASE
+                 WHEN NEW.visibility = 'public' AND NEW.sender_type IN ('customer', 'visitor') THEN 1 ELSE 0 END,
+               unread_customer_count = unread_customer_count + CASE
+                 WHEN NEW.visibility = 'public' AND NEW.sender_type = 'agent' THEN 1 ELSE 0 END,
+               updated_at = NEW.created_at
+         WHERE ticket_id = NEW.ticket_id;
+        INSERT INTO support_outbox (
+          event_id, aggregate_type, aggregate_id, event_type, event_key,
+          payload_json, status, attempts, available_at, created_at
+        ) VALUES (
+          lower(hex(randomblob(16))),
+          CASE WHEN NEW.ticket_id IS NULL THEN 'conversation' ELSE 'ticket' END,
+          COALESCE(NEW.ticket_id, NEW.conversation_id),
+          'message.created',
+          'message:' || NEW.message_id,
+          json_object(
+            'message_id', NEW.message_id,
+            'conversation_id', NEW.conversation_id,
+            'ticket_id', NEW.ticket_id,
+            'conversation_sequence', NEW.conversation_sequence,
+            'ticket_sequence', NEW.ticket_sequence
+          ),
+          'pending', 0, NEW.created_at, NEW.created_at
+        );
+      END`,
     ],
   },
 ];
