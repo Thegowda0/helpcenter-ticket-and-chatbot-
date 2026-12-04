@@ -3,7 +3,7 @@ import { handleRequest } from "../src/app";
 import { readJson } from "../src/http/body";
 import { HttpError } from "../src/http/errors";
 
-const env = { APP_ENV: "test" as const };
+const env = { APP_ENV: "local" as const };
 
 describe("Worker HTTP foundation", () => {
   it("returns liveness without claiming integrations are connected", async () => {
