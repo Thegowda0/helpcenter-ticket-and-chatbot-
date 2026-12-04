@@ -82,3 +82,13 @@ The static agent ticket workspace is available at `/agent.html`. It consumes the
 ## Agent availability
 
 `GET /v1/agent/presence` returns the authenticated staff member's manual availability and daily schedule. `PUT /v1/agent/presence` accepts `{ isAvailable, dailyAvailableFrom?, dailyAvailableUntil?, timezone? }`. Schedule boundaries must be supplied together in 24-hour `HH:MM` format; timezone must be a valid IANA timezone. Overnight schedules are supported. Effective availability combines the manual toggle, daily schedule, cooldown and forced-logout state. Only the authenticated active staff member can update their own presence. Login/logout does not automatically toggle availability. Persistence is implemented; live-chat routing, freshness policy, supervisor presence overview and realtime notifications remain future work.
+
+
+## Live-chat queue
+
+- An authenticated customer creates a live chat using `POST /v1/live-chats` with optional `{ subject }`. This creates a human conversation and a waiting request, not a ticket and not an AI conversation.
+- Staff read waiting requests through `GET /v1/agent/live-chats?queue=waiting`; accepted chats assigned to the current agent are available through `queue=active`. Supervisors/admins can inspect all active chats.
+- An available agent accepts with `POST /v1/live-chats/{liveChatId}/accept`. D1 conditional update ensures only one agent can accept a waiting request. The accepted agent becomes a conversation participant and audit/outbox records are written.
+- The assigned agent or supervisor/admin can end a chat with `POST /v1/live-chats/{liveChatId}/end`.
+- Messages use the shared conversation message API. A live chat is not a ticket; conversion to a ticket must be explicit.
+- This is the durable waiting/accept queue foundation. Automatic agent selection/workload balancing, per-agent decline, queue timeouts, Ably/push notification, and agent UI integration remain pending.
