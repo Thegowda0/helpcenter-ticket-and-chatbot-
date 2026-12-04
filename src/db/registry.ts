@@ -314,4 +314,10 @@ export const migrations: readonly Migration[] = [
       END`,
     ],
   },
+  {
+    id: "0004_agent_presence_timezone",
+    statements: [
+      "ALTER TABLE support_agent_presence ADD COLUMN timezone TEXT NOT NULL DEFAULT 'UTC'",
+    ],
+  },
 ];

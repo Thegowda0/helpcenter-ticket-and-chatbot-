@@ -6,6 +6,7 @@ import { jsonResponse } from "../http/json";
 import { readJson } from "../http/body";
 import { appendSupportMessage } from "../support/messages";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
+import { readAgentPresence, updateAgentPresence } from "../support/agent-presence";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -190,9 +191,19 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch) return null;
+  const presenceMatch = url.pathname === "/v1/agent/presence";
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch) return null;
 
   const { database, context } = await auth(request, env);
+
+  if (presenceMatch && (request.method === "GET" || request.method === "PUT")) {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method === "GET") return jsonResponse({ data: await readAgentPresence(database, context.principalId) });
+    const body = await readJson<{ isAvailable?: boolean; dailyAvailableFrom?: string | null; dailyAvailableUntil?: string | null; timezone?: string }>(request, 4096);
+    if (typeof body.isAvailable !== "boolean") throw new HttpError(400, "availability_required", "Choose whether you are available.");
+    const data = await updateAgentPresence(database, context.principalId, { isAvailable: body.isAvailable, dailyAvailableFrom: body.dailyAvailableFrom, dailyAvailableUntil: body.dailyAvailableUntil, timezone: body.timezone });
+    return jsonResponse({ data });
+  }
 
   if (ticketListMatch && request.method === "GET") return listTickets(database, context, url);
   if (ticketDetailMatch && request.method === "GET") {

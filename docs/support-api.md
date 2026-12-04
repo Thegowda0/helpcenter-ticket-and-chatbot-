@@ -77,3 +77,8 @@ Staff sessions may filter ticket lists by queue. `assigned` returns active ticke
 ## Agent workspace
 
 The static agent ticket workspace is available at `/agent.html`. It consumes the same opaque staff support session and provides server-filtered Assigned to me, Unassigned and Closed by me queues, search, ticket detail, public replies and internal notes. It intentionally does not simulate agent presence, claim tickets, change status, or show live chats; those require separately audited APIs and live-chat routing. The page reads `window.__HC_AGENT_BOOTSTRAP__` or the shared `window.__HC_BOOTSTRAP__` for the session token.
+
+
+## Agent availability
+
+`GET /v1/agent/presence` returns the authenticated staff member's manual availability and daily schedule. `PUT /v1/agent/presence` accepts `{ isAvailable, dailyAvailableFrom?, dailyAvailableUntil?, timezone? }`. Schedule boundaries must be supplied together in 24-hour `HH:MM` format; timezone must be a valid IANA timezone. Overnight schedules are supported. Effective availability combines the manual toggle, daily schedule, cooldown and forced-logout state. Only the authenticated active staff member can update their own presence. Login/logout does not automatically toggle availability. Persistence is implemented; live-chat routing, freshness policy, supervisor presence overview and realtime notifications remain future work.
