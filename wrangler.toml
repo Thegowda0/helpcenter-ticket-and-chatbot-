@@ -9,3 +9,10 @@ workers_dev = false
 #
 # D1, R2, Queues, and secrets must be configured per environment.
 # Never paste production credentials into this file.
+
+# Static customer HelpCenter UI. API routes continue through the Worker first.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/v1/*", "/health"]
+not_found_handling = "single-page-application"

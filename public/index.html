@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102c63">
+  <meta name="description" content="Contact support and follow your HelpCenter requests.">
+  <title>HelpCenter · Customer Support</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <div class="page-glow" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="HelpCenter home">
+      <span class="brand-mark">H</span><span>HelpCenter</span>
+    </a>
+    <div class="topbar-right"><span class="secure-dot"></span><span>Support portal</span></div>
+  </header>
+  <main class="shell">
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">CUSTOMER CARE</p>
+        <h1>How can we help?</h1>
+        <p class="welcome-copy">Track your support requests and continue conversations with our team.</p>
+      </div>
+      <div class="welcome-art" aria-hidden="true"><span class="art-orbit orbit-one"></span><span class="art-orbit orbit-two"></span><span class="art-bubble">?</span></div>
+    </section>
+
+    <section id="authNotice" class="notice" role="status">
+      <span class="notice-icon">i</span>
+      <div><strong>Sign-in connection is being prepared</strong><p>Your support history will appear here after your store account is securely connected. No sample tickets or placeholder conversations are shown.</p></div>
+    </section>
+
+    <section id="portal" class="portal" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">YOUR SUPPORT</p><h2>Recent requests</h2></div>
+        <span id="ticketCount" class="count-pill">0 requests</span>
+      </div>
+      <div class="portal-grid">
+        <aside class="ticket-panel">
+          <div class="panel-toolbar"><span>All requests</span><button id="refreshButton" class="icon-button" type="button" aria-label="Refresh requests" title="Refresh">↻</button></div>
+          <div id="ticketList" class="ticket-list" aria-live="polite"></div>
+          <button id="loadMore" class="load-more" type="button" hidden>Load more</button>
+        </aside>
+        <section class="conversation-panel" aria-label="Support conversation">
+          <div id="emptyConversation" class="empty-conversation">
+            <div class="empty-icon">✦</div><h3>Select a request</h3><p>Choose a support request to see its updates and conversation.</p>
+          </div>
+          <div id="conversationView" hidden>
+            <div class="conversation-header">
+              <div><p class="eyebrow">SUPPORT REQUEST</p><h2 id="ticketSubject">—</h2><p id="ticketMeta" class="ticket-meta"></p></div>
+              <span id="ticketStatus" class="status-pill">—</span>
+            </div>
+            <div id="initialConcern" class="initial-concern" hidden></div>
+            <div id="messageList" class="message-list" aria-live="polite"></div>
+            <form id="replyForm" class="reply-form">
+              <label class="sr-only" for="replyInput">Write a message</label>
+              <textarea id="replyInput" rows="2" maxlength="12000" placeholder="Write a message…" required></textarea>
+              <div class="reply-footer"><span>Replies are visible to the support team.</span><button id="sendButton" class="send-button" type="submit">Send message <span>↗</span></button></div>
+            </form>
+          </div>
+        </section>
+      </div>
+    </section>
+    <footer><span>HelpCenter Support</span><span>Secure customer support</span></footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

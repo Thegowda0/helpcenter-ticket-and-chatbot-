@@ -56,3 +56,12 @@ Supervisor/admin only. JSON body: `{"agentPrincipalId":"...","assignmentType":"m
 Assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch. The previously assigned agent's participation is ended on transfer; separately joined supervisors retain their participation.
 
 This remains an initial operational API slice. Ticket status transitions, presence, customer profiles and admin settings remain in development.
+
+
+## Customer HelpCenter frontend
+
+The static customer portal is served from `public/` through the Workers Static Assets binding. It provides the responsive request list, ticket detail, chronological conversation and customer reply composer. The browser keeps the bearer token in memory only and never writes it to localStorage, sessionStorage, cookies readable by JavaScript, or URL parameters.
+
+The frontend expects a server-rendered bootstrap object named `window.__HC_BOOTSTRAP__` containing `sessionToken` and `principalId`. This object is intentionally not fabricated by the static page. Until the signed WordPress identity exchange and secure session bootstrap are implemented, unauthenticated visitors see a clear sign-in integration notice rather than demo data. The UI consumes the authenticated ticket and message APIs; it does not bypass API authorization.
+
+Static asset paths are `/`, `/assets/app.css`, and `/assets/app.js`. API routes under `/v1/*` are routed to the Worker before the static asset handler.
