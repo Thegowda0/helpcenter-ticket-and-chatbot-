@@ -16,6 +16,16 @@ The new support application is an independent Cloudflare Workers application. Wo
 
 Durable Objects and Vectorize are excluded.
 
+## Identity boundary
+
+- support_principals are internal support identities, not WordPress user rows.
+- external_identities maps a verified WordPress user ID to exactly one internal principal.
+- WordPress remains authoritative for account credentials and account lifecycle during transition.
+- Browser clients never receive WordPress signing secrets.
+- Identity linking accepts only a server-verified assertion; the mapping repository itself does not authenticate assertions.
+- Roles are explicit, auditable assignments. A WordPress customer must never gain agent or administrator privileges from profile fields or client input.
+- Session issuance, assertion signature verification, replay protection and revocation are separate authentication work and are not implemented by the mapping layer.
+
 ## Reliability invariants
 
 - A message and its outbox event commit atomically.
