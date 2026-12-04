@@ -72,3 +72,8 @@ Static asset paths are `/`, `/assets/app.css`, and `/assets/app.js`. API routes 
 `GET /v1/tickets?queue=assigned|unassigned|closed_by_me&limit=50&q=refund`
 
 Staff sessions may filter ticket lists by queue. `assigned` returns active tickets assigned to the authenticated principal; `unassigned` returns active tickets without an assignee; `closed_by_me` returns tickets whose `closed_by_principal_id` is the authenticated principal and whose status is closed or archived. `all` (the default) preserves the general staff history view. Customer sessions may only use the default queue. Queue filtering is performed in D1 before pagination, not in the browser.
+
+
+## Agent workspace
+
+The static agent ticket workspace is available at `/agent.html`. It consumes the same opaque staff support session and provides server-filtered Assigned to me, Unassigned and Closed by me queues, search, ticket detail, public replies and internal notes. It intentionally does not simulate agent presence, claim tickets, change status, or show live chats; those require separately audited APIs and live-chat routing. The page reads `window.__HC_AGENT_BOOTSTRAP__` or the shared `window.__HC_BOOTSTRAP__` for the session token.
