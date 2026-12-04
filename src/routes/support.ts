@@ -7,6 +7,7 @@ import { readJson } from "../http/body";
 import { appendSupportMessage } from "../support/messages";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { readAgentPresence, updateAgentPresence } from "../support/agent-presence";
+import { routeWaitingLiveChat } from "../support/live-chat-routing";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -221,7 +222,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       database.prepare("INSERT INTO support_outbox (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at) VALUES (?, 'conversation', ?, 'live_chat.requested', ?, ?, 'pending', 0, ?, ?)").bind(eventId, conversationId, eventKey, payload, now, now),
     ]);
     if (result.some(item => !item.success)) throw new HttpError(503, "live_chat_create_failed", "Your live-chat request could not be saved.");
-    return jsonResponse({ data: { liveChatId, conversationId, status: "waiting", requestedAt: now } }, { status: 201 });
+    const routed = await routeWaitingLiveChat(database, liveChatId, new Date(now));
+    return jsonResponse({ data: { liveChatId, conversationId, status: routed.status, assignedAgentPrincipalId: routed.assignedAgentPrincipalId, requestedAt: now } }, { status: 201 });
   }
 
   if (liveChatAgentCollection && request.method === "GET") {
