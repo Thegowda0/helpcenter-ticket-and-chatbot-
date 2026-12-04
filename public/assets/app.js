@@ -1,15 +1,15 @@
 (() => {
   "use strict";
-  const bootstrap = window.__HC_BOOTSTRAP__ || {};
-  const token = typeof bootstrap.sessionToken === "string" ? bootstrap.sessionToken : "";
-  const state = { tickets: [], cursor: null, selected: null, ticket: null, messages: [], sending: false };
-  const $ = (id) => document.getElementById(id);
-  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const statusLabel = s => String(s || "open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
-  const dateLabel = value => { const d=new Date(value); return Number.isNaN(d.getTime())?"":d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}); };
+  const bootstrap=window.__HC_BOOTSTRAP__||{};
+  const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false};
+  const $=id=>document.getElementById(id);
+  const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
+  const dateLabel=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?"":d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};
   let toastTimer;
   function toast(message){const el=$("toast");el.textContent=message;el.classList.add("visible");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("visible"),2600);}
-  async function api(path,options={}) {
+  async function api(path,options={}){
     const response=await fetch(path,{...options,headers:{"Authorization":`Bearer ${token}`,"Content-Type":"application/json",...(options.headers||{})}});
     const body=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(body.message||body.error||`Request failed (${response.status})`);
@@ -26,6 +26,10 @@
     list.innerHTML=state.messages.map(m=>{const mine=m.senderPrincipalId===bootstrap.principalId;const author=mine?"You":m.senderType==="agent"?"Support team":"You";return `<article class="message ${mine?"mine":""}"><span class="message-author">${esc(author)}</span><div class="message-bubble">${esc(m.content)}</div><span class="message-time">${esc(dateLabel(m.createdAt))}</span></article>`;}).join("");
     list.scrollTop=list.scrollHeight;
   }
+  async function refreshMessages(){
+    const page=await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages?after=0&limit=100`);
+    state.messages=page.messages||[];renderMessages();
+  }
   async function openTicket(id){
     state.selected=id;renderTickets();$("emptyConversation").hidden=true;$("conversationView").hidden=false;$("ticketSubject").textContent="Loading request…";$("ticketMeta").textContent="";$("messageList").innerHTML="";
     try{
@@ -34,8 +38,7 @@
       $("ticketStatus").textContent=statusLabel(ticket.status);$("ticketStatus").className=`status-pill status-${ticket.status}`;
       const concern=$("initialConcern");concern.hidden=!ticket.initialConcern;concern.textContent=ticket.initialConcern||"";
       if(!ticket.humanConversationId){state.messages=[];$("messageList").innerHTML='<div class="empty-conversation"><h3>Conversation not available</h3><p>This request does not currently have an active support conversation.</p></div>';$("replyForm").hidden=true;return;}
-      $("replyForm").hidden=["closed","archived","converted"].includes(ticket.status);
-      const page=await api(`/v1/conversations/${encodeURIComponent(ticket.humanConversationId)}/messages?after=0&limit=100`);state.messages=page.messages||[];renderMessages();
+      $("replyForm").hidden=["closed","archived","converted"].includes(ticket.status);await refreshMessages();
     }catch(error){toast(error.message);}
   }
   async function loadTickets(append=false){
@@ -50,8 +53,8 @@
     const input=$("replyInput"),content=input.value.trim();if(!content)return;
     state.sending=true;$("sendButton").disabled=true;
     try{
-      const saved=await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages`,{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({content})});
-      state.messages.push(saved);input.value="";renderMessages();await loadTickets();toast("Message sent");
+      await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages`,{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({content})});
+      input.value="";await refreshMessages();await loadTickets();toast("Message sent");
     }catch(error){toast(error.message);}finally{state.sending=false;$("sendButton").disabled=false;}
   });
   if(!token){$("authNotice").hidden=false;return;}
