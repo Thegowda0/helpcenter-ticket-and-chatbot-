@@ -3,7 +3,7 @@ import { createSupportTicket } from "../src/support/tickets";
 import { createSupportConversation } from "../src/support/conversations";
 
 function fakeDb() {
-  const statement = { bind: vi.fn(() => statement) };
+  const statement = { bind: vi.fn(() => statement), first: vi.fn(async () => ({ ticketNumber: "HC-2026-000001" })) };
   return {
     prepare: vi.fn(() => statement),
     batch: vi.fn(async (statements: unknown[]) => statements.map(() => ({ success: true, meta: { changes: 1 } }))),
@@ -32,10 +32,10 @@ describe("support conversation and ticket creation", () => {
       initialConcern: "My order has not arrived.",
       year: 2026,
     });
-    expect(ticket.ticketNumber).toMatch(/^HC-2026-[A-F0-9]{8}$/);
+    expect(ticket.ticketNumber).toBe("HC-2026-000001");
     expect(ticket.humanConversationId).toBeTruthy();
     expect(db.batch).toHaveBeenCalledTimes(1);
-    expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(6);
+    expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(7);
   });
 
   it("requires either an internal customer principal or a hashed guest identity", async () => {
