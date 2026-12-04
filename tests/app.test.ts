@@ -16,8 +16,14 @@ describe("Worker HTTP foundation", () => {
     expect(response.headers.get("x-frame-options")).toBe("DENY");
   });
 
-  it("returns 404 for an unimplemented business API instead of implying it exists", async () => {
+  it("requires authentication for a known support API route", async () => {
     const response = await handleRequest(new Request("https://support.test/v1/tickets"), env);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: "database_not_configured" });
+  });
+
+  it("returns 404 for an unknown versioned API path", async () => {
+    const response = await handleRequest(new Request("https://support.test/v1/not-implemented"), env);
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ error: "not_found" });
   });
