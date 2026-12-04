@@ -4,11 +4,25 @@ All support endpoints require an opaque support session in the Authorization hea
 
 `Authorization: Bearer <session-token>`
 
+## Ticket list
+
+`GET /v1/tickets?limit=25&status=active&q=delivery`
+
+Customers receive only their own tickets. Support staff can view ticket history; ordinary agents may inspect public history but may only reply to tickets assigned to them. Supervisors/admins have elevated read access. The page size is 1–50. Search matches ticket number and subject. Status is an optional exact filter.
+
+Pagination uses the pair `before` (last activity timestamp) and `beforeId` (ticket ID), ordered by last activity descending and ticket ID descending. The response includes `nextCursor` only when more rows exist. Do not use an auto-increment ID as a cursor.
+
+## Ticket detail
+
+`GET /v1/tickets/{ticketId}`
+
+Returns the ticket number, subject, initial concern, status, priority, assigned-agent display snapshot, conversation references, SLA timestamps, activity timestamps and unread counters. Customers are scoped to their own ticket; staff access is role-gated. The customer's internal principal ID is never returned.
+
 ## Conversation history
 
 `GET /v1/conversations/{conversationId}/messages?after=0&limit=50`
 
-Returns messages in ascending committed sequence order. The `after` cursor is an integer sequence, not a message row ID or timestamp. Page size is capped at 100. Customers and ordinary participants receive public messages only. Assigned agents may read internal messages for their assigned ticket; supervisors and admins may read internal messages across conversations.
+Returns messages in ascending committed sequence order. The `after` cursor is an integer sequence, not a message row ID or timestamp. Page size is capped at 100. Customers and ordinary participants receive public messages only. Assigned agents may read internal messages for their assigned ticket; supervisors and admins may read internal messages across conversations. Agents may inspect public history for prior human tickets.
 
 ## Send a message
 
@@ -41,4 +55,4 @@ Supervisor/admin only. JSON body: `{"agentPrincipalId":"...","assignmentType":"m
 
 Assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch. The previously assigned agent's participation is ended on transfer; separately joined supervisors retain their participation.
 
-This is still an initial operational API slice. Ticket lists, status transitions, customer profiles, presence and admin settings remain in development.
+This remains an initial operational API slice. Ticket status transitions, presence, customer profiles and admin settings remain in development.
