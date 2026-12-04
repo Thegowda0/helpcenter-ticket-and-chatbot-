@@ -31,7 +31,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
       if (request.method !== "GET") {
         throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
       }
-      return finalize(healthRoute(request, env), request, env, requestId);
+      return finalize(await healthRoute(request, env), request, env, requestId);
     }
 
     if (url.pathname.startsWith("/v1/")) {

@@ -2,7 +2,8 @@ export interface Env {
   APP_ENV?: "local" | "staging" | "production";
   LOG_LEVEL?: "debug" | "info" | "warn" | "error";
   ALLOWED_ORIGINS?: string;
-  // Cloudflare bindings and secrets are added per environment after resource approval.
+  DB?: D1Database;
+  // R2, Queues, realtime and secrets are added after resource inventory and approval.
 }
 
 export function getAppEnvironment(env: Env): "local" | "staging" | "production" {
