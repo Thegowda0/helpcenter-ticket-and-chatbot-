@@ -256,6 +256,10 @@ export const migrations: readonly Migration[] = [
         updated_at TEXT NOT NULL
       )`,
       `CREATE INDEX idx_support_agent_presence_available ON support_agent_presence (is_available, last_seen_at)`,
+      `CREATE TABLE support_ticket_counters (
+        ticket_year INTEGER PRIMARY KEY NOT NULL,
+        last_sequence INTEGER NOT NULL CHECK (last_sequence >= 0)
+      )`,
 
       `CREATE TRIGGER trg_support_messages_validate BEFORE INSERT ON support_messages
       BEGIN
