@@ -67,7 +67,9 @@ export async function createSupportTicket(
           origin_ai_conversation_id, subject, initial_concern, status, priority,
           last_activity_at, last_committed_sequence, unread_customer_count,
           unread_agent_count, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 0, 0, 0, ?, ?)`,
+        ) SELECT ?, 'HC-' || ? || '-' || printf('%06d', last_sequence),
+               ?, ?, ?, ?, ?, 'queued', ?, ?, 0, 0, 0, ?, ?
+          FROM support_ticket_counters WHERE ticket_year = ?`,
       ).bind(
         ticketId, ticketNumber, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
         input.originAiConversationId ?? null, subject, initialConcern, priority, createdAt, createdAt, createdAt,
