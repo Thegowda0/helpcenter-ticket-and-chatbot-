@@ -192,9 +192,73 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
   const presenceMatch = url.pathname === "/v1/agent/presence";
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch) return null;
+  const liveChatCollection = url.pathname === "/v1/live-chats";
+  const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
+  const liveChatActionMatch = /^\\/v1\\/live-chats\\/([A-Za-z0-9._:-]{1,128})\\/(accept|end)$/.exec(url.pathname);
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !liveChatAgentCollection && !liveChatActionMatch) return null;
 
   const { database, context } = await auth(request, env);
+
+
+  if (liveChatCollection && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    const body = await readJson<{ subject?: string }>(request, 4096);
+    const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 160) : "Live chat";
+    const conversationId = crypto.randomUUID();
+    const liveChatId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const eventId = crypto.randomUUID();
+    const eventKey = "live_chat.requested:" + liveChatId;
+    const payload = JSON.stringify({ live_chat_id: liveChatId, conversation_id: conversationId, customer_principal_id: context.principalId });
+    const result = await database.batch([
+      database.prepare("INSERT INTO support_conversations (conversation_id, principal_id, conversation_type, status, title, last_committed_sequence, message_count, created_at, updated_at) VALUES (?, ?, 'human', 'active', ?, 0, 0, ?, ?)").bind(conversationId, context.principalId, subject || "Live chat", now, now),
+      database.prepare("INSERT INTO support_conversation_participants (conversation_id, principal_id, participant_role, joined_at, left_at) VALUES (?, ?, 'customer', ?, NULL)").bind(conversationId, context.principalId, now),
+      database.prepare("INSERT INTO support_live_chat_requests (live_chat_id, conversation_id, customer_principal_id, status, requested_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?)").bind(liveChatId, conversationId, context.principalId, now, now),
+      database.prepare("INSERT INTO support_outbox (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at) VALUES (?, 'conversation', ?, 'live_chat.requested', ?, ?, 'pending', 0, ?, ?)").bind(eventId, conversationId, eventKey, payload, now, now),
+    ]);
+    if (result.some(item => !item.success)) throw new HttpError(503, "live_chat_create_failed", "Your live-chat request could not be saved.");
+    return jsonResponse({ data: { liveChatId, conversationId, status: "waiting", requestedAt: now } }, { status: 201 });
+  }
+
+  if (liveChatAgentCollection && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const queue = url.searchParams.get("queue") ?? "waiting";
+    if (!["waiting", "active"].includes(queue)) throw new HttpError(400, "invalid_live_chat_queue", "Choose waiting or active chats.");
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin") ? 1 : 0;
+    const rows = await database.prepare(
+      "SELECT r.live_chat_id AS liveChatId, r.conversation_id AS conversationId, r.customer_principal_id AS customerPrincipalId, p.display_name AS customerName, r.status, r.requested_at AS requestedAt, r.accepted_at AS acceptedAt, r.assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_live_chat_requests r JOIN support_principals p ON p.principal_id = r.customer_principal_id WHERE r.status = ? AND (? = 'waiting' OR r.assigned_agent_principal_id = ? OR ? = 1) ORDER BY r.requested_at ASC LIMIT 100"
+    ).bind(queue === "waiting" ? "waiting" : "accepted", queue, context.principalId, elevated).all();
+    if (!rows.success) throw new HttpError(503, "live_chat_queue_unavailable", "Live-chat queue could not be loaded.");
+    return jsonResponse({ data: { items: rows.results } });
+  }
+
+  if (liveChatActionMatch && request.method === "POST") {
+    const [, liveChatId, action] = liveChatActionMatch;
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const now = new Date().toISOString();
+    if (action === "accept") {
+      const presence = await readAgentPresence(database, context.principalId);
+      if (!presence.effectiveAvailable) throw new HttpError(409, "agent_not_available", "Turn on availability and check your daily schedule before accepting a live chat.");
+      const eventId = crypto.randomUUID();
+      const auditId = crypto.randomUUID();
+      const eventKey = "live_chat.accepted:" + liveChatId;
+      const payload = JSON.stringify({ live_chat_id: liveChatId, agent_principal_id: context.principalId });
+      const results = await database.batch([
+        database.prepare("UPDATE support_live_chat_requests SET status = 'accepted', assigned_agent_principal_id = ?, accepted_at = ?, updated_at = ? WHERE live_chat_id = ? AND status = 'waiting' AND assigned_agent_principal_id IS NULL").bind(context.principalId, now, now, liveChatId),
+        database.prepare("INSERT INTO support_conversation_participants (conversation_id, principal_id, participant_role, joined_at, left_at) SELECT conversation_id, ?, 'agent', ?, NULL FROM support_live_chat_requests WHERE live_chat_id = ? AND status = 'accepted' AND assigned_agent_principal_id = ? ON CONFLICT(conversation_id, principal_id) DO UPDATE SET participant_role = 'agent', joined_at = excluded.joined_at, left_at = NULL").bind(context.principalId, now, liveChatId, context.principalId),
+        database.prepare("INSERT INTO support_audit_events (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, created_at) SELECT ?, ?, 'live_chat', ?, 'live_chat.accepted', ?, ? WHERE EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id = ? AND assigned_agent_principal_id = ?)").bind(auditId, context.principalId, liveChatId, payload, now, liveChatId, context.principalId),
+        database.prepare("INSERT INTO support_outbox (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at) SELECT ?, 'conversation', conversation_id, 'live_chat.accepted', ?, ?, 'pending', 0, ?, ? FROM support_live_chat_requests WHERE live_chat_id = ? AND assigned_agent_principal_id = ? AND status = 'accepted'").bind(eventId, eventKey, payload, now, now, liveChatId, context.principalId),
+      ]);
+      if (results.some(item => !item.success)) throw new HttpError(503, "live_chat_accept_failed", "The live chat could not be accepted.");
+      const accepted = await database.prepare("SELECT live_chat_id AS liveChatId, conversation_id AS conversationId, status, accepted_at AS acceptedAt FROM support_live_chat_requests WHERE live_chat_id = ? AND assigned_agent_principal_id = ? AND status = 'accepted' LIMIT 1").bind(liveChatId, context.principalId).first();
+      if (!accepted) throw new HttpError(409, "live_chat_already_claimed", "Another agent has already accepted this live chat.");
+      return jsonResponse({ data: accepted });
+    }
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin") ? 1 : 0;
+    const ended = await database.prepare("UPDATE support_live_chat_requests SET status = 'ended', ended_at = ?, updated_at = ? WHERE live_chat_id = ? AND status = 'accepted' AND (assigned_agent_principal_id = ? OR ? = 1)").bind(now, now, liveChatId, context.principalId, elevated).run();
+    if (!ended.success || (ended.meta.changes ?? 0) !== 1) throw new HttpError(409, "live_chat_not_endable", "The live chat is not active or is assigned to another agent.");
+    return jsonResponse({ data: { liveChatId, status: "ended", endedAt: now } });
+  }
 
   if (presenceMatch && (request.method === "GET" || request.method === "PUT")) {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
@@ -244,9 +308,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
               c.principal_id AS ownerPrincipalId,
               c.status AS conversationStatus,
               t.ticket_id AS ticketId,
-              t.status AS ticketStatus
+              t.status AS ticketStatus,
+              r.status AS liveChatStatus,
+              r.assigned_agent_principal_id AS liveChatAgentId
          FROM support_conversations c
          LEFT JOIN support_tickets t ON t.human_conversation_id = c.conversation_id
+         LEFT JOIN support_live_chat_requests r ON r.conversation_id = c.conversation_id
         WHERE c.conversation_id = ? LIMIT 1`,
     ).bind(conversationId).first<{
       conversationType: "ai" | "human";
@@ -254,6 +321,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       conversationStatus: string;
       ticketId: string | null;
       ticketStatus: string | null;
+      liveChatStatus: string | null;
+      liveChatAgentId: string | null;
     }>();
     if (!target) throw new HttpError(404, "conversation_not_found", "The conversation was not found.");
     if (!["active", "paused"].includes(target.conversationStatus) ||
@@ -269,8 +338,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       if (target.ownerPrincipalId !== context.principalId) {
         throw new HttpError(403, "conversation_access_denied", "You cannot send messages to this conversation.");
       }
-      if (target.conversationType === "human" && !target.ticketId) {
-        throw new HttpError(409, "ticket_context_missing", "The support ticket for this conversation is unavailable.");
+      if (target.conversationType === "human" && !target.ticketId && target.liveChatStatus !== "accepted" && target.liveChatStatus !== "ended") {
+        throw new HttpError(409, "ticket_context_missing", "The support ticket or active live-chat context is unavailable.");
       }
       if (body.messageKind === "internal_note") {
         throw new HttpError(403, "internal_note_forbidden", "Customers cannot create internal notes.");
@@ -278,8 +347,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       senderType = "customer";
     } else {
       requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
-      if (target.conversationType !== "human" || !target.ticketId) {
-        throw new HttpError(403, "agent_conversation_write_denied", "Agents can only reply to human support tickets.");
+      if (target.conversationType !== "human" || (!target.ticketId && !(target.liveChatStatus === "accepted" && target.liveChatAgentId === context.principalId))) {
+        throw new HttpError(403, "agent_conversation_write_denied", "Agents can only reply to assigned human tickets or live chats.");
       }
       const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
       if (!access.internal) {
