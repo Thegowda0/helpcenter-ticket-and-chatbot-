@@ -47,3 +47,11 @@ Durable Objects and Vectorize are excluded.
 - Do not delete source records during initial migration.
 - Attachments are copied and checksum-verified before references are switched.
 - Guest credentials are rotated/reissued rather than blindly trusted across systems.
+
+## Support domain schema (migration 0003)
+
+The first additive support-domain migration introduces principals-linked conversations and tickets, public/internal messages, per-conversation and per-ticket sequence columns, assignment history, conversation participants, per-principal read cursors, idempotency keys, transactional outbox records, private attachment metadata, audit events, agent presence, and legacy source mappings.
+
+The legacy mapping table preserves source system/entity IDs and import checksums. Initial migration must not delete source rows. AI and human transcripts are separate conversation types; a ticket can retain its originating AI conversation and a distinct human conversation. Internal notes and handoff summaries are message kinds with internal visibility.
+
+The sequence counters are schema primitives only at this stage. The message-write repository must increment the relevant parent counter and insert the message and outbox event in one D1 batch. Auto-increment IDs and timestamps are not synchronization cursors. The migration is additive and does not provision or connect a live D1 database.
