@@ -10,6 +10,7 @@ describe("support domain migration", () => {
       "0001_identity_core",
       "0002_auth_sessions",
       "0003_support_domain",
+      "0004_agent_presence_timezone",
     ]);
     expect(support).toBeDefined();
   });
