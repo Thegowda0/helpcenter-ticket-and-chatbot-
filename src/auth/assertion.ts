@@ -64,7 +64,10 @@ export async function verifyWordPressAssertion(
   const key = await crypto.subtle.importKey(
     "raw", encoder.encode(options.secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"],
   );
-  const valid = await crypto.subtle.verify("HMAC", key, signature, encoder.encode(envelope.payload));
+  // Copy into a concrete ArrayBuffer to satisfy WebCrypto BufferSource typing across TS lib versions.
+  const signatureBuffer = new ArrayBuffer(signature.byteLength);
+  new Uint8Array(signatureBuffer).set(signature);
+  const valid = await crypto.subtle.verify("HMAC", key, signatureBuffer, encoder.encode(envelope.payload));
   if (!valid) throw unauthorized();
 
   let parsed: unknown;
