@@ -18,7 +18,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install
         run: npm install
       - name: Typecheck
@@ -26,6 +25,5 @@ jobs:
       - name: Tests
         run: npm test
 
-# Intentionally no deploy job. Cloudflare account/resource linkage and
-# environment secrets will be configured after the repository foundation
-# and staging strategy have been reviewed.
+# Deliberately no Cloudflare deployment. Resource IDs, secrets, staging
+# integration and production approval gates are not configured yet.
