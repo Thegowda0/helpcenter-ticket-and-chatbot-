@@ -11,6 +11,8 @@ describe("support domain migration", () => {
       "0002_auth_sessions",
       "0003_support_domain",
       "0004_agent_presence_timezone",
+      "0005_live_chat_queue",
+      "0004_agent_presence_timezone",
     ]);
     expect(support).toBeDefined();
   });

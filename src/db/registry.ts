@@ -320,4 +320,25 @@ export const migrations: readonly Migration[] = [
       "ALTER TABLE support_agent_presence ADD COLUMN timezone TEXT NOT NULL DEFAULT 'UTC'",
     ],
   },
+  {
+    id: "0005_live_chat_queue",
+    statements: [
+      `CREATE TABLE support_live_chat_requests (
+        live_chat_id TEXT PRIMARY KEY NOT NULL,
+        conversation_id TEXT NOT NULL UNIQUE REFERENCES support_conversations(conversation_id) ON DELETE RESTRICT,
+        customer_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'accepted', 'ended', 'expired')),
+        assigned_agent_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        requested_at TEXT NOT NULL,
+        accepted_at TEXT,
+        ended_at TEXT,
+        updated_at TEXT NOT NULL,
+        CHECK ((status = 'waiting' AND assigned_agent_principal_id IS NULL AND accepted_at IS NULL)
+          OR (status IN ('accepted', 'ended') AND assigned_agent_principal_id IS NOT NULL AND accepted_at IS NOT NULL)
+          OR status = 'expired')
+      )`,
+      `CREATE INDEX idx_live_chat_queue ON support_live_chat_requests (status, requested_at)`,
+      `CREATE INDEX idx_live_chat_agent_active ON support_live_chat_requests (assigned_agent_principal_id, status, updated_at)`,
+    ],
+  },
 ];
