@@ -1,0 +1,11 @@
+name = "helpcenter-support-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-04"
+workers_dev = false
+
+# Bindings are intentionally not configured in this foundation commit.
+# Add separate staging and production resources only after the resource
+# inventory and environment strategy are approved.
+#
+# D1, R2, Queues, and secrets must be configured per environment.
+# Never paste production credentials into this file.
