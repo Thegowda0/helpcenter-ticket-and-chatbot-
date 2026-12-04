@@ -16,7 +16,7 @@ The new support application is an independent Cloudflare Workers application. Wo
 
 Durable Objects and Vectorize are excluded.
 
-## Identity boundary
+## Identity and authorization boundary
 
 - support_principals are internal support identities, not WordPress user rows.
 - external_identities maps a verified WordPress user ID to exactly one internal principal.
@@ -26,8 +26,9 @@ Durable Objects and Vectorize are excluded.
 - Assertions bind issuer, audience, subject, issued-at, expiry and a cryptographically random nonce. Maximum lifetime is 90 seconds; clock skew tolerance is 15 seconds.
 - A unique issuer/nonce record and the support-session insert are committed in one D1 batch. Replays fail closed.
 - Session tokens are 256-bit random opaque values; only SHA-256 token hashes are persisted. Sessions are short-lived, revocable and require an active principal.
-- Agent/supervisor/admin roles are never accepted from assertion claims. They are resolved from explicit server-side principal_roles assignments by authorization middleware.
-- The assertion verifier and session repository are service primitives at this stage; no public authentication route is enabled yet. Cookie/CORS/CSRF and WordPress plugin transport contracts must be completed before exposing a browser flow.
+- Authorization roles are loaded from active principal_roles rows on the server. Assertion claims, browser fields and principal type do not grant agent/admin privileges.
+- Principal type and support role are checked independently.
+- These are authorization primitives only; protected business routes and browser cookie/CSRF transport are not enabled yet.
 
 ## Reliability invariants
 
