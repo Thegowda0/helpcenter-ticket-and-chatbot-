@@ -65,3 +65,10 @@ The static customer portal is served from `public/` through the Workers Static A
 The frontend expects a server-rendered bootstrap object named `window.__HC_BOOTSTRAP__` containing `sessionToken` and `principalId`. This object is intentionally not fabricated by the static page. Until the signed WordPress identity exchange and secure session bootstrap are implemented, unauthenticated visitors see a clear sign-in integration notice rather than demo data. The UI consumes the authenticated ticket and message APIs; it does not bypass API authorization.
 
 Static asset paths are `/`, `/assets/app.css`, and `/assets/app.js`. API routes under `/v1/*` are routed to the Worker before the static asset handler.
+
+
+## Agent ticket queues
+
+`GET /v1/tickets?queue=assigned|unassigned|closed_by_me&limit=50&q=refund`
+
+Staff sessions may filter ticket lists by queue. `assigned` returns active tickets assigned to the authenticated principal; `unassigned` returns active tickets without an assignee; `closed_by_me` returns tickets whose `closed_by_principal_id` is the authenticated principal and whose status is closed or archived. `all` (the default) preserves the general staff history view. Customer sessions may only use the default queue. Queue filtering is performed in D1 before pagination, not in the browser.

@@ -74,6 +74,13 @@ async function listTickets(
   }
   const search = (url.searchParams.get("q") ?? "").trim();
   if (search.length > 100) throw new HttpError(400, "invalid_ticket_search", "Ticket search must be 100 characters or fewer.");
+  const queue = url.searchParams.get("queue") ?? "all";
+  if (!["all", "assigned", "unassigned", "closed_by_me"].includes(queue)) {
+    throw new HttpError(400, "invalid_ticket_queue", "The ticket queue filter is invalid.");
+  }
+  if (customer && queue !== "all") {
+    throw new HttpError(403, "staff_queue_only", "Ticket queue filters are available to support staff only.");
+  }
   const before = url.searchParams.get("before");
   const beforeId = url.searchParams.get("beforeId");
   if ((before && !beforeId) || (!before && beforeId)) {
@@ -97,12 +104,21 @@ async function listTickets(
       WHERE (? IS NULL OR t.customer_principal_id = ?)
         AND (? IS NULL OR t.status = ?)
         AND (? = '' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%')
+        AND (
+          ? = 'all'
+          OR (? = 'assigned' AND t.assigned_agent_principal_id = ? AND t.status NOT IN ('closed', 'archived', 'converted'))
+          OR (? = 'unassigned' AND t.assigned_agent_principal_id IS NULL AND t.status NOT IN ('closed', 'archived', 'converted'))
+          OR (? = 'closed_by_me' AND t.closed_by_principal_id = ? AND t.status IN ('closed', 'archived'))
+        )
         AND (? IS NULL OR t.last_activity_at < ? OR (t.last_activity_at = ? AND t.ticket_id < ?))
       ORDER BY t.last_activity_at DESC, t.ticket_id DESC
       LIMIT ?`,
   ).bind(
     customer ? context.principalId : null, customer ? context.principalId : null,
     status, status, search, search, search,
+    customer ? 'all' : queue,
+    customer ? '' : queue, context.principalId,
+    customer ? '' : queue, customer ? '' : queue, context.principalId,
     before, before, before, beforeId, limit + 1,
   ).all<{
     ticketId: string; ticketNumber: string; subject: string; status: string; priority: string;
