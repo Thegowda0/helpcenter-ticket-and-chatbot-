@@ -39,10 +39,14 @@ async function canReadConversation(
                      WHERE t.human_conversation_id = c.conversation_id
                        AND t.assigned_agent_principal_id = ?) AS is_assigned_agent,
             EXISTS (SELECT 1 FROM support_tickets t
-                     WHERE t.human_conversation_id = c.conversation_id) AS is_human_ticket
+                     WHERE t.human_conversation_id = c.conversation_id) AS is_human_ticket,
+            EXISTS (SELECT 1 FROM support_live_chat_requests r
+                     WHERE r.conversation_id = c.conversation_id
+                       AND r.assigned_agent_principal_id = ?
+                       AND r.status IN ('accepted', 'ended')) AS is_assigned_live_chat
        FROM support_conversations c WHERE c.conversation_id = ? LIMIT 1`,
-  ).bind(principalId, principalId, conversationId)
-    .first<{ conversation_id: string; is_participant: number; is_assigned_agent: number; is_human_ticket: number }>();
+  ).bind(principalId, principalId, principalId, conversationId)
+    .first<{ conversation_id: string; is_participant: number; is_assigned_agent: number; is_human_ticket: number; is_assigned_live_chat: number }>();
   if (!conversation) throw new HttpError(404, "conversation_not_found", "The conversation was not found.");
   const elevated = roles.some((role) => ["supervisor", "admin"].includes(role));
   const agentCanViewHistory = roles.includes("agent") && conversation.is_human_ticket === 1;
@@ -51,7 +55,7 @@ async function canReadConversation(
   }
   return {
     participant: conversation.is_participant === 1,
-    internal: elevated || (conversation.is_assigned_agent === 1 && roles.includes("agent")),
+    internal: elevated || ((conversation.is_assigned_agent === 1 || conversation.is_assigned_live_chat === 1) && roles.includes("agent")),
   };
 }
 
@@ -338,7 +342,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       if (target.ownerPrincipalId !== context.principalId) {
         throw new HttpError(403, "conversation_access_denied", "You cannot send messages to this conversation.");
       }
-      if (target.conversationType === "human" && !target.ticketId && target.liveChatStatus !== "accepted" && target.liveChatStatus !== "ended") {
+      if (target.conversationType === "human" && !target.ticketId && target.liveChatStatus !== "accepted") {
         throw new HttpError(409, "ticket_context_missing", "The support ticket or active live-chat context is unavailable.");
       }
       if (body.messageKind === "internal_note") {
