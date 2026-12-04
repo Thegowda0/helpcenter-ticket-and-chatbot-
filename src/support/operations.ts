@@ -1,7 +1,7 @@
 import { HttpError } from "../http/errors";
 
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+const ISO_DATE = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/;
 
 export interface TicketAssignmentInput {
   ticketId: string;
@@ -20,8 +20,8 @@ export interface TicketAssignment {
 
 /**
  * Reassigns a ticket in one D1 batch. The ticket row is the serialization
- * point; history, audit and outbox records are conditional on the same
- * still-open ticket and target agent role.
+ * point; assignment history, conversation membership, audit and outbox
+ * records commit or roll back together.
  */
 export async function assignSupportTicket(
   database: D1Database,
@@ -61,6 +61,21 @@ export async function assignSupportTicket(
 
   try {
     const results = await database.batch([
+      // End only the previous assigned agent's participation. Supervisors who
+      // independently joined the conversation retain their access.
+      database.prepare(
+        `UPDATE support_conversation_participants
+            SET left_at = ?
+          WHERE conversation_id = (
+            SELECT human_conversation_id FROM support_tickets WHERE ticket_id = ?
+          )
+            AND principal_id = (
+              SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id = ?
+            )
+            AND principal_id <> ?
+            AND participant_role = 'agent'
+            AND left_at IS NULL`,
+      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId),
       database.prepare(
         `UPDATE support_tickets
             SET assigned_agent_principal_id = ?,
@@ -98,6 +113,28 @@ export async function assignSupportTicket(
             AND status NOT IN ('closed', 'archived', 'converted')`,
       ).bind(assignmentId, input.agentPrincipalId, input.actorPrincipalId, input.assignmentType,
         assignedAt, input.ticketId, input.agentPrincipalId),
+      // Assignment grants conversation membership so the agent can load
+      // messages and write a read cursor without a separate, racy operation.
+      database.prepare(
+        `INSERT INTO support_conversation_participants
+          (conversation_id, principal_id, participant_role, joined_at, left_at)
+         SELECT t.human_conversation_id, p.principal_id,
+                CASE WHEN EXISTS (
+                  SELECT 1 FROM principal_roles r
+                   WHERE r.principal_id = p.principal_id
+                     AND r.role IN ('supervisor', 'admin') AND r.revoked_at IS NULL
+                ) THEN 'supervisor' ELSE 'agent' END,
+                ?, NULL
+           FROM support_tickets t
+           JOIN support_principals p ON p.principal_id = ?
+          WHERE t.ticket_id = ? AND t.human_conversation_id IS NOT NULL
+            AND t.assigned_agent_principal_id = ?
+            AND t.status NOT IN ('closed', 'archived', 'converted')
+         ON CONFLICT(conversation_id, principal_id) DO UPDATE SET
+           participant_role = excluded.participant_role,
+           joined_at = excluded.joined_at,
+           left_at = NULL`,
+      ).bind(assignedAt, input.agentPrincipalId, input.ticketId, input.agentPrincipalId),
       database.prepare(
         `INSERT INTO support_audit_events
           (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, request_id, created_at)

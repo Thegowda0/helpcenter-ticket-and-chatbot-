@@ -16,10 +16,10 @@ describe("Worker HTTP foundation", () => {
     expect(response.headers.get("x-frame-options")).toBe("DENY");
   });
 
-  it("does not pretend unimplemented business APIs work", async () => {
+  it("returns 404 for an unimplemented business API instead of implying it exists", async () => {
     const response = await handleRequest(new Request("https://support.test/v1/tickets"), env);
-    expect(response.status).toBe(501);
-    expect(await response.json()).toMatchObject({ error: "not_implemented" });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ error: "not_found" });
   });
 
   it("returns 404 for unknown paths", async () => {
