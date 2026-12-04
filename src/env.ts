@@ -3,7 +3,12 @@ export interface Env {
   LOG_LEVEL?: "debug" | "info" | "warn" | "error";
   ALLOWED_ORIGINS?: string;
   DB?: D1Database;
-  // R2, Queues, realtime and secrets are added after resource inventory and approval.
+  /** Server-only HMAC key; configure as a Worker secret, never in wrangler.toml. */
+  WP_ASSERTION_HMAC_SECRET?: string;
+  WP_ASSERTION_ISSUER?: string;
+  WP_ASSERTION_AUDIENCE?: string;
+  SUPPORT_SESSION_TTL_SECONDS?: string;
+  // R2, Queues and realtime bindings are added after resource inventory and approval.
 }
 
 export function getAppEnvironment(env: Env): "local" | "staging" | "production" {
