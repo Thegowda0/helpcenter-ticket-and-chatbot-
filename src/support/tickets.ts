@@ -56,11 +56,14 @@ export async function createSupportTicket(
   const auditEventId = crypto.randomUUID();
   const outboxEventId = crypto.randomUUID();
   const createdAt = input.createdAt ?? new Date().toISOString();
-  const ticketNumber = `HC-${year}-${ticketId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
-  const payload = JSON.stringify({ ticket_id: ticketId, ticket_number: ticketNumber, human_conversation_id: humanConversationId });
+  const payload = JSON.stringify({ ticket_id: ticketId, human_conversation_id: humanConversationId });
 
   try {
     const results = await database.batch([
+      database.prepare(
+        `INSERT INTO support_ticket_counters (ticket_year, last_sequence) VALUES (?, 1)
+         ON CONFLICT(ticket_year) DO UPDATE SET last_sequence = last_sequence + 1`,
+      ).bind(year),
       database.prepare(
         `INSERT INTO support_tickets (
           ticket_id, ticket_number, customer_principal_id, guest_key_hash,
@@ -71,8 +74,8 @@ export async function createSupportTicket(
                ?, ?, ?, ?, ?, 'queued', ?, ?, 0, 0, 0, ?, ?
           FROM support_ticket_counters WHERE ticket_year = ?`,
       ).bind(
-        ticketId, ticketNumber, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
-        input.originAiConversationId ?? null, subject, initialConcern, priority, createdAt, createdAt, createdAt,
+        ticketId, year, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
+        input.originAiConversationId ?? null, subject, initialConcern, priority, createdAt, createdAt, createdAt, year,
       ),
       database.prepare(
         `INSERT INTO support_conversations (
@@ -105,5 +108,9 @@ export async function createSupportTicket(
     throw new HttpError(503, "ticket_create_failed", "The support ticket could not be created.");
   }
 
-  return { ticketId, ticketNumber, humanConversationId, status: "queued", createdAt };
+  const created = await database.prepare(
+    "SELECT ticket_number AS ticketNumber FROM support_tickets WHERE ticket_id = ? LIMIT 1",
+  ).bind(ticketId).first<{ ticketNumber: string }>();
+  if (!created?.ticketNumber) throw new HttpError(503, "ticket_confirmation_failed", "The ticket number could not be confirmed.");
+  return { ticketId, ticketNumber: created.ticketNumber, humanConversationId, status: "queued", createdAt };
 }
