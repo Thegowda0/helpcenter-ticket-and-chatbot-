@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { migrations } from "../src/db/registry";
+
+const support = migrations.find((migration) => migration.id === "0003_support_domain");
+const sql = support?.statements.join("\n") ?? "";
+
+describe("support domain migration", () => {
+  it("is a new additive migration after identity and sessions", () => {
+    expect(migrations.map((migration) => migration.id)).toEqual([
+      "0001_identity_core",
+      "0002_auth_sessions",
+      "0003_support_domain",
+    ]);
+    expect(support).toBeDefined();
+  });
+
+  it("creates the complete first-pass support domain", () => {
+    for (const table of [
+      "support_conversations", "support_tickets", "support_messages",
+      "support_ticket_assignments", "support_conversation_participants",
+      "support_read_cursors", "support_idempotency_keys", "support_outbox",
+      "support_attachments", "support_audit_events", "support_legacy_mappings",
+      "support_agent_presence",
+    ]) {
+      expect(sql).toContain(`CREATE TABLE ${table}`);
+    }
+  });
+
+  it("keeps AI and human conversations distinct and preserves the source AI conversation", () => {
+    expect(sql).toContain("conversation_type IN ('ai', 'human')");
+    expect(sql).toContain("origin_ai_conversation_id TEXT REFERENCES support_conversations");
+    expect(sql).toContain("human_conversation_id TEXT REFERENCES support_conversations");
+  });
+
+  it("models explicit visibility and internal handoff artefacts", () => {
+    expect(sql).toContain("message_kind IN ('message', 'system_event', 'internal_note', 'handoff_summary')");
+    expect(sql).toContain("visibility IN ('public', 'internal')");
+  });
+
+  it("uses committed sequence fields and idempotency rather than auto-increment cursors", () => {
+    expect(sql).toContain("last_committed_sequence INTEGER NOT NULL DEFAULT 0");
+    expect(sql).toContain("UNIQUE (conversation_id, conversation_sequence)");
+    expect(sql).toContain("UNIQUE (ticket_id, ticket_sequence)");
+    expect(sql).toContain("PRIMARY KEY (scope, idempotency_key)");
+    expect(sql).toContain("event_key TEXT NOT NULL UNIQUE");
+  });
+
+  it("includes leases and retry state for durable outbox delivery", () => {
+    expect(sql).toContain("status IN ('pending', 'processing', 'delivered', 'dead')");
+    expect(sql).toContain("lease_owner TEXT");
+    expect(sql).toContain("lease_expires_at TEXT");
+    expect(sql).toContain("attempts INTEGER NOT NULL DEFAULT 0");
+  });
+
+  it("preserves legacy source IDs without destructive migration statements", () => {
+    expect(sql).toContain("source_entity_id TEXT NOT NULL");
+    expect(sql).toContain("target_entity_id TEXT NOT NULL");
+    expect(sql).not.toMatch(/\b(DROP TABLE|DELETE FROM|ALTER TABLE)\b/i);
+  });
+
+  it("enforces ticket status and priority vocabularies", () => {
+    expect(sql).toContain("status IN ('queued', 'pending_email', 'active', 'waiting_agent', 'waiting_customer', 'closed', 'archived', 'converted')");
+    expect(sql).toContain("priority IN ('low', 'normal', 'high', 'urgent')");
+  });
+});
