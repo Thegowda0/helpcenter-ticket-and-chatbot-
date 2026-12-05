@@ -1,3 +1,5 @@
+import { HttpError } from "../http/errors";
+
 export interface AiResponseJob {
   jobId: string;
   conversationId: string;
