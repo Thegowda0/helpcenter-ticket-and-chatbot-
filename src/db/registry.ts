@@ -366,7 +366,7 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX idx_support_outbox_deliveries_principal
         ON support_outbox_deliveries (principal_id, status, available_at)`,
     ],
-  },,
+  },
   {
     id: "0008_staff_invitations",
     statements: [
