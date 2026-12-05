@@ -348,4 +348,23 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_live_chat_declines_agent ON support_live_chat_declines (agent_principal_id, declined_at)",
     ],
   },
+  {
+    id: "0007_outbox_recipient_delivery",
+    statements: [
+      `CREATE TABLE support_outbox_deliveries (
+        event_id TEXT NOT NULL REFERENCES support_outbox(event_id) ON DELETE RESTRICT,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'delivered', 'dead')),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        available_at TEXT NOT NULL,
+        delivered_at TEXT,
+        last_error TEXT,
+        PRIMARY KEY (event_id, principal_id)
+      )`,
+      `CREATE INDEX idx_support_outbox_deliveries_due
+        ON support_outbox_deliveries (status, available_at, event_id)`,
+      `CREATE INDEX idx_support_outbox_deliveries_principal
+        ON support_outbox_deliveries (principal_id, status, available_at)`,
+    ],
+  },
 ];

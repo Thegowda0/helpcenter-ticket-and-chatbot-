@@ -12,6 +12,8 @@ interface OutboxRow {
 }
 
 interface RecipientRow { principal_id: string; principal_type: string; }
+interface DeliveryRow { principal_id: string; attempts: number; }
+interface DeliverySummary { status: string; count: number; next_at: string | null; }
 
 const MAX_ATTEMPTS = 12;
 const LEASE_SECONDS = 45;
@@ -76,8 +78,7 @@ async function resolveRecipients(
   if (!recipients.success) throw new Error("Could not resolve realtime recipients");
   let list = recipients.results;
   if (visibility !== "public") list = list.filter((recipient) => recipient.principal_type !== "customer");
-  // Waiting live-chat requests must wake the staff inbox even before a
-  // specific agent has been selected. This sends only an opaque refresh event.
+
   if (row.event_type === "live_chat.requested") {
     const staff = await database.prepare(
       `SELECT DISTINCT p.principal_id, p.principal_type
@@ -104,10 +105,52 @@ async function resolveRecipients(
   return { conversationId, recipients: list, visibility };
 }
 
+async function updateEventAfterFanout(
+  database: D1Database,
+  row: OutboxRow,
+  leaseOwner: string,
+  nowIso: string,
+): Promise<"delivered" | "retried" | "dead"> {
+  const result = await database.prepare(
+    `SELECT status, COUNT(*) AS count,
+            MIN(CASE WHEN status = 'pending' THEN available_at END) AS next_at
+       FROM support_outbox_deliveries
+      WHERE event_id = ?
+      GROUP BY status`,
+  ).bind(row.event_id).all<DeliverySummary>();
+  if (!result.success) throw new Error("Could not inspect recipient delivery state");
+  const pending = result.results.find((item) => item.status === "pending");
+  const dead = result.results.find((item) => item.status === "dead");
+  const pendingCount = pending?.count ?? 0;
+  const deadCount = dead?.count ?? 0;
+  if (pendingCount > 0) {
+    const updated = await database.prepare(
+      `UPDATE support_outbox
+          SET status = 'pending', available_at = ?, lease_owner = NULL,
+              lease_expires_at = NULL, last_error = 'One or more recipient deliveries are pending'
+        WHERE event_id = ? AND status = 'processing' AND lease_owner = ?`,
+    ).bind(pending?.next_at ?? nowIso, row.event_id, leaseOwner).run();
+    if (!updated.success) throw new Error("Could not release outbox event for recipient retry");
+    return "retried";
+  }
+  const finalStatus = deadCount > 0 ? "dead" : "delivered";
+  const updated = await database.prepare(
+    `UPDATE support_outbox
+        SET status = ?, delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END,
+            lease_owner = NULL, lease_expires_at = NULL,
+            last_error = CASE WHEN ? = 'dead' THEN 'One or more recipient deliveries exhausted retries' ELSE NULL END
+      WHERE event_id = ? AND status = 'processing' AND lease_owner = ?`,
+  ).bind(finalStatus, finalStatus, nowIso, finalStatus, row.event_id, leaseOwner).run();
+  if (!updated.success) throw new Error("Could not finalize outbox event");
+  return finalStatus;
+}
+
 /**
- * Claims due outbox rows with a short lease, publishes only opaque event metadata,
- * and acknowledges only after every authorized recipient has accepted the event.
- * Message bodies are deliberately never copied into realtime payloads.
+ * Claims an event once, then tracks each authorized principal independently.
+ * Successful recipient deliveries are acknowledged immediately, so a later
+ * recipient failure does not cause already-acknowledged recipients to be sent
+ * again. A crash after Ably accepts a publish but before D1 acknowledgement
+ * remains at-least-once; clients deduplicate using the stable eventId.
  */
 export async function flushSupportOutbox(
   env: Env,
@@ -139,6 +182,16 @@ export async function flushSupportOutbox(
     try {
       const payload = parsePayload(row.payload_json);
       const resolved = await resolveRecipients(database, row, payload);
+      const inserts = resolved.recipients.map((recipient) => database.prepare(
+        `INSERT OR IGNORE INTO support_outbox_deliveries
+          (event_id, principal_id, status, attempts, available_at)
+         VALUES (?, ?, 'pending', 0, ?)`,
+      ).bind(row.event_id, recipient.principal_id, nowIso));
+      if (inserts.length) {
+        const inserted = await database.batch(inserts);
+        if (inserted.some((result) => !result.success)) throw new Error("Could not register recipient deliveries");
+      }
+
       const data: Record<string, unknown> = {
         eventId: row.event_id,
         eventType: row.event_type,
@@ -157,16 +210,42 @@ export async function flushSupportOutbox(
         occurredAt: row.created_at,
         data,
       };
-      const recipients = resolved.recipients;
-      for (const recipient of recipients) {
-        await publishAblyEvent(env, recipient.principal_id, envelope, options.fetcher);
+
+      const due = await database.prepare(
+        `SELECT principal_id, attempts FROM support_outbox_deliveries
+          WHERE event_id = ? AND status = 'pending' AND available_at <= ?
+          ORDER BY principal_id ASC`,
+      ).bind(row.event_id, nowIso).all<DeliveryRow>();
+      if (!due.success) throw new Error("Could not load pending recipient deliveries");
+
+      for (const recipient of due.results) {
+        try {
+          await publishAblyEvent(env, recipient.principal_id, envelope, options.fetcher);
+          const acknowledged = await database.prepare(
+            `UPDATE support_outbox_deliveries
+                SET status = 'delivered', delivered_at = ?, last_error = NULL
+              WHERE event_id = ? AND principal_id = ? AND status = 'pending'`,
+          ).bind(nowIso, row.event_id, recipient.principal_id).run();
+          if (!acknowledged.success) throw new Error("Could not acknowledge recipient delivery");
+        } catch (error) {
+          const message = (error instanceof Error ? error.message : "Unknown Ably delivery error").slice(0, 500);
+          const attempts = recipient.attempts + 1;
+          const terminal = attempts >= MAX_ATTEMPTS;
+          const availableAt = new Date(now.getTime() + outboxRetryDelaySeconds(attempts) * 1000).toISOString();
+          const recorded = await database.prepare(
+            `UPDATE support_outbox_deliveries
+                SET attempts = ?, status = ?, available_at = ?, last_error = ?
+              WHERE event_id = ? AND principal_id = ? AND status = 'pending'`,
+          ).bind(attempts, terminal ? "dead" : "pending", availableAt, message,
+            row.event_id, recipient.principal_id).run();
+          if (!recorded.success) throw new Error("Could not record recipient delivery failure");
+        }
       }
-      await database.prepare(
-        `UPDATE support_outbox SET status = 'delivered', delivered_at = ?, lease_owner = NULL,
-                lease_expires_at = NULL, last_error = NULL
-          WHERE event_id = ? AND status = 'processing' AND lease_owner = ?`,
-      ).bind(nowIso, row.event_id, leaseOwner).run();
-      stats.delivered++;
+
+      const finalState = await updateEventAfterFanout(database, row, leaseOwner, nowIso);
+      if (finalState === "delivered") stats.delivered++;
+      else if (finalState === "dead") stats.dead++;
+      else stats.retried++;
     } catch (error) {
       const message = (error instanceof Error ? error.message : "Unknown realtime publishing error").slice(0, 500);
       const dead = row.attempts >= MAX_ATTEMPTS;

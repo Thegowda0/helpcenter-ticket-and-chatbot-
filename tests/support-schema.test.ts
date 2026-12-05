@@ -13,8 +13,21 @@ describe("support domain migration", () => {
       "0004_agent_presence_timezone",
       "0005_live_chat_queue",
       "0006_live_chat_declines",
+      "0007_outbox_recipient_delivery",
     ]);
     expect(support).toBeDefined();
+  });
+
+  it("adds an idempotent per-recipient outbox delivery ledger", () => {
+    const delivery = migrations.find((migration) => migration.id === "0007_outbox_recipient_delivery");
+    const deliverySql = delivery?.statements.join("\\n") ?? "";
+    expect(delivery).toBeDefined();
+    expect(deliverySql).toContain("PRIMARY KEY (event_id, principal_id)");
+    expect(deliverySql).toContain("status IN ('pending', 'delivered', 'dead')");
+    expect(deliverySql).toContain("available_at TEXT NOT NULL");
+    expect(deliverySql).toContain("delivered_at TEXT");
+    expect(deliverySql).toContain("last_error TEXT");
+    expect(deliverySql).not.toMatch(/\\b(DROP TABLE|DELETE FROM)\\b/i);
   });
 
   it("creates the complete first-pass support domain", () => {
