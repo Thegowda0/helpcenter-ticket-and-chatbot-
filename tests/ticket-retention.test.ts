@@ -69,7 +69,7 @@ describe("purge eligibility guard", () => {
     await database.prepare(`INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,last_activity_at,created_at,updated_at,retention_hold_at,retention_hold_by_principal_id,retention_hold_reason)
       VALUES ('held','HC-2026-000001','customer-1','Held','archived',?,?,?,?,'admin-1','Legal review'),
              ('eligible','HC-2026-000002','customer-1','Eligible','archived',?,?,?,NULL,NULL,NULL),
-             ('active','HC-2026-000003','customer-1','Active','active',?,?,?,NULL,NULL,NULL)`).bind(at,at,at,at,at,at,at,at,at).run();
+             ('active','HC-2026-000003','customer-1','Active','active',?,?,?,NULL,NULL,NULL)`).bind(at,at,at,at,at,at,at,at,at,at).run();
     const {listPurgeEligibleSupportTicketIds}=await import("../src/support/ticket-retention");
     expect(await listPurgeEligibleSupportTicketIds(d1,"2026-12-05T00:00:00.000Z")).toEqual(["eligible"]);
   });
