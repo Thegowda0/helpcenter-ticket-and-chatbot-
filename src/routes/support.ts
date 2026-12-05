@@ -8,6 +8,7 @@ import { appendSupportMessage } from "../support/messages";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { readAgentPresence, updateAgentPresence } from "../support/agent-presence";
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
+import { endLiveChat } from "../support/live-chat-lifecycle";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -260,10 +261,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       if (!accepted) throw new HttpError(409, "live_chat_already_claimed", "Another agent has already accepted this live chat.");
       return jsonResponse({ data: accepted });
     }
-    const elevated = context.roles.some(role => role === "supervisor" || role === "admin") ? 1 : 0;
-    const ended = await database.prepare("UPDATE support_live_chat_requests SET status = 'ended', ended_at = ?, updated_at = ? WHERE live_chat_id = ? AND status = 'accepted' AND (assigned_agent_principal_id = ? OR ? = 1)").bind(now, now, liveChatId, context.principalId, elevated).run();
-    if (!ended.success || (ended.meta.changes ?? 0) !== 1) throw new HttpError(409, "live_chat_not_endable", "The live chat is not active or is assigned to another agent.");
-    return jsonResponse({ data: { liveChatId, status: "ended", endedAt: now } });
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+    const result = await endLiveChat(database, { liveChatId, actorPrincipalId: context.principalId, canEndAny: elevated }, new Date(now));
+    return jsonResponse({ data: result });
   }
 
   if (presenceMatch && (request.method === "GET" || request.method === "PUT")) {

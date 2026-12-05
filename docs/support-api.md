@@ -92,3 +92,8 @@ The static agent ticket workspace is available at `/agent.html`. It consumes the
 - The assigned agent or supervisor/admin can end a chat with `POST /v1/live-chats/{liveChatId}/end`.
 - Messages use the shared conversation message API. A live chat is not a ticket; conversion to a ticket must be explicit.
 - New requests are automatically offered to an effectively available agent, preferring the lowest active-chat workload and then the longest time since their previous assignment. The initial concurrency cap is three active chats per agent; if no eligible agent is available or all are at capacity, the request remains waiting for manual acceptance. The assignment is conditional and writes the participant, audit event and outbox notification in the same D1 batch. Per-agent decline, queue timeouts, customer-side live-chat UI, and Ably/push delivery remain pending.
+
+
+## Live-chat lifecycle
+
+POST /v1/live-chats/{liveChatId}/end ends an accepted chat for its assigned agent, or for a supervisor/admin. The operation atomically marks the live-chat request as ended, closes the human conversation (preventing further messages), marks the assigned agent's participant record as left, and records both an audit event and a live_chat.ended outbox event. Repeated end attempts are rejected with 409 live_chat_not_endable; they do not create duplicate lifecycle events.

@@ -1,0 +1,23 @@
+import { HttpError } from "../http/errors";
+
+export async function endLiveChat(
+  database: D1Database,
+  input: { liveChatId: string; actorPrincipalId: string; canEndAny: boolean },
+  now = new Date(),
+): Promise<{ liveChatId: string; status: "ended"; endedAt: string }> {
+  const endedAt = now.toISOString();
+  const results = await database.batch([
+    database.prepare("UPDATE support_live_chat_requests SET status = 'ended', ended_at = ?, updated_at = ? WHERE live_chat_id = ? AND status = 'accepted' AND (assigned_agent_principal_id = ? OR ? = 1)").bind(endedAt, endedAt, input.liveChatId, input.actorPrincipalId, input.canEndAny ? 1 : 0),
+    database.prepare("UPDATE support_conversations SET status = 'closed', updated_at = ? WHERE conversation_id = (SELECT conversation_id FROM support_live_chat_requests WHERE live_chat_id = ? AND status = 'ended' AND ended_at = ?) AND status IN ('active', 'paused')").bind(endedAt, input.liveChatId, endedAt),
+    database.prepare("UPDATE support_conversation_participants SET left_at = ? WHERE conversation_id = (SELECT conversation_id FROM support_live_chat_requests WHERE live_chat_id = ? AND status = 'ended' AND ended_at = ?) AND principal_id = (SELECT assigned_agent_principal_id FROM support_live_chat_requests WHERE live_chat_id = ?) AND left_at IS NULL").bind(endedAt, input.liveChatId, endedAt, input.liveChatId),
+    database.prepare("INSERT INTO support_audit_events (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, created_at) SELECT ?, ?, 'live_chat', ?, 'live_chat.ended', ?, ? WHERE EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id = ? AND status = 'ended' AND ended_at = ?)").bind(crypto.randomUUID(), input.actorPrincipalId, input.liveChatId, JSON.stringify({ live_chat_id: input.liveChatId }), endedAt, input.liveChatId, endedAt),
+    database.prepare("INSERT INTO support_outbox (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at) SELECT ?, 'conversation', conversation_id, 'live_chat.ended', ?, ?, 'pending', 0, ?, ? FROM support_live_chat_requests WHERE live_chat_id = ? AND status = 'ended' AND ended_at = ?").bind(crypto.randomUUID(), "live_chat.ended:" + input.liveChatId, JSON.stringify({ live_chat_id: input.liveChatId, ended_by_principal_id: input.actorPrincipalId }), endedAt, endedAt, input.liveChatId, endedAt),
+  ]);
+  if (results.some((result) => !result.success)) {
+    throw new HttpError(503, "live_chat_end_failed", "The live chat could not be closed completely.");
+  }
+  if ((results[0].meta.changes ?? 0) !== 1) {
+    throw new HttpError(409, "live_chat_not_endable", "The live chat is not active or is assigned to another agent.");
+  }
+  return { liveChatId: input.liveChatId, status: "ended", endedAt };
+}
