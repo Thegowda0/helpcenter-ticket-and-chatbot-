@@ -97,7 +97,7 @@ if (process.env.CLAMD_INTEGRATION === "1") {
 
   test("real clamd rejects the standard EICAR antivirus test signature", async () => {
     const options = { host: process.env.CLAMD_HOST ?? "127.0.0.1", port: Number(process.env.CLAMD_PORT ?? 3310), timeoutMs: 30000 };
-    const eicar = Buffer.from("X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
+    const eicar = Buffer.from("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
     assert.equal(await scanWithClamd(eicar, options), "rejected");
   });
 }
