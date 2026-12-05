@@ -1,0 +1,45 @@
+import { describe,expect,it,vi } from "vitest";
+import { migrations } from "../src/db/registry";
+import { applyMigrations } from "../src/db/migrations";
+import { uploadSupportAttachment,purgeExpiredStagedAttachments } from "../src/support/attachments";
+import type { Env } from "../src/env";
+import { SQLiteD1 } from "./sqlite-d1";
+
+describe("private support attachments",()=>{
+ it("validates file signatures and stores a private staged R2 object",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  const objects=new Map<string,Uint8Array>();
+  const bucket={put:vi.fn(async(key:string,value:Uint8Array)=>{objects.set(key,value);}),delete:vi.fn(async(key:string)=>{objects.delete(key);})};
+  const env={DB:db,SUPPORT_ATTACHMENTS:bucket} as unknown as Env;
+  const png=new File([Uint8Array.from([137,80,78,71,13,10,26,10,0])],"../../invoice.png",{type:"image/png"});
+  const uploaded=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:png},new Date(at));
+  expect(uploaded.fileName).toBe(".._.._invoice.png");
+  expect(uploaded.byteSize).toBe(9);
+  expect(bucket.put).toHaveBeenCalledOnce();
+  const row=await sqlite.prepare("SELECT status,scan_status,object_key FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{status:string;scan_status:string;object_key:string}>();
+  expect(row?.status).toBe("staged");
+  expect(row?.scan_status).toBe("clean");
+  await expect(uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File(["<svg/>"],"bad.svg",{type:"image/svg+xml"})},new Date(at))).rejects.toMatchObject({status:415});
+  sqlite.close();
+ });
+ it("deletes expired staged R2 objects without touching attached records",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  const objects=new Map<string,Uint8Array>();
+  const bucket={put:vi.fn(async(key:string,value:Uint8Array)=>{objects.set(key,value);}),delete:vi.fn(async(key:string)=>{objects.delete(key);})};
+  const env={DB:db,SUPPORT_ATTACHMENTS:bucket} as unknown as Env;
+  const png=new File([Uint8Array.from([137,80,78,71,13,10,26,10,0])],"proof.png",{type:"image/png"});
+  const uploaded=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:png},new Date(at));
+  const result=await purgeExpiredStagedAttachments(env,new Date("2026-12-07T13:00:00.000Z"));
+  expect(result.deleted).toBe(1);
+  expect(objects.size).toBe(0);
+  const row=await sqlite.prepare("SELECT status FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{status:string}>();
+  expect(row?.status).toBe("deleted");
+  sqlite.close();
+ });
+});
