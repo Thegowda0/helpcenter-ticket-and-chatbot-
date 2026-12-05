@@ -13,7 +13,9 @@ export async function upsertPushSubscription(database: D1Database, principalId: 
   if (typeof input.endpoint !== "string" || input.endpoint.length > MAX_ENDPOINT_LENGTH) throw new HttpError(400, "invalid_push_endpoint", "The browser push endpoint is invalid.");
   let endpoint: URL;
   try { endpoint = new URL(input.endpoint); } catch { throw new HttpError(400, "invalid_push_endpoint", "The browser push endpoint is invalid."); }
-  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || !validKey(input.p256dh, 80, 100) || !validKey(input.auth, 16, 64)) {
+  const host = endpoint.hostname.toLowerCase();
+  const privateHost = host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith("[");
+  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || privateHost || !validKey(input.p256dh, 80, 100) || !validKey(input.auth, 16, 64)) {
     throw new HttpError(400, "invalid_push_subscription", "The browser push subscription is invalid.");
   }
   const expirationTime = typeof input.expirationTime === "number" && Number.isFinite(input.expirationTime) ? Math.trunc(input.expirationTime) : null;

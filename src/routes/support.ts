@@ -771,11 +771,13 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: { enabled: Boolean(env.WEB_PUSH_VAPID_PUBLIC_KEY), publicKey: env.WEB_PUSH_VAPID_PUBLIC_KEY ?? null } }, { headers: { "Cache-Control": "no-store" } });
   }
   if (pushSubscriptions && request.method === "POST") {
+    requireAnyRole(context as never, ["customer", "agent", "supervisor", "admin"]);
     const body = await readJson<{ endpoint?: string; keys?: { p256dh?: string; auth?: string }; expirationTime?: number | null }>(request, 8192);
     const data = await upsertPushSubscription(database, context.principalId, { endpoint: body.endpoint, p256dh: body.keys?.p256dh, auth: body.keys?.auth, expirationTime: body.expirationTime, userAgent: request.headers.get("user-agent") });
     return jsonResponse({ data }, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
   if (pushSubscriptions && request.method === "DELETE") {
+    requireAnyRole(context as never, ["customer", "agent", "supervisor", "admin"]);
     const body = await readJson<{ endpoint?: string }>(request, 4096);
     if (!body.endpoint) throw new HttpError(400, "push_endpoint_required", "A push subscription endpoint is required.");
     const data = await revokePushSubscription(database, context.principalId, body.endpoint);
