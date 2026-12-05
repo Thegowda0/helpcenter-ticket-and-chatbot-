@@ -54,3 +54,39 @@ export async function listPurgeEligibleSupportTicketIds(database: D1Database, cu
   if (!rows.success) throw new HttpError(503,"retention_eligibility_unavailable","Retention eligibility could not be checked.");
   return rows.results.map(row=>row.ticketId);
 }
+
+
+export interface RetentionHoldListInput {
+  status?: string; search?: string; before?: string | null; beforeId?: string | null; limit?: number;
+}
+
+/** Lists active preservation holds for the restricted supervisor/admin review screen. */
+export async function listSupportTicketRetentionHolds(database: D1Database, input: RetentionHoldListInput = {}) {
+  const status = input.status ?? "all";
+  if (!["all", "archived", "non_archived"].includes(status)) throw new HttpError(400, "invalid_retention_status", "The retention status filter is invalid.");
+  const search = (input.search ?? "").trim().slice(0, 100);
+  const limit = Math.max(1, Math.min(100, Math.trunc(input.limit ?? 25)));
+  const before = input.before ?? null;
+  const beforeId = input.beforeId ?? null;
+  if ((before && !beforeId) || (!before && beforeId) || (before && !Number.isFinite(Date.parse(before)))) {
+    throw new HttpError(400, "invalid_retention_cursor", "The retention pagination cursor is invalid.");
+  }
+  const rows = await database.prepare(
+    `SELECT t.ticket_id AS ticketId, t.ticket_number AS ticketNumber, t.subject, t.status,
+            t.retention_hold_at AS holdAt, t.retention_hold_reason AS reason,
+            p.display_name AS placedBy, t.updated_at AS updatedAt
+       FROM support_tickets t
+       LEFT JOIN support_principals p ON p.principal_id=t.retention_hold_by_principal_id
+      WHERE t.retention_hold_at IS NOT NULL
+        AND (?='all' OR (?='archived' AND t.status='archived') OR (?='non_archived' AND t.status<>'archived'))
+        AND (?='' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%' OR t.retention_hold_reason LIKE '%' || ? || '%')
+        AND (? IS NULL OR t.retention_hold_at < ? OR (t.retention_hold_at=? AND t.ticket_id < ?))
+      ORDER BY t.retention_hold_at DESC, t.ticket_id DESC LIMIT ?`,
+  ).bind(status,status,status,search,search,search,search,before,before,before,beforeId,limit+1)
+    .all<{ticketId:string;ticketNumber:string;subject:string;status:string;holdAt:string;reason:string|null;placedBy:string|null;updatedAt:string}>();
+  if (!rows.success) throw new HttpError(503,"retention_holds_unavailable","Retention holds could not be loaded.");
+  const hasMore=rows.results.length>limit;
+  const items=rows.results.slice(0,limit);
+  const last=items.at(-1);
+  return {items,hasMore,nextCursor:hasMore&&last?{before:last.holdAt,beforeId:last.ticketId}:null};
+}

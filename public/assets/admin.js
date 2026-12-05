@@ -5,6 +5,7 @@ const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let refreshTimer=null,toastTimer=null,loading=false;
+let retentionCursor=null,retentionLoading=false;
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2800);}
 function date(value){if(!value)return "—";const d=new Date(value);return Number.isNaN(d.getTime())?"—":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});}
 function age(value){if(!value)return "—";const ms=Date.now()-new Date(value).getTime();if(!Number.isFinite(ms)||ms<0)return date(value);const mins=Math.floor(ms/60000);if(mins<60)return mins+" min";const hours=Math.floor(mins/60);if(hours<48)return hours+" hr "+(mins%60)+" min";return Math.floor(hours/24)+" days";}
@@ -42,8 +43,28 @@ async function refreshInvitations(){
  $("invitationRows").innerHTML=items.length?items.map(item=>'<tr><td class="event">'+esc(item.email)+'</td><td>'+esc(item.displayName)+'</td><td>'+esc(item.role)+'</td><td><span class="presence-pill '+(item.status==="pending"?"effective-on":"manual-off")+'">'+esc(item.status)+'</span></td><td>'+esc(new Date(Number(item.expiresAt)*1000).toLocaleString())+'</td><td>'+(item.status==="pending"?'<button type="button" class="replay" data-revoke-invite="'+esc(item.invitationId)+'">Revoke</button>':'—')+'</td></tr>').join(""):'<tr><td colspan="6" class="empty">No staff invitations yet.</td></tr>';
 }
 
-async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refreshRetentionHolds(append){
+ if(retentionLoading)return;retentionLoading=true;
+ const params=new URLSearchParams({status:$("retentionStatus").value,search:$("retentionSearch").value.trim(),limit:"25"});
+ if(append&&retentionCursor){params.set("before",retentionCursor.before);params.set("beforeId",retentionCursor.beforeId);}
+ try{
+  const data=await api("/v1/admin/tickets/retention-holds?"+params.toString());
+  const items=Array.isArray(data.items)?data.items:[];
+  const current=append?Number($("retentionCount").dataset.total||0):0;
+  const total=current+items.length;$("retentionCount").dataset.total=String(total);$("retentionCount").textContent=total+" held tickets";
+  const rowHtml=items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.ticketId)+'</small></td><td>'+esc(item.subject)+'</td><td>'+esc(item.status)+'</td><td>'+esc(date(item.holdAt))+'</td><td>'+esc(item.placedBy||"Unknown")+'</td><td class="retention-reason">'+esc(item.reason||"No reason recorded")+'</td></tr>').join("");
+  if(!append)$("retentionRows").innerHTML=rowHtml||'<tr><td colspan="6" class="empty">No active retention holds match these filters.</td></tr>';
+  else if(rowHtml)$("retentionRows").insertAdjacentHTML("beforeend",rowHtml);
+  retentionCursor=data.nextCursor||null;$("retentionMore").hidden=!retentionCursor;
+  $("retentionPage").textContent=total+" shown"+(retentionCursor?" · more available":" · all results loaded");
+ }catch(error){if(!append)$("retentionRows").innerHTML='<tr><td colspan="6" class="empty">'+esc(error.message)+'</td></tr>';$("retentionMore").hidden=true;$("retentionPage").textContent="Unable to load holds";}
+ finally{retentionLoading=false;}
+}
+async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refresh").addEventListener("click",()=>refresh(false));
+$("retentionFilter").addEventListener("click",()=>{retentionCursor=null;$("retentionCount").dataset.total="0";refreshRetentionHolds(false);});
+$("retentionSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){$("retentionFilter").click();}});
+$("retentionMore").addEventListener("click",()=>refreshRetentionHolds(true));
 
 $("inviteForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("createInvite");button.disabled=true;$("inviteResult").hidden=true;try{const result=await api("/v1/admin/invitations",{method:"POST",body:JSON.stringify({email:$("inviteEmail").value,displayName:$("inviteName").value,role:$("inviteRole").value})});const link=new URL(result.activationPath,window.location.origin).toString();$("inviteLink").textContent=link;$("inviteResult").hidden=false;$("inviteEmail").value="";$("inviteName").value="";toast("Invitation created. Copy the link now.");await refreshInvitations();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("copyInvite").addEventListener("click",async()=>{const value=$("inviteLink").textContent;try{await navigator.clipboard.writeText(value);toast("Activation link copied.");}catch{toast("Copy is unavailable. Select and copy the link manually.");}});

@@ -82,3 +82,26 @@ describe("purge eligibility guard", () => {
     await expect(listPurgeEligibleSupportTicketIds(d1,"not-a-date")).rejects.toMatchObject({status:400,code:"invalid_retention_cutoff"});
   });
 });
+
+
+describe("retention hold review list", () => {
+  let database: SQLiteD1 | undefined;
+  afterEach(() => database?.close());
+  it("returns only active holds and supports search and status filtering", async () => {
+    database=new SQLiteD1();const d1=database as unknown as D1Database;
+    await applyMigrations(d1,migrations);
+    const at="2026-12-01T00:00:00.000Z";
+    await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?),('admin-1','admin','active','Admin',?,?)").bind(at,at,at,at).run();
+    await database.prepare(`INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,last_activity_at,created_at,updated_at,retention_hold_at,retention_hold_by_principal_id,retention_hold_reason)
+      VALUES ('held-a','HC-2026-000001','customer-1','Refund dispute','archived',?,?,?,?,'admin-1','Legal review'),
+             ('held-b','HC-2026-000002','customer-1','Delivery complaint','closed',?,?,?,?,'admin-1','Customer escalation'),
+             ('free','HC-2026-000003','customer-1','No hold','archived',?,?,?,NULL,NULL,NULL)`).bind(at,at,at,at,at,at,at,at,at,at,at).run();
+    const {listSupportTicketRetentionHolds}=await import("../src/support/ticket-retention");
+    const all=await listSupportTicketRetentionHolds(d1,{limit:1});
+    expect(all.items).toHaveLength(1);expect(all.hasMore).toBe(true);expect(all.items[0].reason).toBe("Customer escalation");
+    const archived=await listSupportTicketRetentionHolds(d1,{status:"archived"});
+    expect(archived.items.map(x=>x.ticketId)).toEqual(["held-a"]);
+    const searched=await listSupportTicketRetentionHolds(d1,{search:"Refund"});
+    expect(searched.items.map(x=>x.ticketId)).toEqual(["held-a"]);
+  });
+});
