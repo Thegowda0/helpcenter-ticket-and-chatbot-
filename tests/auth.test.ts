@@ -81,7 +81,7 @@ describe("atomic support session and device push revocation", () => {
         return {
           bind(...values: unknown[]) {
             return { sql, values };
-          };
+          }
         };
       },
       async batch(statements: Array<{ sql: string; values: unknown[] }>) {
