@@ -39,7 +39,9 @@ describe("live-chat transfer integrity", () => {
     const participants = await database!.prepare("SELECT principal_id AS principalId,left_at AS leftAt FROM support_conversation_participants WHERE conversation_id='conversation-1' ORDER BY principal_id").all<{principalId:string;leftAt:string|null}>();
     expect(participants.results).toEqual([{principalId:"agent-a",leftAt:at},{principalId:"agent-b",leftAt:null}]);
     const history = await database!.prepare("SELECT agent_principal_id AS agent,ended_at AS endedAt FROM support_live_chat_assignments ORDER BY agent_principal_id").all<{agent:string;endedAt:string|null}>();
-    expect(history.results).toEqual([{agent:"agent-a",endedAt:at},{agent:"agent-b",endedAt:null}]);
+    expect(history.results).toHaveLength(2);
+    expect(history.results.find(row => row.agent === "agent-a")?.endedAt).toBe(at);
+    expect(history.results.find(row => row.agent === "agent-b")?.endedAt).toBeNull();
     const audit = await database!.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE action='live_chat.transferred'").first<{total:number}>();
     const outbox = await database!.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE event_type='live_chat.transferred'").first<{total:number}>();
     expect(Number(audit?.total)).toBe(1);
