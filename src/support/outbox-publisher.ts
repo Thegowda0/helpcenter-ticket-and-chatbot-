@@ -55,7 +55,18 @@ async function resolveRecipients(
      ) AS conversationId`,
   ).bind(row.aggregate_type === "ticket" ? row.aggregate_id : "", row.aggregate_type === "conversation" ? row.aggregate_id : "", String(payload.conversation_id ?? "")).first<{ conversationId: string | null }>();
   const conversationId = conversation?.conversationId ?? null;
-  if (!conversationId) return { conversationId: null, recipients: [], visibility: "public" };
+  if (!conversationId) {
+    if (row.event_type === "ticket.sla_escalated" || row.event_type === "ticket.sla_escalation_level") {
+      const roles = row.event_type === "ticket.sla_escalated" ? ["supervisor","admin"] :
+        (Array.isArray(payload.recipient_roles) ? payload.recipient_roles.filter((role): role is string => ["agent","supervisor","admin"].includes(String(role))) : []);
+      if (!roles.length) return { conversationId: null, recipients: [], visibility: "public" };
+      const placeholders = roles.map(() => "?").join(",");
+      const staff = await database.prepare(`SELECT DISTINCT p.principal_id,p.principal_type FROM support_principals p JOIN principal_roles pr ON pr.principal_id=p.principal_id WHERE p.status='active' AND pr.revoked_at IS NULL AND pr.role IN (${placeholders})`).bind(...roles).all<RecipientRow>();
+      if (!staff.success) throw new Error("Could not resolve SLA escalation recipients");
+      return { conversationId: null, recipients: staff.results, visibility: "internal" };
+    }
+    return { conversationId: null, recipients: [], visibility: "public" };
+  }
 
   let visibility = "public";
   const messageId = typeof payload.message_id === "string" ? payload.message_id : null;

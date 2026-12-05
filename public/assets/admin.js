@@ -105,11 +105,17 @@ async function refreshSlaEscalationPolicy(){
  try{const data=await api("/v1/admin/tickets/sla-escalation-policy");$("slaEscalationEnabled").checked=!!data.enabled;$("slaEscalationWarning").value=Number(data.warningMinutes||30);$("slaEscalationOnBreach").checked=!!data.notifyOnBreach;$("slaEscalationLevels").value=(data.levels||[]).map(level=>level.afterMinutes+":"+level.roles.join(",")).join("\n");$("slaEscalationMeta").textContent="Policy v"+Number(data.version||1)+" · Updated "+date(data.updatedAt)+". Changes apply to future scheduled scans.";
  }catch(error){$("slaEscalationMeta").textContent=error.message;}
 }
+function deliverySummary(item){
+ const count=Number(item.recipientCount||0),delivered=Number(item.deliveredCount||0),pending=Number(item.pendingCount||0),retrying=Number(item.retryingCount||0),failed=Number(item.failedCount||0);
+ if(!count)return item.outboxStatus==="dead"?"Event failed":item.outboxStatus==="delivered"?"Delivered (no active recipients)":"Queued · recipient resolution pending";
+ const parts=[];if(delivered)parts.push(delivered+" delivered");if(pending)parts.push(pending+" pending");if(retrying)parts.push(retrying+" retrying");if(failed)parts.push(failed+" failed");
+ return esc(parts.join(" · ")||item.outboxStatus||"Pending")+(item.lastError?"<br><small title=\""+esc(item.lastError)+"\">Latest error: "+esc(item.lastError.slice(0,90))+"</small>":"");
+}
 async function refreshSlaEscalations(){
  const params=new URLSearchParams({search:$("slaEscalationSearch").value.trim(),limit:"100"});
  try{const data=await api("/v1/admin/tickets/sla-escalations?"+params.toString());const items=Array.isArray(data.items)?data.items:[];
  $("slaEscalationCount").textContent=items.length+" shown";
- $("slaEscalationRows").innerHTML=items.length?items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.subject)+'</small></td><td>'+(item.metric==="first_response"?"First response":"Resolution")+'</td><td>'+esc(item.stage==="due_soon"?"Due soon":"Breached")+'</td><td>'+esc(date(item.dueAt))+'</td><td>'+esc(date(item.triggeredAt))+'</td><td>'+esc(item.assignedAgentName||"Unassigned")+'</td><td>'+esc(item.notificationStatus||"Pending")+'</td></tr>').join(""):'<tr><td colspan="7" class="empty">No SLA escalations recorded.</td></tr>';
+ $("slaEscalationRows").innerHTML=items.length?items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.subject)+'</small></td><td>'+(item.metric==="first_response"?"First response":"Resolution")+'</td><td>'+esc(item.stage==="due_soon"?"Due soon":"Breached")+'</td><td>'+esc(date(item.dueAt))+'</td><td>'+esc(date(item.triggeredAt))+'</td><td>'+esc(item.assignedAgentName||"Unassigned")+'</td><td>'+deliverySummary(item)+'</td><td>'+((item.followUpLevels||[]).map(level=>"L"+level.level+" · "+deliverySummary(level)).join("<br>")||"No follow-ups yet")+'</td></tr>').join(""):'<tr><td colspan="8" class="empty">No SLA escalations recorded.</td></tr>';
  }catch(error){$("slaEscalationRows").innerHTML='<tr><td colspan="7" class="empty">'+esc(error.message)+'</td></tr>';}
 }
 async function refreshQualityReviews(){
