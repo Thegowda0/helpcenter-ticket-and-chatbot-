@@ -19,7 +19,7 @@ function deliver(event,id){
  if((document.hidden||!document.hasFocus())&&"Notification"in window&&Notification.permission==="granted"){
   const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):type==="live_chat.accepted"?"A support agent has connected":"HelpCenter update";
   const body=type==="message.created"?"A new message has arrived in your support conversation.":type==="live_chat.accepted"?"A support agent has joined your live chat.":"A support update needs your attention.";
-  const show=()=>{try{new Notification(title,{body,tag:id||type,renotify:false});}catch{}};
+  const show=async()=>{try{if("serviceWorker"in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification(title,{body,tag:id||type,renotify:false,data:{url:bootstrap.principalType==="customer"?"/":"/agent.html"}});}else new Notification(title,{body,tag:id||type,renotify:false});}catch{}};
   if("serviceWorker"in navigator&&"PushManager"in window)navigator.serviceWorker.ready.then(reg=>reg.pushManager.getSubscription()).then(sub=>{if(!sub)show();}).catch(show);else show();
  }
 }
