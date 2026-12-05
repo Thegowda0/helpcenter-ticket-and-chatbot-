@@ -54,7 +54,7 @@ describe("migration manifest exporter safety",()=>{
     const connection={query:vi.fn(async(sql)=>{
       if(sql.includes("INFORMATION_SCHEMA.TABLES"))return [[{engine:"InnoDB"}],[]];
       if(sql.startsWith("SELECT 0 AS value"))return [[{value:0}],[]];
-      if(sql.includes("FROM "+String.fromCharCode(96)+"wp_"))return [[{sourceId:"42",f0:"open",f1:"2026-12-06 12:30:00"}],[]];
+      if(sql.includes("FROM "+String.fromCharCode(96)+"wp_"))return [[{sourceId:"42",f0:"2026-12-06 12:30:00",f1:"open"}],[]];
       throw new Error("Unexpected query");
     })};
     const manifest=await exportMysqlManifest({profile,connection,attachments,now:()=>new Date("2026-12-06T12:31:00Z")});
@@ -67,7 +67,7 @@ describe("migration manifest exporter safety",()=>{
   it("exports D1 entity mappings, invariants and migration IDs in one read batch",async()=>{
     const profile=makeProfile();
     const responseRows=[
-      ...ENTITY_KEYS.map(()=>({success:true,results:[{sourceId:"42",f0:"open",f1:"2026-12-06 12:30:00"}]})),
+      ...ENTITY_KEYS.map(()=>({success:true,results:[{sourceId:"42",f0:"2026-12-06 12:30:00",f1:"open"}]})),
       ...INVARIANT_KEYS.map(()=>({success:true,results:[{value:0}]})),
       {success:true,results:[{id:"0001_identity_core"},{id:"0002_auth_sessions"}]},
     ];
