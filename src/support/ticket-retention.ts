@@ -40,3 +40,17 @@ export async function setSupportTicketRetentionHold(
   if (!updated) throw new HttpError(404,"ticket_not_found","The ticket was not found.");
   return {ticketId:input.ticketId,onHold:!!updated.holdAt,holdAt:updated.holdAt,reason:updated.reason};
 }
+
+
+/** Shared eligibility gate for future purge workers; returns IDs only and never deletes. */
+export async function listPurgeEligibleSupportTicketIds(database: D1Database, cutoff: string, limit = 100): Promise<string[]> {
+  if (!Number.isFinite(Date.parse(cutoff))) throw new HttpError(400, "invalid_retention_cutoff", "A valid retention cutoff is required.");
+  const boundedLimit = Math.max(1, Math.min(500, Math.trunc(limit)));
+  const rows = await database.prepare(
+    `SELECT ticket_id AS ticketId FROM support_tickets
+      WHERE status='archived' AND updated_at < ? AND retention_hold_at IS NULL
+      ORDER BY updated_at ASC, ticket_id ASC LIMIT ?`,
+  ).bind(cutoff,boundedLimit).all<{ticketId:string}>();
+  if (!rows.success) throw new HttpError(503,"retention_eligibility_unavailable","Retention eligibility could not be checked.");
+  return rows.results.map(row=>row.ticketId);
+}

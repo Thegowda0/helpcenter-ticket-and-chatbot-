@@ -119,6 +119,7 @@ async function listTickets(
   const rows = await database.prepare(
     `SELECT t.ticket_id AS ticketId, t.ticket_number AS ticketNumber,
             t.subject, t.status, t.priority,
+            t.retention_hold_at AS retentionHoldAt, t.retention_hold_reason AS retentionHoldReason,
             t.assigned_agent_name_snapshot AS assignedAgentName,
             t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
             t.unread_customer_count AS unreadCustomerCount,
@@ -150,6 +151,7 @@ async function listTickets(
     before, before, before, beforeId, limit + 1,
   ).all<{
     ticketId: string; ticketNumber: string; subject: string; status: string; priority: string;
+    retentionHoldAt: string | null; retentionHoldReason: string | null;
     assignedAgentName: string | null; lastActivityAt: string; createdAt: string;
     unreadCustomerCount: number; unreadAgentCount: number; latestMessage: string | null;
   }>();

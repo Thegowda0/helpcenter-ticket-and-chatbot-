@@ -54,3 +54,31 @@ describe("ticket retention holds", () => {
     expect(Number((await database!.prepare("SELECT COUNT(*) AS n FROM support_audit_events WHERE target_id='ticket-1'").first<{n:number}>())?.n)).toBe(1);
   });
 });
+
+
+describe("purge eligibility guard", () => {
+  let database: SQLiteD1 | undefined;
+  afterEach(() => database?.close());
+
+  it("excludes held and non-archived tickets from purge eligibility", async () => {
+    database = new SQLiteD1();
+    const d1 = database as unknown as D1Database;
+    await applyMigrations(d1, migrations);
+    const at = "2026-12-01T00:00:00.000Z";
+    await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?),('admin-1','admin','active','Admin',?,?)").bind(at,at,at,at).run();
+    await database.prepare(`INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,last_activity_at,created_at,updated_at,retention_hold_at,retention_hold_by_principal_id,retention_hold_reason)
+      VALUES ('held','HC-2026-000001','customer-1','Held','archived',?,?,?,?,'admin-1','Legal review'),
+             ('eligible','HC-2026-000002','customer-1','Eligible','archived',?,?,?,NULL,NULL,NULL),
+             ('active','HC-2026-000003','customer-1','Active','active',?,?,?,NULL,NULL,NULL)`).bind(at,at,at,at,at,at,at,at,at).run();
+    const {listPurgeEligibleSupportTicketIds}=await import("../src/support/ticket-retention");
+    expect(await listPurgeEligibleSupportTicketIds(d1,"2026-12-05T00:00:00.000Z")).toEqual(["eligible"]);
+  });
+
+  it("rejects invalid retention cutoffs", async () => {
+    database = new SQLiteD1();
+    const d1 = database as unknown as D1Database;
+    await applyMigrations(d1, migrations);
+    const {listPurgeEligibleSupportTicketIds}=await import("../src/support/ticket-retention");
+    await expect(listPurgeEligibleSupportTicketIds(d1,"not-a-date")).rejects.toMatchObject({status:400,code:"invalid_retention_cutoff"});
+  });
+});
