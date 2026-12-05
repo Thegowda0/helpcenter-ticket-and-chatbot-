@@ -19,7 +19,17 @@ function render(data){
  $("deadRows").innerHTML=dead.length?dead.map(item=>'<tr><td class="event">'+esc(item.eventId)+'</td><td>'+esc(item.eventType)+'</td><td>'+esc(item.aggregateType)+'<br><small>'+esc(item.aggregateId)+'</small></td><td>'+esc(item.attempts)+'</td><td>'+esc(item.deadRecipients||0)+'</td><td>'+esc(date(item.createdAt))+'</td><td class="error-cell">'+esc(item.lastError||"No error detail")+'</td><td><button class="replay" type="button" data-replay="'+esc(item.eventId)+'">Replay</button></td></tr>').join(""):'<tr><td colspan="8" class="empty">No dead-letter events. The queue is clear.</td></tr>';
  $("updated").textContent="Updated "+new Date().toLocaleTimeString();
 }
-async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);$("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+
+async function refreshAgents(){
+ const data=await api("/v1/admin/agents/presence");
+ const agents=Array.isArray(data.items)?data.items:[];
+ $("agentCount").textContent=agents.length+" agents";
+ $("agentRows").innerHTML=agents.length?agents.map(agent=>{
+  const schedule=agent.dailyAvailableFrom&&agent.dailyAvailableUntil?agent.dailyAvailableFrom+"–"+agent.dailyAvailableUntil+" ("+agent.timezone+")":"No daily restriction";
+  return '<tr><td class="event">'+esc(agent.displayName)+'<br><small>'+esc(agent.principalId)+'</small></td><td>'+esc((agent.roles||[]).join(", "))+'</td><td><span class="presence-pill '+(agent.isAvailable?"manual-on":"manual-off")+'">'+(agent.isAvailable?"On":"Off")+'</span></td><td><span class="presence-pill '+(agent.effectiveAvailable?"effective-on":"effective-off")+'">'+(agent.effectiveAvailable?"Available":"Not routable")+'</span></td><td>'+esc(schedule)+'</td><td>'+esc(agent.activeLiveChats)+'</td><td>'+esc(agent.openTickets)+'</td><td>'+esc(date(agent.updatedAt||agent.lastSeenAt))+'</td></tr>';
+ }).join(""):'<tr><td colspan="8" class="empty">No active support agents found.</td></tr>';
+}
+async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAgents();$("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refresh").addEventListener("click",()=>refresh(false));
 $("deadRows").addEventListener("click",async event=>{const button=event.target.closest("[data-replay]");if(!button||button.disabled)return;const id=button.dataset.replay;if(!window.confirm("Replay this dead-letter event? Previously delivered recipients will remain marked delivered."))return;button.disabled=true;try{await api("/v1/admin/outbox/"+encodeURIComponent(id)+"/replay",{method:"POST",body:"{}"});toast("Replay queued. The event will be picked up by the outbox worker.");await refresh(true);}catch(error){toast(error.message);button.disabled=false;}});
 if(!token){$("auth").hidden=false;return;}

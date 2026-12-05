@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { updateAgentPresence } from "../src/support/agent-presence";
+import { isWithinAgentSchedule, updateAgentPresence } from "../src/support/agent-presence";
 
 function fakeDb(agentExists = true, saveSuccess = true): D1Database {
   const statement = {
@@ -23,4 +23,15 @@ describe("agent presence", () => {
   it("rejects failed writes", async () => {
     await expect(updateAgentPresence(fakeDb(true, false), "agent_1", { isAvailable: true })).rejects.toMatchObject({ status: 503, code: "agent_presence_save_failed" });
   });
+  it("treats a missing daily schedule as unrestricted", () => {
+    expect(isWithinAgentSchedule(new Date("2026-12-05T12:00:00Z"), null, null, "UTC")).toBe(true);
+  });
+  it("supports daily schedules that cross midnight", () => {
+    expect(isWithinAgentSchedule(new Date("2026-12-05T23:30:00Z"), "22:00", "06:00", "UTC")).toBe(true);
+    expect(isWithinAgentSchedule(new Date("2026-12-05T12:00:00Z"), "22:00", "06:00", "UTC")).toBe(false);
+  });
+  it("uses the configured timezone when evaluating schedules", () => {
+    expect(isWithinAgentSchedule(new Date("2026-12-05T04:00:00Z"), "09:00", "18:00", "Asia/Kolkata")).toBe(true);
+  });
+
 });

@@ -129,3 +129,8 @@ The Worker scheduled handler drains due support_outbox events and publishes opaq
 `GET /v1/admin/outbox` is restricted to supervisors and administrators. It returns aggregate event counts (pending, processing, delivered and dead), recipient-delivery counts and attempts, the oldest pending event timestamp, and up to 50 recent dead-letter events with failed/pending recipient counts. It never returns message bodies or recipient secrets.
 
 `POST /v1/admin/outbox/{eventId}/replay` is restricted to supervisors and administrators. It only requeues an event currently in the dead state. Dead recipient rows are reset to pending while already-delivered recipient rows remain delivered, so replay does not intentionally resend successful recipients. The operation writes an audit event identifying the actor and event. Delivery remains at-least-once if a provider accepts a publish but the Worker fails before acknowledgement.
+
+
+## Supervisor agent presence
+
+`GET /v1/admin/agents/presence` is restricted to supervisors and administrators. It returns up to 200 active staff principals with current manual/effective availability, configured daily schedule and timezone, last presence update, active live-chat count and open-ticket count. The response excludes email addresses and customer data. Effective availability is calculated using the server clock, schedule, cooldown and forced-logout state; this endpoint is read-only.

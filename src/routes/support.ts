@@ -6,7 +6,7 @@ import { jsonResponse } from "../http/json";
 import { readJson } from "../http/body";
 import { appendSupportMessage } from "../support/messages";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
-import { readAgentPresence, updateAgentPresence } from "../support/agent-presence";
+import { listSupervisorAgentPresence, readAgentPresence, updateAgentPresence } from "../support/agent-presence";
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
@@ -208,10 +208,16 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch) return null;
+  const adminAgentPresence = url.pathname === "/v1/admin/agents/presence";
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence) return null;
 
   const { database, context } = await auth(request, env);
 
+
+  if (adminAgentPresence && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: { items: await listSupervisorAgentPresence(database) } });
+  }
 
   if (outboxMetrics && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
