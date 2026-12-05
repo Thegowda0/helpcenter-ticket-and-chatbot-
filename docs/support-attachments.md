@@ -1,8 +1,8 @@
 # Support attachments
 
-Customer and agent human-conversation attachments are stored in a private Cloudflare R2 bucket. The Worker binding name must be `SUPPORT_ATTACHMENTS`; do not expose the bucket publicly or generate permanent public URLs. Configure the bucket binding in the target Worker environment before enabling the feature.
+Customer and agent human-conversation attachments are stored in a private Cloudflare R2 bucket. The Worker binding name must be `SUPPORT_ATTACHMENTS`; do not expose the bucket publicly or generate permanent public URLs.
 
-## Upload policy
+## Upload and quarantine policy
 
 - Maximum five attachments per message, 10 MB per file.
 - Accepted formats: PDF, JPEG, PNG, GIF, WebP and UTF-8 plain text.
@@ -11,9 +11,21 @@ Customer and agent human-conversation attachments are stored in a private Cloudf
 - A message links staged attachments to its message record; the transcript returns attachment metadata.
 - Downloads require an authenticated customer/active participant or an assigned/elevated agent. Internal-note attachments are not downloadable by customers.
 - Downloads stream through the Worker with `private, no-store`, attachment disposition and `X-Content-Type-Options: nosniff`.
+- All new objects remain quarantined (`scan_status=pending`) until the private scanner returns an explicit clean verdict. Missing scanner configuration, timeouts, malformed responses and scanner errors do not release files.
 
-The current validation is a file-format and signature check, **not antivirus scanning**. Do not represent it as malware scanning. If malware scanning is required before production use, integrate a scanner and hold files in a pending state until it returns a clean verdict.
+## Scanner topology
 
-## Staging setup
+The API Worker calls a separate Cloudflare Worker through the private `ATTACHMENT_SCANNER` service binding. The scanner Worker has no public route and forwards only validated bytes to the operator-hosted ClamAV gateway over HTTPS. It verifies the supplied SHA-256 before forwarding and requires the gateway to return the same hash with an explicit `clean` or `rejected` verdict.
 
-Create a private R2 bucket in the intended Cloudflare account and bind it to the Worker as `SUPPORT_ATTACHMENTS`. Verify upload, message linking, authorized download, cross-customer denial, internal-note denial, and expired-stage cleanup in staging. No production bucket or deployment is created by this code change.
+The self-hosted gateway in `services/clamav-gateway` speaks ClamAV's `INSTREAM` protocol. ClamAV runs as a separate container; the gateway is bound to loopback by default and requires a bearer token. Keep the gateway private behind a firewall or authenticated HTTPS reverse proxy. Do not expose port 3310 or the gateway publicly.
+
+### Self-hosted gateway deployment
+
+1. On the scanner host, create a strong random token and provide it as `SCANNER_GATEWAY_TOKEN` to Compose through the deployment environment (never commit it).
+2. Run `docker compose -f services/clamav-gateway/compose.yaml up -d --build` from the repository root (or run Compose with `services/clamav-gateway` as its project directory).
+3. Publish the gateway only through a private HTTPS endpoint reachable by the scanner Worker. Configure that HTTPS URL as `CLAMAV_GATEWAY_URL` and set the same token as the scanner Worker's `CLAMAV_GATEWAY_TOKEN` secret.
+4. Deploy the scanner Worker with `wrangler deploy --config wrangler.attachment-scanner.toml`; do not add a public route or enable workers.dev.
+5. Bind it to the API Worker as `ATTACHMENT_SCANNER` in the selected Cloudflare environment. Configure the API Worker R2 and D1 bindings separately.
+6. Confirm a known-clean file is released and the standard EICAR antivirus test file is rejected in a non-production environment. Also verify scanner outage, invalid response, hash mismatch and timeout all leave the attachment pending.
+
+The container image versions and scanner topology must be reviewed and pinned to approved digests before production deployment. No credentials, public route, Cloudflare resource, or production deployment is created by this repository change.

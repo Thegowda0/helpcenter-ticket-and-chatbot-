@@ -1,0 +1,9 @@
+name = "helpcenter-attachment-scanner"
+main = "src/support/attachment-scanner-service.ts"
+compatibility_date = "2026-12-04"
+workers_dev = false
+
+# Intentionally no routes, custom domains, or workers.dev endpoint.
+# Bind this Worker privately from helpcenter-support-api using ATTACHMENT_SCANNER.
+# Configure CLAMAV_GATEWAY_URL as a non-secret HTTPS variable and
+# CLAMAV_GATEWAY_TOKEN with: wrangler secret put CLAMAV_GATEWAY_TOKEN --config wrangler.attachment-scanner.toml
