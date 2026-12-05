@@ -1,7 +1,7 @@
 import { HttpError } from "../http/errors";
 
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
-const ISO_DATE = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 
 export interface TicketAssignmentInput {
   ticketId: string;
