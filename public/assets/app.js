@@ -95,12 +95,29 @@
     }finally{state.liveStarting=false;$("startLiveChat").disabled=false;}
   }
   $("startLiveChat").addEventListener("click",()=>startLiveChat().catch(e=>toast(e.message)));
+  let pendingLiveMessageAttempt=null;
   $("liveChatForm").addEventListener("submit",async event=>{
-    event.preventDefault();if(state.liveSending||state.liveChat?.status!=="accepted")return;
-    const input=$("liveChatInput"),content=input.value.trim();if(!content)return;
+    event.preventDefault();
+    if(state.liveSending||state.liveChat?.status!=="accepted")return;
+    const input=$("liveChatInput"),content=input.value.trim();
+    if(!content)return;
+    const conversationId=state.liveChat.conversationId;
+    const sameAttempt=pendingLiveMessageAttempt&&pendingLiveMessageAttempt.conversationId===conversationId&&pendingLiveMessageAttempt.content===content;
+    if(!sameAttempt)pendingLiveMessageAttempt={conversationId,content,key:crypto.randomUUID()};
+    const attempt=pendingLiveMessageAttempt;
     state.liveSending=true;$("liveChatSend").disabled=true;
-    try{await api("/v1/conversations/"+encodeURIComponent(state.liveChat.conversationId)+"/messages",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({content})});input.value="";await refreshLiveChat();}
-    catch(error){toast(error.message);}finally{state.liveSending=false;$("liveChatSend").disabled=false;}
+    try{
+      await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages",{
+        method:"POST",
+        headers:{"Idempotency-Key":attempt.key},
+        body:JSON.stringify({content})
+      });
+      if(pendingLiveMessageAttempt===attempt)pendingLiveMessageAttempt=null;
+      if(state.liveChat?.conversationId!==conversationId)return;
+      input.value="";
+      await refreshLiveChat();
+    }catch(error){toast(error.message);}
+    finally{state.liveSending=false;$("liveChatSend").disabled=false;}
   });
   $("endLiveChat").addEventListener("click",async()=>{
     if(!state.liveChat||!["waiting","accepted"].includes(state.liveChat.status))return;
