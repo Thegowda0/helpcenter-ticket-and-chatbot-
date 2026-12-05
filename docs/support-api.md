@@ -139,3 +139,11 @@ The Worker scheduled handler drains due support_outbox events and publishes opaq
 ## Agent account administration
 
 `GET /v1/admin/agents` and `PUT /v1/admin/agents/{principalId}` are administrator-only. Updates set one support staff role (agent, supervisor or admin) and account status (active or suspended), write an audit event and revoke existing sessions when suspending. The last active administrator and the current administrator's own account are protected from suspension. These endpoints manage already-provisioned staff identities; invitation/provisioning is a separate workflow.
+
+## Staff invitations
+
+- `GET /v1/admin/invitations` lists invitation metadata for administrators.
+- `POST /v1/admin/invitations` accepts `email`, `displayName`, and `role` (`agent`, `supervisor`, or `admin`). The response includes a one-time raw token in an activation path; only its SHA-256 hash is stored.
+- `DELETE /v1/admin/invitations/{invitationId}` revokes an unused invitation.
+- Invitations expire after 72 hours. Acceptance is `POST /v1/invitations/accept` with `token` and a short-lived signed WordPress assertion. The assertion email must match the invited email. Acceptance creates the principal, verified WordPress identity, role, audit event, assertion nonce record, and first support session in one D1 batch.
+- Email delivery is not configured. Administrators must share the activation link securely. The activation endpoint depends on the existing WordPress assertion bridge; no WordPress plugin or live-site integration is installed by this repository workflow.
