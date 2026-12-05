@@ -22,19 +22,17 @@ export async function updateAdminAgent(database:D1Database,input:{targetPrincipa
  if(!target||!target.role) throw new HttpError(404,"agent_not_found","The support agent was not found.");
  const now=new Date().toISOString();
  const removingActiveAdmin=target.role==="admin"&&target.status==="active"&&(input.role!=="admin"||input.status!=="active");
+ const gate=removingActiveAdmin ? " AND changes()=1" : "";
  const adminRemovalGuard=removingActiveAdmin
   ? " AND (SELECT COUNT(*) FROM support_principals p JOIN principal_roles pr ON pr.principal_id=p.principal_id AND pr.revoked_at IS NULL AND pr.role='admin' WHERE p.status='active' AND p.principal_type IN ('agent','admin')) > 1"
   : "";
- const transitionGate=removingActiveAdmin
-  ? " AND NOT EXISTS (SELECT 1 FROM principal_roles guard_role WHERE guard_role.principal_id=? AND guard_role.role='admin' AND guard_role.revoked_at IS NULL)"
-  : "";
  const statements=[
   database.prepare("UPDATE principal_roles SET revoked_at=? WHERE principal_id=? AND revoked_at IS NULL AND role IN ('agent','supervisor','admin')"+adminRemovalGuard).bind(now,input.targetPrincipalId),
-  database.prepare("UPDATE support_principals SET status=?,updated_at=? WHERE principal_id=? AND principal_type IN ('agent','admin')"+transitionGate).bind(...(removingActiveAdmin?[input.status,now,input.targetPrincipalId,input.targetPrincipalId]:[input.status,now,input.targetPrincipalId])),
-  database.prepare("INSERT INTO principal_roles (assignment_id,principal_id,role,granted_by_principal_id,granted_at,revoked_at) SELECT ?,?,?,?,?,NULL WHERE EXISTS (SELECT 1 FROM support_principals WHERE principal_id=?)"+transitionGate).bind(...(removingActiveAdmin?[crypto.randomUUID(),input.targetPrincipalId,input.role,input.actorPrincipalId,now,input.targetPrincipalId,input.targetPrincipalId]:[crypto.randomUUID(),input.targetPrincipalId,input.role,input.actorPrincipalId,now,input.targetPrincipalId])),
-  database.prepare("INSERT INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) SELECT ?,?,'principal',?,'admin.agent_updated',?,? WHERE EXISTS (SELECT 1 FROM support_principals WHERE principal_id=?)"+transitionGate).bind(...(removingActiveAdmin?[crypto.randomUUID(),input.actorPrincipalId,input.targetPrincipalId,JSON.stringify({role:input.role,status:input.status}),now,input.targetPrincipalId,input.targetPrincipalId]:[crypto.randomUUID(),input.actorPrincipalId,input.targetPrincipalId,JSON.stringify({role:input.role,status:input.status}),now,input.targetPrincipalId])),
+  database.prepare("UPDATE support_principals SET status=?,updated_at=? WHERE principal_id=? AND principal_type IN ('agent','admin')"+gate).bind(input.status,now,input.targetPrincipalId),
+  database.prepare("INSERT INTO principal_roles (assignment_id,principal_id,role,granted_by_principal_id,granted_at,revoked_at) SELECT ?,?,?,?,?,NULL WHERE EXISTS (SELECT 1 FROM support_principals WHERE principal_id=?)"+gate).bind(crypto.randomUUID(),input.targetPrincipalId,input.role,input.actorPrincipalId,now,input.targetPrincipalId),
+  database.prepare("INSERT INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) SELECT ?,?,'principal',?,'admin.agent_updated',?,? WHERE EXISTS (SELECT 1 FROM support_principals WHERE principal_id=?)"+gate).bind(crypto.randomUUID(),input.actorPrincipalId,input.targetPrincipalId,JSON.stringify({role:input.role,status:input.status}),now,input.targetPrincipalId)
  ];
- if(input.status==="suspended") statements.push(database.prepare("UPDATE support_sessions SET revoked_at=? WHERE principal_id=? AND revoked_at IS NULL"+transitionGate).bind(...(removingActiveAdmin?[Math.floor(Date.now()/1000),input.targetPrincipalId,input.targetPrincipalId]:[Math.floor(Date.now()/1000),input.targetPrincipalId])));
+ if(input.status==="suspended") statements.push(database.prepare("UPDATE support_sessions SET revoked_at=? WHERE principal_id=? AND revoked_at IS NULL"+gate).bind(Math.floor(Date.now()/1000),input.targetPrincipalId));
  const results=await database.batch(statements);
  if(removingActiveAdmin&&Number(results[0]?.meta?.changes??0)!==1) throw new HttpError(409,"last_admin_protected","At least one active administrator must remain.");
  if(results.some(result=>!result.success)) throw new HttpError(503,"agent_update_failed","The agent account could not be updated.");
