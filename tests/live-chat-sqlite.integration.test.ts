@@ -165,5 +165,37 @@ describe("live-chat decline and rerouting against SQLite", () => {
       "SELECT principal_id AS principalId FROM support_conversation_participants WHERE conversation_id='conversation-race' AND participant_role='agent' AND left_at IS NULL",
     ).all<{ principalId: string }>();
     expect(raceParticipants.results).toEqual([{ principalId: raceWinner?.agentPrincipalId }]);
+
+    // Automatic routing must leave a request waiting when every available
+    // eligible agent is already at the three-chat ceiling.
+    const agentAActive = await database.prepare(
+      "SELECT COUNT(*) AS total FROM support_live_chat_requests WHERE assigned_agent_principal_id='agent-a' AND status='accepted'",
+    ).first<{ total: number }>();
+    for (let index = Number(agentAActive?.total ?? 0); index < 3; index++) {
+      const suffix = "capacity-a-" + index;
+      await database.prepare(
+        "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES (?, 'customer-1','human','active','Capacity fixture',?,?)",
+      ).bind("conversation-" + suffix, at, at).run();
+      await database.prepare(
+        "INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,updated_at) VALUES (?,?,'customer-1','accepted','agent-a',?,?,?)",
+      ).bind("chat-" + suffix, "conversation-" + suffix, at, at, at).run();
+    }
+
+    await database.prepare(
+      "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conversation-capacity-wait','customer-1','human','active','Capacity wait',?,?)",
+    ).bind(at, at).run();
+    await database.prepare(
+      "INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,updated_at) VALUES ('chat-capacity-wait','conversation-capacity-wait','customer-1','waiting',NULL,?,NULL,?)",
+    ).bind(at, at).run();
+
+    const capacityRoute = await routeWaitingLiveChat(d1, "chat-capacity-wait", now);
+    expect(capacityRoute).toEqual({ status: "waiting", assignedAgentPrincipalId: null });
+    const capacityCounts = await database.prepare(
+      "SELECT assigned_agent_principal_id AS agentPrincipalId, COUNT(*) AS total FROM support_live_chat_requests WHERE status='accepted' AND assigned_agent_principal_id IN ('agent-a','agent-b') GROUP BY assigned_agent_principal_id",
+    ).all<{ agentPrincipalId: string; total: number }>();
+    expect(capacityCounts.results).toEqual([
+      { agentPrincipalId: "agent-a", total: 3 },
+      { agentPrincipalId: "agent-b", total: 3 },
+    ]);
   });
 });
