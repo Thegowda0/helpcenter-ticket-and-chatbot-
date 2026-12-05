@@ -3,6 +3,8 @@ export interface Env {
   LOG_LEVEL?: "debug" | "info" | "warn" | "error";
   ALLOWED_ORIGINS?: string;
   DB?: D1Database;
+  /** Private R2 bucket used for support attachments; never expose objects publicly. */
+  SUPPORT_ATTACHMENTS?: R2Bucket;
   /** Server-only HMAC key; configure as a Worker secret, never in wrangler.toml. */
   WP_ASSERTION_HMAC_SECRET?: string;
   WP_ASSERTION_ISSUER?: string;
