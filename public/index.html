@@ -96,7 +96,7 @@
             <div id="messageList" class="message-list" aria-live="polite"></div>
             <form id="replyForm" class="reply-form">
               <label class="sr-only" for="replyInput">Write a message</label>
-              <textarea id="replyInput" rows="2" maxlength="12000" placeholder="Write a message…" required></textarea>
+              <textarea id="replyInput" rows="2" maxlength="12000" placeholder="Write a message…"></textarea><div class="attachment-picker"><label for="replyFiles">Attach files (PDF, JPG, PNG, GIF, WebP, TXT · max 5 files, 10 MB each)</label><input id="replyFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain"><span id="attachmentStatus" role="status"></span></div>
               <div class="reply-footer"><span>Replies are visible to the support team.</span><button id="sendButton" class="send-button" type="submit">Send message <span>↗</span></button></div>
             </form>
           </div>
