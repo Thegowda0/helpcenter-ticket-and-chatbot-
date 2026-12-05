@@ -18,3 +18,17 @@ export async function listSupportTicketSlaBreaches(database:D1Database,input:{me
  ]);
  if(!rows.success||!summary.success)throw new HttpError(503,"sla_breaches_unavailable","SLA breach records could not be loaded.");return {items:rows.results,summary:summary.results};
 }
+
+export async function getSupportTicketSlaAnalytics(database:D1Database,input:{days?:number;now?:Date}={}){
+ const days=input.days??30;if(![7,30,90].includes(days))throw new HttpError(400,"invalid_sla_analytics_window","Choose a 7, 30 or 90 day reporting window.");
+ const end=input.now??new Date();const since=new Date(end.getTime()-days*86400000).toISOString();const until=end.toISOString();
+ const [totals,daily,priority,escalations,delivery]=await Promise.all([
+  database.prepare("SELECT COUNT(*) AS totalBreaches,COUNT(DISTINCT ticket_id) AS affectedTickets,SUM(CASE WHEN metric='first_response' THEN 1 ELSE 0 END) AS firstResponseBreaches,SUM(CASE WHEN metric='resolution' THEN 1 ELSE 0 END) AS resolutionBreaches FROM support_ticket_sla_breaches WHERE breached_at>=? AND breached_at<=?").bind(since,until).first(),
+  database.prepare("SELECT substr(b.breached_at,1,10) AS day,COUNT(*) AS total,SUM(CASE WHEN b.metric='first_response' THEN 1 ELSE 0 END) AS firstResponse,SUM(CASE WHEN b.metric='resolution' THEN 1 ELSE 0 END) AS resolution FROM support_ticket_sla_breaches b WHERE b.breached_at>=? AND b.breached_at<=? GROUP BY substr(b.breached_at,1,10) ORDER BY day ASC").bind(since,until).all(),
+  database.prepare("SELECT t.priority,COUNT(*) AS total,SUM(CASE WHEN b.metric='first_response' THEN 1 ELSE 0 END) AS firstResponse,SUM(CASE WHEN b.metric='resolution' THEN 1 ELSE 0 END) AS resolution,COUNT(DISTINCT b.ticket_id) AS affectedTickets FROM support_ticket_sla_breaches b JOIN support_tickets t ON t.ticket_id=b.ticket_id WHERE b.breached_at>=? AND b.breached_at<=? GROUP BY t.priority ORDER BY CASE t.priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END").bind(since,until).all(),
+  database.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN e.metric='first_response' THEN 1 ELSE 0 END) AS firstResponse,SUM(CASE WHEN e.metric='resolution' THEN 1 ELSE 0 END) AS resolution,SUM(CASE WHEN e.stage='due_soon' THEN 1 ELSE 0 END) AS dueSoon,SUM(CASE WHEN e.stage='breached' THEN 1 ELSE 0 END) AS breached FROM support_ticket_sla_escalations e WHERE e.triggered_at>=? AND e.triggered_at<=?").bind(since,until).first(),
+  database.prepare("SELECT COUNT(*) AS recipients,SUM(CASE WHEN d.status='delivered' THEN 1 ELSE 0 END) AS delivered,SUM(CASE WHEN d.status='pending' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN d.status='dead' THEN 1 ELSE 0 END) AS failed,SUM(CASE WHEN d.status='pending' AND d.attempts>0 THEN 1 ELSE 0 END) AS retrying FROM support_outbox_deliveries d JOIN support_outbox o ON o.event_id=d.event_id WHERE o.event_type IN ('ticket.sla_escalated','ticket.sla_escalation_level') AND o.created_at>=? AND o.created_at<=?").bind(since,until).first()
+ ]);
+ if(!totals||!daily.success||!priority.success||!escalations||!delivery)throw new HttpError(503,"sla_analytics_unavailable","SLA analytics could not be loaded.");
+ return {windowDays:days,since,until,totals,daily:daily.results,byPriority:priority.results,escalations,notificationDelivery:delivery};
+}

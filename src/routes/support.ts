@@ -18,7 +18,7 @@ import { reopenSupportTicket } from "../support/ticket-reopen";
 import { archiveSupportTicket } from "../support/ticket-archive";
 import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSupportTicketRetentionHistory, getSupportRetentionPolicy, updateSupportRetentionPolicy, previewSupportTicketRetention } from "../support/ticket-retention";
 import { createTicketQualityReview, updateTicketQualityReview, listTicketQualityReviews } from "../support/ticket-quality";
-import { listSupportTicketSlaBreaches } from "../support/ticket-sla";
+import { listSupportTicketSlaBreaches, getSupportTicketSlaAnalytics } from "../support/ticket-sla";
 import { getSupportSlaEscalationPolicy, updateSupportSlaEscalationPolicy, listSupportTicketSlaEscalations } from "../support/ticket-sla-escalations";
 import { setSupportTicketSlaPause } from "../support/ticket-sla-pause";
 import { getSupportSlaPolicy, updateSupportSlaPolicy, readTicketSlaDeadlineSnapshot, SUPPORT_SLA_PRIORITIES } from "../support/ticket-sla-policy";
@@ -236,6 +236,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const retentionPolicyRoute = url.pathname === "/v1/admin/tickets/retention-policy";
   const retentionPreviewRoute = url.pathname === "/v1/admin/tickets/retention-preview";
   const slaBreachesRoute = url.pathname === "/v1/admin/tickets/sla-breaches";
+  const slaAnalyticsRoute = url.pathname === "/v1/admin/tickets/sla-analytics";
   const slaPolicyRoute = url.pathname === "/v1/admin/tickets/sla-policy";
   const slaBusinessHoursRoute = url.pathname === "/v1/admin/tickets/sla-business-hours";
   const slaPreviewRoute = url.pathname === "/v1/admin/tickets/sla-preview";
@@ -338,6 +339,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (slaEscalationHistoryRoute && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     return jsonResponse({data:await listSupportTicketSlaEscalations(database,{search:url.searchParams.get("search")??"",limit:Number(url.searchParams.get("limit")??"50")})},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (slaAnalyticsRoute && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const days=Number(url.searchParams.get("days")??"30");
+    return jsonResponse({data:await getSupportTicketSlaAnalytics(database,{days})},{headers:{"Cache-Control":"no-store"}});
   }
   if (slaBreachesRoute && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
