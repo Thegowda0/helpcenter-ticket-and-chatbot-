@@ -3,6 +3,7 @@
 let activationBootstrap=null;try{activationBootstrap=JSON.parse(sessionStorage.getItem("hc_agent_activation")||"null");sessionStorage.removeItem("hc_agent_activation");}catch{}
 const boot=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||activationBootstrap||{};
 const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
+const recentRealtimeEvents=new Set();
 const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],listRequestId:0,detailRequestId:0};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -278,6 +279,20 @@ const realtime = window.HCRealtime?.connect({
   principalId: boot.principalId,
   onEvent: (event) => {
     if (document.hidden) return;
+    const eventId = typeof event.eventId === "string" ? event.eventId : "";
+    if (eventId && recentRealtimeEvents.has(eventId)) return;
+    if (eventId) {
+      recentRealtimeEvents.add(eventId);
+      if (recentRealtimeEvents.size > 150) recentRealtimeEvents.delete(recentRealtimeEvents.values().next().value);
+    }
+    if (event.eventType === "ticket.created") {
+      toast("A new support ticket has arrived");
+      if (state.mode === "tickets") load(false).catch(() => {});
+    } else if (event.eventType === "ticket.assigned" &&
+               event.data?.assignedAgentPrincipalId === boot.principalId) {
+      toast("A support ticket has been assigned to you");
+      if (state.mode === "tickets") load(false).catch(() => {});
+    }
     if (event.eventType === "live_chat.transferred") {
       // Refresh the chat queue even while the agent is viewing tickets. The
       // recipient can switch to Live chats without a manual page refresh.

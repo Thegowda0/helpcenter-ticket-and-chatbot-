@@ -226,6 +226,12 @@ export async function flushSupportOutbox(
       if (typeof payload.conversation_sequence === "number") data.conversationSequence = payload.conversation_sequence;
       if (typeof payload.ticket_id === "string") data.ticketId = payload.ticket_id;
       if (typeof payload.live_chat_id === "string") data.liveChatId = payload.live_chat_id;
+      if (row.event_type === "ticket.created" || row.event_type === "ticket.assigned") {
+        data.ticketId = row.aggregate_id;
+      }
+      if (row.event_type === "ticket.assigned" && typeof payload.agent_principal_id === "string") {
+        data.assignedAgentPrincipalId = payload.agent_principal_id;
+      }
       if (row.event_type === "live_chat.transferred") {
         if (typeof payload.previous_agent_principal_id === "string") data.previousAgentPrincipalId = payload.previous_agent_principal_id;
         if (typeof payload.agent_principal_id === "string") data.assignedAgentPrincipalId = payload.agent_principal_id;
