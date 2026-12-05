@@ -35,7 +35,7 @@ describe("customer ticket creation HTTP endpoint", () => {
 
   it("returns 201 for creation, 200 for an identical retry, and 409 for key reuse with different content", async () => {
     const { db, token } = await customerSession();
-    const send = (subject: string) => supportApiRoute(new Request("https://support.test/v1/tickets", {
+    const send = (subject: string) => handleRequest(new Request("https://support.test/v1/tickets", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "idempotency-key": "customer-ticket-request-0001" },
       body: JSON.stringify({ subject, initialConcern: "Package is late" }),
