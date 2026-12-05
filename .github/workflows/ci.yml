@@ -21,7 +21,7 @@ jobs:
       - name: Install
         run: npm install
       - name: Check browser JavaScript syntax
-        run: node --check public/assets/app.js && node --check public/assets/agent.js
+        run: node --check public/assets/app.js && node --check public/assets/agent.js && node --check public/assets/realtime.js
       - name: Typecheck
         run: npm run typecheck
       - name: Tests
