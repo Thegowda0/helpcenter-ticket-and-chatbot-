@@ -3,7 +3,7 @@ self.addEventListener("push",event=>{
  let payload={};try{payload=event.data?event.data.json():{};}catch{}
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
-  if(windows.length){const acknowledgements=await Promise.all(windows.map(client=>new Promise(resolve=>{const channel=new MessageChannel();let settled=false;const finish=value=>{if(settled)return;settled=true;resolve(value);};channel.port1.onmessage=message=>finish(message.data?.handled===true);client.postMessage({type:"hc-push-active",payload},[channel.port2]);setTimeout(()=>finish(false),250);})));if(acknowledgements.some(Boolean))return;}
+  if(windows.length){const acknowledgements=await Promise.all(windows.map(client=>new Promise(resolve=>{const channel=new MessageChannel();let settled=false;const finish=value=>{if(settled)return;settled=true;resolve(value&&typeof value==="object"?value:{});};channel.port1.onmessage=message=>finish(message.data);client.postMessage({type:"hc-push-active",payload},[channel.port2]);setTimeout(()=>finish({}),250);})));if(acknowledgements.some(result=>result.handled===true)||acknowledgements.some(result=>result.ignore===true))return;}
   const title=typeof payload.title==="string"?payload.title:"HelpCenter";
   const options={body:typeof payload.body==="string"?payload.body:"You have a new support update.",tag:typeof payload.tag==="string"?payload.tag:"helpcenter-update",renotify:false,data:{url:typeof payload.url==="string"&&payload.url.startsWith("/")?payload.url:"/"}};
   if(self.Notification&&self.Notification.permission!=="granted")return;

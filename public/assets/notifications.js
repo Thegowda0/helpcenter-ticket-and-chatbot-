@@ -110,8 +110,11 @@ if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("messag
  }
  if(event.data?.type==="hc-push-active"){
   const payload=event.data.payload||{};let handled=false;
+  if(typeof payload.recipientPrincipalId==="string"&&payload.recipientPrincipalId!==(bootstrap.principalId||"")){
+   event.ports?.[0]?.postMessage({handled:false,ignore:true});return;
+  }
   if(payload.recipientPrincipalId===bootstrap.principalId){try{handled=await notify({eventId:payload.tag,eventType:payload.eventType||"message.created",data:{}});}catch{handled=false;}}
-  event.ports?.[0]?.postMessage({handled});
+  event.ports?.[0]?.postMessage({handled,ignore:false});
  }
 });
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});else mount();
