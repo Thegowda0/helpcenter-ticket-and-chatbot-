@@ -56,9 +56,11 @@ export async function createSupportTicket(
   }
   if (input.originAiConversationId) {
     if (!input.customerPrincipalId) throw new HttpError(400, "ai_handoff_customer_required", "AI conversation handoff requires an authenticated customer.");
-    const source = await database.prepare("SELECT conversation_id FROM support_conversations WHERE conversation_id = ? AND principal_id = ? AND conversation_type = 'ai' AND status IN ('active', 'paused') LIMIT 1")
-      .bind(input.originAiConversationId, input.customerPrincipalId).first<{ conversation_id: string }>();
-    if (!source) throw new HttpError(409, "ai_handoff_unavailable", "This AI conversation is not available for handoff.");
+    const source = await database.prepare("SELECT principal_id AS principalId, conversation_type AS conversationType, status FROM support_conversations WHERE conversation_id = ? LIMIT 1")
+      .bind(input.originAiConversationId).first<{ principalId: string | null; conversationType: string; status: string }>();
+    if (!source || source.principalId !== input.customerPrincipalId || source.conversationType !== "ai" || !["active", "paused"].includes(source.status)) {
+      throw new HttpError(409, "ai_handoff_unavailable", "This AI conversation is not available for handoff.");
+    }
   }
 
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
