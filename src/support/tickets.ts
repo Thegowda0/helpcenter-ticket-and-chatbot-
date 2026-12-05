@@ -54,6 +54,30 @@ export async function createSupportTicket(
   if (!input.customerPrincipalId && !input.guestKeyHash) {
     throw new HttpError(400, "ticket_customer_required", "A customer identity or guest access identity is required.");
   }
+  if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, initialConcern, priority, originAiConversationId: input.originAiConversationId ?? null })));
+  const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+  const scope = "ticket_create:" + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
+  const ticketId = crypto.randomUUID();
+  const humanConversationId = crypto.randomUUID();
+  const auditEventId = crypto.randomUUID();
+  const outboxEventId = crypto.randomUUID();
+  const createdAt = input.createdAt ?? new Date().toISOString();
+
+  // Resolve an unexpired idempotent retry before validating the source AI
+  // conversation: the first successful handoff has already marked it converted.
+  const priorKey = await database.prepare("SELECT request_hash AS requestHash, resource_id AS resourceId FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND expires_at>? LIMIT 1")
+    .bind(scope, input.idempotencyKey, createdAt).first<{requestHash:string;resourceId:string|null}>();
+  if (priorKey) {
+    if (priorKey.requestHash !== requestHash || !priorKey.resourceId) {
+      throw new HttpError(409, "idempotency_key_conflict", "This Idempotency-Key was already used for a different ticket request.");
+    }
+    const prior = await database.prepare("SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,human_conversation_id AS humanConversationId,created_at AS createdAt,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? LIMIT 1")
+      .bind(priorKey.resourceId).first<{ticketId:string;ticketNumber:string;humanConversationId:string;createdAt:string;assignedAgentPrincipalId:string|null}>();
+    if (!prior?.ticketNumber || !prior.humanConversationId) throw new HttpError(503, "ticket_confirmation_failed", "The saved ticket could not be confirmed.");
+    return {ticketId:prior.ticketId,ticketNumber:prior.ticketNumber,humanConversationId:prior.humanConversationId,status:"queued",createdAt:prior.createdAt,assignedAgentPrincipalId:prior.assignedAgentPrincipalId,created:false};
+  }
+
   if (input.originAiConversationId) {
     if (!input.customerPrincipalId) throw new HttpError(400, "ai_handoff_customer_required", "AI conversation handoff requires an authenticated customer.");
     const source = await database.prepare("SELECT principal_id AS principalId, conversation_type AS conversationType, status FROM support_conversations WHERE conversation_id = ? LIMIT 1")
@@ -63,15 +87,6 @@ export async function createSupportTicket(
     }
   }
 
-  if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, initialConcern, priority })));
-  const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-  const scope = "ticket_create:" + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
-  const ticketId = crypto.randomUUID();
-  const humanConversationId = crypto.randomUUID();
-  const auditEventId = crypto.randomUUID();
-  const outboxEventId = crypto.randomUUID();
-  const createdAt = input.createdAt ?? new Date().toISOString();
   const payload = JSON.stringify({ ticket_id: ticketId, human_conversation_id: humanConversationId });
 
   try {
