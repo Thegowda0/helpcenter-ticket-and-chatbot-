@@ -97,9 +97,10 @@ export async function rescanSupportAttachment(
     database.prepare(`INSERT INTO support_audit_events
       (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
       SELECT ?,?,'support_attachment',?,'attachment.scan_requeued',?,?
-      WHERE EXISTS (SELECT 1 FROM support_attachments
-        WHERE attachment_id=? AND status IN ('staged','attached') AND scan_status='pending'
-          AND scan_attempts=0 AND scan_next_attempt_at IS NULL AND scan_last_error IS NULL)
+      WHERE changes()=1
+        AND EXISTS (SELECT 1 FROM support_attachments
+          WHERE attachment_id=? AND status IN ('staged','attached') AND scan_status='pending'
+            AND scan_attempts=0 AND scan_next_attempt_at IS NULL AND scan_last_error IS NULL)
         AND NOT EXISTS (SELECT 1 FROM support_attachment_scan_leases WHERE attachment_id=? AND lease_expires_at>?)`)
       .bind(auditId,input.actorPrincipalId,input.attachmentId,details,now,input.attachmentId,input.attachmentId,now),
   ]);

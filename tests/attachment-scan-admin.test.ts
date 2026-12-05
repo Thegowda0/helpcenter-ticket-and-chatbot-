@@ -100,6 +100,24 @@ describe("attachment scan operations", () => {
       .rejects.toMatchObject({status:409,code:"attachment_scan_already_queued"});
   });
 
+  it("records only one audit event when two administrators race to rescan the same attachment", async () => {
+    const { db } = await setup();
+    await addAttachment(db,{id:"race",scanStatus:"pending",attempts:2,lastError:"gateway_timeout",nextAttemptAt:"2026-12-06T12:30:00.000Z"});
+    const now = new Date("2026-12-06T12:00:00.000Z");
+    const results = await Promise.allSettled([
+      rescanSupportAttachment(db,{attachmentId:"race",actorPrincipalId:"admin",now}),
+      rescanSupportAttachment(db,{attachmentId:"race",actorPrincipalId:"admin",now}),
+    ]);
+    expect(results.filter(result=>result.status==="fulfilled")).toHaveLength(1);
+    expect(results.filter(result=>result.status==="rejected")).toHaveLength(1);
+    const audit = await db.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_type='support_attachment' AND target_id='race' AND action='attachment.scan_requeued'")
+      .first<{total:number}>();
+    expect(audit?.total).toBe(1);
+    const row = await db.prepare("SELECT scan_status,scan_attempts FROM support_attachments WHERE attachment_id='race'")
+      .first<{scan_status:string;scan_attempts:number}>();
+    expect(row).toEqual({scan_status:"pending",scan_attempts:0});
+  });
+
   it("exposes scan diagnostics only to supervisors and administrators", async () => {
     const { db } = await setup();
     await addAttachment(db,{id:"pending",scanStatus:"pending"});
