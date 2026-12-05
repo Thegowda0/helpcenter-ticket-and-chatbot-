@@ -3,9 +3,11 @@ import { createSupportTicket } from "../src/support/tickets";
 import { createSupportConversation } from "../src/support/conversations";
 
 function fakeDb() {
+  let firstCalls = 0;
   const statement = { bind: vi.fn(() => statement), first: vi.fn(async () => {
+    if (firstCalls++ === 0) return null;
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
-      subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal",
+      subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal", originAiConversationId: null,
     })));
     const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
     return { ticketId:"ticket-1", ticketNumber:"HC-2026-000001", humanConversationId:"conversation-1", createdAt:"2026-12-05T00:00:00.000Z", assignedAgentPrincipalId:null, requestHash, resourceId:"ticket-1", status:"queued" };
