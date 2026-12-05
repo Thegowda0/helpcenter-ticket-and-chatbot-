@@ -37,7 +37,7 @@ describe("private support attachments",()=>{
   const bytes=Uint8Array.from([137,80,78,71,13,10,26,10,0]);
   const objects=new Map<string,Uint8Array>();
   const bucket={put:vi.fn(async(key:string,value:Uint8Array)=>{objects.set(key,value);}),get:vi.fn(async(key:string)=>{const value=objects.get(key);return value?{arrayBuffer:async()=>value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength)}:null;})};
-  const scanner={fetch:vi.fn(async()=>new Response(JSON.stringify({verdict:"clean"}),{status:200,headers:{"Content-Type":"application/json"}}))};
+  const scanner={fetch:vi.fn(async(_url: string,init?: RequestInit)=>new Response(JSON.stringify({verdict:"clean",sha256:new Headers(init?.headers).get("X-Content-SHA256")}),{status:200,headers:{"Content-Type":"application/json"}}))};
   const env={DB:db,SUPPORT_ATTACHMENTS:bucket,ATTACHMENT_SCANNER:scanner} as unknown as Env;
   const uploaded=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([bytes],"proof.png",{type:"image/png"})},new Date(at));
   const result=await scanPendingSupportAttachments(env);
