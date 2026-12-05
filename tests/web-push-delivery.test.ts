@@ -22,13 +22,23 @@ describe("encrypted Web Push delivery",()=>{
   const jwk=await crypto.subtle.exportKey("jwk",vapid.privateKey);
   const publicKey=b64(new Uint8Array(await crypto.subtle.exportKey("raw",vapid.publicKey)));
   const privateKey=jwk.d!;
-  const fetcher=vi.fn(async(_input:RequestInfo|URL,_init?:RequestInit)=>new Response(null,{status:201}));
+  const fetcher=vi.fn(async(input:RequestInfo|URL,_init?:RequestInit)=>{const url=String(input);return new Response(null,{status:url.endsWith("/gone")?410:url.endsWith("/throttle")?429:url.endsWith("/bad-request")?400:201});});
   await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,revoked_at,created_at,updated_at) VALUES ('sub-revoked','customer','https://push.example.test/revoked',?,?,?, ?,?)").bind(p256dh,auth,at,at,at).run();
   await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at) VALUES ('evt','sub-revoked','customer','pending',0,?)").bind(at).run();
+  for(const [id,path] of [["sub-gone","gone"],["sub-throttle","throttle"],["sub-bad","bad-request"]] as const){
+   await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES (?, 'customer', ?, ?, ?, ?, ?)").bind(id,"https://push.example.test/"+path,p256dh,auth,at,at).run();
+   await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at) VALUES ('evt',?,'customer','pending',0,?)").bind(id,at).run();
+  }
   const result=await flushWebPushDeliveries({DB:db,WEB_PUSH_VAPID_PUBLIC_KEY:publicKey,WEB_PUSH_VAPID_PRIVATE_KEY:privateKey,WEB_PUSH_SUBJECT:"mailto:help@example.test"},{now:new Date(at),fetcher});
-  expect(result).toMatchObject({processed:2,delivered:1,retried:0,expired:1,failed:0});
+  expect(result).toMatchObject({processed:5,delivered:1,retried:1,expired:2,failed:1});
   const revokedDelivery=await sqlite.prepare("SELECT status,lease_owner,lease_expires_at FROM support_web_push_deliveries WHERE subscription_id='sub-revoked'").first<{status:string;lease_owner:string|null;lease_expires_at:string|null}>();
   expect(revokedDelivery).toEqual({status:"dead",lease_owner:null,lease_expires_at:null});
+  const gone=await sqlite.prepare("SELECT d.status,s.revoked_at FROM support_web_push_deliveries d JOIN support_push_subscriptions s USING(subscription_id) WHERE d.subscription_id='sub-gone'").first<{status:string;revoked_at:string|null}>();
+  expect(gone?.status).toBe("dead");expect(gone?.revoked_at).toBe(at);
+  const throttled=await sqlite.prepare("SELECT status,attempts,available_at FROM support_web_push_deliveries WHERE subscription_id='sub-throttle'").first<{status:string;attempts:number;available_at:string}>();
+  expect(throttled).toEqual({status:"pending",attempts:1,available_at:"2026-12-05T12:00:10.000Z"});
+  const bad=await sqlite.prepare("SELECT status,attempts FROM support_web_push_deliveries WHERE subscription_id='sub-bad'").first<{status:string;attempts:number}>();
+  expect(bad).toEqual({status:"dead",attempts:1});
   const delivery=await sqlite.prepare("SELECT status FROM support_web_push_deliveries WHERE event_id='evt' AND subscription_id='sub'").first<{status:string}>();
   expect(delivery?.status).toBe("delivered");
   const init=fetcher.mock.calls[0]?.[1];
