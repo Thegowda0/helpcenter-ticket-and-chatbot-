@@ -181,4 +181,9 @@ describe("private support attachments",()=>{
   sqlite.close();
  });
 
+ it("reports an unconfigured scanner without releasing any attachment",async()=>{
+  const result=await scanPendingSupportAttachments({} as Env);
+  expect(result).toEqual({examined:0,clean:0,rejected:0,failed:0,scannerConfigured:false});
+ });
+
 });

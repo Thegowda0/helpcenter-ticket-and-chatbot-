@@ -29,3 +29,8 @@ The self-hosted gateway in `services/clamav-gateway` speaks ClamAV's `INSTREAM` 
 6. Confirm a known-clean file is released and the standard EICAR antivirus test file is rejected in a non-production environment. Also verify scanner outage, invalid response, hash mismatch and timeout all leave the attachment pending.
 
 The container image versions and scanner topology must be reviewed and pinned to approved digests before production deployment. No credentials, public route, Cloudflare resource, or production deployment is created by this repository change.
+
+
+## Operational readiness
+
+The D1 migration registry includes `0027_attachment_scan_leases`; apply it to staging before enabling the lease-aware scan worker. The API Worker must also have the private `ATTACHMENT_SCANNER` service binding configured. When the binding is absent, the scheduled worker emits `support_attachments.scanner_not_configured` and leaves every file quarantined. This is a fail-closed state, not a functioning malware-scanning deployment.

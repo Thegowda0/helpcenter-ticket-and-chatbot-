@@ -83,3 +83,8 @@ Adds expiring worker leases to the Web Push delivery ledger. Concurrent request-
 
 ### 0026_notification_inbox_indexes
 Adds principal/event lookup and event-type/time feed indexes for notification inbox reads. Customer and staff unread totals count distinct outbox events, and customer ticket resolution uses a deterministic single-ticket match when a conversation-level event has multiple ticket associations.
+
+
+### 0027_attachment_scan_leases
+
+Adds a unique, expiring D1 lease for each attachment scan. A Worker isolate must atomically claim the attachment before reading R2 or calling the scanner, and only the holder of the current unexpired token may persist a verdict. Failed attempts release their own lease; crashed attempts become claimable after the two-minute lease expires. This migration does not change attachment content, scan verdicts, or download permissions. Apply it to staging before deploying the lease-aware scanner Worker code.

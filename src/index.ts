@@ -75,7 +75,11 @@ export default {
         console.error("support_web_push.flush_failed", error instanceof Error ? error.message : "unknown_error");
       }
       await scanPendingSupportAttachments(env, 10).then((result) => {
-        if (result.examined || result.failed) console.info("support_attachments.scan_batch", result);
+        if (!result.scannerConfigured) {
+          console.error("support_attachments.scanner_not_configured", "quarantine_remains_enabled");
+        } else if (result.examined || result.failed) {
+          console.info("support_attachments.scan_batch", result);
+        }
       }).catch((error) => {
         console.error("support_attachments.scan_failed", error instanceof Error ? error.message : "unknown_error");
       });
