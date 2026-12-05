@@ -658,4 +658,11 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_web_push_lease ON support_web_push_deliveries (status,available_at,lease_expires_at)"
     ],
   }
+  {
+    id: "0026_notification_inbox_indexes",
+    statements: [
+      "CREATE INDEX idx_support_outbox_deliveries_principal_event ON support_outbox_deliveries (principal_id,event_id,status)",
+      "CREATE INDEX idx_support_outbox_notification_feed ON support_outbox (event_type,created_at DESC,event_id DESC)"
+    ]
+  }
 ];

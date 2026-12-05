@@ -79,3 +79,7 @@ Adds per-principal browser push subscriptions and a durable per-event/per-device
 
 ### 0025_web_push_delivery_leases
 Adds expiring worker leases to the Web Push delivery ledger. Concurrent request-triggered and scheduled dispatchers claim separate deliveries atomically; expired leases can be retried after a worker interruption.
+
+
+### 0026_notification_inbox_indexes
+Adds principal/event lookup and event-type/time feed indexes for notification inbox reads. Customer and staff unread totals count distinct outbox events, and customer ticket resolution uses a deterministic single-ticket match when a conversation-level event has multiple ticket associations.

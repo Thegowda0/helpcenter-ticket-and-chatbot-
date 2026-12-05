@@ -39,13 +39,13 @@ export async function listStaffNotifications(database:D1Database,principalId:str
   t.ticket_id AS ticketId,t.ticket_number AS ticketNumber,lc.live_chat_id AS liveChatId,
   CASE WHEN r.event_id IS NULL THEN 0 ELSE 1 END AS isRead
   FROM support_outbox_deliveries d JOIN support_outbox o ON o.event_id=d.event_id
-  LEFT JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id'))
+  LEFT JOIN support_tickets t ON t.ticket_id=COALESCE(CASE WHEN o.aggregate_type='ticket' THEN o.aggregate_id END,json_extract(o.payload_json,'$.ticket_id'),(SELECT linked.ticket_id FROM support_tickets linked WHERE linked.human_conversation_id=o.aggregate_id ORDER BY linked.created_at ASC,linked.ticket_id ASC LIMIT 1))
   LEFT JOIN support_live_chat_requests lc ON lc.conversation_id=COALESCE(t.human_conversation_id,json_extract(o.payload_json,'$.conversation_id'),CASE WHEN o.aggregate_type='conversation' THEN o.aggregate_id END)
   LEFT JOIN support_notification_reads r ON r.event_id=o.event_id AND r.principal_id=d.principal_id
   WHERE d.principal_id=? AND o.event_type IN (${placeholders})
   AND (? IS NULL OR o.created_at < ? OR (o.created_at = ? AND o.event_id < ?)) ORDER BY o.created_at DESC,o.event_id DESC LIMIT ?`).bind(principalId,...STAFF_EVENTS,beforeCreatedAt,beforeCreatedAt,beforeCreatedAt,beforeEventId,bounded+1).all<any>();
  if(!rows.success)throw new HttpError(503,"notifications_unavailable","Staff notifications could not be loaded.");
- const unread=await database.prepare(`SELECT COUNT(*) AS unreadCount FROM support_outbox_deliveries d
+ const unread=await database.prepare(`SELECT COUNT(DISTINCT o.event_id) AS unreadCount FROM support_outbox_deliveries d
   JOIN support_outbox o ON o.event_id=d.event_id
   LEFT JOIN support_notification_reads r ON r.event_id=o.event_id AND r.principal_id=d.principal_id
   WHERE d.principal_id=? AND r.event_id IS NULL AND o.event_type IN (${placeholders})`).bind(principalId,...STAFF_EVENTS).first<{unreadCount:number}>();
