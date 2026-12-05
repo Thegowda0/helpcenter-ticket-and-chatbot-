@@ -3,14 +3,15 @@ interface Recipient { principal_id:string; }
 interface PushRow {event_id:string;subscription_id:string;principal_id:string;endpoint:string;p256dh:string;auth_secret:string;principal_type:string;event_type:string;payload_json:string;ticket_id:string|null;ticket_number:string|null;message_content:string|null;message_visibility:string|null;attempts:number;}
 const MAX_ATTEMPTS=10;
 const enc=new TextEncoder();
+const buffer=(bytes:Uint8Array):ArrayBuffer=>Uint8Array.from(bytes).buffer;
 const b64=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const unb64=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
 const join=(...parts:Uint8Array[])=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){out.set(p,i);i+=p.length;}return out;};
-async function mac(key:Uint8Array,data:Uint8Array){const k=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,data));}
+async function mac(key:Uint8Array,data:Uint8Array){const k=await crypto.subtle.importKey("raw",buffer(key),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,buffer(data)));}
 async function expand(prk:Uint8Array,info:Uint8Array,len:number){let prev=new Uint8Array(),out=new Uint8Array();for(let i=1;out.length<len;i++){prev=await mac(prk,join(prev,info,new Uint8Array([i])));out=join(out,prev);}return out.slice(0,len);}
 async function encrypt(row:PushRow,body:string){
  const ua=unb64(row.p256dh),auth=unb64(row.auth_secret);if(ua.length!==65||ua[0]!==4||auth.length<16)throw Error("Invalid push encryption keys");
- const user=await crypto.subtle.importKey("raw",ua,{name:"ECDH",namedCurve:"P-256"},false,[]);
+ const user=await crypto.subtle.importKey("raw",buffer(ua),{name:"ECDH",namedCurve:"P-256"},false,[]);
  const pair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
  const server=new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey));
  const secret=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:user},pair.privateKey,256));
@@ -18,8 +19,8 @@ async function encrypt(row:PushRow,body:string){
  const salt=crypto.getRandomValues(new Uint8Array(16)),prk=await mac(salt,ikm);
  const cek=await expand(prk,enc.encode("Content-Encoding: aes128gcm\0"),16);
  const nonce=await expand(prk,enc.encode("Content-Encoding: nonce\0"),12);
- const key=await crypto.subtle.importKey("raw",cek,{name:"AES-GCM"},false,["encrypt"]);
- const cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,tagLength:128},key,join(enc.encode(body),new Uint8Array([2]))));
+ const key=await crypto.subtle.importKey("raw",buffer(cek),{name:"AES-GCM"},false,["encrypt"]);
+ const cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:buffer(nonce),tagLength:128},key,buffer(join(enc.encode(body),new Uint8Array([2])))));
  return join(salt,new Uint8Array([0,0,16,0,server.length]),server,cipher);
 }
 async function authorization(endpoint:string,env:Env){
@@ -29,7 +30,7 @@ async function authorization(endpoint:string,env:Env){
  const key=await crypto.subtle.importKey("jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
  const json=(v:unknown)=>b64(enc.encode(JSON.stringify(v)));
  const unsigned=json({typ:"JWT",alg:"ES256"})+"."+json({aud:new URL(endpoint).origin,exp:Math.floor(Date.now()/1000)+43200,sub:env.WEB_PUSH_SUBJECT??"mailto:support@example.invalid"});
- const sig=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,enc.encode(unsigned)));
+ const sig=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,buffer(enc.encode(unsigned))));
  return "vapid t="+unsigned+"."+b64(sig)+", k="+env.WEB_PUSH_VAPID_PUBLIC_KEY;
 }
 async function send(env:Env,row:PushRow,fetcher:typeof fetch){
