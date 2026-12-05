@@ -2,8 +2,8 @@ import { DatabaseSync } from "node:sqlite";
 
 type BoundValue = string | number | null | ArrayBuffer | Uint8Array;
 
-function sqliteValues(values: BoundValue[]) {
-  return values.map((value) => value instanceof ArrayBuffer ? new Uint8Array(value) : value);
+function sqliteValues(values: BoundValue[]): import("node:sqlite").SQLInputValue[] {
+  return values.map((value) => value instanceof ArrayBuffer ? new Uint8Array(value) : value) as import("node:sqlite").SQLInputValue[];
 }
 
 class SQLitePrepared {
@@ -47,7 +47,7 @@ class SQLitePrepared {
   }
 
   executeBatchStatement() {
-    const result = this.database.prepare(this.sql).run(...this.values);
+    const result = this.database.prepare(this.sql).run(...sqliteValues(this.values));
     return {
       success: true,
       meta: {
