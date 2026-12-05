@@ -59,12 +59,19 @@ async function openChat(id){
   $("assignee").textContent=c.assignedAgentPrincipalId===boot.principalId?"You":(c.assignedAgentPrincipalId||"—");
   $("firstDue").textContent="—";$("resolveDue").textContent="—";
   $("concern").hidden=true;
-  const [p, transferPage]=await Promise.all([
+  const [p, transferPage, handoff]=await Promise.all([
     api("/v1/conversations/"+encodeURIComponent(c.conversationId)+"/messages?after=0&limit=100"),
-    api("/v1/live-chats/"+encodeURIComponent(id)+"/transfers")
+    api("/v1/live-chats/"+encodeURIComponent(id)+"/transfers"),
+    api("/v1/agent/live-chats/"+encodeURIComponent(id)+"/handoff")
   ]);
   if(requestId!==state.chatDetailRequestId||state.selectedChat!==id||state.mode!=="chats")return;
   state.messages=p.messages||[];drawMessages(true);drawTransferHistory(transferPage.items||[]);
+  const handoffEl=$("aiHandoffHistory");
+  if(handoffEl){
+    const history=handoff.messages||[];
+    handoffEl.hidden=!history.length;
+    handoffEl.innerHTML=history.length?'<strong>Original AI conversation · read-only</strong><p>'+esc(handoff.firstCustomerConcern||"Original concern unavailable")+'</p>'+history.map(m=>'<article><span>'+esc(m.senderType==="customer"?"Customer":m.senderType==="assistant"?"AI assistant":"Support")+'</span><small>'+esc(m.content)+'</small><time>'+esc(date(m.createdAt))+'</time></article>').join(""):"";
+  }
   $("composer").hidden=c.status!=="accepted";
   $("internal").checked=false;$("mode").textContent="Public reply";
 }
