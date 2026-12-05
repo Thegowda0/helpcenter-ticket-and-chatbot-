@@ -1,0 +1,56 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import { setSupportTicketRetentionHold } from "../src/support/ticket-retention";
+import { SQLiteD1 } from "./sqlite-d1";
+
+describe("ticket retention holds", () => {
+  let database: SQLiteD1 | undefined;
+  afterEach(() => database?.close());
+
+  async function seed() {
+    database = new SQLiteD1();
+    const d1 = database as unknown as D1Database;
+    await applyMigrations(d1, migrations);
+    const at = "2026-12-05T12:00:00.000Z";
+    await database.prepare(
+      "INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?),('admin-1','admin','active','Admin',?,?)",
+    ).bind(at,at,at,at).run();
+    await database.prepare(
+      "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,last_activity_at,created_at,updated_at) VALUES ('ticket-1','HC-2026-000001','customer-1','Order issue','archived',?,?,?)",
+    ).bind(at,at,at).run();
+    return {d1,at};
+  }
+
+  it("places a hold with an audit record and preserves ticket state", async () => {
+    const {d1,at}=await seed();
+    const result=await setSupportTicketRetentionHold(d1,{ticketId:"ticket-1",actorPrincipalId:"admin-1",onHold:true,reason:"Regulatory review in progress",now:new Date(at)});
+    expect(result).toEqual({ticketId:"ticket-1",onHold:true,holdAt:at,reason:"Regulatory review in progress"});
+    expect(await database!.prepare("SELECT status,retention_hold_by_principal_id FROM support_tickets WHERE ticket_id='ticket-1'").first()).toMatchObject({status:"archived",retention_hold_by_principal_id:"admin-1"});
+    const audit=await database!.prepare("SELECT action,actor_principal_id,details_json FROM support_audit_events WHERE target_id='ticket-1'").first<{action:string;actor_principal_id:string;details_json:string}>();
+    expect(audit?.action).toBe("ticket.retention_hold.placed");
+    expect(audit?.actor_principal_id).toBe("admin-1");
+    expect(JSON.parse(audit!.details_json)).toMatchObject({on_hold:1,reason:"Regulatory review in progress"});
+  });
+
+  it("requires a reason and releases the hold with a separate audit event", async () => {
+    const {d1,at}=await seed();
+    await expect(setSupportTicketRetentionHold(d1,{ticketId:"ticket-1",actorPrincipalId:"admin-1",onHold:true,reason:"short"}))
+      .rejects.toMatchObject({status:400,code:"retention_hold_reason_required"});
+    await setSupportTicketRetentionHold(d1,{ticketId:"ticket-1",actorPrincipalId:"admin-1",onHold:true,reason:"Preserve pending legal review",now:new Date(at)});
+    const released=await setSupportTicketRetentionHold(d1,{ticketId:"ticket-1",actorPrincipalId:"admin-1",onHold:false,now:new Date("2026-12-05T13:00:00.000Z")});
+    expect(released).toMatchObject({ticketId:"ticket-1",onHold:false,holdAt:null,reason:null});
+    const actions=await database!.prepare("SELECT action FROM support_audit_events WHERE target_id='ticket-1' ORDER BY created_at").all<{action:string}>();
+    expect(actions.results.map(x=>x.action)).toEqual(["ticket.retention_hold.placed","ticket.retention_hold.released"]);
+  });
+
+  it("returns 404 for a missing ticket and makes repeated state changes idempotent", async () => {
+    const {d1,at}=await seed();
+    await expect(setSupportTicketRetentionHold(d1,{ticketId:"missing",actorPrincipalId:"admin-1",onHold:true,reason:"Preserve legal records"}))
+      .rejects.toMatchObject({status:404,code:"ticket_not_found"});
+    const first=await setSupportTicketRetentionHold(d1,{ticketId:"ticket-1",actorPrincipalId:"admin-1",onHold:true,reason:"Preserve legal records",now:new Date(at)});
+    const second=await setSupportTicketRetentionHold(d1,{ticketId:"ticket-1",actorPrincipalId:"admin-1",onHold:true,reason:"Different reason",now:new Date("2026-12-05T13:00:00.000Z")});
+    expect(second).toEqual(first);
+    expect(Number((await database!.prepare("SELECT COUNT(*) AS n FROM support_audit_events WHERE target_id='ticket-1'").first<{n:number}>())?.n)).toBe(1);
+  });
+});
