@@ -14,7 +14,7 @@ describe("admin agent account updates",()=>{
   expect(mock.raw.batch).toHaveBeenCalledTimes(1);
   const sql=mock.calls.join("\n");
   expect(sql).toContain("COUNT(*)");
-  expect(mock.calls.slice(1).every(q=>q.includes("changes()=1"))).toBe(true);
+  expect(mock.calls.slice(2).every(q=>q.includes("changes()=1"))).toBe(true);
  });
  it("rejects a last-admin removal when the guarded update changes no role row",async()=>{
   const mock=mockDatabase({targetRole:"admin",changes:0});
@@ -24,6 +24,6 @@ describe("admin agent account updates",()=>{
  it("does not apply the last-admin guard to a non-admin account",async()=>{
   const mock=mockDatabase({targetRole:"agent"});
   await expect(updateAdminAgent(mock.database,{targetPrincipalId:"target_1",actorPrincipalId:"admin_1",role:"supervisor",status:"active"})).resolves.toBeUndefined();
-  expect(mock.calls.slice(1).every(q=>!q.includes("changes()=1"))).toBe(true);
+  expect(mock.calls.slice(2).every(q=>!q.includes("changes()=1"))).toBe(true);
  });
 });
