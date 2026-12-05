@@ -4,6 +4,7 @@ import { migrations } from "../src/db/registry";
 import { declineLiveChat } from "../src/support/live-chat-decline";
 import { acceptLiveChat } from "../src/support/live-chat-accept";
 import { routeWaitingLiveChat } from "../src/support/live-chat-routing";
+import { endCustomerLiveChat, endLiveChat } from "../src/support/live-chat-lifecycle";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("live-chat decline and rerouting against SQLite", () => {
@@ -197,5 +198,56 @@ describe("live-chat decline and rerouting against SQLite", () => {
       { agentPrincipalId: "agent-a", total: 3 },
       { agentPrincipalId: "agent-b", total: 3 },
     ]);
+
+    // Agent closure must release the accepted assignment and end active
+    // participation without leaving capacity occupied.
+    const agentEnded = await endLiveChat(d1, {
+      liveChatId: "chat-accept",
+      actorPrincipalId: "agent-a",
+      canEndAny: false,
+    }, now);
+    expect(agentEnded).toMatchObject({ liveChatId: "chat-accept", status: "ended", endedAt: at });
+
+    const endedAgentRequest = await database.prepare(
+      "SELECT status,assigned_agent_principal_id AS assignedAgentPrincipalId,ended_at AS endedAt FROM support_live_chat_requests WHERE live_chat_id='chat-accept'",
+    ).first<{ status: string; assignedAgentPrincipalId: string | null; endedAt: string }>();
+    expect(endedAgentRequest).toEqual({ status: "ended", assignedAgentPrincipalId: "agent-a", endedAt: at });
+
+    const endedAgentConversation = await database.prepare(
+      "SELECT status FROM support_conversations WHERE conversation_id='conversation-accept'",
+    ).first<{ status: string }>();
+    expect(endedAgentConversation?.status).toBe("closed");
+
+    const endedAgentParticipant = await database.prepare(
+      "SELECT left_at AS leftAt FROM support_conversation_participants WHERE conversation_id='conversation-accept' AND principal_id='agent-a'",
+    ).first<{ leftAt: string | null }>();
+    expect(endedAgentParticipant?.leftAt).toBe(at);
+
+    const agentEndOutbox = await database.prepare(
+      "SELECT COUNT(*) AS total FROM support_outbox WHERE event_key='live_chat.ended:chat-accept'",
+    ).first<{ total: number }>();
+    expect(Number(agentEndOutbox?.total)).toBe(1);
+
+    // A customer can also close a waiting request before an agent accepts it.
+    const customerEnded = await endCustomerLiveChat(d1, {
+      liveChatId: "chat-capacity-wait",
+      customerPrincipalId: "customer-1",
+    }, now);
+    expect(customerEnded).toMatchObject({ liveChatId: "chat-capacity-wait", status: "ended", endedAt: at });
+
+    const endedCustomerConversation = await database.prepare(
+      "SELECT status FROM support_conversations WHERE conversation_id='conversation-capacity-wait'",
+    ).first<{ status: string }>();
+    expect(endedCustomerConversation?.status).toBe("closed");
+
+    const endedCustomerRequest = await database.prepare(
+      "SELECT status FROM support_live_chat_requests WHERE live_chat_id='chat-capacity-wait'",
+    ).first<{ status: string }>();
+    expect(endedCustomerRequest?.status).toBe("ended");
+
+    const customerEndOutbox = await database.prepare(
+      "SELECT COUNT(*) AS total FROM support_outbox WHERE event_key='live_chat.customer_ended:chat-capacity-wait'",
+    ).first<{ total: number }>();
+    expect(Number(customerEndOutbox?.total)).toBe(1);
   });
 });
