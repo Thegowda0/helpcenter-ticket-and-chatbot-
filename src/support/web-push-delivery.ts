@@ -35,9 +35,9 @@ async function authorization(endpoint:string,env:Env){
 }
 async function send(env:Env,row:PushRow,fetcher:typeof fetch){
  const message=row.event_type==="message.created",customer=row.principal_type==="customer";
- const title=message?(customer?"New reply from support":"New customer message"):"HelpCenter support update";
+ const title=message?(customer?"New reply from support":"New customer message"):row.event_type==="live_chat.accepted"&&customer?"A support agent has connected":"HelpCenter support update";
  const body=message?(row.message_content??"A new message has arrived.").slice(0,180):
- row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":row.event_type==="live_chat.requested"?"A customer is waiting for live support.":row.event_type==="live_chat.transferred"?"A live chat has been transferred to you.":"You have a new support update.";
+ row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":row.event_type==="live_chat.requested"?"A customer is waiting for live support.":row.event_type==="live_chat.transferred"?"A live chat has been transferred to you.":row.event_type==="live_chat.accepted"&&customer?"A support agent has joined your live chat.":"You have a new support update.";
  const liveChatId=row.live_chat_id||String((JSON.parse(row.payload_json||"{}") as Record<string,unknown>).live_chat_id||"");
  const waitingQuery=row.event_type==="live_chat.requested"?"&queue=waiting":"";
  const url=row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId)+(customer?"":waitingQuery):(customer?"/":"/agent.html");
@@ -49,14 +49,15 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
 }
 export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,recipients:Recipient[],now:string){
  const ids=[...new Set(recipients.map(r=>r.principal_id))];if(!ids.length)return;
- const eventTypes=["message.created","ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.transferred","live_chat.ended","ticket.sla_escalated","ticket.sla_escalation_level"];
+ const eventTypes=["message.created","ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","ticket.sla_escalated","ticket.sla_escalation_level"];
  const result=await db.prepare(`INSERT OR IGNORE INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at)
  SELECT ?,subscription_id,principal_id,'pending',0,? FROM support_push_subscriptions
  WHERE revoked_at IS NULL AND (expiration_time IS NULL OR expiration_time>?) AND principal_id IN (${ids.map(()=>"?").join(",")})
  AND principal_id <> COALESCE((SELECT sender_principal_id FROM support_messages WHERE message_id=(SELECT json_extract(payload_json,'$.message_id') FROM support_outbox WHERE event_id=?)), '')
  AND NOT (principal_id IN (SELECT principal_id FROM support_principals WHERE principal_type='customer') AND (SELECT event_type FROM support_outbox WHERE event_id=?)='ticket.created')
+ AND principal_id <> COALESCE((SELECT json_extract(payload_json,'$.agent_principal_id') FROM support_outbox WHERE event_id=? AND event_type='live_chat.accepted'),'')
  AND (SELECT event_type FROM support_outbox WHERE event_id=?) IN (${eventTypes.map(()=>'?').join(',')})`)
- .bind(eventId,now,Date.now(),...ids,eventId,eventId,eventId,...eventTypes).run();
+ .bind(eventId,now,Date.now(),...ids,eventId,eventId,eventId,eventId,...eventTypes).run();
  if(!result.success)throw Error("Could not enqueue Web Push deliveries");
 }
 export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){

@@ -12,12 +12,13 @@ function playSound(){if(!soundEnabled)return;const Audio=window.AudioContext||wi
 function deliver(event,id){
  const type=String(event.eventType||""),data=event.data||{};
  if(type==="message.created"&&data.senderPrincipalId===bootstrap.principalId)return;
- const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.reopened","live_chat.requested","live_chat.transferred","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
+ if(type==="live_chat.accepted"&&(data.agentPrincipalId||data.agent_principal_id)===bootstrap.principalId)return;
+ const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.reopened","live_chat.requested","live_chat.accepted","live_chat.transferred","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
  if(!important)return;
  playSound();
  if((document.hidden||!document.hasFocus())&&"Notification"in window&&Notification.permission==="granted"){
-  const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):"HelpCenter update";
-  const body=type==="message.created"?"A new message has arrived in your support conversation.":"A support update needs your attention.";
+  const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):type==="live_chat.accepted"?"A support agent has connected":"HelpCenter update";
+  const body=type==="message.created"?"A new message has arrived in your support conversation.":type==="live_chat.accepted"?"A support agent has joined your live chat.":"A support update needs your attention.";
   const show=()=>{try{new Notification(title,{body,tag:id||type,renotify:false});}catch{}};
   if("serviceWorker"in navigator&&"PushManager"in window)navigator.serviceWorker.ready.then(reg=>reg.pushManager.getSubscription()).then(sub=>{if(!sub)show();}).catch(show);else show();
  }

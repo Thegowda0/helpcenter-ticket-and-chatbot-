@@ -342,7 +342,7 @@
   $("authNotice").hidden=true;$("portal").hidden=false;
   $("liveChatPanel").hidden=false;
   initializeAiSupport();refreshNotifications().catch(()=>{});
-  loadTickets().then(async()=>{const requestedTicket=new URLSearchParams(location.search).get("ticket");if(requestedTicket)openTicket(requestedTicket);else if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});}).catch(error=>{
+  loadTickets().then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedLiveChat=params.get("liveChat");if(requestedTicket)openTicket(requestedTicket);else if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();if(requestedLiveChat&&state.liveChat?.liveChatId===requestedLiveChat){$("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});toast("Your support agent has connected.");}setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});}).catch(error=>{
     $("portal").hidden=true;$("authNotice").hidden=false;$("authNotice").querySelector("strong").textContent="Unable to load support history";$("authNotice").querySelector("p").textContent=error.message;
   });
 })();
