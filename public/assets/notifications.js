@@ -3,10 +3,14 @@
 const bootstrap=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||{};
 const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
 let audioContext=null,soundEnabled=localStorage.getItem("hc_notification_sound")!=="off";
-const seen=new Set(),tabId=crypto.randomUUID?crypto.randomUUID():String(Math.random());
+const seenKey="hc_support_notification_seen_v1";
+function loadSeen(){try{const value=JSON.parse(localStorage.getItem(seenKey)||"[]");return new Set(Array.isArray(value)?value.filter(x=>typeof x==="string").slice(-500):[]);}catch{return new Set();}}
+const seen=loadSeen(),tabId=crypto.randomUUID?crypto.randomUUID():String(Math.random());
+function markSeen(id){if(!id)return;seen.add(id);while(seen.size>500)seen.delete(seen.values().next().value);try{localStorage.setItem(seenKey,JSON.stringify([...seen]));}catch{}}
+
 const candidateSets=new Map();
 const channel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-support-notifications"):null;
-if(channel)channel.addEventListener("message",event=>{const message=event.data||{};if(message.type==="done"&&typeof message.id==="string"){seen.add(message.id);return;}if(message.type==="candidate"&&typeof message.id==="string"&&typeof message.tabId==="string"){let set=candidateSets.get(message.id);if(!set){set=new Map();candidateSets.set(message.id,set);}set.set(message.tabId,Boolean(message.focused));}});
+window.addEventListener("storage",event=>{if(event.key===seenKey){for(const id of loadSeen())seen.add(id);}});\nif(channel)channel.addEventListener("message",event=>{const message=event.data||{};if(message.type==="done"&&typeof message.id==="string"){markSeen(message.id);return;}if(message.type==="candidate"&&typeof message.id==="string"&&typeof message.tabId==="string"){let set=candidateSets.get(message.id);if(!set){set=new Map();candidateSets.set(message.id,set);}set.set(message.tabId,Boolean(message.focused));}});
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",...(options.headers||{})}});const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.message||b.error||"Notification request failed");return b.data;}
 function playSound(){if(!soundEnabled)return;const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});const now=audioContext.currentTime;[660,880].forEach((frequency,i)=>{const o=audioContext.createOscillator(),g=audioContext.createGain(),start=now+i*.17;o.type="sine";o.frequency.value=frequency;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.13,start+.025);g.gain.exponentialRampToValueAtTime(.0001,start+.15);o.connect(g);g.connect(audioContext.destination);o.start(start);o.stop(start+.16);});}catch{}}
 function deliver(event,id){
@@ -28,17 +32,17 @@ function notify(event){
  if(!event||typeof event!=="object")return false;
  const id=typeof event.eventId==="string"?event.eventId:"";
  if(!id)return deliver(event,"");
- if(seen.has(id)||candidateSets.has("pending:"+id))return true;
+ if((seen.has(id)||(()=>{try{return loadSeen().has(id);}catch{return false;}})())||candidateSets.has("pending:"+id))return true;
  const candidates=candidateSets.get(id)||new Map();
  candidates.set(tabId,!document.hidden&&document.hasFocus());
  candidateSets.set(id,candidates);
- if(!channel){seen.add(id);return deliver(event,id);}
+ if(!channel){markSeen(id);return deliver(event,id);}
  channel.postMessage({type:"candidate",id,tabId,focused:!document.hidden&&document.hasFocus()});
  candidateSets.set("pending:"+id,candidates);
  setTimeout(()=>{
   candidateSets.delete("pending:"+id);
   const winner=[...candidates.entries()].sort((a,b)=>Number(b[1])-Number(a[1])||a[0].localeCompare(b[0]))[0];
-  seen.add(id);if(seen.size>500)seen.delete(seen.values().next().value);
+  markSeen(id);
   channel.postMessage({type:"done",id});
   if(winner&&winner[0]===tabId)deliver(event,id);
   candidateSets.delete(id);
