@@ -1,7 +1,8 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createGateway } from "./server.mjs";
+import net from "node:net";
+import { createGateway, pingClamd } from "./server.mjs";
 
 const token = "test-only-secret";
 let server;
@@ -67,4 +68,21 @@ test("readiness endpoint reports a healthy ClamAV connection", async () => {
   const response = await fetch(`http://127.0.0.1:${ready.address().port}/readyz`);
   assert.equal(response.status, 200);
   await new Promise((resolve) => ready.close(resolve));
+});
+
+test("ClamAV ping uses the null-terminated zPING protocol", async () => {
+  let received = Buffer.alloc(0);
+  const fakeClamd = net.createServer((socket) => {
+    socket.on("data", (chunk) => {
+      received = Buffer.concat([received, chunk]);
+      if (received.includes(Buffer.from("zPING\\0", "utf8"))) socket.write(Buffer.from("PONG\\0", "utf8"));
+    });
+  });
+  await new Promise((resolve) => fakeClamd.listen(0, "127.0.0.1", resolve));
+  try {
+    assert.equal(await pingClamd({ host: "127.0.0.1", port: fakeClamd.address().port }), true);
+    assert.deepEqual(received, Buffer.from("zPING\\0", "utf8"));
+  } finally {
+    await new Promise((resolve) => fakeClamd.close(resolve));
+  }
 });
