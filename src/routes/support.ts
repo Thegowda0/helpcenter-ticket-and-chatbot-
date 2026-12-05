@@ -473,7 +473,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["supervisor", "admin"]);
     const rawLimit = url.searchParams.get("limit");
     const limit = rawLimit === null ? 25 : Number(rawLimit);
-    return jsonResponse({ data: await getSupportAttachmentScanSummary(database, new Date(), limit) }, {
+    return jsonResponse({ data: await getSupportAttachmentScanSummary(database, { now: new Date(), limit }) }, {
       headers: { "Cache-Control": "no-store" },
     });
   }
