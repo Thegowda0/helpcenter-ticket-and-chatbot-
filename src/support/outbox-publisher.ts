@@ -241,6 +241,12 @@ export async function flushSupportOutbox(
       if (row.event_type === "ticket.created" || row.event_type === "ticket.assigned") {
         data.ticketId = row.aggregate_id;
       }
+      if (row.event_type === "ticket.sla_escalated") {
+        data.ticketId = row.aggregate_id;
+        if (typeof payload.metric === "string") data.metric = payload.metric;
+        if (typeof payload.stage === "string") data.stage = payload.stage;
+        if (typeof payload.due_at === "string") data.dueAt = payload.due_at;
+      }
       if (row.event_type === "ticket.assigned" && typeof payload.agent_principal_id === "string") {
         data.assignedAgentPrincipalId = payload.agent_principal_id;
       }
