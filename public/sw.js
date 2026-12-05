@@ -13,7 +13,8 @@ self.addEventListener("push",event=>{
 self.addEventListener("pushsubscriptionchange",event=>{
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
-  for(const client of windows)client.postMessage({type:"hc-push-subscription-changed"});
+  const subscription=event.newSubscription?.toJSON?.()||null;
+  for(const client of windows)client.postMessage({type:"hc-push-subscription-changed",subscription});
  })());
 });
 self.addEventListener("notificationclick",event=>{

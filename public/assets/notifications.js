@@ -69,6 +69,11 @@ async function notify(event){
 }
 function decodeKey(value){const padded=value+"=".repeat((4-value.length%4)%4),raw=atob(padded.replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
 async function revokeCurrentSubscription(){if(!("serviceWorker"in navigator)||!token)return false;const registration=await navigator.serviceWorker.getRegistration("/");const subscription=await registration?.pushManager.getSubscription();if(!subscription)return false;await api("/v1/push/subscriptions",{method:"DELETE",body:JSON.stringify({endpoint:subscription.endpoint})});await subscription.unsubscribe();return true;}
+async function registerPushSubscriptionPayload(subscription){
+ if(sessionEndAnnounced||!token||!("Notification"in window)||Notification.permission!=="granted"||!subscription)return false;
+ await api("/v1/push/subscriptions",{method:"POST",body:JSON.stringify(subscription)});
+ return true;
+}
 let subscriptionSync=null;
 function syncCurrentAccountSubscription(){
  if(sessionEndAnnounced||!token||!("Notification"in window)||Notification.permission!=="granted"||!("serviceWorker"in navigator))return Promise.resolve(false);
@@ -77,8 +82,7 @@ function syncCurrentAccountSubscription(){
   const registration=await navigator.serviceWorker.getRegistration("/");
   const subscription=await registration?.pushManager.getSubscription();
   if(!subscription||sessionEndAnnounced)return false;
-  await api("/v1/push/subscriptions",{method:"POST",body:JSON.stringify(subscription.toJSON())});
-  return true;
+  return registerPushSubscriptionPayload(subscription.toJSON());
  })().finally(()=>{subscriptionSync=null;});
  return subscriptionSync;
 }
@@ -98,7 +102,12 @@ async function enablePush(){if(!token||!("serviceWorker"in navigator)||!("PushMa
 function mount(){const signOutButton=document.querySelector("[data-sign-out]");if(signOutButton&&token){signOutButton.hidden=false;signOutButton.addEventListener("click",signOut);}const host=document.querySelector("[data-notification-controls]");if(!host||!token)return;host.innerHTML='<button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-disable-push>Disable on this device</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status role="status" aria-live="polite"></span>';host.querySelector("[data-sound-toggle]").checked=soundEnabled;const status=host.querySelector("[data-push-status]");host.querySelector("[data-enable-push]").addEventListener("click",async()=>{status.textContent="Enabling browser notifications…";try{await enablePush();status.textContent="Browser notifications enabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-disable-push]").addEventListener("click",async()=>{try{await disablePush();status.textContent="Browser notifications disabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-test-notification]").addEventListener("click",async()=>{playSound();if("Notification"in window&&Notification.permission==="granted"&&"serviceWorker"in navigator){const reg=await navigator.serviceWorker.ready;await reg.showNotification("HelpCenter test notification",{body:"Your browser notification and sound settings are working.",tag:"helpcenter-test",renotify:false});status.textContent="Test notification sent to this browser.";}else status.textContent="Test sound played. Enable browser notifications to test desktop alerts.";});host.querySelector("[data-sound-toggle]").addEventListener("change",e=>{soundEnabled=e.target.checked;localStorage.setItem("hc_notification_sound",soundEnabled?"on":"off");if(soundEnabled)playSound();});function unlockAudio(){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});}catch{}}document.addEventListener("pointerdown",unlockAudio,{once:true});document.addEventListener("keydown",unlockAudio,{once:true});if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{});syncNotificationPermission(status);syncCurrentAccountSubscription().catch(()=>{});window.addEventListener("focus",()=>{syncNotificationPermission(status);recoverPushSubscription();});if("permissions"in navigator&&navigator.permissions?.query){navigator.permissions.query({name:"notifications"}).then(permission=>permission.addEventListener("change",()=>{syncNotificationPermission(status);if(Notification.permission==="granted")recoverPushSubscription();})).catch(()=>{});}}
 window.HCNotifications={notify,playSound,enablePush};
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",async event=>{
- if(event.data?.type==="hc-push-subscription-changed"){recoverPushSubscription();return;}
+ if(event.data?.type==="hc-push-subscription-changed"){
+  const subscription=event.data.subscription;
+  if(subscription)registerPushSubscriptionPayload(subscription).catch(()=>recoverPushSubscription());
+  else recoverPushSubscription();
+  return;
+ }
  if(event.data?.type==="hc-push-active"){
   const payload=event.data.payload||{};let handled=false;
   if(payload.recipientPrincipalId===bootstrap.principalId){try{handled=await notify({eventId:payload.tag,eventType:payload.eventType||"message.created",data:{}});}catch{handled=false;}}
