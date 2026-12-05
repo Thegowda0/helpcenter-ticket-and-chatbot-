@@ -3,7 +3,7 @@ import { createSupportTicket } from "../src/support/tickets";
 import { createSupportConversation } from "../src/support/conversations";
 
 function fakeDb() {
-  const statement = { bind: vi.fn(() => statement), first: vi.fn(async () => ({ ticketNumber: "HC-2026-000001" })), all: vi.fn(async () => ({ success: true, results: [] })) };
+  const statement = { bind: vi.fn(() => statement), first: vi.fn(async () => ({ ticketNumber: "HC-2026-000001" })) };
   return {
     prepare: vi.fn(() => statement),
     all: vi.fn(async () => ({ success: true, results: [] })),
