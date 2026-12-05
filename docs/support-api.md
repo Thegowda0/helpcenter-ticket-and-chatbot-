@@ -112,3 +112,8 @@ The assigned agent can decline an accepted live chat; supervisors/admins can rel
 ## Customer live-chat frontend behavior
 
 The HelpCenter customer page keeps live chat separate from ticket creation and ticket replies. It restores the customer's current chat from `GET /v1/live-chats/current`, then reads public messages from the shared conversation endpoint using the last committed `conversationSequence` as the `after` cursor. The browser deduplicates by stable `messageId`, serializes refreshes to prevent overlapping polls, and polls every four seconds only while the document is visible; returning to a visible tab triggers an immediate refresh. New messages auto-scroll only when the customer was already near the bottom. Otherwise, the current reading position is preserved. This is polling-based delivery, not instant Ably delivery.
+
+
+## Realtime token
+
+`POST /v1/realtime/token` requires an authenticated support session and an active customer/agent/supervisor/admin role. The Worker requests a short-lived Ably token with the authenticated principal ID as `clientId`, ten-minute TTL, and subscribe-only capability for `support:principal:{principalId}`. The Ably API key (`name:secret`) must be configured as the Worker secret `ABLY_API_KEY`. The endpoint returns `Cache-Control: no-store`. It does not grant publish capability or access to another principal channel. Server-side outbox publishing and browser subscription/reconnect integration are separate follow-up work; this endpoint alone does not enable live delivery.

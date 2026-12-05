@@ -8,7 +8,8 @@ export interface Env {
   WP_ASSERTION_ISSUER?: string;
   WP_ASSERTION_AUDIENCE?: string;
   SUPPORT_SESSION_TTL_SECONDS?: string;
-  // R2, Queues and realtime bindings are added after resource inventory and approval.
+  /** Ably REST API key (name:secret), stored as a Worker secret. */
+  ABLY_API_KEY?: string;
 }
 
 export function getAppEnvironment(env: Env): "local" | "staging" | "production" {

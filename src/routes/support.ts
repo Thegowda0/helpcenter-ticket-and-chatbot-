@@ -202,12 +202,40 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
+  const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !liveChatAgentCollection && !liveChatActionMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch) return null;
 
   const { database, context } = await auth(request, env);
 
+
+  if (realtimeToken && request.method === "POST") {
+    if (!["customer", "agent", "admin"].includes(context.principalType) || !context.roles.some(role => ["customer", "agent", "supervisor", "admin"].includes(role))) {
+      throw new HttpError(403, "realtime_access_denied", "This account cannot subscribe to support updates.");
+    }
+    if (!env.ABLY_API_KEY || !/^[^:]+:[^:]+$/.test(env.ABLY_API_KEY)) {
+      throw new HttpError(503, "realtime_not_configured", "Realtime delivery is not configured.");
+    }
+    const [keyName, keySecret] = env.ABLY_API_KEY.split(":", 2);
+    const capability = JSON.stringify({ ["support:principal:" + context.principalId]: ["subscribe"] });
+    let upstream: Response;
+    try {
+      upstream = await fetch("https://rest.ably.io/keys/" + encodeURIComponent(keyName) + "/requestToken", {
+        method: "POST",
+        headers: { "authorization": "Basic " + btoa(keyName + ":" + keySecret), "content-type": "application/json" },
+        body: JSON.stringify({ clientId: context.principalId, capability, ttl: 600000 }),
+      });
+    } catch {
+      throw new HttpError(503, "realtime_token_unavailable", "A realtime session could not be created.");
+    }
+    if (!upstream.ok) throw new HttpError(503, "realtime_token_unavailable", "A realtime session could not be created.");
+    const token = await upstream.json() as { token?: string; expires?: number; capability?: string; clientId?: string };
+    if (typeof token.token !== "string" || token.clientId !== context.principalId) {
+      throw new HttpError(503, "realtime_token_invalid", "The realtime provider returned an invalid session.");
+    }
+    return jsonResponse({ data: { token: token.token, expiresAt: token.expires ?? null, clientId: context.principalId, channel: "support:principal:" + context.principalId } }, { headers: { "cache-control": "no-store" } });
+  }
 
   if (customerLiveChatCurrent && request.method === "GET") {
     requireAnyRole(context as never, ["customer"]);

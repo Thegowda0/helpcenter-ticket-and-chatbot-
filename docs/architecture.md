@@ -10,7 +10,7 @@ The new support application is an independent Cloudflare Workers application. Wo
 - D1: candidate relational system of record, subject to concurrency and capacity gates.
 - R2: private attachment/object storage.
 - Queues: background jobs, retries and cleanup.
-- Ably: realtime transport only.
+- Ably: realtime transport only. Browser credentials are short-lived, server-issued, subscribe-only tokens scoped to the authenticated principal channel. The Ably API key is a Worker secret and is never exposed to browser clients.
 - Web Push: separate notification channel.
 - AI provider: adapter-based; provider choice must not leak into domain workflows.
 
