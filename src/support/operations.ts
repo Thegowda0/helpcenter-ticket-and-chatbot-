@@ -6,7 +6,8 @@ const ISO_DATE = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/;
 export interface TicketAssignmentInput {
   ticketId: string;
   agentPrincipalId: string;
-  actorPrincipalId: string;
+  actorPrincipalId: string | null;
+  onlyIfUnassigned?: boolean;
   assignmentType: "manual" | "automatic" | "claim" | "transfer" | "restore";
   assignedAt?: string;
 }
@@ -27,7 +28,8 @@ export async function assignSupportTicket(
   database: D1Database,
   input: TicketAssignmentInput,
 ): Promise<TicketAssignment> {
-  if (![input.ticketId, input.agentPrincipalId, input.actorPrincipalId].every((value) => ID.test(value))) {
+  if (![input.ticketId, input.agentPrincipalId].every((value) => ID.test(value)) ||
+      (input.actorPrincipalId !== null && !ID.test(input.actorPrincipalId))) {
     throw new HttpError(400, "invalid_assignment_reference", "Ticket, agent and actor references must be valid.");
   }
   if (!["manual", "automatic", "claim", "transfer", "restore"].includes(input.assignmentType)) {
@@ -90,8 +92,9 @@ export async function assignSupportTicket(
               SELECT 1 FROM support_tickets t
                WHERE t.ticket_id = ? AND t.status NOT IN ('closed','archived','converted')
                  AND COALESCE(t.assigned_agent_principal_id, '') <> ?
+                 AND (? = 0 OR t.assigned_agent_principal_id IS NULL)
             )`,
-      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId, input.ticketId, input.agentPrincipalId),
+      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId, input.ticketId, input.agentPrincipalId, input.onlyIfUnassigned ? 1 : 0),
       database.prepare(
         `UPDATE support_tickets
             SET assigned_agent_principal_id = ?,
@@ -101,6 +104,7 @@ export async function assignSupportTicket(
                 updated_at = ?
           WHERE ticket_id = ?
             AND status NOT IN ('closed', 'archived', 'converted')
+            AND (? = 0 OR assigned_agent_principal_id IS NULL)
             AND EXISTS (
               SELECT 1 FROM support_principals p
               JOIN principal_roles r ON r.principal_id = p.principal_id
@@ -108,7 +112,7 @@ export async function assignSupportTicket(
                 AND p.principal_type IN ('agent', 'admin')
                 AND r.role IN ('agent', 'supervisor', 'admin') AND r.revoked_at IS NULL
             )`,
-      ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId, input.agentPrincipalId),
+      ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId, input.onlyIfUnassigned ? 1 : 0, input.agentPrincipalId),
       database.prepare(
         `UPDATE support_ticket_assignments
             SET ended_at = ?

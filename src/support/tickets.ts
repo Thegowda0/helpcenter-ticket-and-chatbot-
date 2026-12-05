@@ -1,4 +1,5 @@
 import { HttpError } from "../http/errors";
+import { routeWaitingSupportTicket } from "./ticket-routing";
 
 export interface CreateSupportTicketInput {
   customerPrincipalId?: string | null;
@@ -17,6 +18,7 @@ export interface CreatedSupportTicket {
   humanConversationId: string;
   status: "queued";
   createdAt: string;
+  assignedAgentPrincipalId: string | null;
 }
 
 /**
@@ -112,5 +114,7 @@ export async function createSupportTicket(
     "SELECT ticket_number AS ticketNumber FROM support_tickets WHERE ticket_id = ? LIMIT 1",
   ).bind(ticketId).first<{ ticketNumber: string }>();
   if (!created?.ticketNumber) throw new HttpError(503, "ticket_confirmation_failed", "The ticket number could not be confirmed.");
-  return { ticketId, ticketNumber: created.ticketNumber, humanConversationId, status: "queued", createdAt };
+  const routing = await routeWaitingSupportTicket(database, ticketId, new Date(createdAt));
+  return { ticketId, ticketNumber: created.ticketNumber, humanConversationId, status: "queued", createdAt,
+    assignedAgentPrincipalId: routing.assignedAgentPrincipalId };
 }

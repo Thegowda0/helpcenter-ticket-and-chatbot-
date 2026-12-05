@@ -6,6 +6,7 @@ function fakeDb() {
   const statement = { bind: vi.fn(() => statement), first: vi.fn(async () => ({ ticketNumber: "HC-2026-000001" })) };
   return {
     prepare: vi.fn(() => statement),
+    all: vi.fn(async () => ({ success: true, results: [] })),
     batch: vi.fn(async (statements: unknown[]) => statements.map(() => ({ success: true, meta: { changes: 1 } }))),
   } as unknown as D1Database;
 }
