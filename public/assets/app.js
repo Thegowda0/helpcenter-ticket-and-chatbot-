@@ -28,7 +28,7 @@
   function renderMessages(){
     const list=$("messageList");
     if(!state.messages.length){list.innerHTML='<div class="empty-conversation"><h3>Start the conversation</h3><p>Send a message below and our support team will see it.</p></div>';return;}
-    list.innerHTML=state.messages.map(m=>{const mine=m.senderPrincipalId===bootstrap.principalId;const author=mine?"You":m.senderType==="agent"?"Support team":"You";return `<article class="message ${mine?"mine":""}"><span class="message-author">${esc(author)}</span><div class="message-bubble">${esc(m.content)}</div><span class="message-time">${esc(dateLabel(m.createdAt))}</span></article>`;}).join("");
+    list.innerHTML=state.messages.map(m=>{const mine=m.senderPrincipalId===bootstrap.principalId;const author=mine?"You":m.senderType==="agent"?"Support team":"You";return `<article class="message ${mine?"mine":""}"><span class="message-author">${esc(author)}</span><div class="message-bubble">${esc(m.content)}</div>${window.HCAttachments?.render(m.attachments)}<span class="message-time">${esc(dateLabel(m.createdAt))}</span></article>`;}).join("");
     list.scrollTop=list.scrollHeight;
   }
   async function refreshMessages(){
@@ -304,11 +304,11 @@
   $("loadMore").addEventListener("click",()=>loadTickets(true).catch(e=>toast(e.message)));
   $("replyForm").addEventListener("submit",async event=>{
     event.preventDefault();if(state.sending||!state.ticket?.humanConversationId)return;
-    const input=$("replyInput"),content=input.value.trim();if(!content)return;
+    const input=$("replyInput"),content=input.value.trim(),files=Array.from($("replyFiles").files);if(!content&&!files.length)return;
     state.sending=true;$("sendButton").disabled=true;
     try{
-      await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages`,{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({content})});
-      input.value="";await refreshMessages();await loadTickets();toast("Message sent");
+      const key=crypto.randomUUID(),attachmentIds=await window.HCAttachments.upload(state.ticket.humanConversationId,files,key);await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({content,attachmentIds})});
+      input.value="";$("replyFiles").value="";await refreshMessages();await loadTickets();toast("Message sent");
     }catch(error){toast(error.message);}finally{state.sending=false;$("sendButton").disabled=false;}
   });
   if(!token){$("authNotice").hidden=false;return;}

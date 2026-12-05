@@ -154,7 +154,7 @@ async function acceptChat(id){
 function drawMessages(forceBottom=false){
   const el=$("messages");
   const wasNearBottom=el.scrollHeight-el.clientHeight-el.scrollTop<80;
-  el.innerHTML=state.messages.map(m=>'<article class="message '+(m.senderPrincipalId===boot.principalId?"mine":"")+' '+(m.visibility==="internal"?"internal":"")+'"><small>'+esc(m.visibility==="internal"?"Internal note":m.senderPrincipalId===boot.principalId?"You":m.senderType==="customer"?"Customer":"Support team")+'</small><div>'+esc(m.content)+'</div><time>'+esc(date(m.createdAt))+'</time></article>').join("")||'<p class="empty">No messages yet.</p>';
+  el.innerHTML=state.messages.map(m=>'<article class="message '+(m.senderPrincipalId===boot.principalId?"mine":"")+' '+(m.visibility==="internal"?"internal":"")+'"><small>'+esc(m.visibility==="internal"?"Internal note":m.senderPrincipalId===boot.principalId?"You":m.senderType==="customer"?"Customer":"Support team")+'</small><div>'+esc(m.content)+'</div>'+window.HCAttachments.render(m.attachments)+'<time>'+esc(date(m.createdAt))+'</time></article>').join("")||'<p class="empty">No messages yet.</p>';
   if(forceBottom||wasNearBottom)el.scrollTop=el.scrollHeight;
 }
 async function refreshSelectedMessages(){
@@ -352,8 +352,8 @@ let pendingMessageAttempt=null;
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
   if(state.busy||!state.conversationId)return;
-  const content=$("content").value.trim();
-  if(!content)return;
+  const content=$("content").value.trim(),files=Array.from($("attachmentFiles").files);
+  if(!content&&!files.length)return;
   const conversationId=state.conversationId;
   const messageKind=$("internal").checked?"internal_note":"message";
   const sameAttempt=pendingMessageAttempt&&pendingMessageAttempt.conversationId===conversationId&&pendingMessageAttempt.content===content&&pendingMessageAttempt.messageKind===messageKind;
@@ -361,14 +361,15 @@ $("composer").addEventListener("submit",async e=>{
   const attempt=pendingMessageAttempt;
   state.busy=true;$("send").disabled=true;
   try{
+    const attachmentIds=await window.HCAttachments.upload(conversationId,files,attempt.key);
     await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages",{
       method:"POST",
       headers:{"Idempotency-Key":attempt.key},
-      body:JSON.stringify({content,messageKind})
+      body:JSON.stringify({content,messageKind,attachmentIds})
     });
     if(pendingMessageAttempt===attempt)pendingMessageAttempt=null;
     if(state.conversationId!==conversationId)return;
-    $("content").value="";
+    $("content").value="";$("attachmentFiles").value="";
     const p=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after=0&limit=100");
     if(state.conversationId!==conversationId)return;
     state.messages=p.messages||[];drawMessages();
