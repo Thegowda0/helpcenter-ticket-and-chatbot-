@@ -1,4 +1,5 @@
 import { HttpError } from "../http/errors";
+import { appendSupportMessage } from "./messages";
 
 type LiveChatRow = {
   liveChatId: string;
@@ -17,6 +18,20 @@ async function requestHash(subject: string, originAiConversationId?: string | nu
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function ensureAiHandoffSummary(database: D1Database, chat: LiveChatRow, originAiConversationId?: string | null, createdAt = new Date().toISOString()): Promise<void> {
+  if (!originAiConversationId) return;
+  const page = await database.prepare("SELECT sender_type AS senderType, content FROM support_messages WHERE conversation_id=? AND visibility='public' AND deleted_at IS NULL ORDER BY conversation_sequence ASC LIMIT 100")
+    .bind(originAiConversationId).all<{senderType:string;content:string}>();
+  const messages = page.results ?? [];
+  const firstConcern = messages.find(message => message.senderType === "customer")?.content?.trim() || "No customer message was recorded before escalation.";
+  const recent = messages.slice(-8).map(message => {
+    const speaker = message.senderType === "customer" ? "Customer" : message.senderType === "assistant" ? "AI assistant" : "Support";
+    return speaker + ": " + message.content.replace(/\s+/g," ").slice(0,700);
+  });
+  const summary = ["PRIVATE AI-TO-HUMAN HANDOFF SUMMARY","Original customer concern: " + firstConcern.slice(0,1800),"Recent conversation context:",...(recent.length ? recent : ["No additional AI conversation messages."]),"Source AI conversation: " + originAiConversationId].join("\n");
+  await appendSupportMessage(database,{conversationId:chat.conversationId,senderType:"system",messageKind:"handoff_summary",visibility:"internal",content:summary.slice(0,19000),clientMessageId:"ai-handoff-summary-"+chat.liveChatId,createdAt});
 }
 
 export async function createLiveChatRequest(
@@ -38,6 +53,7 @@ export async function createLiveChatRequest(
     const existing = await database.prepare("SELECT live_chat_id AS liveChatId,conversation_id AS conversationId,status,assigned_agent_principal_id AS assignedAgentPrincipalId,requested_at AS requestedAt FROM support_live_chat_requests WHERE live_chat_id=? AND customer_principal_id=? LIMIT 1")
       .bind(prior.resourceId,input.customerPrincipalId).first<LiveChatRow>();
     if (!existing) throw new HttpError(503,"live_chat_create_incomplete","The saved live-chat request could not be loaded.");
+    await ensureAiHandoffSummary(database,existing,input.originAiConversationId,createdAt);
     return {...existing,created:false};
   }
   if (input.originAiConversationId) {
@@ -131,5 +147,6 @@ export async function createLiveChatRequest(
     .bind(key.resourceId, input.customerPrincipalId)
     .first<LiveChatRow>();
   if (!chat) throw new HttpError(503, "live_chat_create_incomplete", "The saved live-chat request could not be loaded.");
+  await ensureAiHandoffSummary(database,chat,input.originAiConversationId,createdAt);
   return { ...chat, created: (results[0].meta.changes ?? 0) === 1 };
 }
