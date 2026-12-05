@@ -51,6 +51,22 @@ describe("encrypted Web Push delivery",()=>{
   expect((init?.body as Uint8Array).length).toBeGreaterThan(100);
   sqlite.close();
  });
+ it("retires queued deliveries when a browser endpoint is rebound to another principal",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z",key="A".repeat(87),auth="B".repeat(22);
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?),('agent','agent','active',?,?)").bind(at,at,at,at).run();
+  await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('rebound-evt','conversation','conv','message.created','rebound-1','{}','pending',0,?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('rebound-sub','agent','https://push.example.test/rebound',?,?,?,?)").bind(key,auth,at,at).run();
+  await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at) VALUES ('rebound-evt','rebound-sub','customer','pending',0,?)").bind(at).run();
+  const fetcher=vi.fn(async()=>new Response(null,{status:201}));
+  const result=await flushWebPushDeliveries({DB:db,WEB_PUSH_VAPID_PUBLIC_KEY:"unused",WEB_PUSH_VAPID_PRIVATE_KEY:"unused",WEB_PUSH_SUBJECT:"mailto:help@example.test"},{now:new Date(at),fetcher});
+  expect(result).toMatchObject({processed:1,delivered:0,expired:1});
+  expect(fetcher).not.toHaveBeenCalled();
+  const delivery=await sqlite.prepare("SELECT status,lease_owner,lease_expires_at FROM support_web_push_deliveries WHERE event_id='rebound-evt'").first<{status:string;lease_owner:string|null;lease_expires_at:string|null}>();
+  expect(delivery).toEqual({status:"dead",lease_owner:null,lease_expires_at:null});
+  sqlite.close();
+ });
+
  it("queues public message alerts for other participants but not the sender",async()=>{
   const { enqueueWebPushDeliveries } = await import("../src/support/web-push-delivery");
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
