@@ -6,7 +6,8 @@ self.addEventListener("push",event=>{
   if(windows.length){const acknowledgements=await Promise.all(windows.map(client=>new Promise(resolve=>{const channel=new MessageChannel();let settled=false;const finish=value=>{if(settled)return;settled=true;resolve(value);};channel.port1.onmessage=message=>finish(message.data?.handled===true);client.postMessage({type:"hc-push-active",payload},[channel.port2]);setTimeout(()=>finish(false),250);})));if(acknowledgements.some(Boolean))return;}
   const title=typeof payload.title==="string"?payload.title:"HelpCenter";
   const options={body:typeof payload.body==="string"?payload.body:"You have a new support update.",tag:typeof payload.tag==="string"?payload.tag:"helpcenter-update",renotify:false,data:{url:typeof payload.url==="string"&&payload.url.startsWith("/")?payload.url:"/"}};
-  await self.registration.showNotification(title,options);
+  if(self.Notification&&self.Notification.permission!=="granted")return;
+  try{await self.registration.showNotification(title,options);}catch(error){console.warn("HelpCenter push notification could not be displayed",error);}
  })());
 });
 self.addEventListener("notificationclick",event=>{

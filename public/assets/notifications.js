@@ -20,41 +20,46 @@ window.addEventListener("storage",event=>{if(event.key===seenKey){for(const id o
 if(channel)channel.addEventListener("message",event=>{const message=event.data||{};if(message.type==="session-ended"){receiveSessionEnd(message);return;}if(message.type==="done"&&typeof message.id==="string"){markSeen(message.id);return;}if(message.type==="candidate"&&typeof message.id==="string"&&typeof message.tabId==="string"){let set=candidateSets.get(message.id);if(!set){set=new Map();candidateSets.set(message.id,set);}set.set(message.tabId,Boolean(message.focused));}});
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",...(options.headers||{})}});const b=await r.json().catch(()=>({}));if(r.status===401){announceSessionEnd();throw new Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw new Error(b.message||b.error||"Notification request failed");return b.data;}
 function playSound(){if(!soundEnabled)return;const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});const now=audioContext.currentTime;[660,880].forEach((frequency,i)=>{const o=audioContext.createOscillator(),g=audioContext.createGain(),start=now+i*.17;o.type="sine";o.frequency.value=frequency;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.13,start+.025);g.gain.exponentialRampToValueAtTime(.0001,start+.15);o.connect(g);g.connect(audioContext.destination);o.start(start);o.stop(start+.16);});}catch{}}
-function deliver(event,id){
+async function deliver(event,id){
  const type=String(event.eventType||""),data=event.data||{};
  if(type==="message.created"&&data.senderPrincipalId===bootstrap.principalId)return false;
  if(typeof data.actorPrincipalId==="string"&&data.actorPrincipalId===bootstrap.principalId)return false;
  if(type==="live_chat.accepted"&&(data.agentPrincipalId||data.agent_principal_id)===bootstrap.principalId)return false;
  const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
  if(!important)return false;
+ const background=document.hidden||!document.hasFocus();
  playSound();
- if((document.hidden||!document.hasFocus())&&"Notification"in window&&Notification.permission==="granted"){
+ if(background){
+  if(!("Notification"in window)||Notification.permission!=="granted")return false;
   const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):type==="live_chat.accepted"?"A support agent has connected":"HelpCenter update";
   const body=type==="message.created"?"A new message has arrived in your support conversation.":type==="live_chat.accepted"?"A support agent has joined your live chat.":"A support update needs your attention.";
-  const show=async()=>{try{if("serviceWorker"in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification(title,{body,tag:id||type,renotify:false,data:{url:bootstrap.principalType==="customer"?"/":"/agent.html"}});}else new Notification(title,{body,tag:id||type,renotify:false});}catch{}};
-  show();
+  try{
+   if("serviceWorker"in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification(title,{body,tag:id||type,renotify:false,data:{url:bootstrap.principalType==="customer"?"/":"/agent.html"}});}
+   else new Notification(title,{body,tag:id||type,renotify:false});
+   return true;
+  }catch{return false;}
  }
+ // The foreground workspace is visible and will render the event in its conversation or inbox.
  return true;
 }
 const pendingNotifications=new Map();
-function notify(event){
- if(!event||typeof event!=="object")return Promise.resolve(false);
+async function notify(event){
+ if(!event||typeof event!=="object")return false;
  const id=typeof event.eventId==="string"?event.eventId:"";
- if(!id)return Promise.resolve(deliver(event,""));
- if(seen.has(id)||loadSeen().has(id))return Promise.resolve(true);
+ if(!id)return deliver(event,"");
+ if(seen.has(id)||loadSeen().has(id))return true;
  if(pendingNotifications.has(id))return pendingNotifications.get(id);
- if(!channel){markSeen(id);return Promise.resolve(deliver(event,id));}
+ if(!channel){const handled=await deliver(event,id);if(handled)markSeen(id);return handled;}
  const candidates=candidateSets.get(id)||new Map();
  candidates.set(tabId,!document.hidden&&document.hasFocus());
  candidateSets.set(id,candidates);
  const result=new Promise(resolve=>{
   pendingNotifications.set(id,result);
   channel.postMessage({type:"candidate",id,tabId,focused:!document.hidden&&document.hasFocus()});
-  setTimeout(()=>{
+  setTimeout(async()=>{
    const winner=[...candidates.entries()].sort((a,b)=>Number(b[1])-Number(a[1])||a[0].localeCompare(b[0]))[0];
-   markSeen(id);
-   channel.postMessage({type:"done",id});
-   const handled=Boolean(winner&&winner[0]===tabId&&deliver(event,id));
+   const handled=Boolean(winner&&winner[0]===tabId&&await deliver(event,id));
+   if(handled){markSeen(id);channel.postMessage({type:"done",id});}
    candidateSets.delete(id);
    pendingNotifications.delete(id);
    resolve(handled);
