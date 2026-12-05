@@ -204,7 +204,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
-  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);
+  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);\n  const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);\n  const outboxMetrics = url.pathname === "/v1/admin/outbox";
   if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch) return null;
 
   const { database, context } = await auth(request, env);
