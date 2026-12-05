@@ -3,20 +3,36 @@ import { createSupportTicket } from "../src/support/tickets";
 import { createSupportConversation } from "../src/support/conversations";
 
 function fakeDb() {
-  let firstCalls = 0;
-  const statement = { bind: vi.fn(() => statement), first: vi.fn(async () => {
-    if (firstCalls++ === 0) return null;
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
-      subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal", originAiConversationId: null,
-    })));
-    const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-    return { ticketId:"ticket-1", ticketNumber:"HC-2026-000001", humanConversationId:"conversation-1", createdAt:"2026-12-05T00:00:00.000Z", assignedAgentPrincipalId:null, requestHash, resourceId:"ticket-1", status:"queued" };
-  }), all: vi.fn(async () => ({ success: true, results: [] })) };
-  return {
-    prepare: vi.fn(() => statement),
+  let idempotencyLookups = 0;
+  const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
+    subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal", originAiConversationId: null,
+  })));
+  const requestHashPromise = digest.then(value => Array.from(new Uint8Array(value), b => b.toString(16).padStart(2, "0")).join(""));
+  const db = {
+    prepare: vi.fn((sql: string) => {
+      const statement = {
+        bind: vi.fn(() => statement),
+        first: vi.fn(async () => {
+          if (sql.includes("support_ticket_sla_policy")) return { firstResponseMinutes: 240, resolutionMinutes: 1440, version: 1 };
+          if (sql.includes("support_idempotency_keys")) {
+            if (idempotencyLookups++ === 0) return null;
+            return { requestHash: await requestHashPromise, resourceId: "ticket-1" };
+          }
+          if (sql.includes("FROM support_tickets WHERE ticket_id")) return {
+            ticketId: "ticket-1", ticketNumber: "HC-2026-000001", humanConversationId: "conversation-1",
+            createdAt: "2026-12-05T00:00:00.000Z", assignedAgentPrincipalId: null,
+          };
+          return null;
+        }),
+        all: vi.fn(async () => ({ success: true, results: [] })),
+        run: vi.fn(async () => ({ success: true, meta: { changes: 1 } })),
+      };
+      return statement;
+    }),
     all: vi.fn(async () => ({ success: true, results: [] })),
     batch: vi.fn(async (statements: unknown[]) => statements.map(() => ({ success: true, meta: { changes: 1 } }))),
-  } as unknown as D1Database;
+  };
+  return db as unknown as D1Database;
 }
 
 describe("support conversation and ticket creation", () => {
