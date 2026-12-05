@@ -215,7 +215,7 @@ describe("recipient-scoped realtime outbox delivery", () => {
     );
     expect(result).toMatchObject({ claimed: 1, delivered: 1, retried: 0, dead: 0 });
     expect(deliveries.map(row => row.principal_id).sort()).toEqual([
-      "agent-a", "agent-b", "principal-a", "principal-b",
+      "agent-a", "agent-b", "principal-a", "principal-b", "supervisor-1",
     ]);
     expect(deliveries.every(row => row.status === "delivered")).toBe(true);
     expect(outbox.status).toBe("delivered");
