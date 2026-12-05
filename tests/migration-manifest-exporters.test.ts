@@ -5,6 +5,19 @@ import {
   exportMysqlManifest, normalizeField, validateProfile, validateSelectQuery,
 } from "../scripts/export-migration-manifest.mjs";
 
+function invariantQueries(): Record<MigrationExportProfile["invariants"]["source_mysql"] extends infer T ? keyof T : never, string> {
+  return {
+    orphan_messages: "SELECT 0 AS value",
+    unmapped_legacy_rows: "SELECT 0 AS value",
+    duplicate_legacy_mappings: "SELECT 0 AS value",
+    missing_principal_mappings: "SELECT 0 AS value",
+    sequence_conflicts: "SELECT 0 AS value",
+    public_internal_note_leaks: "SELECT 0 AS value",
+    missing_attachment_objects: "SELECT 0 AS value",
+    attachment_checksum_mismatches: "SELECT 0 AS value",
+  };
+}
+
 function makeProfile(): MigrationExportProfile {
   const entities = {} as MigrationExportProfile["entities"];
   for (const key of ENTITY_KEYS) {
@@ -24,8 +37,8 @@ function makeProfile(): MigrationExportProfile {
   return {
     format:PROFILE_FORMAT,snapshotWindowId:"migration-window-2026-12-06-a",sourceSystem:"wordpress_hck",entities,
     invariants:{
-      source_mysql:Object.fromEntries(INVARIANT_KEYS.map((key)=>[key,"SELECT 0 AS value"])),
-      target_d1:Object.fromEntries(INVARIANT_KEYS.map((key)=>[key,"SELECT 0 AS value"])),
+      source_mysql:invariantQueries(),
+      target_d1:invariantQueries(),
     },
   };
 }
@@ -53,12 +66,12 @@ describe("migration manifest exporter safety",()=>{
   it("exports only source IDs and semantic hashes from InnoDB snapshot rows",async()=>{
     const profile=makeProfile();
     const connection: { query(sql: string, params?: unknown[]): Promise<[unknown[], unknown]> } = {
-      query: vi.fn(async (sql: string): Promise<[unknown[], unknown]> => {
+      async query(sql: string): Promise<[unknown[], unknown]> {
         if(sql.includes("INFORMATION_SCHEMA.TABLES"))return [[{engine:"InnoDB"}],[]];
         if(sql.startsWith("SELECT 0 AS value"))return [[{value:0}],[]];
         if(sql.includes("FROM "+String.fromCharCode(96)+"wp_"))return [[{sourceId:"42",f0:"2026-12-06 12:30:00",f1:"open"}],[]];
         throw new Error("Unexpected query");
-      }),
+      },
     };
     const manifest=await exportMysqlManifest({profile,connection,attachments,now:()=>new Date("2026-12-06T12:31:00Z")});
     expect(manifest.system).toBe("source_mysql");
