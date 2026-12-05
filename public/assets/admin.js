@@ -40,8 +40,13 @@ async function refreshAttachmentScans(){
     $("scanOldest").textContent=data.oldestPendingAt?age(data.oldestPendingAt)+" · "+date(data.oldestPendingAt):"No pending attachments";
     const failures=Array.isArray(data.recentFailures)?data.recentFailures:[];
     const needsAttention=Number(counts.pendingDue||0)+Number(counts.rejected||0)+Number(counts.error||0);
-    $("attachmentScanHealth").textContent=needsAttention?needsAttention+" items need attention":"No immediately actionable scan failures";
-    $("attachmentScanHealth").className=needsAttention?"warning-text":"healthy-text";
+    if(data.scannerConfigured!==true){
+      $("attachmentScanHealth").textContent="Scanner service binding missing · quarantine enforced";
+      $("attachmentScanHealth").className="warning-text";
+    }else{
+      $("attachmentScanHealth").textContent=needsAttention?needsAttention+" items need attention":"Service binding configured · no immediate scan failures";
+      $("attachmentScanHealth").className=needsAttention?"warning-text":"healthy-text";
+    }
     rows.innerHTML=failures.length?failures.map(item=>{
       const canRescan=item.scanStatus==="rejected"||(item.scanStatus==="pending"&&Number(item.scanAttempts)>0);
       return '<tr><td class="event">'+esc(item.fileName||"Attachment")+'<br><small>'+esc(item.attachmentId)+'</small></td>'+

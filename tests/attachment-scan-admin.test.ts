@@ -98,7 +98,11 @@ describe("attachment scan operations", () => {
       headers:{authorization:"Bearer "+adminToken},
     }),{DB:db} as never);
     expect(adminResponse?.status).toBe(200);
-    expect(await adminResponse?.json()).toMatchObject({data:{counts:{pending:1,total:1}}});
+    expect(await adminResponse?.json()).toMatchObject({data:{counts:{pending:1,total:1},scannerConfigured:false}});
+    const configuredResponse = await handleRequest(new Request("https://support.test/v1/admin/attachment-scans",{
+      headers:{authorization:"Bearer "+adminToken},
+    }),{DB:db,ATTACHMENT_SCANNER:{fetch:async()=>new Response(null,{status:200})}} as never);
+    expect(await configuredResponse?.json()).toMatchObject({data:{scannerConfigured:true}});
     const customerResponse = await handleRequest(new Request("https://support.test/v1/admin/attachment-scans",{
       headers:{authorization:"Bearer "+customerToken},
     }),{DB:db} as never);
