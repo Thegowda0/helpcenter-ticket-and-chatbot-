@@ -96,7 +96,7 @@ export async function acceptStaffInvitation(
 ): Promise<{ principalId: string; sessionToken: string; expiresAt: number; role: StaffRole }> {
   let email: string | null;
   try { email = normalizeEmail(input.assertion.email); } catch { email = null; }
-  if (!email || !/^[A-Za-z0-9_-]{40,64}$/.test(input.token)) {
+  if (!email || input.assertion.email_verified !== true || !/^[A-Za-z0-9_-]{40,64}$/.test(input.token)) {
     throw new HttpError(401, "invalid_staff_invitation", "The invitation is invalid, expired or does not match this verified account.");
   }
   const tokenHash = await sha256(input.token);
