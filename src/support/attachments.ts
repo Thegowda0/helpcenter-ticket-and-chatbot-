@@ -28,9 +28,9 @@ export async function uploadSupportAttachment(env:Env,input:{database:D1Database
  const attachmentId=crypto.randomUUID(),objectKey="support-attachments/"+input.principalId+"/"+attachmentId;
  const fileName=safeFilename(file.name,type.mime),createdAt=now.toISOString(),expiresAt=new Date(now.getTime()+24*60*60*1000).toISOString();
  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
- const inserted=await input.database.prepare(\`INSERT INTO support_attachments
+ const inserted=await input.database.prepare(`INSERT INTO support_attachments
  (attachment_id,conversation_id,ticket_id,uploaded_by_principal_id,storage_provider,object_key,original_filename,content_type,byte_size,sha256_hex,scan_status,status,expires_at,created_at)
- VALUES (?,?,?,?,'r2',?,?,?,?,?,'clean','staged',?,?)\`).bind(attachmentId,input.conversationId,input.ticketId,input.principalId,objectKey,fileName,type.mime,bytes.byteLength,digest,expiresAt,createdAt).run();
+ VALUES (?,?,?,?,'r2',?,?,?,?,?,'clean','staged',?,?)`).bind(attachmentId,input.conversationId,input.ticketId,input.principalId,objectKey,fileName,type.mime,bytes.byteLength,digest,expiresAt,createdAt).run();
  if(!inserted.success||inserted.meta.changes!==1)throw new HttpError(503,"attachment_record_failed","The attachment could not be registered.");
  try{
   await env.SUPPORT_ATTACHMENTS.put(objectKey,bytes,{httpMetadata:{contentType:type.mime,contentDisposition:"attachment; filename=\\""+fileName.replace(/["\\]/g,"_")+"\\""},customMetadata:{attachmentId,uploadedBy:input.principalId}});
@@ -42,8 +42,8 @@ export async function uploadSupportAttachment(env:Env,input:{database:D1Database
 }
 export async function readSupportAttachment(env:Env,database:D1Database,attachmentId:string){
  if(!env.SUPPORT_ATTACHMENTS)throw new HttpError(503,"attachment_storage_unavailable","Attachment storage is not configured.");
- const row=await database.prepare(\`SELECT attachment_id AS attachmentId,object_key AS objectKey,original_filename AS fileName,content_type AS contentType,byte_size AS byteSize,status
- FROM support_attachments WHERE attachment_id=? LIMIT 1\`).bind(attachmentId).first<{attachmentId:string;objectKey:string;fileName:string;contentType:string;byteSize:number;status:string}>();
+ const row=await database.prepare(`SELECT attachment_id AS attachmentId,object_key AS objectKey,original_filename AS fileName,content_type AS contentType,byte_size AS byteSize,status
+ FROM support_attachments WHERE attachment_id=? LIMIT 1`).bind(attachmentId).first<{attachmentId:string;objectKey:string;fileName:string;contentType:string;byteSize:number;status:string}>();
  if(!row||row.status!=="attached")throw new HttpError(404,"attachment_not_found","The attachment was not found.");
  const object=await env.SUPPORT_ATTACHMENTS.get(row.objectKey);
  if(!object)throw new HttpError(404,"attachment_object_missing","The attachment file is no longer available.");
