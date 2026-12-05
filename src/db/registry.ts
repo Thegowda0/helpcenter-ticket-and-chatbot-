@@ -501,4 +501,26 @@ export const migrations: readonly Migration[] = [
       "INSERT INTO support_retention_policy (singleton_id,retention_days,created_at,updated_at) VALUES (1,365,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')",
     ],
   },
+  {
+    id: "0016_ticket_quality_reviews",
+    statements: [
+      `CREATE TABLE support_ticket_quality_reviews (
+        review_id TEXT PRIMARY KEY NOT NULL,
+        ticket_id TEXT NOT NULL UNIQUE REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        reviewer_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','in_review','completed')),
+        score INTEGER CHECK (score IS NULL OR score BETWEEN 1 AND 5),
+        outcome TEXT CHECK (outcome IS NULL OR outcome IN ('pass','coaching','escalate')),
+        notes TEXT,
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT,
+        CHECK ((status='completed' AND score IS NOT NULL AND outcome IS NOT NULL AND completed_at IS NOT NULL)
+          OR (status<>'completed' AND completed_at IS NULL))
+      )`,
+      "CREATE INDEX idx_ticket_quality_reviews_status_updated ON support_ticket_quality_reviews (status, updated_at DESC)",
+      "CREATE INDEX idx_ticket_quality_reviews_reviewer_status ON support_ticket_quality_reviews (reviewer_principal_id, status, updated_at DESC)",
+    ],
+  },
 ];

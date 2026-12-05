@@ -17,6 +17,7 @@ import { closeSupportTicket } from "../support/ticket-lifecycle";
 import { reopenSupportTicket } from "../support/ticket-reopen";
 import { archiveSupportTicket } from "../support/ticket-archive";
 import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSupportTicketRetentionHistory, getSupportRetentionPolicy, updateSupportRetentionPolicy, previewSupportTicketRetention } from "../support/ticket-retention";
+import { createTicketQualityReview, updateTicketQualityReview, listTicketQualityReviews } from "../support/ticket-quality";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
 import { transferLiveChat } from "../support/live-chat-transfer";
@@ -227,6 +228,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const retentionHoldHistory = url.pathname === "/v1/admin/tickets/retention-hold-history";
   const retentionPolicyRoute = url.pathname === "/v1/admin/tickets/retention-policy";
   const retentionPreviewRoute = url.pathname === "/v1/admin/tickets/retention-preview";
+  const qualityReviewCollection = url.pathname === "/v1/admin/ticket-quality-reviews";
+  const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
   const presenceMatch = url.pathname === "/v1/agent/presence";
@@ -255,7 +258,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !qualityReviewCollection && !qualityReviewMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -276,6 +279,25 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   const { database, context } = await auth(request, env);
 
+
+  if (qualityReviewCollection && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const result=await listTicketQualityReviews(database,{status:url.searchParams.get("status")??"all",search:url.searchParams.get("search")??"",limit:Number(url.searchParams.get("limit")??"50")});
+    return jsonResponse({data:result},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (qualityReviewCollection && request.method === "POST") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const body=await readJson<{ticketId?:string;reviewerPrincipalId?:string|null}>(request,4096);
+    if(!body.ticketId)throw new HttpError(400,"ticket_id_required","A ticket ID is required.");
+    const result=await createTicketQualityReview(database,{ticketId:body.ticketId,reviewerPrincipalId:body.reviewerPrincipalId,actorPrincipalId:context.principalId});
+    return jsonResponse({data:result},{status:201});
+  }
+  if (qualityReviewMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const body=await readJson<{reviewerPrincipalId?:string|null;status?:"pending"|"in_review"|"completed";score?:number|null;outcome?:"pass"|"coaching"|"escalate"|null;notes?:string|null}>(request,8192);
+    const result=await updateTicketQualityReview(database,{reviewId:qualityReviewMatch[1],actorPrincipalId:context.principalId,...body});
+    return jsonResponse({data:result});
+  }
 
   if (retentionPolicyRoute && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);

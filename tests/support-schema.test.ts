@@ -22,6 +22,7 @@ describe("support domain migration", () => {
       "0013_ai_live_chat_escalation",
       "0014_ticket_retention_hold",
       "0015_ticket_retention_policy",
+      "0016_ticket_quality_reviews",
     ]);
     expect(support).toBeDefined();
   });
