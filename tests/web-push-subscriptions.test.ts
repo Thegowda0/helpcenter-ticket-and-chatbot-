@@ -13,6 +13,11 @@ describe("browser push subscriptions",()=>{
   await expect(upsertPushSubscription(db,"customer",{endpoint:"https://attacker.example/subscription",p256dh:"A".repeat(87),auth:"B".repeat(22)})).rejects.toMatchObject({status:400});
   sqlite.close();
  });
+ it("rejects an already expired browser subscription",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  await expect(upsertPushSubscription(db,"customer",{endpoint:"https://fcm.googleapis.com/subscription/expired",p256dh:"A".repeat(87),auth:"B".repeat(22),expirationTime:Date.parse("2026-12-04T12:00:00.000Z")},new Date("2026-12-05T12:00:00.000Z"))).rejects.toMatchObject({status:400,code:"expired_push_subscription"});
+  sqlite.close();
+ });
  it("binds a subscription to the authenticated principal and permits owner-only revocation",async()=>{
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
   const at="2026-12-05T12:00:00.000Z";

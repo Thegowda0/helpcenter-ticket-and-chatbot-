@@ -19,6 +19,7 @@ export async function upsertPushSubscription(database: D1Database, principalId: 
     throw new HttpError(400, "invalid_push_subscription", "The browser push subscription is invalid.");
   }
   const expirationTime = typeof input.expirationTime === "number" && Number.isFinite(input.expirationTime) ? Math.trunc(input.expirationTime) : null;
+  if (expirationTime !== null && expirationTime <= now.getTime()) throw new HttpError(400, "expired_push_subscription", "The browser push subscription has expired.");
   const nowIso = now.toISOString();
   const result = await database.prepare(`INSERT INTO support_push_subscriptions
     (subscription_id,principal_id,endpoint,p256dh,auth_secret,expiration_time,user_agent,created_at,updated_at,revoked_at)
