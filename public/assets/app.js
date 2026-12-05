@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,liveChat:null,liveMessages:[],liveSending:false};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -42,7 +42,7 @@
     }catch(error){toast(error.message);}
   }
 
-  function renderLiveChat(){
+  function renderLiveChat(shouldStickToBottom=false){
     const chat=state.liveChat;
     $("liveChatBadge").textContent=chat?statusLabel(chat.status):"Not started";
     $("liveChatBadge").className="status-pill "+(chat&&chat.status==="accepted"?"status-active":"");
@@ -52,20 +52,47 @@
     $("endLiveChat").hidden=!chat||!["waiting","accepted"].includes(chat.status);
     const list=$("liveChatMessages");
     if(!state.liveMessages.length){list.innerHTML='<div class="chat-empty">Your conversation will appear here.</div>';return;}
+    const oldHeight=list.scrollHeight, oldTop=list.scrollTop;
     list.innerHTML=state.liveMessages.map(m=>{const mine=m.senderPrincipalId===bootstrap.principalId;return '<article class="chat-message '+(mine?'mine':'')+'"><span class="message-author">'+(mine?'You':'Support team')+'</span><div class="message-bubble">'+esc(m.content)+'</div><span class="message-time">'+esc(dateLabel(m.createdAt))+'</span></article>';}).join("");
-    list.scrollTop=list.scrollHeight;
+    if(shouldStickToBottom) list.scrollTop=list.scrollHeight;
+    else list.scrollTop=oldTop + Math.max(0,list.scrollHeight-oldHeight);
   }
   async function refreshLiveChat(){
-    const current=await api("/v1/live-chats/current");
-    state.liveChat=current||null;
-    if(state.liveChat){const page=await api("/v1/conversations/"+encodeURIComponent(state.liveChat.conversationId)+"/messages?after=0&limit=100");state.liveMessages=page.messages||[];}
-    else state.liveMessages=[];
-    renderLiveChat();
+    if(state.liveRefreshing)return;
+    state.liveRefreshing=true;
+    try{
+      const current=await api("/v1/live-chats/current");
+      const previousChatId=state.liveChat?.liveChatId||null;
+      const nextChatId=current?.liveChatId||null;
+      if(previousChatId!==nextChatId){state.liveMessages=[];state.liveAfterSequence=0;}
+      const previousStatus=state.liveChat?.status||null;
+      state.liveChat=current||null;
+      let added=false;
+      if(state.liveChat){
+        const list=$("liveChatMessages");
+        const wasNearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<80;
+        const page=await api("/v1/conversations/"+encodeURIComponent(state.liveChat.conversationId)+"/messages?after="+state.liveAfterSequence+"&limit=100");
+        const known=new Set(state.liveMessages.map(m=>m.messageId));
+        const incoming=(page.messages||[]).filter(m=>!known.has(m.messageId));
+        if(incoming.length){state.liveMessages.push(...incoming);added=true;}
+        if(page.nextAfterSequence!==null&&page.nextAfterSequence!==undefined){
+          state.liveAfterSequence=Math.max(state.liveAfterSequence,Number(page.nextAfterSequence)||0);
+        }
+        renderLiveChat(added&&wasNearBottom);
+      }else{
+        state.liveMessages=[];state.liveAfterSequence=0;renderLiveChat(false);
+      }
+      if(previousStatus!==state.liveChat?.status) renderLiveChat(false);
+    }finally{state.liveRefreshing=false;}
   }
   async function startLiveChat(){
-    const created=await api("/v1/live-chats",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({subject:"Live chat"})});
-    state.liveChat=created;state.liveMessages=[];await refreshLiveChat();
-    toast(state.liveChat.status==="accepted"?"You are connected to support":"Your chat request is in the queue");
+    if(state.liveStarting)return;
+    state.liveStarting=true;$("startLiveChat").disabled=true;
+    try{
+      const created=await api("/v1/live-chats",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({subject:"Live chat"})});
+      state.liveChat=created;state.liveMessages=[];state.liveAfterSequence=0;await refreshLiveChat();
+      toast(state.liveChat.status==="accepted"?"You are connected to support":"Your chat request is in the queue");
+    }finally{state.liveStarting=false;$("startLiveChat").disabled=false;}
   }
   $("startLiveChat").addEventListener("click",()=>startLiveChat().catch(e=>toast(e.message)));
   $("liveChatForm").addEventListener("submit",async event=>{
@@ -101,7 +128,7 @@
   if(!token){$("authNotice").hidden=false;return;}
   $("authNotice").hidden=true;$("portal").hidden=false;
   $("liveChatPanel").hidden=false;
-  loadTickets().then(async()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);}).catch(error=>{
+  loadTickets().then(async()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});});}).catch(error=>{
     $("portal").hidden=true;$("authNotice").hidden=false;$("authNotice").querySelector("strong").textContent="Unable to load support history";$("authNotice").querySelector("p").textContent=error.message;
   });
 })();
