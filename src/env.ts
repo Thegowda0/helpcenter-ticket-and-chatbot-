@@ -10,6 +10,12 @@ export interface Env {
   SUPPORT_SESSION_TTL_SECONDS?: string;
   /** Ably REST API key (name:secret), stored as a Worker secret. */
   ABLY_API_KEY?: string;
+  /** HTTPS OpenAI-compatible endpoint; configure explicitly, never expose to browser. */
+  AI_API_BASE_URL?: string;
+  /** Provider credential stored only as a Worker secret. */
+  AI_API_KEY?: string;
+  /** Model identifier selected by the operator. */
+  AI_MODEL?: string;
 }
 
 export function getAppEnvironment(env: Env): "local" | "staging" | "production" {

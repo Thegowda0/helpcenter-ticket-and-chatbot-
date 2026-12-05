@@ -1,6 +1,7 @@
 import type { Env } from "./env";
 import { handleRequest } from "./app";
 import { flushSupportOutbox } from "./support/outbox-publisher";
+import { drainAiResponseJobs } from "./support/ai-response-worker";
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -25,8 +26,16 @@ export default {
     return response;
   },
   scheduled(_controller: ScheduledController, env: Env, context: ExecutionContext): void {
-    context.waitUntil(flushSupportOutbox(env).catch((error) => {
-      console.error("support_outbox.flush_failed", error instanceof Error ? error.message : "unknown_error");
-    }));
+    context.waitUntil((async () => {
+      try {
+        const result = await drainAiResponseJobs(env, { batchSize: 5 });
+        if (result.processed > 0) await flushSupportOutbox(env);
+      } catch (error) {
+        console.error("ai_response_jobs.drain_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      await flushSupportOutbox(env).catch((error) => {
+        console.error("support_outbox.flush_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+    })());
   },
 } satisfies ExportedHandler<Env>;
