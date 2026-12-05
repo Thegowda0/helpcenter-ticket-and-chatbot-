@@ -22,6 +22,7 @@ describe("private support attachments",()=>{
   const row=await sqlite.prepare("SELECT status,scan_status,object_key FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{status:string;scan_status:string;object_key:string}>();
   expect(row?.status).toBe("staged");
   expect(row?.scan_status).toBe("pending");
+  await sqlite.prepare("UPDATE support_attachments SET status='attached' WHERE attachment_id=?").bind(uploaded.attachmentId).run();
   await expect(readSupportAttachment(env,db,uploaded.attachmentId)).rejects.toMatchObject({status:423,code:"attachment_scan_pending"});
   await expect(uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File(["<svg/>"],"bad.svg",{type:"image/svg+xml"})},new Date(at))).rejects.toMatchObject({status:415});
   sqlite.close();
