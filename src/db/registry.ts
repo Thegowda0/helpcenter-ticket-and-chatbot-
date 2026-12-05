@@ -479,4 +479,13 @@ export const migrations: readonly Migration[] = [
       "CREATE UNIQUE INDEX idx_live_chat_one_per_ai_conversation ON support_live_chat_requests (origin_ai_conversation_id) WHERE origin_ai_conversation_id IS NOT NULL",
     ],
   },
+  {
+    id: "0014_ticket_retention_hold",
+    statements: [
+      "ALTER TABLE support_tickets ADD COLUMN retention_hold_at TEXT",
+      "ALTER TABLE support_tickets ADD COLUMN retention_hold_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT",
+      "ALTER TABLE support_tickets ADD COLUMN retention_hold_reason TEXT",
+      "CREATE INDEX idx_support_tickets_retention_hold ON support_tickets (retention_hold_at) WHERE retention_hold_at IS NOT NULL",
+    ],
+  },
 ];

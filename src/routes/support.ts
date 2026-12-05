@@ -16,6 +16,7 @@ import { createSupportTicket } from "../support/tickets";
 import { closeSupportTicket } from "../support/ticket-lifecycle";
 import { reopenSupportTicket } from "../support/ticket-reopen";
 import { archiveSupportTicket } from "../support/ticket-archive";
+import { setSupportTicketRetentionHold } from "../support/ticket-retention";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
 import { transferLiveChat } from "../support/live-chat-transfer";
@@ -186,6 +187,7 @@ async function ticketDetail(
             t.resolution_due_at AS resolutionDueAt,
             t.first_response_at AS firstResponseAt,
             t.resolved_at AS resolvedAt, t.closed_at AS closedAt,
+            t.retention_hold_at AS retentionHoldAt, t.retention_hold_reason AS retentionHoldReason,
             t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
             t.unread_customer_count AS unreadCustomerCount,
             t.unread_agent_count AS unreadAgentCount
@@ -218,6 +220,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketCloseMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.exec(url.pathname);
   const ticketReopenMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.exec(url.pathname);
   const ticketArchiveMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.exec(url.pathname);
+  const ticketRetentionMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/retention-hold$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
   const presenceMatch = url.pathname === "/v1/agent/presence";
@@ -246,7 +249,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -742,6 +745,17 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const result = await markSupportConversationRead(
       database, conversationId, context.principalId, body.throughSequence as number,
     );
+    return jsonResponse({ data: result });
+  }
+
+  if (ticketRetentionMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const body = await readJson<{ onHold?: boolean; reason?: string }>(request, 4096);
+    if (typeof body.onHold !== "boolean") throw new HttpError(400, "retention_hold_state_required", "Specify whether the retention hold should be enabled.");
+    const result = await setSupportTicketRetentionHold(database, {
+      ticketId: ticketRetentionMatch[1], actorPrincipalId: context.principalId,
+      onHold: body.onHold, reason: body.reason,
+    });
     return jsonResponse({ data: result });
   }
 
