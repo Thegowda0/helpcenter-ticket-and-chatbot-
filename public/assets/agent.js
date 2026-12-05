@@ -81,8 +81,35 @@ document.querySelectorAll("[data-chat-queue]").forEach(b=>b.addEventListener("cl
 $("search").addEventListener("input",e=>{state.search=e.target.value.trim();clearTimeout(timer);timer=setTimeout(()=>load(false).catch(x=>toast(x.message)),250);});
 $("internal").addEventListener("change",e=>$("mode").textContent=e.target.checked?"Internal note":"Public reply");
 $("composer").addEventListener("submit",async e=>{e.preventDefault();if(state.busy||!state.conversationId)return;const content=$("content").value.trim();if(!content)return;state.busy=true;$("send").disabled=true;try{await api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({content:content,messageKind:$("internal").checked?"internal_note":"message"})});$("content").value="";const p=await api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100");state.messages=p.messages||[];drawMessages();if(state.mode==="tickets")await load(false);else await loadChats();toast("Message saved");}catch(x){toast(x.message);}finally{state.busy=false;$("send").disabled=false;}});
+async function loadPresence(){
+  const p=await api("/v1/agent/presence");
+  $("availabilityEnabled").checked=!!p.isAvailable;
+  $("scheduleFrom").value=p.dailyAvailableFrom||"";
+  $("scheduleUntil").value=p.dailyAvailableUntil||"";
+  $("scheduleTimezone").value=p.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
+  renderPresence(p);
+}
+function renderPresence(p){
+  const enabled=!!p.isAvailable,effective=!!p.effectiveAvailable;
+  $("availabilityDot").classList.toggle("on",effective);
+  $("availabilityLabel").textContent=effective?"Available for live chats":enabled?"Unavailable · outside schedule or restricted":"Not accepting live chats";
+  $("availabilityHint").textContent=enabled&&!effective?"Your daily schedule, cooldown or admin restriction currently prevents routing.":"Manual availability controls whether new live chats can be routed to you.";
+}
+async function savePresence(){
+  const from=$("scheduleFrom").value||null,until=$("scheduleUntil").value||null;
+  if((from===null)!==(until===null)){toast("Set both daily start and end times, or leave both blank.");return;}
+  $("saveAvailability").disabled=true;
+  try{
+    const p=await api("/v1/agent/presence",{method:"PUT",body:JSON.stringify({isAvailable:$("availabilityEnabled").checked,dailyAvailableFrom:from,dailyAvailableUntil:until,timezone:$("scheduleTimezone").value.trim()||"UTC"})});
+    renderPresence(p);toast("Availability settings saved.");
+  }catch(error){toast(error.message);}
+  finally{$("saveAvailability").disabled=false;}
+}
+$("saveAvailability").addEventListener("click",savePresence);
+$("availabilityEnabled").addEventListener("change",()=>{const on=$("availabilityEnabled").checked;$("availabilityLabel").textContent=on?"Availability change not saved":"Availability change not saved";});
 if(!token){$("auth").hidden=false;return;}
-$("auth").hidden=true;$("workspace").hidden=false;
+$("auth").hidden=true;$("workspace").hidden=false;$("availability").hidden=false;
+loadPresence().catch(error=>{toast("Could not load availability: "+error.message);$("availabilityHint").textContent="Availability settings could not be loaded.";});
 const realtime = window.HCRealtime?.connect({
   sessionToken: token,
   principalId: boot.principalId,
