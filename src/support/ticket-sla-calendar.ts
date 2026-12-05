@@ -17,6 +17,27 @@ function validTime(value: string): boolean {
   const [hour, minute] = value.split(":").map(Number);
   return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
 }
+function parseLocalParts(date: Date, timezone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year:"numeric", month:"2-digit", day:"2-digit",
+    hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(part=>[part.type,part.value]));
+  return {year:Number(values.year),month:Number(values.month),day:Number(values.day),
+    hour:Number(values.hour),minute:Number(values.minute),second:Number(values.second)};
+}
+function localWallTimeToUtc(year:number,month:number,day:number,hour:number,minute:number,timezone:string):number {
+  const desired=Date.UTC(year,month-1,day,hour,minute,0);
+  let guess=desired;
+  for(let i=0;i<4;i++){
+    const p=parseLocalParts(new Date(guess),timezone);
+    const represented=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);
+    const delta=desired-represented;
+    if(delta===0)break;
+    guess+=delta;
+  }
+  return guess;
+}
 export function validateSupportBusinessHours(input: SupportBusinessHours): SupportBusinessHours {
   if(!input||typeof input.enabled!=="boolean"||typeof input.timezone!=="string"||input.timezone.length>80||
      !validTime(input.startTime)||!validTime(input.endTime)||input.startTime>=input.endTime||
