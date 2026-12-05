@@ -43,7 +43,8 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
  const waitingQuery=row.event_type==="live_chat.requested"?"&queue=waiting":"";
  const url=row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId)+(customer?"":waitingQuery):(customer?"/":"/agent.html");
  const payload=await encrypt(row,JSON.stringify({title,body,tag:row.event_id,url,eventType:row.event_type,recipientPrincipalId:row.principal_id}));
- const response=await fetcher(row.endpoint,{method:"POST",redirect:"manual",headers:{Authorization:await authorization(row.endpoint,env),"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"},body:payload});
+ // Bound provider requests well inside the 2-minute delivery lease.
+ const response=await fetcher(row.endpoint,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(15000),headers:{Authorization:await authorization(row.endpoint,env),"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"},body:payload});
  if(response.status===404||response.status===410)return false;
  if(response.status<200||response.status>=300)throw new PushResponseError(response.status);
  return true;
