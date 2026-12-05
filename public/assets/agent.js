@@ -419,6 +419,7 @@ const realtime = window.HCRealtime?.connect({
     }
 
     const eventType = typeof event.eventType === "string" ? event.eventType : "";
+    if (eventType === "message.created" && data.senderPrincipalId !== boot.principalId) toast(data.senderType === "customer" ? "New customer message received" : "New support message received");
     const data = event.data || {};
     const isTicketInboxEvent = eventType === "ticket.created" || eventType === "ticket.assigned" || eventType === "ticket.closed" || eventType === "ticket.reopened" || eventType === "ticket.archived";
     const isLiveChatEvent = eventType.startsWith("live_chat.");
