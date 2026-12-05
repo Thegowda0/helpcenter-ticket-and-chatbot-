@@ -26,7 +26,11 @@ function eventCopy(eventType:string){
  return copy[eventType]??{title:"HelpCenter update",body:"A support update needs your attention."};
 }
 
-export async function listStaffNotifications(database:D1Database,principalId:string,limit=30){
+export async function listStaffNotifications(database:D1Database,principalId:string,limit=30,cursor?:string){
+ const cursorParts=cursor?.split("~")??[];
+ const beforeCreatedAt=cursorParts.length===2?decodeURIComponent(cursorParts[0]):null;
+ const beforeEventId=cursorParts.length===2?decodeURIComponent(cursorParts[1]):null;
+ if(cursor && (!beforeCreatedAt || !beforeEventId || !Number.isFinite(Date.parse(beforeCreatedAt))))throw new HttpError(400,"invalid_notification_cursor","The notification cursor is invalid.");
  const bounded=Math.max(1,Math.min(50,Math.trunc(limit)||30));
  const placeholders=STAFF_EVENTS.map(()=>"?").join(",");
  const rows=await database.prepare(`SELECT o.event_id AS eventId,o.event_type AS eventType,o.created_at AS createdAt,
@@ -37,19 +41,22 @@ export async function listStaffNotifications(database:D1Database,principalId:str
   LEFT JOIN support_live_chat_requests lc ON lc.conversation_id=COALESCE(t.human_conversation_id,json_extract(o.payload_json,'$.conversation_id'),CASE WHEN o.aggregate_type='conversation' THEN o.aggregate_id END)
   LEFT JOIN support_notification_reads r ON r.event_id=o.event_id AND r.principal_id=d.principal_id
   WHERE d.principal_id=? AND o.event_type IN (${placeholders})
-  ORDER BY o.created_at DESC,o.event_id DESC LIMIT ?`).bind(principalId,...STAFF_EVENTS,bounded).all<any>();
+  AND (? IS NULL OR o.created_at < ? OR (o.created_at = ? AND o.event_id < ?)) ORDER BY o.created_at DESC,o.event_id DESC LIMIT ?`).bind(principalId,...STAFF_EVENTS,beforeCreatedAt,beforeCreatedAt,beforeCreatedAt,beforeEventId,bounded+1).all<any>();
  if(!rows.success)throw new HttpError(503,"notifications_unavailable","Staff notifications could not be loaded.");
  const unread=await database.prepare(`SELECT COUNT(*) AS unreadCount FROM support_outbox_deliveries d
   JOIN support_outbox o ON o.event_id=d.event_id
   LEFT JOIN support_notification_reads r ON r.event_id=o.event_id AND r.principal_id=d.principal_id
   WHERE d.principal_id=? AND r.event_id IS NULL AND o.event_type IN (${placeholders})`).bind(principalId,...STAFF_EVENTS).first<{unreadCount:number}>();
  if(!unread)throw new HttpError(503,"notifications_unavailable","The unread notification count could not be loaded.");
- const items=rows.results.map(row=>{
+ const pageRows=rows.results.slice(0,bounded);
+ const last=pageRows[pageRows.length-1];
+ const nextCursor=rows.results.length>bounded&&last?encodeURIComponent(String(last.createdAt))+"~"+encodeURIComponent(String(last.eventId)):null;
+ const items=pageRows.map(row=>{
   const copy=eventCopy(String(row.eventType));
   const target=row.ticketId?"/agent.html?ticket="+encodeURIComponent(String(row.ticketId)):row.liveChatId?"/agent.html?chat="+encodeURIComponent(String(row.liveChatId))+((row.eventType==="live_chat.requested"||row.eventType==="live_chat.declined")?"&queue=waiting":""):"/agent.html";
   return {eventId:row.eventId,eventType:row.eventType,ticketId:row.ticketId??null,ticketNumber:row.ticketNumber??null,liveChatId:row.liveChatId??null,createdAt:row.createdAt,isRead:Number(row.isRead)===1,title:copy.title,body:copy.body,url:target};
  });
- return {items,unreadCount:Number(unread.unreadCount)||0};
+ return {items,unreadCount:Number(unread.unreadCount)||0,nextCursor};
 }
 
 export async function markStaffNotificationRead(database:D1Database,principalId:string,eventId:string,now=new Date()){

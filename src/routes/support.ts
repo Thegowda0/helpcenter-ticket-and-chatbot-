@@ -843,11 +843,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (customerNotifications && request.method === "GET") {
     if (context.principalType === "customer") {
       requireAnyRole(context as never, ["customer"]);
-      const data = await listCustomerNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30));
+      const data = await listCustomerNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30), url.searchParams.get("cursor") ?? undefined);
       return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
     }
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
-    const data = await listStaffNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30));
+    const data = await listStaffNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30), url.searchParams.get("cursor") ?? undefined);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
   if (customerNotifications && request.method === "POST") {
