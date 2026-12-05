@@ -96,7 +96,7 @@ export async function transferLiveChat(
     database.prepare(
       `UPDATE support_conversation_participants SET left_at=?
         WHERE conversation_id=? AND principal_id=? AND participant_role='agent'
-          AND left_at IS NULL
+          AND left_at IS NULL AND changes()=1
           AND EXISTS (SELECT 1 FROM support_live_chat_requests
                        WHERE live_chat_id=? AND status='accepted'
                          AND assigned_agent_principal_id=? AND updated_at=?)`,
@@ -105,13 +105,13 @@ export async function transferLiveChat(
       `INSERT INTO support_conversation_participants
         (conversation_id,principal_id,participant_role,joined_at,left_at)
        SELECT conversation_id,?,'agent',?,NULL FROM support_live_chat_requests
-        WHERE live_chat_id=? AND status='accepted' AND assigned_agent_principal_id=? AND updated_at=?
+        WHERE live_chat_id=? AND status='accepted' AND assigned_agent_principal_id=? AND updated_at=? AND changes()=1
        ON CONFLICT(conversation_id,principal_id) DO UPDATE SET
          participant_role='agent',joined_at=excluded.joined_at,left_at=NULL`,
     ).bind(input.targetAgentPrincipalId, assignedAt, input.liveChatId, input.targetAgentPrincipalId, assignedAt),
     database.prepare(
       `UPDATE support_live_chat_assignments SET ended_at=?
-        WHERE live_chat_id=? AND ended_at IS NULL
+        WHERE live_chat_id=? AND ended_at IS NULL AND changes()=1
           AND EXISTS (SELECT 1 FROM support_live_chat_requests
                        WHERE live_chat_id=? AND assigned_agent_principal_id=? AND updated_at=?)`,
     ).bind(assignedAt, input.liveChatId, input.liveChatId, input.targetAgentPrincipalId, assignedAt),
