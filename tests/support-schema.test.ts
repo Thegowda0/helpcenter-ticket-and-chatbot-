@@ -33,8 +33,7 @@ describe("support domain migration", () => {
 
   it("adds a bounded, non-destructive retention policy default", () => {
     const migration=migrations.find(item=>item.id==="0015_ticket_retention_policy");
-    const migrationSql=migration?.statements.join("\
-")??"";
+    const migrationSql=migration?.statements.join("\\n")??"";
     expect(migration).toBeDefined();
     expect(migrationSql).toContain("retention_days BETWEEN 30 AND 3650");
     expect(migrationSql).toContain("VALUES (1,365");
@@ -55,8 +54,7 @@ describe("support domain migration", () => {
 
   it("records live-chat assignment history additively and preserves one active assignment", () => {
     const migration = migrations.find((item) => item.id === "0009_live_chat_assignment_history");
-    const migrationSql = migration?.statements.join("\
-") ?? "";
+    const migrationSql = migration?.statements.join("\\n") ?? "";
     expect(migration).toBeDefined();
     expect(migrationSql).toContain("CREATE TABLE support_live_chat_assignments");
     expect(migrationSql).toContain("assignment_type IN ('automatic', 'manual', 'transfer', 'restore')");
@@ -67,24 +65,21 @@ describe("support domain migration", () => {
 
   it("enforces one ticket per source AI conversation", () => {
     const migration = migrations.find((item) => item.id === "0012_one_ticket_per_ai_handoff");
-    const migrationSql = migration?.statements.join("\
-") ?? "";
+    const migrationSql = migration?.statements.join("\\n") ?? "";
     expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_support_ticket_one_handoff_per_ai_conversation");
     expect(migrationSql).toContain("WHERE origin_ai_conversation_id IS NOT NULL");
   });
 
   it("links an AI source to at most one live-agent chat", () => {
     const migration = migrations.find((item) => item.id === "0013_ai_live_chat_escalation");
-    const migrationSql = migration?.statements.join("\
-") ?? "";
+    const migrationSql = migration?.statements.join("\\n") ?? "";
     expect(migrationSql).toContain("origin_ai_conversation_id");
     expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_live_chat_one_per_ai_conversation");
   });
 
   it("adds retention-hold metadata without destructive deletion statements", () => {
     const migration = migrations.find((item) => item.id === "0014_ticket_retention_hold");
-    const migrationSql = migration?.statements.join("\
-") ?? "";
+    const migrationSql = migration?.statements.join("\\n") ?? "";
     expect(migrationSql).toContain("retention_hold_at TEXT");
     expect(migrationSql).toContain("retention_hold_by_principal_id TEXT");
     expect(migrationSql).toContain("retention_hold_reason TEXT");

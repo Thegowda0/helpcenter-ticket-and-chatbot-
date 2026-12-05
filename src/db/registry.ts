@@ -574,4 +574,23 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_tickets_sla_paused ON support_tickets (sla_paused_at) WHERE sla_paused_at IS NOT NULL",
     ],
   },
+  {
+    id: "0020_sla_business_hours",
+    statements: [
+      `CREATE TABLE support_sla_business_hours (
+        singleton_id INTEGER PRIMARY KEY NOT NULL CHECK (singleton_id=1),
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0,1)),
+        timezone TEXT NOT NULL DEFAULT 'UTC',
+        weekdays_json TEXT NOT NULL DEFAULT '[1,2,3,4,5]',
+        start_time TEXT NOT NULL DEFAULT '09:00',
+        end_time TEXT NOT NULL DEFAULT '17:00',
+        holidays_json TEXT NOT NULL DEFAULT '[]',
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        updated_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "INSERT INTO support_sla_business_hours (singleton_id,enabled,timezone,weekdays_json,start_time,end_time,holidays_json,version,created_at,updated_at) VALUES (1,0,'UTC','[1,2,3,4,5]','09:00','17:00','[]',1,'2026-12-05T00:00:00.000Z','2026-12-05T00:00:00.000Z')",
+    ],
+  },
 ];
