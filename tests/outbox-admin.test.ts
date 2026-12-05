@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../src/support/outbox-admin";
+import { getOutboxOperationsSummary, replayDeadOutboxEvent, retryDeadWebPushDelivery } from "../src/support/outbox-admin";
 import { migrations } from "../src/db/registry";
 import { applyMigrations } from "../src/db/migrations";
 
@@ -67,6 +67,11 @@ describe("admin outbox operations", () => {
     expect(row).toEqual({status:"pending",attempts:0,last_error:null,lease_owner:null});
     const audit=await sqlite.prepare("SELECT action FROM support_audit_events WHERE target_type='web_push_delivery'").first<{action:string}>();
     expect(audit?.action).toBe("web_push.delivery_retried");
+    await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at,revoked_at) VALUES ('sub-revoked','customer','https://push.example.test/revoked','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA','BBBBBBBBBBBBBBBBBBBBBB',?,?,?)").bind(at,at,at).run();
+    await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at) VALUES ('evt','sub-revoked','customer','dead',10,?)").bind(at).run();
+    await expect(retryDeadWebPushDelivery(db,{eventId:"evt",subscriptionId:"sub-revoked",actorPrincipalId:"admin",now:new Date(at)})).rejects.toMatchObject({status:409,code:"web_push_subscription_inactive"});
+    const revokedDelivery=await sqlite.prepare("SELECT status FROM support_web_push_deliveries WHERE subscription_id='sub-revoked'").first<{status:string}>();
+    expect(revokedDelivery?.status).toBe("dead");
     sqlite.close();
   });
 
