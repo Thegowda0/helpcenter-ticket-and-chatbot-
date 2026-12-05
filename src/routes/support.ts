@@ -575,9 +575,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   if (ticketListMatch && request.method === "POST") {
     requireAnyRole(context as never, ["customer"]);
-    const body = await readJson<{subject?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent"}>(request, 24_000);
+    const body = await readJson<{subject?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent";originAiConversationId?:string}>(request, 24_000);
     if (typeof body.subject !== "string" || typeof body.initialConcern !== "string") throw new HttpError(400, "ticket_fields_required", "A subject and initial concern are required.");
-    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, initialConcern: body.initialConcern, priority: body.priority, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
+    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
     return jsonResponse({ data: created }, { status: created.created ? 201 : 200 });
   }
   if (ticketListMatch && request.method === "GET") return listTickets(database, context, url);

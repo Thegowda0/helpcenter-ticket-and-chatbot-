@@ -54,6 +54,12 @@ export async function createSupportTicket(
   if (!input.customerPrincipalId && !input.guestKeyHash) {
     throw new HttpError(400, "ticket_customer_required", "A customer identity or guest access identity is required.");
   }
+  if (input.originAiConversationId) {
+    if (!input.customerPrincipalId) throw new HttpError(400, "ai_handoff_customer_required", "AI conversation handoff requires an authenticated customer.");
+    const source = await database.prepare("SELECT conversation_id FROM support_conversations WHERE conversation_id = ? AND principal_id = ? AND conversation_type = 'ai' AND status IN ('active', 'paused') LIMIT 1")
+      .bind(input.originAiConversationId, input.customerPrincipalId).first<{ conversation_id: string }>();
+    if (!source) throw new HttpError(409, "ai_handoff_unavailable", "This AI conversation is not available for handoff.");
+  }
 
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, initialConcern, priority })));
@@ -100,6 +106,12 @@ export async function createSupportTicket(
       database.prepare(
         "UPDATE support_tickets SET human_conversation_id = ? WHERE ticket_id = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=?)",
       ).bind(humanConversationId, ticketId, humanConversationId),
+      ...(input.originAiConversationId ? [
+        database.prepare("UPDATE support_conversations SET status = 'converted', updated_at = ? WHERE conversation_id = ? AND principal_id = ? AND conversation_type = 'ai' AND status IN ('active', 'paused') AND EXISTS (SELECT 1 FROM support_tickets WHERE origin_ai_conversation_id = ? AND ticket_id = (SELECT resource_id FROM support_idempotency_keys WHERE scope = ? AND idempotency_key = ? AND request_hash = ?))")
+          .bind(createdAt, input.originAiConversationId, input.customerPrincipalId, input.originAiConversationId, scope, input.idempotencyKey, requestHash),
+        database.prepare("UPDATE support_ai_response_jobs SET status = 'blocked', lease_token = NULL, lease_expires_at = NULL, last_error_code = 'conversation_handed_off', updated_at = ? WHERE conversation_id = ? AND status IN ('pending', 'processing') AND EXISTS (SELECT 1 FROM support_tickets WHERE origin_ai_conversation_id = ? AND ticket_id = (SELECT resource_id FROM support_idempotency_keys WHERE scope = ? AND idempotency_key = ? AND request_hash = ?))")
+          .bind(createdAt, input.originAiConversationId, input.originAiConversationId, scope, input.idempotencyKey, requestHash),
+      ] : []),
       ...(input.customerPrincipalId ? [database.prepare(
         `INSERT INTO support_conversation_participants
           (conversation_id, principal_id, participant_role, joined_at, left_at)
