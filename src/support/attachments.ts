@@ -42,9 +42,10 @@ export async function uploadSupportAttachment(env:Env,input:{database:D1Database
 }
 export async function readSupportAttachment(env:Env,database:D1Database,attachmentId:string){
  if(!env.SUPPORT_ATTACHMENTS)throw new HttpError(503,"attachment_storage_unavailable","Attachment storage is not configured.");
- const row=await database.prepare(`SELECT attachment_id AS attachmentId,object_key AS objectKey,original_filename AS fileName,content_type AS contentType,byte_size AS byteSize,status
- FROM support_attachments WHERE attachment_id=? LIMIT 1`).bind(attachmentId).first<{attachmentId:string;objectKey:string;fileName:string;contentType:string;byteSize:number;status:string}>();
+ const row=await database.prepare(`SELECT attachment_id AS attachmentId,object_key AS objectKey,original_filename AS fileName,content_type AS contentType,byte_size AS byteSize,status,scan_status AS scanStatus
+ FROM support_attachments WHERE attachment_id=? LIMIT 1`).bind(attachmentId).first<{attachmentId:string;objectKey:string;fileName:string;contentType:string;byteSize:number;status:string;scanStatus:string}>();
  if(!row||row.status!=="attached")throw new HttpError(404,"attachment_not_found","The attachment was not found.");
+ if(row.scanStatus!=="clean")throw new HttpError(423,"attachment_scan_pending","This attachment is not available until its security review is complete.");
  const object=await env.SUPPORT_ATTACHMENTS.get(row.objectKey);
  if(!object)throw new HttpError(404,"attachment_object_missing","The attachment file is no longer available.");
  const safeName=row.fileName.replace(/["\\\r\n]/g,"_");
@@ -60,14 +61,18 @@ export async function readSupportAttachment(env:Env,database:D1Database,attachme
 export async function purgeExpiredStagedAttachments(env:Env,now=new Date(),limit=100){
  if(!env.DB||!env.SUPPORT_ATTACHMENTS)return {examined:0,deleted:0,failed:0};
  const iso=now.toISOString();
- const rows=await env.DB.prepare("SELECT attachment_id AS attachmentId,object_key AS objectKey FROM support_attachments WHERE status='staged' AND expires_at IS NOT NULL AND expires_at<=? ORDER BY expires_at LIMIT ?").bind(iso,Math.max(1,Math.min(500,limit))).all<{attachmentId:string;objectKey:string}>();
+ const rows=await env.DB.prepare("SELECT attachment_id AS attachmentId,object_key AS objectKey FROM support_attachments WHERE (status='staged' AND expires_at IS NOT NULL AND expires_at<=?) OR status='orphaned' ORDER BY expires_at LIMIT ?").bind(iso,Math.max(1,Math.min(500,limit))).all<{attachmentId:string;objectKey:string}>();
  if(!rows.success)throw new HttpError(503,"attachment_cleanup_unavailable","Expired attachments could not be listed.");
  const result={examined:rows.results.length,deleted:0,failed:0};
  for(const row of rows.results){
   try{
+   const claimed=await env.DB.prepare("UPDATE support_attachments SET status='orphaned' WHERE attachment_id=? AND ((status='staged' AND expires_at IS NOT NULL AND expires_at<=?) OR status='orphaned')").bind(row.attachmentId,iso).run();
+   if(!claimed.success)throw new Error("attachment_cleanup_claim_failed");
+   if(claimed.meta.changes===0)continue;
    await env.SUPPORT_ATTACHMENTS.delete(row.objectKey);
-   const updated=await env.DB.prepare("UPDATE support_attachments SET status='deleted',deleted_at=? WHERE attachment_id=? AND status='staged' AND expires_at<=?").bind(iso,row.attachmentId,iso).run();
+   const updated=await env.DB.prepare("UPDATE support_attachments SET status='deleted',deleted_at=? WHERE attachment_id=? AND status='orphaned'").bind(iso,row.attachmentId).run();
    if(updated.success&&updated.meta.changes>0)result.deleted++;
+   else if(!updated.success)throw new Error("attachment_cleanup_finalize_failed");
   }catch{result.failed++;}
  }
  return result;
