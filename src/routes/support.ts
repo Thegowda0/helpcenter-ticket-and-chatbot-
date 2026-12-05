@@ -11,6 +11,7 @@ import { listSupervisorAgentPresence, readAgentPresence, updateAgentPresence } f
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
 import { acceptLiveChat } from "../support/live-chat-accept";
 import { createLiveChatRequest } from "../support/live-chat-create";
+import { createSupportTicket } from "../support/tickets";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
 import { transferLiveChat } from "../support/live-chat-transfer";
@@ -206,6 +207,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
+  const ticketCollection = url.pathname === "/v1/tickets";
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
@@ -224,7 +226,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !ticketCollection && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -470,6 +472,13 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data });
   }
 
+  if (ticketCollection && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    const body = await readJson<{subject?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent"}>(request, 24_000);
+    if (typeof body.subject !== "string" || typeof body.initialConcern !== "string") throw new HttpError(400, "ticket_fields_required", "A subject and initial concern are required.");
+    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, initialConcern: body.initialConcern, priority: body.priority, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
+    return jsonResponse({ data: created }, { status: created.created ? 201 : 200 });
+  }
   if (ticketListMatch && request.method === "GET") return listTickets(database, context, url);
   if (ticketDetailMatch && request.method === "GET") {
     return ticketDetail(database, context, ticketDetailMatch[1]);

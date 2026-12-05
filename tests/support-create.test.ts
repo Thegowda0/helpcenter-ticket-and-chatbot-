@@ -3,7 +3,7 @@ import { createSupportTicket } from "../src/support/tickets";
 import { createSupportConversation } from "../src/support/conversations";
 
 function fakeDb() {
-  const statement = { bind: vi.fn(() => statement), first: vi.fn(async () => ({ ticketNumber: "HC-2026-000001" })), all: vi.fn(async () => ({ success: true, results: [] })) };
+  const statement = { bind: vi.fn(() => statement), first: vi.fn(async () => ({ ticketId:"ticket-1", ticketNumber:"HC-2026-000001", humanConversationId:"conversation-1", createdAt:"2026-12-05T00:00:00.000Z", assignedAgentPrincipalId:null, requestHash:"hash", resourceId:"ticket-1", status:"queued" })), all: vi.fn(async () => ({ success: true, results: [] })) };
   return {
     prepare: vi.fn(() => statement),
     all: vi.fn(async () => ({ success: true, results: [] })),
@@ -32,21 +32,22 @@ describe("support conversation and ticket creation", () => {
       subject: "Order delivery issue",
       initialConcern: "My order has not arrived.",
       year: 2026,
+      idempotencyKey: "customer-ticket-key-0001",
     });
     expect(ticket.ticketNumber).toBe("HC-2026-000001");
     expect(ticket.humanConversationId).toBeTruthy();
     expect(db.batch).toHaveBeenCalledTimes(1);
-    expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(7);
+    expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(8);
   });
 
   it("requires either an internal customer principal or a hashed guest identity", async () => {
-    await expect(createSupportTicket(fakeDb(), { subject: "Need help" }))
+    await expect(createSupportTicket(fakeDb(), { subject: "Need help", idempotencyKey: "customer-ticket-key-0001" }))
       .rejects.toMatchObject({ status: 400, code: "ticket_customer_required" });
   });
 
   it("rejects an invalid ticket priority", async () => {
     await expect(createSupportTicket(fakeDb(), {
-      guestKeyHash: "b".repeat(64), subject: "Need help", priority: "critical" as never,
+      guestKeyHash: "b".repeat(64), subject: "Need help", idempotencyKey: "customer-ticket-key-0001", priority: "critical" as never,
     })).rejects.toMatchObject({ status: 400, code: "invalid_ticket_priority" });
   });
 });

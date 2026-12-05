@@ -10,6 +10,7 @@ export interface CreateSupportTicketInput {
   priority?: "low" | "normal" | "high" | "urgent";
   createdAt?: string;
   year?: number;
+  idempotencyKey: string;
 }
 
 export interface CreatedSupportTicket {
@@ -19,6 +20,7 @@ export interface CreatedSupportTicket {
   status: "queued";
   createdAt: string;
   assignedAgentPrincipalId: string | null;
+  created: boolean;
 }
 
 /**
@@ -53,6 +55,10 @@ export async function createSupportTicket(
     throw new HttpError(400, "ticket_customer_required", "A customer identity or guest access identity is required.");
   }
 
+  if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, initialConcern, priority })));
+  const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+  const scope = "ticket_create:" + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
   const ticketId = crypto.randomUUID();
   const humanConversationId = crypto.randomUUID();
   const auditEventId = crypto.randomUUID();
@@ -62,10 +68,16 @@ export async function createSupportTicket(
 
   try {
     const results = await database.batch([
-      database.prepare(
-        `INSERT INTO support_ticket_counters (ticket_year, last_sequence) VALUES (?, 1)
-         ON CONFLICT(ticket_year) DO UPDATE SET last_sequence = last_sequence + 1`,
-      ).bind(year),
+      database.prepare(`INSERT INTO support_idempotency_keys
+        (scope,idempotency_key,request_hash,resource_id,response_json,created_at,expires_at)
+        VALUES (?,?,?,?,NULL,?,?)
+        ON CONFLICT(scope,idempotency_key) DO UPDATE SET request_hash=excluded.request_hash,
+          resource_id=excluded.resource_id,response_json=NULL,created_at=excluded.created_at,expires_at=excluded.expires_at
+        WHERE support_idempotency_keys.expires_at IS NOT NULL AND support_idempotency_keys.expires_at <= excluded.created_at`)
+        .bind(scope,input.idempotencyKey,requestHash,ticketId,createdAt,new Date(Date.parse(createdAt)+86400000).toISOString()),
+      database.prepare(`INSERT INTO support_ticket_counters (ticket_year,last_sequence)
+        SELECT ?,1 WHERE changes()=1
+        ON CONFLICT(ticket_year) DO UPDATE SET last_sequence=last_sequence+1`).bind(year),
       database.prepare(
         `INSERT INTO support_tickets (
           ticket_id, ticket_number, customer_principal_id, guest_key_hash,
@@ -74,55 +86,58 @@ export async function createSupportTicket(
           unread_agent_count, created_at, updated_at
         ) SELECT ?, 'HC-' || ? || '-' || printf('%06d', last_sequence),
                ?, ?, ?, ?, ?, 'queued', ?, ?, 0, 0, 0, ?, ?
-          FROM support_ticket_counters WHERE ticket_year = ?`,
+          FROM support_ticket_counters WHERE ticket_year = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND resource_id=?)`,
       ).bind(
         ticketId, year, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
-        input.originAiConversationId ?? null, subject, initialConcern, priority, createdAt, createdAt, createdAt, year,
+        input.originAiConversationId ?? null, subject, initialConcern, priority, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
       ),
       database.prepare(
         `INSERT INTO support_conversations (
           conversation_id, principal_id, conversation_type, status, title,
           origin_ticket_id, last_committed_sequence, message_count, created_at, updated_at
-        ) VALUES (?, ?, 'human', 'active', ?, ?, 0, 0, ?, ?)`,
-      ).bind(humanConversationId, input.customerPrincipalId ?? null, subject, ticketId, createdAt, createdAt),
+        ) SELECT ?, ?, 'human', 'active', ?, ?, 0, 0, ?, ? WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
+      ).bind(humanConversationId, input.customerPrincipalId ?? null, subject, ticketId, createdAt, createdAt, ticketId),
       database.prepare(
-        "UPDATE support_tickets SET human_conversation_id = ? WHERE ticket_id = ?",
-      ).bind(humanConversationId, ticketId),
+        "UPDATE support_tickets SET human_conversation_id = ? WHERE ticket_id = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=?)",
+      ).bind(humanConversationId, ticketId, humanConversationId),
       ...(input.customerPrincipalId ? [database.prepare(
         `INSERT INTO support_conversation_participants
           (conversation_id, principal_id, participant_role, joined_at, left_at)
-         VALUES (?, ?, 'customer', ?, NULL)`,
-      ).bind(humanConversationId, input.customerPrincipalId, createdAt)] : []),
+         SELECT ?, ?, 'customer', ?, NULL WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)`,
+      ).bind(humanConversationId, input.customerPrincipalId, createdAt, ticketId, humanConversationId)] : []),
       database.prepare(
         `INSERT INTO support_audit_events
           (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, request_id, created_at)
-         VALUES (?, ?, 'ticket', ?, 'ticket.created', ?, NULL, ?)`,
-      ).bind(auditEventId, input.customerPrincipalId ?? null, ticketId, payload, createdAt),
+         SELECT ?, ?, 'ticket', ?, 'ticket.created', ?, NULL, ? WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
+      ).bind(auditEventId, input.customerPrincipalId ?? null, ticketId, payload, createdAt, ticketId),
       database.prepare(
         `INSERT INTO support_outbox
           (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json,
            status, attempts, available_at, created_at)
-         VALUES (?, 'ticket', ?, 'ticket.created', ?, ?, 'pending', 0, ?, ?)`,
-      ).bind(outboxEventId, ticketId, `ticket.created:${ticketId}`, payload, createdAt, createdAt),
+         SELECT ?, 'ticket', ?, 'ticket.created', ?, ?, 'pending', 0, ?, ? WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?) AND EXISTS (SELECT 1 FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND resource_id=?)`,
+      ).bind(outboxEventId, ticketId, `ticket.created:${ticketId}`, payload, createdAt, createdAt, ticketId, scope, input.idempotencyKey, ticketId),
     ]);
     if (results.some((result) => !result.success)) throw new Error("Ticket creation batch failed");
   } catch {
     throw new HttpError(503, "ticket_create_failed", "The support ticket could not be created.");
   }
 
-  const created = await database.prepare(
-    "SELECT ticket_number AS ticketNumber FROM support_tickets WHERE ticket_id = ? LIMIT 1",
-  ).bind(ticketId).first<{ ticketNumber: string }>();
-  if (!created?.ticketNumber) throw new HttpError(503, "ticket_confirmation_failed", "The ticket number could not be confirmed.");
+  const key = await database.prepare("SELECT request_hash AS requestHash,resource_id AS resourceId FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? LIMIT 1").bind(scope,input.idempotencyKey).first<{requestHash:string;resourceId:string|null}>();
+  if (!key || key.requestHash !== requestHash || !key.resourceId) throw new HttpError(409, "idempotency_key_conflict", "This Idempotency-Key was already used for a different ticket request.");
+  const created = await database.prepare("SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,human_conversation_id AS humanConversationId,created_at AS createdAt,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? LIMIT 1").bind(key.resourceId).first<{ticketId:string;ticketNumber:string;humanConversationId:string;createdAt:string;assignedAgentPrincipalId:string|null}>();
+  if (!created?.ticketNumber || !created.humanConversationId) throw new HttpError(503, "ticket_confirmation_failed", "The saved ticket could not be confirmed.");
   // Ticket persistence is authoritative. A transient routing failure must not
   // make the caller retry creation and accidentally open a duplicate ticket.
-  let assignedAgentPrincipalId: string | null = null;
+  let assignedAgentPrincipalId: string | null = created.assignedAgentPrincipalId;
+  const isNew = key.resourceId === ticketId;
   try {
+    if (isNew) {
     const routing = await routeWaitingSupportTicket(database, ticketId);
     assignedAgentPrincipalId = routing.assignedAgentPrincipalId;
+    }
   } catch {
     // The ticket.created outbox event remains available for later queue recovery.
   }
-  return { ticketId, ticketNumber: created.ticketNumber, humanConversationId, status: "queued", createdAt,
-    assignedAgentPrincipalId };
+  return { ticketId: created.ticketId, ticketNumber: created.ticketNumber, humanConversationId: created.humanConversationId, status: "queued", createdAt: created.createdAt,
+    assignedAgentPrincipalId, created: isNew };
 }
