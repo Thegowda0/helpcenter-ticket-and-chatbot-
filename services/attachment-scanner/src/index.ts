@@ -63,7 +63,6 @@ export async function handleScannerRequest(request: Request, env: Env): Promise<
       headers: {
         Authorization: `Bearer ${env.SCANNER_GATEWAY_TOKEN}`,
         "Content-Type": contentType,
-        "Content-Length": String(bytes.byteLength),
         "X-Content-SHA256": actualHash,
       },
       body: bytes,

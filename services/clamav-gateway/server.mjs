@@ -60,7 +60,7 @@ export function createGateway({ token = process.env.SCANNER_GATEWAY_TOKEN, scan 
     const authorization = req.headers.authorization ?? "";
     if (!equalToken(authorization.startsWith("Bearer ") ? authorization.slice(7) : "", token)) return send(401, { error: "unauthorized" });
 
-    const declaredLength = Number(req.headers["content-length"]);
+    const declaredLength = Number(req.headers["x-content-length"] ?? req.headers["content-length"]);
     const expectedHash = String(req.headers["x-content-sha256"] ?? "");
     if (!Number.isSafeInteger(declaredLength) || declaredLength < 1 || declaredLength > MAX_BYTES || !sha256Pattern.test(expectedHash)) {
       req.resume();
