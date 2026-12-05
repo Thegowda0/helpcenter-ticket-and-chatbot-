@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import { migrations } from "../src/db/registry";
 
 const support = migrations.find((migration) => migration.id === "0003_support_domain");
-const sql = support?.statements.join("
-") ?? "";
+const sql = support?.statements.join("\n") ?? "";
 
 describe("support domain migration", () => {
   it("is a new additive migration after identity and sessions", () => {
@@ -44,8 +43,7 @@ describe("support domain migration", () => {
 
   it("adds an idempotent per-recipient outbox delivery ledger", () => {
     const delivery = migrations.find((migration) => migration.id === "0007_outbox_recipient_delivery");
-    const deliverySql = delivery?.statements.join("
-") ?? "";
+    const deliverySql = delivery?.statements.join("\n") ?? "";
     expect(delivery).toBeDefined();
     expect(deliverySql).toContain("PRIMARY KEY (event_id, principal_id)");
     expect(deliverySql).toContain("status IN ('pending', 'delivered', 'dead')");
@@ -147,8 +145,7 @@ describe("support domain migration", () => {
 describe("staff invitation migration", () => {
   it("stores only token hashes and models one-time invitation lifecycle", () => {
     const migration = migrations.find((item) => item.id === "0008_staff_invitations");
-    const sql = migration?.statements.join("
-") ?? "";
+    const sql = migration?.statements.join("\n") ?? "";
     expect(sql).toContain("token_hash TEXT NOT NULL UNIQUE");
     expect(sql).toContain("email_normalized TEXT NOT NULL");
     expect(sql).toContain("role IN ('agent', 'supervisor', 'admin')");
