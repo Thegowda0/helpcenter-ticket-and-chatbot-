@@ -84,7 +84,7 @@ export async function createSupportTicket(
           origin_ai_conversation_id, subject, initial_concern, status, priority,
           last_activity_at, last_committed_sequence, unread_customer_count,
           unread_agent_count, created_at, updated_at
-        ) SELECT ?, 'HC-' || ? || '-' || printf('%06d', last_sequence),
+        ) SELECT ?, 'HC-' || CAST(? AS INTEGER) || '-' || printf('%06d', last_sequence),
                ?, ?, ?, ?, ?, 'queued', ?, ?, 0, 0, 0, ?, ?
           FROM support_ticket_counters WHERE ticket_year = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND resource_id=?)`,
       ).bind(
