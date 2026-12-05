@@ -75,3 +75,7 @@ Adds per-customer read state for notification items derived from delivered suppo
 
 ### 0024_web_push_subscriptions
 Adds per-principal browser push subscriptions and a durable per-event/per-device Web Push delivery ledger. Subscription endpoints and encryption keys are private data. VAPID keys are Worker secrets/configuration; no public endpoint or client-supplied principal association is trusted.
+
+
+### 0025_web_push_delivery_leases
+Adds expiring worker leases to the Web Push delivery ledger. Concurrent request-triggered and scheduled dispatchers claim separate deliveries atomically; expired leases can be retried after a worker interruption.
