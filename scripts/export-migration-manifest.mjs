@@ -242,7 +242,7 @@ export async function exportD1Manifest({profile,attachments,accountId,databaseId
   const invariants = {};
   for (const key of INVARIANT_KEYS) invariants[key] = invariantValue(sets[cursor++],"target_d1",key);
   const ids = sets[cursor++].map((row)=>String(row.id ?? ""));
-  if (ids.some((id)=>!/^\\d{4}_[a-z0-9_]+$/.test(id)) || ids.some((id,index)=>index>0 && ids[index-1]>=id)) throw new Error("D1 migration ledger is missing, invalid or unordered.");
+  if (ids.some((id)=>!/^[0-9]{4}_[a-z0-9_]+$/.test(id)) || ids.some((id,index)=>index>0 && ids[index-1]>=id)) throw new Error("D1 migration ledger is missing, invalid or unordered.");
   return {format:MANIFEST_FORMAT,system:"target_d1",readOnly:true,consistentSnapshot:true,
     snapshotWindowId:profile.snapshotWindowId,capturedAt:now().toISOString(),entities,
     attachments:safeAttachments,invariants,migrationIds:ids};
