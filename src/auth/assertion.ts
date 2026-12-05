@@ -9,6 +9,7 @@ export interface WordPressAssertion {
   exp: number;
   nonce: string;
   email?: string | null;
+  email_verified?: boolean;
   name?: string | null;
 }
 
@@ -78,13 +79,14 @@ export async function verifyWordPressAssertion(
   }
   if (!isRecord(parsed)) throw unauthorized();
 
-  const { iss, aud, sub, iat, exp, nonce, email, name } = parsed;
+  const { iss, aud, sub, iat, exp, nonce, email, email_verified, name } = parsed;
   if (
     iss !== options.issuer || aud !== options.audience ||
     typeof iat !== "number" || !Number.isSafeInteger(iat) ||
     typeof exp !== "number" || !Number.isSafeInteger(exp) ||
     typeof nonce !== "string" || !/^[A-Za-z0-9_-]{20,128}$/.test(nonce) ||
     (email !== undefined && email !== null && typeof email !== "string") ||
+    (email_verified !== undefined && typeof email_verified !== "boolean") ||
     (name !== undefined && name !== null && typeof name !== "string")
   ) throw unauthorized();
 
@@ -106,6 +108,7 @@ export async function verifyWordPressAssertion(
   return {
     iss, aud, sub: subject, iat, exp, nonce,
     email: typeof email === "string" ? email : null,
+    email_verified: email_verified === true,
     name: typeof name === "string" ? name : null,
   };
 }

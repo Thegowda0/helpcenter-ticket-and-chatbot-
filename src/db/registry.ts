@@ -385,6 +385,8 @@ export const migrations: readonly Migration[] = [
       )`,
       `CREATE INDEX idx_staff_invitations_email_created
         ON support_staff_invitations (email_normalized, created_at DESC)`,
+      `CREATE UNIQUE INDEX idx_staff_invitations_one_pending_email
+        ON support_staff_invitations (email_normalized) WHERE accepted_at IS NULL AND revoked_at IS NULL`,
       `CREATE INDEX idx_staff_invitations_expiry
         ON support_staff_invitations (expires_at, accepted_at, revoked_at)`,
     ],

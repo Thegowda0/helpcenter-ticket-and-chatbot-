@@ -36,3 +36,8 @@ Migration 0007 is additive. It records delivery state independently for each eve
 ## Source reconciliation gate
 
 The old WordPress/MySQL schema contains runtime-added columns and indexes. Draft SQL must not be promoted until table definitions, indexes, defaults, data types and live row invariants have been reconciled. MySQL remains authoritative until parity, concurrency and load gates pass.
+
+
+### 0008_staff_invitations
+
+Adds administrator-issued staff invitations with SHA-256 token hashes, 72-hour expiry, single-use acceptance, revocation, and a one-pending-invitation-per-email uniqueness constraint. Acceptance requires a short-lived signed WordPress assertion carrying an explicit `email_verified: true` claim. The activation batch creates the staff principal, external identity, role, nonce consumption, session and audit event atomically. This migration is registered in code and must be applied to a staging D1 database before runtime testing; it has not been applied to production.

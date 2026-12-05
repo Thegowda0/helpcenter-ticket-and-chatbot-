@@ -10,7 +10,7 @@ describe("WordPress signed identity assertion contract", () => {
       iss: config.issuer, aud: config.audience, sub: "42",
       iat: config.nowSeconds, exp: config.nowSeconds + 60,
       nonce: "abcdefghijklmnopqrstuvwx",
-      email: "customer@example.com", name: "Customer",
+      email: "customer@example.com", email_verified: true, name: "Customer",
     };
     const envelope = await signWordPressAssertion(payload, secret);
     await expect(verifyWordPressAssertion(envelope, config)).resolves.toMatchObject({ sub: "42", nonce: payload.nonce });

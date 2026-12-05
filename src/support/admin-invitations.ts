@@ -49,6 +49,7 @@ export async function createStaffInvitation(
   const createdAt = new Date(nowSeconds * 1000).toISOString();
   const expiresAt = nowSeconds + 72 * 60 * 60;
   const result = await database.batch([
+    database.prepare(`UPDATE support_staff_invitations SET revoked_at=? WHERE email_normalized=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at<=?`).bind(nowSeconds,email,nowSeconds),
     database.prepare(`INSERT INTO support_staff_invitations
       (invitation_id,email_normalized,display_name,role,token_hash,created_by_principal_id,created_at,expires_at)
       VALUES (?,?,?,?,?,?,?,?)`).bind(invitationId,email,displayName,input.role,tokenHash,input.actorPrincipalId,createdAt,expiresAt),
@@ -90,7 +91,7 @@ export async function revokeStaffInvitation(
 
 export async function acceptStaffInvitation(
   database: D1Database,
-  input: { token: string; assertion: { iss: string; sub: string; nonce: string; exp: number; email?: string | null; name?: string | null } },
+  input: { token: string; assertion: { iss: string; sub: string; nonce: string; exp: number; email?: string | null; email_verified?: boolean; name?: string | null } },
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<{ principalId: string; sessionToken: string; expiresAt: number; role: StaffRole }> {
   let email: string | null;
