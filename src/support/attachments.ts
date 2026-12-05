@@ -45,6 +45,7 @@ export async function readSupportAttachment(env:Env,database:D1Database,attachme
  const row=await database.prepare(`SELECT attachment_id AS attachmentId,object_key AS objectKey,original_filename AS fileName,content_type AS contentType,byte_size AS byteSize,status,scan_status AS scanStatus
  FROM support_attachments WHERE attachment_id=? LIMIT 1`).bind(attachmentId).first<{attachmentId:string;objectKey:string;fileName:string;contentType:string;byteSize:number;status:string;scanStatus:string}>();
  if(!row||row.status!=="attached")throw new HttpError(404,"attachment_not_found","The attachment was not found.");
+ if(row.scanStatus==="rejected")throw new HttpError(423,"attachment_scan_rejected","This attachment was blocked by the security scanner.");
  if(row.scanStatus!=="clean")throw new HttpError(423,"attachment_scan_pending","This attachment is not available until its security review is complete.");
  const object=await env.SUPPORT_ATTACHMENTS.get(row.objectKey);
  if(!object)throw new HttpError(404,"attachment_object_missing","The attachment file is no longer available.");

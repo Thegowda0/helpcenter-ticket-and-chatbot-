@@ -107,7 +107,7 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
                 SELECT 1 FROM support_attachment_scan_leases
                  WHERE attachment_id = ? AND lease_token = ? AND lease_expires_at > ?
               )`,
-        ).bind(payload.verdict, row.attachmentId, row.attachmentId, leaseToken, now.toISOString()),
+        ).bind(payload.verdict, row.attachmentId, row.attachmentId, leaseToken, new Date().toISOString()),
         env.DB.prepare(
           "DELETE FROM support_attachment_scan_leases WHERE attachment_id = ? AND lease_token = ?",
         ).bind(row.attachmentId, leaseToken),
