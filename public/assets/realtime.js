@@ -12,8 +12,6 @@
 
     let closed = false;
     let channelSubscribed = false;
-    const expireSession = () => { if (!closed) { closed = true; client.close(); settings.onAuthExpired?.(); } };
-    window.addEventListener("hc:session-expired", expireSession);
     const seenEventIds = new Set();
     const client = new window.Ably.Realtime({
       authCallback: async (_tokenParams, callback) => {
@@ -40,6 +38,19 @@
       disconnectedRetryTimeout: 15000,
       suspendedRetryTimeout: 30000
     });
+
+    function closeClient() {
+      if (closed) return;
+      closed = true;
+      window.removeEventListener("hc:session-expired", expireSession);
+      client.close();
+    }
+    function expireSession() {
+      if (closed) return;
+      closeClient();
+      settings.onAuthExpired?.();
+    }
+    window.addEventListener("hc:session-expired", expireSession);
 
     function subscribeWhenConnected() {
       if (closed || channelSubscribed) return;
@@ -74,12 +85,7 @@
     });
 
     return {
-      close() {
-        if (closed) return;
-        closed = true;
-        window.removeEventListener("hc:session-expired", expireSession);
-        client.close();
-      }
+      close: closeClient
     };
   }
 

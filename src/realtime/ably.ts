@@ -1,5 +1,7 @@
 import type { Env } from "../env";
 
+export const ABLY_SUPPORT_TOKEN_TTL_MS = 60_000;
+
 export interface RealtimeEnvelope {
   eventId: string;
   eventType: string;

@@ -1,3 +1,4 @@
+import { ABLY_SUPPORT_TOKEN_TTL_MS } from "../src/realtime/ably";
 import { describe, expect, it, vi } from "vitest";
 import { parseAblyApiKey, publishAblyEvent, type RealtimeEnvelope } from "../src/realtime/ably";
 import { outboxRetryDelaySeconds } from "../src/support/outbox-publisher";
@@ -44,5 +45,12 @@ describe("outbox retry schedule", () => {
     expect(outboxRetryDelaySeconds(2)).toBe(10);
     expect(outboxRetryDelaySeconds(10)).toBe(2560);
     expect(outboxRetryDelaySeconds(99)).toBe(2560);
+  });
+});
+
+
+describe("Ably support token lifetime", () => {
+  it("keeps revocation exposure bounded to one minute", () => {
+    expect(ABLY_SUPPORT_TOKEN_TTL_MS).toBe(60_000);
   });
 });

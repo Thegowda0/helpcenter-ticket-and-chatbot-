@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { ABLY_SUPPORT_TOKEN_TTL_MS } from "../realtime/ably";
 import { authenticateSupportSession, revokeSupportSession } from "../auth/sessions";
 import { verifyWordPressAssertion, type SignedWordPressAssertion } from "../auth/assertion";
 import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
@@ -502,7 +503,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       upstream = await fetch("https://rest.ably.io/keys/" + encodeURIComponent(keyName) + "/requestToken", {
         method: "POST",
         headers: { "authorization": "Basic " + btoa(keyName + ":" + keySecret), "content-type": "application/json" },
-        body: JSON.stringify({ clientId: context.principalId, capability, ttl: 600000 }),
+        body: JSON.stringify({ clientId: context.principalId, capability, ttl: ABLY_SUPPORT_TOKEN_TTL_MS }),
       });
     } catch {
       throw new HttpError(503, "realtime_token_unavailable", "A realtime session could not be created.");
