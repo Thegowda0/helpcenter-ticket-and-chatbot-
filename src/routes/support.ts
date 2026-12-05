@@ -248,7 +248,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const body = await readJson<{ email?: string; displayName?: string; role?: "agent"|"supervisor"|"admin" }>(request, 4096);
     if (!body.email || !body.displayName || !body.role) throw new HttpError(400, "staff_invitation_fields_required", "Email, display name and role are required.");
     const invitation = await createStaffInvitation(database, { email: body.email, displayName: body.displayName, role: body.role, actorPrincipalId: context.principalId });
-    return jsonResponse({ data: { ...invitation, activationPath: "/staff/activate?token=" + encodeURIComponent(invitation.token) } }, { status: 201 });
+    return jsonResponse({ data: { ...invitation, activationPath: "/staff-activate.html?token=" + encodeURIComponent(invitation.token) } }, { status: 201 });
   }
   if (adminInvitationMatch && request.method === "DELETE") {
     requireAnyRole(context as never, ["admin"]);
