@@ -10,7 +10,7 @@ describe("live-chat decline and rerouting against SQLite", () => {
 
   afterEach(() => database?.close());
 
-  it("applies the registered schema and reroutes a supervisor-declined chat away from its original agent", async () => {
+  it("reroutes supervisor-declined chat and counts each active chat once for multi-role agents", async () => {
     database = new SQLiteD1();
     const d1 = database as unknown as D1Database;
     const migrated = await applyMigrations(d1, migrations);
@@ -18,7 +18,6 @@ describe("live-chat decline and rerouting against SQLite", () => {
 
     const now = new Date("2026-12-05T12:00:00.000Z");
     const at = now.toISOString();
-
     const insertPrincipal = database.prepare(
       "INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES (?,?,'active',?,?,?)",
     );
@@ -32,6 +31,7 @@ describe("live-chat decline and rerouting against SQLite", () => {
     );
     await role.bind("role-a", "agent-a", "agent", at).run();
     await role.bind("role-b", "agent-b", "agent", at).run();
+    await role.bind("role-b-supervisor", "agent-b", "supervisor", at).run();
     await role.bind("role-supervisor", "supervisor-1", "supervisor", at).run();
 
     const presence = database.prepare(
@@ -43,21 +43,30 @@ describe("live-chat decline and rerouting against SQLite", () => {
     await database.prepare(
       "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conversation-1','customer-1','human','active','Live chat',?,?)",
     ).bind(at, at).run();
-
     await database.prepare(
       "INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,updated_at) VALUES ('chat-1','conversation-1','customer-1','accepted','agent-a',?,?,?)",
     ).bind(at, at, at).run();
-
     await database.prepare(
       "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conversation-1','agent-a','agent',?)",
     ).bind(at).run();
+
+    // Agent B has two genuinely active chats and two active roles. The role
+    // join used by the old candidate query multiplied these rows to four,
+    // incorrectly making B appear over capacity.
+    for (const suffix of ["x", "y"]) {
+      await database.prepare(
+        "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES (?,?, 'human','active','Existing chat',?,?)",
+      ).bind("conversation-"+suffix, "customer-1", at, at).run();
+      await database.prepare(
+        "INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,updated_at) VALUES (?,?, 'customer-1','accepted','agent-b',?,?,?)",
+      ).bind("chat-"+suffix, "conversation-"+suffix, at, at, at).run();
+    }
 
     const declined = await declineLiveChat(d1, {
       liveChatId: "chat-1",
       agentPrincipalId: "supervisor-1",
       canDeclineAny: true,
     }, now);
-
     expect(declined.declinedByPrincipalId).toBe("supervisor-1");
 
     const declineRow = await database.prepare(
