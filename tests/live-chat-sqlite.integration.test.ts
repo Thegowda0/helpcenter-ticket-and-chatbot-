@@ -25,6 +25,7 @@ describe("live-chat decline and rerouting against SQLite", () => {
     await insertPrincipal.bind("customer-1", "customer", "Customer", at, at).run();
     await insertPrincipal.bind("agent-a", "agent", "Agent A", at, at).run();
     await insertPrincipal.bind("agent-b", "agent", "Agent B", at, at).run();
+    await insertPrincipal.bind("agent-c", "agent", "Agent C", at, at).run();
     await insertPrincipal.bind("supervisor-1", "agent", "Supervisor", at, at).run();
 
     const role = database.prepare(
@@ -130,5 +131,39 @@ describe("live-chat decline and rerouting against SQLite", () => {
       "SELECT COUNT(*) AS total FROM support_outbox WHERE event_key='live_chat.accepted:chat-accept'",
     ).first<{ total: number }>();
     expect(Number(acceptedOutbox?.total)).toBe(1);
+
+    // Two agents attempt to claim the same waiting chat concurrently. The
+    // guarded update must produce one winner and one side-effect set only.
+    await database.prepare(
+      "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conversation-race','customer-1','human','active','Concurrent accept',?,?)",
+    ).bind(at, at).run();
+    await database.prepare(
+      "INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,updated_at) VALUES ('chat-race','conversation-race','customer-1','waiting',NULL,?,NULL,?)",
+    ).bind(at, at).run();
+
+    const claimResults = await Promise.allSettled([
+      acceptLiveChat(d1, { liveChatId: "chat-race", agentPrincipalId: "agent-a" }, now),
+      acceptLiveChat(d1, { liveChatId: "chat-race", agentPrincipalId: "agent-c" }, now),
+    ]);
+    const winners = claimResults.filter(result => result.status === "fulfilled");
+    const losers = claimResults.filter(result => result.status === "rejected");
+    expect(winners).toHaveLength(1);
+    expect(losers).toHaveLength(1);
+
+    const raceWinner = await database.prepare(
+      "SELECT assigned_agent_principal_id AS agentPrincipalId,status FROM support_live_chat_requests WHERE live_chat_id='chat-race'",
+    ).first<{ agentPrincipalId: string; status: string }>();
+    expect(raceWinner?.status).toBe("accepted");
+    expect(["agent-a", "agent-c"]).toContain(raceWinner?.agentPrincipalId);
+
+    const raceOutbox = await database.prepare(
+      "SELECT COUNT(*) AS total FROM support_outbox WHERE event_key='live_chat.accepted:chat-race'",
+    ).first<{ total: number }>();
+    expect(Number(raceOutbox?.total)).toBe(1);
+
+    const raceParticipants = await database.prepare(
+      "SELECT principal_id AS principalId FROM support_conversation_participants WHERE conversation_id='conversation-race' AND participant_role='agent' AND left_at IS NULL",
+    ).all<{ principalId: string }>();
+    expect(raceParticipants.results).toEqual([{ principalId: raceWinner?.agentPrincipalId }]);
   });
 });
