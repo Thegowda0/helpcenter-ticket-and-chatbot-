@@ -28,9 +28,10 @@ export async function updateSupportSlaPolicy(database:D1Database,input:{targets:
   return {priority:target.priority,firstResponseMinutes:validateMinutes(target.firstResponseMinutes,1,10080,"First-response target"),resolutionMinutes:validateMinutes(target.resolutionMinutes,1,43200,"Resolution target")};
  });
  if(seen.size!==4)throw new HttpError(400,"sla_targets_required","Provide one SLA target for each priority.");
+ const previousTargets=await getSupportSlaPolicy(database);
  const now=(input.now??new Date()).toISOString();
  const statements=normalized.map(target=>database.prepare("UPDATE support_ticket_sla_policy SET first_response_minutes=?,resolution_minutes=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE priority=?").bind(target.firstResponseMinutes,target.resolutionMinutes,input.actorPrincipalId,now,target.priority));
- statements.push(database.prepare("INSERT INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) VALUES (lower(hex(randomblob(16))),?,'sla_policy','priority_targets','sla_policy.updated',?,?)").bind(input.actorPrincipalId,JSON.stringify({targets:normalized}),now));
+ statements.push(database.prepare("INSERT INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) VALUES (lower(hex(randomblob(16))),?,'sla_policy','priority_targets','sla_policy.updated',?,?)").bind(input.actorPrincipalId,JSON.stringify({previousTargets:previousTargets.map(({priority,firstResponseMinutes,resolutionMinutes,version})=>({priority,firstResponseMinutes,resolutionMinutes,version})),targets:normalized}),now));
  const results=await database.batch(statements);
  if(results.some(result=>!result.success))throw new HttpError(503,"sla_policy_update_failed","SLA policy could not be saved.");
  return getSupportSlaPolicy(database);
@@ -51,6 +52,6 @@ export async function getSupportSlaPolicyHistory(database:D1Database,limit=50){
   database.prepare("SELECT t.priority,COUNT(*) AS affectedTickets,MIN(t.sla_policy_version) AS oldestAppliedVersion,MAX(p.version) AS currentVersion FROM support_tickets t JOIN support_ticket_sla_policy p ON p.priority=t.priority WHERE t.status NOT IN ('closed','archived','converted') AND t.sla_policy_version<p.version GROUP BY t.priority ORDER BY CASE t.priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END").all<{priority:string;affectedTickets:number;oldestAppliedVersion:number;currentVersion:number}>()
  ]);
  if(!events.success||!impact.success)throw new HttpError(503,"sla_policy_history_unavailable","SLA policy history could not be loaded.");
- const history=events.results.map(event=>{let details:{targets?:unknown}={};try{details=JSON.parse(event.detailsJson)||{};}catch{}return {eventId:event.eventId,actorPrincipalId:event.actorPrincipalId,actorName:event.actorName,targets:Array.isArray(details.targets)?details.targets:[],createdAt:event.createdAt};});
+ const history=events.results.map(event=>{let details:{targets?:unknown}={};try{details=JSON.parse(event.detailsJson)||{};}catch{}return {eventId:event.eventId,actorPrincipalId:event.actorPrincipalId,actorName:event.actorName,previousTargets:Array.isArray(details.previousTargets)?details.previousTargets:[],targets:Array.isArray(details.targets)?details.targets:[],createdAt:event.createdAt};});
  return {history,impact:{totalAffectedTickets:impact.results.reduce((sum,row)=>sum+Number(row.affectedTickets||0),0),byPriority:impact.results}};
 }
