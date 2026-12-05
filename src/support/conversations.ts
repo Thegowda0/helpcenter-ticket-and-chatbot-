@@ -71,3 +71,34 @@ export async function createSupportConversation(
     createdAt,
   };
 }
+
+
+/** Opens the customer's active AI transcript, creating it once across concurrent tabs. */
+export async function getOrCreateActiveAiConversation(database: D1Database, principalId: string): Promise<SupportConversation & { created: boolean }> {
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(principalId)) throw new HttpError(400, "invalid_principal", "The conversation owner is invalid.");
+  const now = new Date().toISOString();
+  const candidateId = crypto.randomUUID();
+  let inserted = false;
+  try {
+    const results = await database.batch([
+      database.prepare(`INSERT OR IGNORE INTO support_conversations
+        (conversation_id, principal_id, conversation_type, status, title, visitor_key_hash, origin_ticket_id,
+         last_committed_sequence, message_count, created_at, updated_at)
+        VALUES (?, ?, 'ai', 'active', 'New conversation', NULL, NULL, 0, 0, ?, ?)`).bind(candidateId, principalId, now, now),
+      database.prepare(`INSERT OR IGNORE INTO support_conversation_participants
+        (conversation_id, principal_id, participant_role, joined_at, left_at)
+        SELECT conversation_id, ?, 'customer', ?, NULL FROM support_conversations
+        WHERE principal_id = ? AND conversation_type = 'ai' AND status = 'active'
+        ORDER BY updated_at DESC, conversation_id DESC LIMIT 1`).bind(principalId, now, principalId),
+    ]);
+    inserted = (results[0]?.meta?.changes ?? 0) > 0;
+  } catch {
+    throw new HttpError(503, "ai_conversation_unavailable", "The AI conversation could not be opened.");
+  }
+  const row = await database.prepare(`SELECT conversation_id AS conversationId, principal_id AS principalId,
+      title, created_at AS createdAt FROM support_conversations
+      WHERE principal_id = ? AND conversation_type = 'ai' AND status = 'active' LIMIT 1`)
+    .bind(principalId).first<{conversationId:string;principalId:string;title:string;createdAt:string}>();
+  if (!row) throw new HttpError(503, "ai_conversation_unavailable", "The active AI conversation could not be loaded.");
+  return {...row, conversationType:"ai", status:"active", created:inserted && row.conversationId === candidateId};
+}

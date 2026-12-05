@@ -416,4 +416,18 @@ export const migrations: readonly Migration[] = [
         WHERE assigned_agent_principal_id IS NOT NULL AND status IN ('accepted', 'ended')`,
     ],
   },
+  {
+    id: "0010_active_ai_conversation",
+    statements: [
+      `UPDATE support_conversations AS older SET status = 'paused'
+        WHERE older.conversation_type = 'ai' AND older.status = 'active' AND older.principal_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM support_conversations AS newer
+            WHERE newer.principal_id = older.principal_id AND newer.conversation_type = 'ai'
+              AND newer.status = 'active'
+              AND (newer.updated_at > older.updated_at OR
+                (newer.updated_at = older.updated_at AND newer.conversation_id > older.conversation_id)))`,
+      `CREATE UNIQUE INDEX idx_support_ai_one_active_per_customer ON support_conversations (principal_id)
+        WHERE conversation_type = 'ai' AND status = 'active' AND principal_id IS NOT NULL`,
+    ],
+  },
 ];

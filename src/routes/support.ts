@@ -6,6 +6,7 @@ import { HttpError } from "../http/errors";
 import { jsonResponse } from "../http/json";
 import { readJson } from "../http/body";
 import { appendSupportMessage } from "../support/messages";
+import { getOrCreateActiveAiConversation } from "../support/conversations";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { listSupervisorAgentPresence, readAgentPresence, updateAgentPresence } from "../support/agent-presence";
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
@@ -211,6 +212,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const liveChatCollection = url.pathname === "/v1/live-chats";
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
   const customerAiConversationList = url.pathname === "/v1/ai-conversations";
+  const customerAiConversationCurrent = url.pathname === "/v1/ai-conversations/current";
   const customerAiConversationDetail = /^\/v1\/ai-conversations\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
@@ -227,7 +229,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -322,6 +324,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (customerLiveChatCurrent && request.method === "GET") {
     requireAnyRole(context as never, ["customer"]);
     return jsonResponse({ data: await getCustomerCurrentLiveChat(database, context.principalId) });
+  }
+
+  if (customerAiConversationCurrent && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    const conversation = await getOrCreateActiveAiConversation(database, context.principalId);
+    return jsonResponse({ data: conversation }, { status: conversation.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
   }
 
   // AI history is intentionally separate from human chats and ticket transcripts.

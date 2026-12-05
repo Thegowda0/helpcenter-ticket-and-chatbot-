@@ -23,6 +23,35 @@ describe("customer AI conversation history", () => {
     await database.prepare("INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,message_count,created_at,updated_at) VALUES ('ai-own','customer-1','ai','active','My AI chat',2,?,?),('human-own','customer-1','human','active','Human chat',1,?,?),('ai-other','customer-2','ai','active','Other customer',1,?,?)").bind(at,at,at,at,at,at).run();
     return {db,token};
   }
+
+  it("creates one active AI conversation and resumes it across repeated requests", async () => {
+    const {db,token}=await setup();
+    const request=()=>handleRequest(new Request("https://support.test/v1/ai-conversations/current",{method:"POST",headers:{authorization:`Bearer ${token}`}}),{DB:db} as never);
+    const first=await request();
+    expect(first?.status).toBe(201);
+    const firstBody=await first?.json() as {data:{conversationId:string;created:boolean;conversationType:string}};
+    expect(firstBody.data.created).toBe(true);
+    expect(firstBody.data.conversationType).toBe("ai");
+    const second=await request();
+    expect(second?.status).toBe(200);
+    const secondBody=await second?.json() as {data:{conversationId:string;created:boolean}};
+    expect(secondBody.data.conversationId).toBe(firstBody.data.conversationId);
+    expect(secondBody.data.created).toBe(false);
+    const count=await database?.prepare("SELECT COUNT(*) AS total FROM support_conversations WHERE principal_id='customer-1' AND conversation_type='ai' AND status='active'").first<{total:number}>();
+    expect(count?.total).toBe(1);
+  });
+  it("creates a fresh AI conversation after the previous one is closed", async () => {
+    const {db,token}=await setup();
+    const request=()=>handleRequest(new Request("https://support.test/v1/ai-conversations/current",{method:"POST",headers:{authorization:`Bearer ${token}`}}),{DB:db} as never);
+    const first=await request();
+    const firstBody=await first?.json() as {data:{conversationId:string}};
+    await database?.prepare("UPDATE support_conversations SET status='closed' WHERE conversation_id=?").bind(firstBody.data.conversationId).run();
+    const second=await request();
+    const secondBody=await second?.json() as {data:{conversationId:string;created:boolean}};
+    expect(second?.status).toBe(201);
+    expect(secondBody.data.conversationId).not.toBe(firstBody.data.conversationId);
+    expect(secondBody.data.created).toBe(true);
+  });
   it("returns only the authenticated customer's AI conversations", async () => {
     const {db,token}=await setup();
     const response=await handleRequest(new Request("https://support.test/v1/ai-conversations",{headers:{authorization:`Bearer ${token}`}}),{DB:db} as never);
