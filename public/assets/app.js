@@ -302,13 +302,14 @@
   $("ticketList").addEventListener("click",event=>{const button=event.target.closest("[data-ticket]");if(button)openTicket(button.dataset.ticket);});
   $("refreshButton").addEventListener("click",()=>loadTickets().then(()=>toast("Requests refreshed")).catch(e=>toast(e.message)));
   $("loadMore").addEventListener("click",()=>loadTickets(true).catch(e=>toast(e.message)));
+  let pendingCustomerAttempt=null;
   $("replyForm").addEventListener("submit",async event=>{
     event.preventDefault();if(state.sending||!state.ticket?.humanConversationId)return;
     const input=$("replyInput"),content=input.value.trim(),files=Array.from($("replyFiles").files);if(!content&&!files.length)return;
     state.sending=true;$("sendButton").disabled=true;
     try{
-      const key=crypto.randomUUID(),attachmentIds=await window.HCAttachments.upload(state.ticket.humanConversationId,files,key);await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({content,attachmentIds})});
-      input.value="";$("replyFiles").value="";await refreshMessages();await loadTickets();toast("Message sent");
+      const signature=files.map(file=>file.name+":"+file.size+":"+file.lastModified).join("|");if(!pendingCustomerAttempt||pendingCustomerAttempt.content!==content||pendingCustomerAttempt.signature!==signature)pendingCustomerAttempt={content,signature,key:crypto.randomUUID()};const key=pendingCustomerAttempt.key,attachmentIds=await window.HCAttachments.upload(state.ticket.humanConversationId,files,key);await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({content,attachmentIds})});
+      pendingCustomerAttempt=null;input.value="";$("replyFiles").value="";await refreshMessages();await loadTickets();toast("Message sent");
     }catch(error){toast(error.message);}finally{state.sending=false;$("sendButton").disabled=false;}
   });
   if(!token){$("authNotice").hidden=false;return;}

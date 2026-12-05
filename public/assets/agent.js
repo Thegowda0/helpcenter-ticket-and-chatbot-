@@ -356,8 +356,9 @@ $("composer").addEventListener("submit",async e=>{
   if(!content&&!files.length)return;
   const conversationId=state.conversationId;
   const messageKind=$("internal").checked?"internal_note":"message";
-  const sameAttempt=pendingMessageAttempt&&pendingMessageAttempt.conversationId===conversationId&&pendingMessageAttempt.content===content&&pendingMessageAttempt.messageKind===messageKind;
-  if(!sameAttempt)pendingMessageAttempt={conversationId,content,messageKind,key:crypto.randomUUID()};
+  const fileSignature=files.map(file=>file.name+":"+file.size+":"+file.lastModified).join("|");
+  const sameAttempt=pendingMessageAttempt&&pendingMessageAttempt.conversationId===conversationId&&pendingMessageAttempt.content===content&&pendingMessageAttempt.messageKind===messageKind&&pendingMessageAttempt.fileSignature===fileSignature;
+  if(!sameAttempt)pendingMessageAttempt={conversationId,content,messageKind,fileSignature,key:crypto.randomUUID()};
   const attempt=pendingMessageAttempt;
   state.busy=true;$("send").disabled=true;
   try{
