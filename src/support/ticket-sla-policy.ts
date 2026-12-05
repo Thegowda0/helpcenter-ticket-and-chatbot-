@@ -1,4 +1,6 @@
-import { HttpError } from "../http/errors";\nimport { addSupportBusinessMinutes } from "./ticket-sla-calendar";\nimport { getSupportBusinessHours } from "./ticket-sla-calendar-policy";
+import { HttpError } from "../http/errors";
+import { addSupportBusinessMinutes } from "./ticket-sla-calendar";
+import { getSupportBusinessHours } from "./ticket-sla-calendar-policy";
 
 export const SUPPORT_SLA_PRIORITIES = ["low","normal","high","urgent"] as const;
 export type SupportSlaPriority = typeof SUPPORT_SLA_PRIORITIES[number];
@@ -37,5 +39,6 @@ export async function readTicketSlaDeadlineSnapshot(database:D1Database,priority
  const policy=await database.prepare("SELECT first_response_minutes AS firstResponseMinutes,resolution_minutes AS resolutionMinutes,version FROM support_ticket_sla_policy WHERE priority=? LIMIT 1").bind(priority).first<{firstResponseMinutes:number;resolutionMinutes:number;version:number}>();
  if(!policy)throw new HttpError(503,"sla_policy_missing","The SLA target for this priority is not configured.");
  const start=Date.parse(createdAt);if(!Number.isFinite(start))throw new HttpError(400,"invalid_ticket_timestamp","The ticket creation timestamp is invalid.");
- const hours=await getSupportBusinessHours(database);\n return {firstResponseDueAt:addSupportBusinessMinutes(createdAt,policy.firstResponseMinutes,hours),resolutionDueAt:addSupportBusinessMinutes(createdAt,policy.resolutionMinutes,hours),slaPolicyVersion:policy.version};
+ const hours=await getSupportBusinessHours(database);
+ return {firstResponseDueAt:addSupportBusinessMinutes(createdAt,policy.firstResponseMinutes,hours),resolutionDueAt:addSupportBusinessMinutes(createdAt,policy.resolutionMinutes,hours),slaPolicyVersion:policy.version};
 }

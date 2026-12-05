@@ -20,7 +20,8 @@ import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSup
 import { createTicketQualityReview, updateTicketQualityReview, listTicketQualityReviews } from "../support/ticket-quality";
 import { listSupportTicketSlaBreaches } from "../support/ticket-sla";
 import { setSupportTicketSlaPause } from "../support/ticket-sla-pause";
-import { getSupportSlaPolicy, updateSupportSlaPolicy } from "../support/ticket-sla-policy";\nimport { getSupportBusinessHours, updateSupportBusinessHours } from "../support/ticket-sla-calendar-policy";
+import { getSupportSlaPolicy, updateSupportSlaPolicy } from "../support/ticket-sla-policy";
+import { getSupportBusinessHours, updateSupportBusinessHours } from "../support/ticket-sla-calendar-policy";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
 import { transferLiveChat } from "../support/live-chat-transfer";
@@ -234,7 +235,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const retentionPolicyRoute = url.pathname === "/v1/admin/tickets/retention-policy";
   const retentionPreviewRoute = url.pathname === "/v1/admin/tickets/retention-preview";
   const slaBreachesRoute = url.pathname === "/v1/admin/tickets/sla-breaches";
-  const slaPolicyRoute = url.pathname === "/v1/admin/tickets/sla-policy";\n  const slaBusinessHoursRoute = url.pathname === "/v1/admin/tickets/sla-business-hours";
+  const slaPolicyRoute = url.pathname === "/v1/admin/tickets/sla-policy";
+  const slaBusinessHoursRoute = url.pathname === "/v1/admin/tickets/sla-business-hours";
   const qualityReviewCollection = url.pathname === "/v1/admin/ticket-quality-reviews";
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);

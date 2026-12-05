@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { migrations } from "../src/db/registry";
 
 const support = migrations.find((migration) => migration.id === "0003_support_domain");
-const sql = support?.statements.join("\n") ?? "";
+const sql = support?.statements.join("
+") ?? "";
 
 describe("support domain migration", () => {
   it("is a new additive migration after identity and sessions", () => {
@@ -25,14 +26,16 @@ describe("support domain migration", () => {
       "0016_ticket_quality_reviews",
       "0017_ticket_sla_breaches",
       "0018_ticket_sla_policy",
-      "0019_ticket_sla_pause",\n      "0020_sla_business_hours",
+      "0019_ticket_sla_pause",
+      "0020_sla_business_hours",
     ]);
     expect(support).toBeDefined();
   });
 
   it("adds a bounded, non-destructive retention policy default", () => {
     const migration=migrations.find(item=>item.id==="0015_ticket_retention_policy");
-    const migrationSql=migration?.statements.join("\\n")??"";
+    const migrationSql=migration?.statements.join("\
+")??"";
     expect(migration).toBeDefined();
     expect(migrationSql).toContain("retention_days BETWEEN 30 AND 3650");
     expect(migrationSql).toContain("VALUES (1,365");
@@ -41,7 +44,8 @@ describe("support domain migration", () => {
 
   it("adds an idempotent per-recipient outbox delivery ledger", () => {
     const delivery = migrations.find((migration) => migration.id === "0007_outbox_recipient_delivery");
-    const deliverySql = delivery?.statements.join("\n") ?? "";
+    const deliverySql = delivery?.statements.join("
+") ?? "";
     expect(delivery).toBeDefined();
     expect(deliverySql).toContain("PRIMARY KEY (event_id, principal_id)");
     expect(deliverySql).toContain("status IN ('pending', 'delivered', 'dead')");
@@ -53,7 +57,8 @@ describe("support domain migration", () => {
 
   it("records live-chat assignment history additively and preserves one active assignment", () => {
     const migration = migrations.find((item) => item.id === "0009_live_chat_assignment_history");
-    const migrationSql = migration?.statements.join("\\n") ?? "";
+    const migrationSql = migration?.statements.join("\
+") ?? "";
     expect(migration).toBeDefined();
     expect(migrationSql).toContain("CREATE TABLE support_live_chat_assignments");
     expect(migrationSql).toContain("assignment_type IN ('automatic', 'manual', 'transfer', 'restore')");
@@ -64,21 +69,24 @@ describe("support domain migration", () => {
 
   it("enforces one ticket per source AI conversation", () => {
     const migration = migrations.find((item) => item.id === "0012_one_ticket_per_ai_handoff");
-    const migrationSql = migration?.statements.join("\\n") ?? "";
+    const migrationSql = migration?.statements.join("\
+") ?? "";
     expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_support_ticket_one_handoff_per_ai_conversation");
     expect(migrationSql).toContain("WHERE origin_ai_conversation_id IS NOT NULL");
   });
 
   it("links an AI source to at most one live-agent chat", () => {
     const migration = migrations.find((item) => item.id === "0013_ai_live_chat_escalation");
-    const migrationSql = migration?.statements.join("\\n") ?? "";
+    const migrationSql = migration?.statements.join("\
+") ?? "";
     expect(migrationSql).toContain("origin_ai_conversation_id");
     expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_live_chat_one_per_ai_conversation");
   });
 
   it("adds retention-hold metadata without destructive deletion statements", () => {
     const migration = migrations.find((item) => item.id === "0014_ticket_retention_hold");
-    const migrationSql = migration?.statements.join("\\n") ?? "";
+    const migrationSql = migration?.statements.join("\
+") ?? "";
     expect(migrationSql).toContain("retention_hold_at TEXT");
     expect(migrationSql).toContain("retention_hold_by_principal_id TEXT");
     expect(migrationSql).toContain("retention_hold_reason TEXT");
@@ -139,7 +147,8 @@ describe("support domain migration", () => {
 describe("staff invitation migration", () => {
   it("stores only token hashes and models one-time invitation lifecycle", () => {
     const migration = migrations.find((item) => item.id === "0008_staff_invitations");
-    const sql = migration?.statements.join("\n") ?? "";
+    const sql = migration?.statements.join("
+") ?? "";
     expect(sql).toContain("token_hash TEXT NOT NULL UNIQUE");
     expect(sql).toContain("email_normalized TEXT NOT NULL");
     expect(sql).toContain("role IN ('agent', 'supervisor', 'admin')");
