@@ -7,9 +7,9 @@ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;
 async function upload(conversationId,files,attemptKey,statusId){
  if(!files.length)return [];
  if(files.length>5)throw new Error("Choose no more than five files.");
- if(cache.has(attemptKey))return cache.get(attemptKey);
  const ids=cache.get(attemptKey)||[];
- const status=document.getElementById("attachmentStatus");
+ if(ids.length>files.length)throw new Error("The selected files changed. Start a new message attempt.");
+ const status=document.getElementById(statusId||"attachmentStatus");
  for(let i=ids.length;i<files.length;i++){
   if(status)status.textContent="Uploading "+(i+1)+" of "+files.length+"…";
   const file=files[i];if(file.size<1||file.size>10*1024*1024)throw new Error("Each attachment must be between 1 byte and 10 MB.");
@@ -28,5 +28,5 @@ async function download(id,name){
  const url=URL.createObjectURL(await response.blob()),link=document.createElement("a");link.href=url;link.download=name||"attachment";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 document.addEventListener("click",event=>{const button=event.target.closest("[data-attachment-id]");if(button)download(button.dataset.attachmentId,button.dataset.fileName).catch(error=>{const toast=document.getElementById("toast");if(toast){toast.textContent=error.message;toast.classList.add("visible");}});});
-window.HCAttachments={upload,render};
+window.HCAttachments={upload,render,clear:attemptKey=>cache.delete(attemptKey)};
 })();

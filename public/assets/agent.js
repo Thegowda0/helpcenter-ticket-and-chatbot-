@@ -417,6 +417,7 @@ $("composer").addEventListener("submit",async e=>{
       headers:{"Idempotency-Key":attempt.key},
       body:JSON.stringify({content,messageKind,attachmentIds})
     });
+    window.HCAttachments.clear(attempt.key);
     if(pendingMessageAttempt===attempt)pendingMessageAttempt=null;
     if(state.conversationId!==conversationId)return;
     $("content").value="";$("attachmentFiles").value="";$("attachmentStatus").textContent="";
