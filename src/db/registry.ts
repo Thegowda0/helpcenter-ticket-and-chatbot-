@@ -523,4 +523,21 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_ticket_quality_reviews_reviewer_status ON support_ticket_quality_reviews (reviewer_principal_id, status, updated_at DESC)",
     ],
   },
+  {
+    id: "0017_ticket_sla_breaches",
+    statements: [
+      `CREATE TABLE support_ticket_sla_breaches (
+        breach_id TEXT PRIMARY KEY NOT NULL,
+        ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        metric TEXT NOT NULL CHECK (metric IN ('first_response','resolution')),
+        due_at TEXT NOT NULL,
+        breached_at TEXT NOT NULL,
+        assigned_agent_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        UNIQUE(ticket_id,metric)
+      )`,
+      "CREATE INDEX idx_ticket_sla_breaches_time ON support_ticket_sla_breaches (breached_at DESC)",
+      "CREATE INDEX idx_ticket_sla_breaches_metric_time ON support_ticket_sla_breaches (metric, breached_at DESC)",
+    ],
+  },
 ];

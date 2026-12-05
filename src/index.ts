@@ -3,6 +3,7 @@ import { handleRequest } from "./app";
 import { flushSupportOutbox } from "./support/outbox-publisher";
 import { drainAiResponseJobs } from "./support/ai-response-worker";
 import { expireStaleWaitingLiveChats, liveChatQueueTimeoutFromEnv } from "./support/live-chat-queue-timeout";
+import { detectSupportTicketSlaBreaches } from "./support/ticket-sla";
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -40,6 +41,14 @@ export default {
         }
       } catch (error) {
         console.error("live_chat.queue_timeout_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      try {
+        if (env.DB) {
+          const slaResult = await detectSupportTicketSlaBreaches(env.DB, new Date(), 500);
+          if (slaResult.breachesRecorded > 0) console.info("support_ticket.sla_breaches_recorded", slaResult);
+        }
+      } catch (error) {
+        console.error("support_ticket.sla_scan_failed", error instanceof Error ? error.message : "unknown_error");
       }
       try {
         const result = await drainAiResponseJobs(env, { batchSize: 5 });

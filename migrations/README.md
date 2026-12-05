@@ -50,3 +50,7 @@ Adds nullable retention-hold timestamp, actor, and reason fields to tickets, plu
 
 ### 0015_ticket_retention_policy
 Adds a singleton retention policy (default 365 days; configurable from 30 to 3650 days) used only for supervisor/admin eligibility previews. The preview excludes tickets with active preservation holds. This migration does not enable deletion or a purge worker.
+
+
+### 0017_ticket_sla_breaches
+Adds a durable, idempotent ledger of first-response and resolution SLA breaches. The scheduled worker records overdue active tickets once per metric; supervisor/admin reporting is read-only. This migration does not modify ticket deadlines or statuses.

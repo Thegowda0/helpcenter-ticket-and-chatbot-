@@ -1,0 +1,20 @@
+import { HttpError } from "../http/errors";
+export async function detectSupportTicketSlaBreaches(database:D1Database,now=new Date(),limit=500){
+ const timestamp=now.toISOString();const bounded=Math.max(1,Math.min(5000,Math.trunc(limit)));
+ const candidates=await database.prepare("SELECT ticket_id AS ticketId,first_response_due_at AS firstResponseDueAt,resolution_due_at AS resolutionDueAt,assigned_agent_principal_id AS assignedAgentPrincipalId,first_response_at AS firstResponseAt,resolved_at AS resolvedAt FROM support_tickets WHERE status NOT IN ('closed','archived','converted') AND ((first_response_due_at IS NOT NULL AND first_response_due_at<=? AND first_response_at IS NULL) OR (resolution_due_at IS NOT NULL AND resolution_due_at<=? AND resolved_at IS NULL) ) ORDER BY last_activity_at ASC LIMIT ?").bind(timestamp,timestamp,bounded).all<{ticketId:string;firstResponseDueAt:string|null;resolutionDueAt:string|null;assignedAgentPrincipalId:string|null;firstResponseAt:string|null;resolvedAt:string|null}>();
+ if(!candidates.success)throw new HttpError(503,"sla_scan_failed","SLA breach scan could not be completed.");let inserted=0;
+ for(const ticket of candidates.results){const statements=[];
+  if(ticket.firstResponseDueAt&&!ticket.firstResponseAt&&ticket.firstResponseDueAt<=timestamp)statements.push(database.prepare("INSERT OR IGNORE INTO support_ticket_sla_breaches (breach_id,ticket_id,metric,due_at,breached_at,assigned_agent_principal_id,created_at) VALUES (lower(hex(randomblob(16))),?,'first_response',?,?,?,?)").bind(ticket.ticketId,ticket.firstResponseDueAt,timestamp,ticket.assignedAgentPrincipalId,timestamp));
+  if(ticket.resolutionDueAt&&!ticket.resolvedAt&&ticket.resolutionDueAt<=timestamp)statements.push(database.prepare("INSERT OR IGNORE INTO support_ticket_sla_breaches (breach_id,ticket_id,metric,due_at,breached_at,assigned_agent_principal_id,created_at) VALUES (lower(hex(randomblob(16))),?,'resolution',?,?,?,?)").bind(ticket.ticketId,ticket.resolutionDueAt,timestamp,ticket.assignedAgentPrincipalId,timestamp));
+  if(statements.length){const results=await database.batch(statements);inserted+=results.reduce((n,result)=>n+(result.meta?.changes??0),0);}}
+ return {scanned:candidates.results.length,breachesRecorded:inserted};
+}
+export async function listSupportTicketSlaBreaches(database:D1Database,input:{metric?:string;search?:string;limit?:number}={}){
+ const metric=input.metric??"all";if(!["all","first_response","resolution"].includes(metric))throw new HttpError(400,"invalid_sla_metric","The SLA metric filter is invalid.");
+ const search=(input.search??"").trim().slice(0,100);const limit=Math.max(1,Math.min(100,Math.trunc(input.limit??50)));
+ const [rows,summary]=await Promise.all([
+  database.prepare("SELECT b.breach_id AS breachId,b.ticket_id AS ticketId,t.ticket_number AS ticketNumber,t.subject,t.status AS ticketStatus,b.metric,b.due_at AS dueAt,b.breached_at AS breachedAt,b.assigned_agent_principal_id AS assignedAgentPrincipalId,p.display_name AS assignedAgentName FROM support_ticket_sla_breaches b JOIN support_tickets t ON t.ticket_id=b.ticket_id LEFT JOIN support_principals p ON p.principal_id=b.assigned_agent_principal_id WHERE (?='all' OR b.metric=?) AND (?='' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%' OR p.display_name LIKE '%' || ? || '%') ORDER BY b.breached_at DESC,b.breach_id DESC LIMIT ?").bind(metric,metric,search,search,search,search,limit).all(),
+  database.prepare("SELECT metric,COUNT(*) AS total,MAX(breached_at) AS latestAt FROM support_ticket_sla_breaches GROUP BY metric").all<{metric:string;total:number;latestAt:string|null}>()
+ ]);
+ if(!rows.success||!summary.success)throw new HttpError(503,"sla_breaches_unavailable","SLA breach records could not be loaded.");return {items:rows.results,summary:summary.results};
+}
