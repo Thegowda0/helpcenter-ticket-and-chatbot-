@@ -37,7 +37,7 @@ async function authorization(endpoint:string,env:Env){
 async function send(env:Env,row:PushRow,fetcher:typeof fetch){
  const message=row.event_type==="message.created",customer=row.principal_type==="customer";
  const title=message?(customer?"New reply from support":"New customer message"):row.event_type==="live_chat.accepted"&&customer?"A support agent has connected":"HelpCenter support update";
- const body=message?(row.message_content??"A new message has arrived.").slice(0,180):
+ const body=message?"You have a new message in your support conversation.":
  row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":row.event_type==="live_chat.requested"?"A customer is waiting for live support.":row.event_type==="live_chat.transferred"?"A live chat has been transferred to you.":row.event_type==="live_chat.accepted"&&customer?"A support agent has joined your live chat.":"You have a new support update.";
  const liveChatId=row.live_chat_id||String((JSON.parse(row.payload_json||"{}") as Record<string,unknown>).live_chat_id||"");
  const waitingQuery=row.event_type==="live_chat.requested"?"&queue=waiting":"";
@@ -87,7 +87,10 @@ export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?
  if(!rows.success)throw Error("Could not load claimed Web Push deliveries");
  const stats={processed:claimed.results.length,delivered:0,retried:0,expired:orphaned.meta.changes??0,failed:0};
  for(const row of rows.results){try{
-  if(row.message_visibility==="internal"&&row.principal_type==="customer")throw Error("Internal message is not customer-visible");
+  if(row.message_visibility==="internal"&&row.principal_type==="customer"){
+   await env.DB.prepare("UPDATE support_web_push_deliveries SET status='dead',last_error='Internal messages are not customer-visible',lease_owner=NULL,lease_expires_at=NULL WHERE event_id=? AND subscription_id=? AND status='pending' AND lease_owner=?").bind(row.event_id,row.subscription_id,leaseOwner).run();
+   stats.failed++;continue;
+  }
   const ok=await send(env,row,options.fetcher??fetch);
   if(!ok){
    await env.DB.prepare("UPDATE support_push_subscriptions SET revoked_at=?,updated_at=? WHERE subscription_id=?").bind(iso,iso,row.subscription_id).run();
