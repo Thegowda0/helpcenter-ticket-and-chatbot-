@@ -309,7 +309,7 @@
     state.sending=true;$("sendButton").disabled=true;
     try{
       const signature=files.map(file=>file.name+":"+file.size+":"+file.lastModified).join("|");if(!pendingCustomerAttempt||pendingCustomerAttempt.content!==content||pendingCustomerAttempt.signature!==signature)pendingCustomerAttempt={content,signature,key:crypto.randomUUID()};const key=pendingCustomerAttempt.key,attachmentIds=await window.HCAttachments.upload(state.ticket.humanConversationId,files,key);await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({content,attachmentIds})});
-      pendingCustomerAttempt=null;input.value="";$("replyFiles").value="";await refreshMessages();await loadTickets();toast("Message sent");
+      pendingCustomerAttempt=null;input.value="";$("replyFiles").value="";$("attachmentStatus").textContent="";await refreshMessages();await loadTickets();toast("Message sent");
     }catch(error){toast(error.message);}finally{state.sending=false;$("sendButton").disabled=false;}
   });
   if(!token){$("authNotice").hidden=false;return;}

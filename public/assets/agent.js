@@ -370,7 +370,7 @@ $("composer").addEventListener("submit",async e=>{
     });
     if(pendingMessageAttempt===attempt)pendingMessageAttempt=null;
     if(state.conversationId!==conversationId)return;
-    $("content").value="";$("attachmentFiles").value="";
+    $("content").value="";$("attachmentFiles").value="";$("attachmentStatus").textContent="";
     const p=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after=0&limit=100");
     if(state.conversationId!==conversationId)return;
     state.messages=p.messages||[];drawMessages();

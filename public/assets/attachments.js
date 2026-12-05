@@ -8,15 +8,18 @@ async function upload(conversationId,files,attemptKey){
  if(!files.length)return [];
  if(files.length>5)throw new Error("Choose no more than five files.");
  if(cache.has(attemptKey))return cache.get(attemptKey);
- const ids=[];
- for(let i=0;i<files.length;i++){
+ const ids=cache.get(attemptKey)||[];
+ const status=document.getElementById("attachmentStatus");
+ for(let i=ids.length;i<files.length;i++){
+  if(status)status.textContent="Uploading "+(i+1)+" of "+files.length+"…";
   const file=files[i];if(file.size<1||file.size>10*1024*1024)throw new Error("Each attachment must be between 1 byte and 10 MB.");
   const form=new FormData();form.append("file",file);
   const response=await fetch("/v1/conversations/"+encodeURIComponent(conversationId)+"/attachments",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
   const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||"Attachment upload failed");
-  ids.push(body.data.attachmentId);
+  ids.push(body.data.attachmentId);cache.set(attemptKey,ids.slice());
  }
- cache.set(attemptKey,ids);return ids;
+ if(status)status.textContent=files.length?"Uploaded "+files.length+" file(s).":"";
+ return ids;
 }
 function render(items){return (items||[]).map(item=>'<button type="button" class="attachment-download" data-attachment-id="'+esc(item.attachmentId)+'" data-file-name="'+esc(item.fileName)+'">Download '+esc(item.fileName)+'</button>').join("");}
 async function download(id,name){
