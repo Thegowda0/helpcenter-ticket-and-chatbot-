@@ -75,13 +75,13 @@ test("ClamAV ping uses the null-terminated zPING protocol", async () => {
   const fakeClamd = net.createServer((socket) => {
     socket.on("data", (chunk) => {
       received = Buffer.concat([received, chunk]);
-      if (received.includes(Buffer.from("zPING\\0", "utf8"))) socket.write(Buffer.from("PONG\\0", "utf8"));
+      if (received.includes(Buffer.from("zPING\0", "utf8"))) socket.write(Buffer.from("PONG\0", "utf8"));
     });
   });
   await new Promise((resolve) => fakeClamd.listen(0, "127.0.0.1", resolve));
   try {
     assert.equal(await pingClamd({ host: "127.0.0.1", port: fakeClamd.address().port }), true);
-    assert.deepEqual(received, Buffer.from("zPING\\0", "utf8"));
+    assert.deepEqual(received, Buffer.from("zPING\0", "utf8"));
   } finally {
     await new Promise((resolve) => fakeClamd.close(resolve));
   }
