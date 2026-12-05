@@ -211,6 +211,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const liveChatCollection = url.pathname === "/v1/live-chats";
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
   const customerAiConversationList = url.pathname === "/v1/ai-conversations";
+  const customerAiConversationDetail = /^\/v1\/ai-conversations\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
   const liveChatTransferTargets = url.pathname === "/v1/agent/live-chat-transfer-targets";
@@ -226,7 +227,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -324,6 +325,35 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   // AI history is intentionally separate from human chats and ticket transcripts.
+  if (customerAiConversationDetail && request.method === "GET") {
+    requireAnyRole(context as never, ["customer"]);
+    const conversationId = customerAiConversationDetail[1];
+    const conversation = await database.prepare(
+      `SELECT conversation_id AS conversationId, title, status,
+              message_count AS messageCount, last_committed_sequence AS lastCommittedSequence,
+              created_at AS createdAt, updated_at AS updatedAt
+         FROM support_conversations
+        WHERE conversation_id = ? AND principal_id = ? AND conversation_type = 'ai'
+        LIMIT 1`,
+    ).bind(conversationId, context.principalId).first<{
+      conversationId: string; title: string; status: string; messageCount: number;
+      lastCommittedSequence: number; createdAt: string; updatedAt: string;
+    }>();
+    if (!conversation) throw new HttpError(404, "ai_conversation_not_found", "The AI conversation was not found.");
+    const rawAfter = url.searchParams.get("after");
+    const rawLimit = url.searchParams.get("limit");
+    const afterSequence = rawAfter === null ? 0 : Number(rawAfter);
+    const limit = rawLimit === null ? 50 : Number(rawLimit);
+    if (!Number.isSafeInteger(afterSequence) || afterSequence < 0 ||
+        !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new HttpError(400, "invalid_ai_conversation_cursor", "The AI conversation cursor or page size is invalid.");
+    }
+    const page = await listSupportMessages(database, {
+      conversationId, afterSequence, limit, includeInternal: false,
+    });
+    return jsonResponse({ data: { conversation, ...page } }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (customerAiConversationList && request.method === "GET") {
     requireAnyRole(context as never, ["customer"]);
     const rawLimit = url.searchParams.get("limit");

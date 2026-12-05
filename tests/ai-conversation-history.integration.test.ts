@@ -30,6 +30,24 @@ describe("customer AI conversation history", () => {
     const body=await response?.json() as {data:{items:Array<{conversationId:string}>}};
     expect(body.data.items.map(item=>item.conversationId)).toEqual(["ai-own"]);
   });
+  it("restores an owned AI transcript with public messages and a stable sequence cursor", async () => {
+    const {db,token}=await setup();
+    await database?.prepare("INSERT INTO support_messages (message_id,conversation_id,conversation_sequence,sender_type,message_kind,visibility,content,created_at) VALUES ('m1','ai-own',1,'customer','message','public','Question',?),('m2','ai-own',2,'assistant','message','public','Answer',?),('m3','ai-own',3,'system','message','internal','Private event',?)").bind("2026-12-05T12:01:00.000Z","2026-12-05T12:02:00.000Z","2026-12-05T12:03:00.000Z").run();
+    const response=await handleRequest(new Request("https://support.test/v1/ai-conversations/ai-own?after=0&limit=2",{headers:{authorization:`Bearer ${token}`}}),{DB:db} as never);
+    expect(response?.status).toBe(200);
+    const body=await response?.json() as {data:{conversation:{conversationId:string};messages:Array<{content:string}>;nextAfterSequence:number;hasMore:boolean}};
+    expect(body.data.conversation.conversationId).toBe("ai-own");
+    expect(body.data.messages.map(message=>message.content)).toEqual(["Question","Answer"]);
+    expect(body.data.nextAfterSequence).toBe(2);
+    expect(body.data.hasMore).toBe(false);
+  });
+  it("does not disclose another customer's AI conversation or a human chat", async () => {
+    const {db,token}=await setup();
+    for(const id of ["ai-other","human-own"]){
+      const response=await handleRequest(new Request(`https://support.test/v1/ai-conversations/${id}`,{headers:{authorization:`Bearer ${token}`}}),{DB:db} as never);
+      expect(response?.status).toBe(404);
+    }
+  });
   it("validates the bounded page size", async () => {
     const {db,token}=await setup();
     const response=await handleRequest(new Request("https://support.test/v1/ai-conversations?limit=1000",{headers:{authorization:`Bearer ${token}`}}),{DB:db} as never);
