@@ -102,12 +102,25 @@ async function resolveRecipients(
     }
   }
 
-  const assignedAgent = typeof payload.agent_principal_id === "string" ? payload.agent_principal_id : null;
-  if (assignedAgent && !list.some((recipient) => recipient.principal_id === assignedAgent)) {
-    const active = await database.prepare(
-      "SELECT principal_id, principal_type FROM support_principals WHERE principal_id = ? AND status = 'active' LIMIT 1",
-    ).bind(assignedAgent).first<RecipientRow>();
-    if (active && (visibility === "public" || active.principal_type !== "customer")) list.push(active);
+  // A transfer changes the active participant set before this outbox event is
+  // published. Explicitly retain both sides of the handover (and its actor),
+  // otherwise the former agent and a non-participant supervisor miss the event.
+  const transferPrincipals = row.event_type === "live_chat.transferred"
+    ? [payload.previous_agent_principal_id, payload.agent_principal_id, payload.transferred_by_principal_id]
+        .filter((value): value is string => typeof value === "string" && value.length > 0)
+    : [payload.agent_principal_id].filter((value): value is string => typeof value === "string" && value.length > 0);
+  const uniqueTransferPrincipals = [...new Set(transferPrincipals)];
+  if (uniqueTransferPrincipals.length) {
+    const placeholders = uniqueTransferPrincipals.map(() => "?").join(", ");
+    const explicit = await database.prepare(
+      `SELECT principal_id, principal_type FROM support_principals
+        WHERE status = 'active' AND principal_id IN (${placeholders})`,
+    ).bind(...uniqueTransferPrincipals).all<RecipientRow>();
+    if (!explicit.success) throw new Error("Could not resolve explicit live-chat event recipients");
+    for (const recipient of explicit.results) {
+      if ((visibility === "public" || recipient.principal_type !== "customer") &&
+          !list.some((item) => item.principal_id === recipient.principal_id)) list.push(recipient);
+    }
   }
   return { conversationId, recipients: list, visibility };
 }
@@ -213,6 +226,11 @@ export async function flushSupportOutbox(
       if (typeof payload.conversation_sequence === "number") data.conversationSequence = payload.conversation_sequence;
       if (typeof payload.ticket_id === "string") data.ticketId = payload.ticket_id;
       if (typeof payload.live_chat_id === "string") data.liveChatId = payload.live_chat_id;
+      if (row.event_type === "live_chat.transferred") {
+        if (typeof payload.previous_agent_principal_id === "string") data.previousAgentPrincipalId = payload.previous_agent_principal_id;
+        if (typeof payload.agent_principal_id === "string") data.assignedAgentPrincipalId = payload.agent_principal_id;
+        if (typeof payload.transferred_by_principal_id === "string") data.transferredByPrincipalId = payload.transferred_by_principal_id;
+      }
       const envelope: RealtimeEnvelope = {
         eventId: row.event_id,
         eventType: row.event_type,

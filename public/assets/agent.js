@@ -176,7 +176,18 @@ const realtime = window.HCRealtime?.connect({
   principalId: boot.principalId,
   onEvent: (event) => {
     if (document.hidden) return;
-    if (state.mode === "chats") loadChats().catch(() => {});
+    if (event.eventType === "live_chat.transferred") {
+      // Refresh the chat queue even while the agent is viewing tickets. The
+      // recipient can switch to Live chats without a manual page refresh.
+      loadChats().catch(() => {});
+      if (event.data?.assignedAgentPrincipalId === boot.principalId) {
+        toast("A live chat has been transferred to you");
+      } else if (event.data?.previousAgentPrincipalId === boot.principalId) {
+        toast("A live chat was transferred to another agent");
+      }
+    } else if (state.mode === "chats") {
+      loadChats().catch(() => {});
+    }
     if (state.conversationId && (!event.data?.conversationId || event.data.conversationId === state.conversationId)) {
       api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100")
         .then(page => { state.messages = page.messages || []; drawMessages(); })
