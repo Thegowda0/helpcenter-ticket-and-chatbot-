@@ -75,6 +75,21 @@ describe("admin outbox operations", () => {
     sqlite.close();
   });
 
+  it("refuses manual retry when the browser endpoint now belongs to another principal", async () => {
+    const sqlite = new (await import("./sqlite-d1")).SQLiteD1();
+    const db = sqlite as unknown as D1Database;
+    await applyMigrations(db, migrations);
+    const at = "2026-12-05T12:00:00.000Z";
+    await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer-old','customer','active',?,?),('customer-new','customer','active',?,?),('admin','admin','active',?,?)").bind(at,at,at,at,at,at).run();
+    await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('rebound-event','ticket','t','ticket.closed','rebound-key','{}','delivered',0,?,?)").bind(at,at).run();
+    await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('rebound-sub','customer-new','https://push.example.test/rebound','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA','BBBBBBBBBBBBBBBBBBBBBB',?,?)").bind(at,at).run();
+    await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at) VALUES ('rebound-event','rebound-sub','customer-old','dead',10,?)").bind(at).run();
+    await expect(retryDeadWebPushDelivery(db,{eventId:"rebound-event",subscriptionId:"rebound-sub",actorPrincipalId:"admin",now:new Date(at)})).rejects.toMatchObject({status:409,code:"web_push_subscription_inactive"});
+    const row=await sqlite.prepare("SELECT status FROM support_web_push_deliveries WHERE event_id='rebound-event'").first<{status:string}>();
+    expect(row?.status).toBe("dead");
+    sqlite.close();
+  });
+
   it("resets only dead recipient deliveries and the dead parent event for replay", async () => {
     const { database, calls } = fakeDatabase();
     const result = await replayDeadOutboxEvent(database, {
