@@ -272,7 +272,35 @@ document.querySelectorAll("[data-chat-queue]").forEach(b=>b.addEventListener("cl
 
 $("search").addEventListener("input",e=>{state.search=e.target.value.trim();clearTimeout(timer);timer=setTimeout(()=>load(false).catch(x=>toast(x.message)),250);});
 $("internal").addEventListener("change",e=>$("mode").textContent=e.target.checked?"Internal note":"Public reply");
-$("composer").addEventListener("submit",async e=>{e.preventDefault();if(state.busy||!state.conversationId)return;const content=$("content").value.trim();if(!content)return;state.busy=true;$("send").disabled=true;try{await api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({content:content,messageKind:$("internal").checked?"internal_note":"message"})});$("content").value="";const p=await api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100");state.messages=p.messages||[];drawMessages();if(state.mode==="tickets")await load(false);else await loadChats();toast("Message saved");}catch(x){toast(x.message);}finally{state.busy=false;$("send").disabled=false;}});
+let pendingMessageAttempt=null;
+$("composer").addEventListener("submit",async e=>{
+  e.preventDefault();
+  if(state.busy||!state.conversationId)return;
+  const content=$("content").value.trim();
+  if(!content)return;
+  const conversationId=state.conversationId;
+  const messageKind=$("internal").checked?"internal_note":"message";
+  const sameAttempt=pendingMessageAttempt&&pendingMessageAttempt.conversationId===conversationId&&pendingMessageAttempt.content===content&&pendingMessageAttempt.messageKind===messageKind;
+  if(!sameAttempt)pendingMessageAttempt={conversationId,content,messageKind,key:crypto.randomUUID()};
+  const attempt=pendingMessageAttempt;
+  state.busy=true;$("send").disabled=true;
+  try{
+    await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages",{
+      method:"POST",
+      headers:{"Idempotency-Key":attempt.key},
+      body:JSON.stringify({content,messageKind})
+    });
+    if(pendingMessageAttempt===attempt)pendingMessageAttempt=null;
+    if(state.conversationId!==conversationId)return;
+    $("content").value="";
+    const p=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after=0&limit=100");
+    if(state.conversationId!==conversationId)return;
+    state.messages=p.messages||[];drawMessages();
+    if(state.mode==="tickets")await load(false);else await loadChats();
+    toast("Message saved");
+  }catch(x){toast(x.message);}
+  finally{state.busy=false;$("send").disabled=false;}
+});
 async function loadPresence(){
   const p=await api("/v1/agent/presence");
   $("availabilityEnabled").checked=!!p.isAvailable;
