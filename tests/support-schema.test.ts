@@ -21,8 +21,18 @@ describe("support domain migration", () => {
       "0012_one_ticket_per_ai_handoff",
       "0013_ai_live_chat_escalation",
       "0014_ticket_retention_hold",
+      "0015_ticket_retention_policy",
     ]);
     expect(support).toBeDefined();
+  });
+
+  it("adds a bounded, non-destructive retention policy default", () => {
+    const migration=migrations.find(item=>item.id==="0015_ticket_retention_policy");
+    const migrationSql=migration?.statements.join("\\n")??"";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("retention_days BETWEEN 30 AND 3650");
+    expect(migrationSql).toContain("VALUES (1,365");
+    expect(migrationSql).not.toMatch(/\\b(DROP TABLE|DELETE FROM)\\b/i);
   });
 
   it("adds an idempotent per-recipient outbox delivery ledger", () => {
