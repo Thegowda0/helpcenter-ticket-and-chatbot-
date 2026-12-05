@@ -14,9 +14,10 @@ const date=v=>{if(!v)return "—";const d=new Date(v);return isNaN(d.getTime())?
 let timer;
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");clearTimeout(timer);timer=setTimeout(()=>$("toast").classList.remove("show"),2500);}
 async function api(path,opts){if(sessionExpired)throw Error("Your support session has expired. Please sign in again.");opts=opts||{};const r=await fetch(path,Object.assign({},opts,{headers:Object.assign({"Authorization":"Bearer "+token,"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(r.status===401){window.dispatchEvent(new Event("hc:session-expired"));throw Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
-let notificationItems=[],notificationCursor=null,notificationLoading=false;
+let notificationItems=[],notificationCursor=null,notificationLoading=false,notificationRefreshPending=false;
 async function loadNotifications(append=false){
- if(!token||sessionExpired||notificationLoading)return;
+ if(!token||sessionExpired)return;
+ if(notificationLoading){if(!append)notificationRefreshPending=true;return;}
  notificationLoading=true;
  try{
  const query=new URLSearchParams({limit:"30"});if(append&&notificationCursor)query.set("cursor",notificationCursor);
@@ -27,7 +28,7 @@ async function loadNotifications(append=false){
  const list=document.querySelector("[data-notification-list]");
  if(!list)return;
  list.innerHTML=(notificationItems.length?notificationItems.map(item=>'<button type="button" class="staff-notification-item '+(item.isRead?"":"unread")+'" data-notification-event="'+esc(item.eventId)+'" data-notification-url="'+esc(item.url)+'"><strong>'+esc(item.title)+'</strong><p>'+esc(item.body)+(item.ticketNumber?" · #"+esc(item.ticketNumber):"")+'</p><time>'+esc(date(item.createdAt))+'</time></button>').join(""):'<p class="staff-notification-empty">You are all caught up.</p>')+(notificationCursor?'<button type="button" class="staff-notification-load-more" data-load-older-notifications>Load older notifications</button>':'');
- }finally{notificationLoading=false;}
+ }finally{notificationLoading=false;if(notificationRefreshPending){notificationRefreshPending=false;queueMicrotask(()=>loadNotifications(false).catch(()=>{}));}}
 }
 const notificationReadChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-notification-read-state-v1"):null;
 const notificationPrincipal=String(bootstrap.principalId||"");

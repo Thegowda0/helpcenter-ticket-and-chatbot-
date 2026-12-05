@@ -19,15 +19,15 @@
     if(!response.ok)throw new Error(body.message||body.error||`Request failed (${response.status})`);
     return body.data;
   }
-  let notificationCursor=null,notificationLoading=false;
+  let notificationCursor=null,notificationLoading=false,notificationRefreshPending=false;
   async function refreshNotifications(append=false){
-    if(notificationLoading)return;notificationLoading=true;
+    if(notificationLoading){if(!append)notificationRefreshPending=true;return;}notificationLoading=true;
     try{
     const query=new URLSearchParams({limit:"30"});if(append&&notificationCursor)query.set("cursor",notificationCursor);
     const data=await api("/v1/notifications?"+query.toString());state.notifications=append?state.notifications.concat(data.items||[]):(data.items||[]);notificationCursor=data.nextCursor||null;
     $("notificationUnread").textContent=String(data.unreadCount||0)+" unread";
     $("notificationList").innerHTML=(state.notifications.length?state.notifications.map(item=>'<button type="button" class="ticket-item '+(item.isRead?'':'selected')+'" data-notification="'+esc(item.eventId)+'" data-ticket="'+esc(item.ticketId)+'"><div class="ticket-top"><span class="ticket-number">#'+esc(item.ticketNumber)+'</span><span class="status-pill">'+(item.isRead?'Read':'New')+'</span></div><div class="ticket-title">'+esc(item.title)+'</div><div class="ticket-preview">'+esc(item.body)+'</div><div class="ticket-date">'+esc(dateLabel(item.createdAt))+'</div></button>').join(""):'<div class="empty-conversation"><p>You’re all caught up. Ticket updates will appear here.</p></div>')+(notificationCursor?'<button type="button" class="secondary-button" data-load-older-notifications>Load older notifications</button>':'');
-    }finally{notificationLoading=false;}
+    }finally{notificationLoading=false;if(notificationRefreshPending){notificationRefreshPending=false;queueMicrotask(()=>refreshNotifications(false).catch(()=>{}));}}
   }
   const notificationReadChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-notification-read-state-v1"):null;
   const notificationPrincipal=String(bootstrap.principalId||"");
