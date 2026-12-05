@@ -16,6 +16,21 @@
 <section class="panel guidance"><h3>Operational notes</h3><ul><li>D1 remains the source of truth; realtime delivery is an asynchronous notification path.</li><li>Recipient delivery is retried independently. Previously delivered recipients are preserved during replay.</li><li>Replay resets dead recipients and the parent event; inspect the underlying failure before retrying.</li><li>Message bodies and private payloads are intentionally not exposed on this screen.</li></ul></section>
 </div>
 <section class="panel push-operations"><div class="panel-head"><div><h3>Browser push operations</h3><p>Delivery queue and subscription health for customer and agent alerts</p></div><span id="pushHealth">Loading</span></div><div class="push-metrics"><div><span>Pending</span><strong id="pushPending">—</strong><small id="pushOldest">No pending deliveries</small></div><div><span>Ready to retry</span><strong id="pushReady">—</strong><small id="pushReadyAge">No overdue deliveries</small></div><div><span>In lease</span><strong id="pushLeased">—</strong><small>Claimed by a worker</small></div><div><span>Provider accepted</span><strong id="pushDelivered">—</strong><small>Not proof of device display</small></div><div class="warning"><span>Dead deliveries</span><strong id="pushDead">—</strong><small>Require investigation</small></div><div><span>Active subscriptions</span><strong id="pushActive">—</strong><small id="pushSubscriptionIssues">—</small></div></div><p class="push-footnote">Provider acceptance does not guarantee browser or operating-system display. Expired and revoked subscriptions require the user to re-enable notifications.</p></section>
+<section class="section-head agent-section-head"><div><h2>Attachment security scanning</h2><p>Private R2 quarantine backlog, scanner retry state and audited recovery controls.</p></div><span id="attachmentScanHealth">Loading scan health…</span></section>
+<section class="panel attachment-scan-panel">
+  <div class="scan-metrics">
+    <article><span>Pending quarantine</span><strong id="scanPending">—</strong><small>Not downloadable</small></article>
+    <article><span>Ready to scan</span><strong id="scanPendingDue">—</strong><small>Eligible for next scan batch</small></article>
+    <article><span>In backoff</span><strong id="scanBackoff">—</strong><small>Waiting for retry time</small></article>
+    <article><span>Clean</span><strong id="scanClean">—</strong><small>Available to authorized users</small></article>
+    <article class="warning"><span>Rejected</span><strong id="scanRejected">—</strong><small>Blocked by scanner</small></article>
+    <article><span>Errors</span><strong id="scanError">—</strong><small>Scanner terminal/error state</small></article>
+  </div>
+  <div class="oldest"><span>Oldest pending attachment</span><strong id="scanOldest">—</strong></div>
+  <div class="panel-head scan-table-head"><div><h3>Scan failures and rejected files</h3><p>Manual rescan clears the current retry state, but keeps the file quarantined until a fresh clean verdict.</p></div><button id="refreshAttachmentScans" type="button" class="replay">Refresh scans</button></div>
+  <div class="table-wrap"><table><thead><tr><th>Attachment</th><th>Scan state</th><th>Attempts</th><th>Last error</th><th>Next retry</th><th>Uploaded</th><th>Action</th></tr></thead><tbody id="attachmentScanRows"><tr><td colspan="7" class="empty">Loading scan diagnostics…</td></tr></tbody></table></div>
+  <p class="scan-footnote">A clean verdict is the only state that enables downloads. Manual requeue never overrides an antivirus rejection; every requeue is recorded in the support audit log.</p>
+</section>
 <section class="section-head agent-section-head"><div><h2>Staff invitations</h2><p>Issue single-use invitations. The recipient must sign in with the invited, verified email address.</p></div><span id="invitationCount">0 invitations</span></section>
 <section class="panel invitation-panel">
 <form id="inviteForm" class="invite-form">

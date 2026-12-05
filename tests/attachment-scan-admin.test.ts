@@ -54,7 +54,14 @@ describe("attachment scan operations", () => {
     expect(result.counts).toMatchObject({pending:2,pendingDue:1,pendingBackoff:1,clean:1,rejected:1,error:1,total:5});
     expect(result.oldestPendingAt).toBe("2026-12-06T08:00:00.000Z");
     expect(result.recentFailures).toHaveLength(1);
-    expect(result.recentFailures[0]).toMatchObject({attachmentId:"due",scanAttempts:2,lastError:"gateway_timeout"});
+    expect(result.recentFailures[0]).toMatchObject({attachmentId:"due",scanStatus:"pending",scanAttempts:2,lastError:"gateway_timeout"});
+    const allFailures = await getSupportAttachmentScanSummary(db,{now:new Date("2026-12-06T12:00:00.000Z"),limit:10});
+    expect(allFailures.recentFailures).toHaveLength(3);
+    expect(allFailures.recentFailures).toEqual(expect.arrayContaining([
+      expect.objectContaining({attachmentId:"rejected",scanStatus:"rejected"}),
+      expect.objectContaining({attachmentId:"due",scanStatus:"pending"}),
+      expect.objectContaining({attachmentId:"backoff",scanStatus:"pending"}),
+    ]));
   });
 
   it("requeues a rejected attachment into quarantine and audits the operator action", async () => {

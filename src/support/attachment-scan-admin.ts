@@ -28,11 +28,12 @@ export async function getSupportAttachmentScanSummary(
       FROM support_attachments`).bind(now, now).first<Record<string, number>>(),
     database.prepare("SELECT MIN(created_at) AS oldestPendingAt FROM support_attachments WHERE scan_status='pending' AND status IN ('staged','attached')").first<{ oldestPendingAt: string | null }>(),
     database.prepare(`SELECT attachment_id AS attachmentId, original_filename AS fileName,
-      scan_attempts AS scanAttempts, scan_last_error AS lastError,
+      scan_status AS scanStatus, scan_attempts AS scanAttempts, scan_last_error AS lastError,
       scan_next_attempt_at AS nextAttemptAt, created_at AS createdAt
       FROM support_attachments
-      WHERE scan_status='pending' AND scan_attempts>0 AND status IN ('staged','attached')
-      ORDER BY scan_next_attempt_at ASC, created_at ASC LIMIT ?`).bind(limit).all(),
+      WHERE status IN ('staged','attached')
+        AND (scan_status='rejected' OR (scan_status='pending' AND scan_attempts>0))
+      ORDER BY COALESCE(scan_next_attempt_at,created_at) ASC, created_at ASC LIMIT ?`).bind(limit).all(),
   ]);
 
   if (!counts || !oldest || !failures.success) {

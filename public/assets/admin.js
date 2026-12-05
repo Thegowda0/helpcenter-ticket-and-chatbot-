@@ -29,6 +29,34 @@ function render(data){
  $("updated").textContent="Updated "+new Date().toLocaleTimeString();
 }
 
+async function refreshAttachmentScans(){
+  const rows=$("attachmentScanRows");
+  try{
+    const data=await api("/v1/admin/attachment-scans?limit=25");
+    const counts=data.counts||{};
+    metric("scanPending",counts.pending);metric("scanPendingDue",counts.pendingDue);
+    metric("scanBackoff",counts.pendingBackoff);metric("scanClean",counts.clean);
+    metric("scanRejected",counts.rejected);metric("scanError",counts.error);
+    $("scanOldest").textContent=data.oldestPendingAt?age(data.oldestPendingAt)+" · "+date(data.oldestPendingAt):"No pending attachments";
+    const failures=Array.isArray(data.recentFailures)?data.recentFailures:[];
+    const needsAttention=Number(counts.pendingDue||0)+Number(counts.rejected||0)+Number(counts.error||0);
+    $("attachmentScanHealth").textContent=needsAttention?needsAttention+" items need attention":"No immediately actionable scan failures";
+    $("attachmentScanHealth").className=needsAttention?"warning-text":"healthy-text";
+    rows.innerHTML=failures.length?failures.map(item=>{
+      const canRescan=item.scanStatus==="rejected"||(item.scanStatus==="pending"&&Number(item.scanAttempts)>0);
+      return '<tr><td class="event">'+esc(item.fileName||"Attachment")+'<br><small>'+esc(item.attachmentId)+'</small></td>'+
+        '<td><span class="presence-pill '+(item.scanStatus==="rejected"?"manual-off":"effective-off")+'">'+esc(item.scanStatus)+'</span></td>'+
+        '<td>'+Number(item.scanAttempts||0)+'</td><td class="error-cell">'+esc(item.lastError||"No error recorded")+'</td>'+
+        '<td>'+esc(item.nextAttemptAt?date(item.nextAttemptAt):"Ready for retry")+'</td><td>'+esc(date(item.createdAt))+'</td>'+
+        '<td>'+(canRescan?'<button type="button" class="replay" data-attachment-rescan="'+esc(item.attachmentId)+'">Rescan</button>':"—")+'</td></tr>';
+    }).join(""):'<tr><td colspan="7" class="empty">No failed or rejected attachments. The quarantine queue is clear.</td></tr>';
+  }catch(error){
+    $("attachmentScanHealth").textContent="Diagnostics unavailable";
+    $("attachmentScanHealth").className="warning-text";
+    rows.innerHTML='<tr><td colspan="7" class="empty">'+esc(error.message)+'</td></tr>';
+  }
+}
+
 async function refreshAgents(){
  const data=await api("/v1/admin/agents/presence");
  const agents=Array.isArray(data.items)?data.items:[];
@@ -170,7 +198,20 @@ async function refreshRetentionHistory(append){
  }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
  finally{retentionHistoryLoading=false;}
 }
-async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAttachmentScans();await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+$("refreshAttachmentScans").addEventListener("click",refreshAttachmentScans);
+$("attachmentScanRows").addEventListener("click",async event=>{
+  const button=event.target.closest("[data-attachment-rescan]");
+  if(!button||button.disabled)return;
+  const id=button.dataset.attachmentRescan;
+  if(!window.confirm("Queue this attachment for another security scan? It will remain quarantined until a fresh clean verdict."))return;
+  button.disabled=true;
+  try{
+    await api("/v1/admin/attachments/"+encodeURIComponent(id)+"/rescan",{method:"POST",body:"{}"});
+    toast("Attachment queued for a new security scan.");
+    await refreshAttachmentScans();
+  }catch(error){toast(error.message);button.disabled=false;}
+});
 $("refresh").addEventListener("click",()=>refresh(false));
 $("retentionFilter").addEventListener("click",()=>{retentionCursor=null;$("retentionCount").dataset.total="0";refreshRetentionHolds(false);});
 $("retentionSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){$("retentionFilter").click();}});
