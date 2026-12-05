@@ -20,10 +20,6 @@ export async function updateAdminAgent(database:D1Database,input:{targetPrincipa
  if(input.targetPrincipalId===input.actorPrincipalId&&input.status!=="active") throw new HttpError(409,"cannot_suspend_self","You cannot suspend your own administrator account.");
  const target=await database.prepare(`SELECT p.principal_id AS principalId,p.status,(SELECT pr.role FROM principal_roles pr WHERE pr.principal_id=p.principal_id AND pr.revoked_at IS NULL AND pr.role IN ('agent','supervisor','admin') ORDER BY CASE pr.role WHEN 'admin' THEN 1 WHEN 'supervisor' THEN 2 ELSE 3 END LIMIT 1) AS role FROM support_principals p WHERE p.principal_id=? AND p.principal_type IN ('agent','admin') LIMIT 1`).bind(input.targetPrincipalId).first<{principalId:string;status:string;role:string|null}>();
  if(!target||!target.role) throw new HttpError(404,"agent_not_found","The support agent was not found.");
- if(target.role==="admin"&&(input.role!=="admin"||input.status!=="active")){
-  const count=await database.prepare(`SELECT COUNT(*) AS total FROM support_principals p JOIN principal_roles pr ON pr.principal_id=p.principal_id AND pr.revoked_at IS NULL AND pr.role='admin' WHERE p.status='active' AND p.principal_type IN ('agent','admin')`).first<{total:number}>();
-  if(Number(count?.total??0)<=1) throw new HttpError(409,"last_admin_protected","At least one active administrator must remain.");
- }
  const now=new Date().toISOString();
  const statements=[
  database.prepare("UPDATE support_principals SET status=?,updated_at=? WHERE principal_id=? AND principal_type IN ('agent','admin')").bind(input.status,now,input.targetPrincipalId),
