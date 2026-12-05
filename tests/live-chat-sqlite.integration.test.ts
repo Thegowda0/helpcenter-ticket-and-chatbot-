@@ -1,0 +1,84 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import { declineLiveChat } from "../src/support/live-chat-decline";
+import { routeWaitingLiveChat } from "../src/support/live-chat-routing";
+import { SQLiteD1 } from "./sqlite-d1";
+
+describe("live-chat decline and rerouting against SQLite", () => {
+  let database: SQLiteD1 | undefined;
+
+  afterEach(() => database?.close());
+
+  it("applies the registered schema and reroutes a supervisor-declined chat away from its original agent", async () => {
+    database = new SQLiteD1();
+    const d1 = database as unknown as D1Database;
+    const migrated = await applyMigrations(d1, migrations);
+    expect(migrated.applied).toHaveLength(migrations.length);
+
+    const now = new Date("2026-12-05T12:00:00.000Z");
+    const at = now.toISOString();
+
+    const insertPrincipal = database.prepare(
+      "INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES (?,?,'active',?,?,?)",
+    );
+    await insertPrincipal.bind("customer-1", "customer", "Customer", at, at).run();
+    await insertPrincipal.bind("agent-a", "agent", "Agent A", at, at).run();
+    await insertPrincipal.bind("agent-b", "agent", "Agent B", at, at).run();
+    await insertPrincipal.bind("supervisor-1", "agent", "Supervisor", at, at).run();
+
+    const role = database.prepare(
+      "INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES (?,?,?,?)",
+    );
+    await role.bind("role-a", "agent-a", "agent", at).run();
+    await role.bind("role-b", "agent-b", "agent", at).run();
+    await role.bind("role-supervisor", "supervisor-1", "supervisor", at).run();
+
+    const presence = database.prepare(
+      "INSERT INTO support_agent_presence (principal_id,is_available,last_seen_at,force_logged_out,updated_at,timezone) VALUES (?,1,?,0,?,'UTC')",
+    );
+    await presence.bind("agent-a", at, at).run();
+    await presence.bind("agent-b", at, at).run();
+
+    await database.prepare(
+      "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conversation-1','customer-1','human','active','Live chat',?,?)",
+    ).bind(at, at).run();
+
+    await database.prepare(
+      "INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,updated_at) VALUES ('chat-1','conversation-1','customer-1','accepted','agent-a',?,?,?)",
+    ).bind(at, at, at).run();
+
+    await database.prepare(
+      "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conversation-1','agent-a','agent',?)",
+    ).bind(at).run();
+
+    const declined = await declineLiveChat(d1, {
+      liveChatId: "chat-1",
+      agentPrincipalId: "supervisor-1",
+      canDeclineAny: true,
+    }, now);
+
+    expect(declined.declinedByPrincipalId).toBe("supervisor-1");
+
+    const declineRow = await database.prepare(
+      "SELECT agent_principal_id AS agentPrincipalId FROM support_live_chat_declines WHERE live_chat_id='chat-1'",
+    ).first<{ agentPrincipalId: string }>();
+    expect(declineRow?.agentPrincipalId).toBe("agent-a");
+
+    const assignment = await routeWaitingLiveChat(d1, "chat-1", now);
+    expect(assignment).toEqual({ status: "accepted", assignedAgentPrincipalId: "agent-b" });
+
+    const request = await database.prepare(
+      "SELECT status,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_live_chat_requests WHERE live_chat_id='chat-1'",
+    ).first<{ status: string; assignedAgentPrincipalId: string }>();
+    expect(request).toEqual({ status: "accepted", assignedAgentPrincipalId: "agent-b" });
+
+    const participants = await database.prepare(
+      "SELECT principal_id AS principalId,left_at AS leftAt FROM support_conversation_participants WHERE conversation_id='conversation-1' ORDER BY principal_id",
+    ).all<{ principalId: string; leftAt: string | null }>();
+    expect(participants.results).toEqual([
+      { principalId: "agent-a", leftAt: at },
+      { principalId: "agent-b", leftAt: null },
+    ]);
+  });
+});
