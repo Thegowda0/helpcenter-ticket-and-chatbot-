@@ -38,3 +38,6 @@
 .ai-message-footer span,.ai-handoff-row span{font-size:10px;color:#97a2b3;line-height:1.4}
 .ai-handoff-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #f0f2f6;padding:10px 14px}
 @media(max-width:760px){.ai-support-panel{padding:15px}.ai-support-layout{grid-template-columns:1fr}.ai-history-list{flex-direction:row;max-height:none;overflow-x:auto}.ai-history-item{min-width:145px;max-width:180px}.ai-message-footer{align-items:stretch;flex-direction:column}.ai-message-footer .send-button{width:100%}.ai-support-heading{gap:8px}}
+
+.ai-handoff-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:520px){.ai-handoff-row{align-items:flex-start;flex-direction:column}.ai-handoff-actions{width:100%}.ai-handoff-actions button{flex:1}}

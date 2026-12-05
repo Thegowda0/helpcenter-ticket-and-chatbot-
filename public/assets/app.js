@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiCreateTicketOrigin:null};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -75,6 +75,8 @@
     $("aiMessageForm").hidden=!active;
     $("aiNewConversation").hidden=active||!state.aiConversation;
     $("aiCreateTicket").hidden=!active||!state.aiMessages.some(m=>m.senderType==="customer");
+    $("aiEscalateLive").hidden=!active||!state.aiMessages.some(m=>m.senderType==="customer");
+    $("aiEscalateLive").disabled=state.aiEscalating;
   }
   async function refreshAiConversation(){
     if(state.aiRefreshing||!state.aiConversation||state.aiConversation.status!=="active")return;
@@ -121,6 +123,26 @@
       input.value="";await refreshAiConversation();await loadAiHistory();
     }catch(error){toast(error.message);}
     finally{state.aiSending=false;$("aiSendButton").disabled=false;}
+  });
+  $("aiEscalateLive").addEventListener("click",async()=>{
+    if(state.aiEscalating||!state.aiConversation||state.aiConversation.status!=="active")return;
+    const conversationId=state.aiConversation.conversationId;
+    state.aiEscalating=true;renderAiState();
+    if(!state.aiEscalateKey)state.aiEscalateKey=crypto.randomUUID();
+    try{
+      const result=await api("/v1/ai-conversations/"+encodeURIComponent(conversationId)+"/escalate",{
+        method:"POST",headers:{"Idempotency-Key":state.aiEscalateKey},
+        body:JSON.stringify({subject:state.aiConversation.title||"Help from AI chat"})
+      });
+      state.aiEscalateKey=null;
+      if(state.aiConversation?.conversationId===conversationId){
+        state.aiConversation.status="converted";renderAiState();await loadAiHistory();
+      }
+      await refreshLiveChat();
+      $("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});
+      toast(result.status==="accepted"?"A support agent has joined your chat.":"Your request is in the live-support queue.");
+    }catch(error){toast(error.message||"Unable to request a live agent.");}
+    finally{state.aiEscalating=false;renderAiState();}
   });
   $("aiCreateTicket").addEventListener("click",()=>{
     const first=state.aiMessages.find(m=>m.senderType==="customer");
