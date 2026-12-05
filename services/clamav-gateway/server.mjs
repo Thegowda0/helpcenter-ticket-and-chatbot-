@@ -27,7 +27,7 @@ export function scanWithClamd(bytes, { host = process.env.CLAMD_HOST ?? "clamav"
     socket.on("data", (chunk) => {
       response += chunk.toString("utf8");
       if (response.length > 4096) return finish(new Error("clamd_invalid_response"));
-      if (response.includes("\\0")) {
+      if (response.includes("\0")) {
         const verdict = response.trim();
         if (verdict.endsWith("OK")) finish(null, "clean");
         else if (verdict.includes(" FOUND")) finish(null, "rejected");
@@ -35,7 +35,7 @@ export function scanWithClamd(bytes, { host = process.env.CLAMD_HOST ?? "clamav"
       }
     });
     socket.on("connect", () => {
-      socket.write("zINSTREAM\\0");
+      socket.write("zINSTREAM\0");
       for (let offset = 0; offset < bytes.length; offset += 64 * 1024) {
         const chunk = bytes.subarray(offset, Math.min(offset + 64 * 1024, bytes.length));
         const size = Buffer.alloc(4);
