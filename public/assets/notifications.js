@@ -3,10 +3,45 @@
 const bootstrap=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||{};
 const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
 let audioContext=null,soundEnabled=localStorage.getItem("hc_notification_sound")!=="off";
-const seen=new Set();
+const seen=new Set(),tabId=crypto.randomUUID?crypto.randomUUID():String(Math.random());
+const candidateSets=new Map();
+const channel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-support-notifications"):null;
+if(channel)channel.addEventListener("message",event=>{const message=event.data||{};if(message.type==="done"&&typeof message.id==="string"){seen.add(message.id);return;}if(message.type==="candidate"&&typeof message.id==="string"&&typeof message.tabId==="string"){let set=candidateSets.get(message.id);if(!set){set=new Map();candidateSets.set(message.id,set);}set.set(message.tabId,Boolean(message.focused));}});
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json",...(options.headers||{})}});const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.message||b.error||"Notification request failed");return b.data;}
 function playSound(){if(!soundEnabled)return;const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});const now=audioContext.currentTime;[660,880].forEach((frequency,i)=>{const o=audioContext.createOscillator(),g=audioContext.createGain(),start=now+i*.17;o.type="sine";o.frequency.value=frequency;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.13,start+.025);g.gain.exponentialRampToValueAtTime(.0001,start+.15);o.connect(g);g.connect(audioContext.destination);o.start(start);o.stop(start+.16);});}catch{}}
-function notify(event){if(!event||typeof event!=="object")return;const id=typeof event.eventId==="string"?event.eventId:"";if(id&&seen.has(id))return;if(id){seen.add(id);if(seen.size>500)seen.delete(seen.values().next().value);}const type=String(event.eventType||""),data=event.data||{};if(type==="message.created"&&data.senderPrincipalId===bootstrap.principalId)return;const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.reopened","live_chat.requested","live_chat.transferred","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);if(!important)return;playSound();if((document.hidden||!document.hasFocus())&&"Notification"in window&&Notification.permission==="granted"){const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):"HelpCenter update";const body=type==="message.created"?"A new message has arrived in your support conversation.":"A support update needs your attention.";const show=()=>{try{new Notification(title,{body,tag:id||type,renotify:false});}catch{}};if("serviceWorker"in navigator&&"PushManager"in window)navigator.serviceWorker.ready.then(reg=>reg.pushManager.getSubscription()).then(sub=>{if(!sub)show();}).catch(show);else show();}}
+function deliver(event,id){
+ const type=String(event.eventType||""),data=event.data||{};
+ if(type==="message.created"&&data.senderPrincipalId===bootstrap.principalId)return;
+ const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.reopened","live_chat.requested","live_chat.transferred","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
+ if(!important)return;
+ playSound();
+ if((document.hidden||!document.hasFocus())&&"Notification"in window&&Notification.permission==="granted"){
+  const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):"HelpCenter update";
+  const body=type==="message.created"?"A new message has arrived in your support conversation.":"A support update needs your attention.";
+  const show=()=>{try{new Notification(title,{body,tag:id||type,renotify:false});}catch{}};
+  if("serviceWorker"in navigator&&"PushManager"in window)navigator.serviceWorker.ready.then(reg=>reg.pushManager.getSubscription()).then(sub=>{if(!sub)show();}).catch(show);else show();
+ }
+}
+function notify(event){
+ if(!event||typeof event!=="object")return;
+ const id=typeof event.eventId==="string"?event.eventId:"";
+ if(!id){deliver(event,"");return;}
+ if(seen.has(id)||candidateSets.has("pending:"+id))return;
+ const candidates=candidateSets.get(id)||new Map();
+ candidates.set(tabId,!document.hidden&&document.hasFocus());
+ candidateSets.set(id,candidates);
+ if(!channel){seen.add(id);deliver(event,id);return;}
+ channel.postMessage({type:"candidate",id,tabId,focused:!document.hidden&&document.hasFocus()});
+ candidateSets.set("pending:"+id,candidates);
+ setTimeout(()=>{
+  candidateSets.delete("pending:"+id);
+  const winner=[...candidates.entries()].sort((a,b)=>Number(b[1])-Number(a[1])||a[0].localeCompare(b[0]))[0];
+  seen.add(id);if(seen.size>500)seen.delete(seen.values().next().value);
+  channel.postMessage({type:"done",id});
+  if(winner&&winner[0]===tabId)deliver(event,id);
+  candidateSets.delete(id);
+ },120);
+}
 function decodeKey(value){const padded=value+"=".repeat((4-value.length%4)%4),raw=atob(padded.replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
 async function disablePush(){if(!("serviceWorker"in navigator))return {disabled:true};const registration=await navigator.serviceWorker.getRegistration("/");const subscription=await registration?.pushManager.getSubscription();if(subscription){await api("/v1/push/subscriptions",{method:"DELETE",body:JSON.stringify({endpoint:subscription.endpoint})});await subscription.unsubscribe();}return {disabled:true};}
 async function enablePush(){if(!token||!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window))throw new Error("This browser does not support web push notifications.");const config=await api("/v1/push/config");if(!config.enabled||!config.publicKey)throw new Error("Web Push is not configured on the server yet.");const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Notification permission was not granted.");const registration=await navigator.serviceWorker.register("/sw.js",{scope:"/"});await navigator.serviceWorker.ready;const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(config.publicKey)});await api("/v1/push/subscriptions",{method:"POST",body:JSON.stringify(sub.toJSON())});playSound();return registration;}
