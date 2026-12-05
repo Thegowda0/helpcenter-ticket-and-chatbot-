@@ -16,7 +16,7 @@ export async function getSupportAttachmentScanSummary(
     throw new HttpError(400, "invalid_attachment_scan_page_size", "Attachment scan diagnostics limit must be between 1 and 50.");
   }
 
-  const [counts, oldest, failures] = await Promise.all([
+  const [counts, oldest, failures, history] = await Promise.all([
     database.prepare(`SELECT
       COALESCE(SUM(CASE WHEN scan_status='pending' AND status IN ('staged','attached') THEN 1 ELSE 0 END),0) AS pending,
       COALESCE(SUM(CASE WHEN scan_status='pending' AND status IN ('staged','attached') AND (scan_next_attempt_at IS NULL OR scan_next_attempt_at<=?) THEN 1 ELSE 0 END),0) AS pendingDue,
@@ -34,15 +34,30 @@ export async function getSupportAttachmentScanSummary(
       WHERE status IN ('staged','attached')
         AND (scan_status='rejected' OR (scan_status='pending' AND scan_attempts>0))
       ORDER BY created_at ASC, attachment_id ASC LIMIT ?`).bind(limit).all(),
+    database.prepare(`SELECT * FROM (
+        SELECT a.attachment_id AS attachmentId,a.original_filename AS fileName,
+          e.outcome AS outcome,e.attempt_number AS attemptNumber,e.error_code AS errorCode,
+          e.created_at AS createdAt,NULL AS actorPrincipalId
+        FROM support_attachment_scan_events e
+        JOIN support_attachments a ON a.attachment_id=e.attachment_id
+        UNION ALL
+        SELECT a.attachment_id AS attachmentId,a.original_filename AS fileName,
+          'requeued' AS outcome,NULL AS attemptNumber,NULL AS errorCode,
+          h.created_at AS createdAt,h.actor_principal_id AS actorPrincipalId
+        FROM support_audit_events h
+        JOIN support_attachments a ON a.attachment_id=h.target_id
+        WHERE h.target_type='support_attachment' AND h.action='attachment.scan_requeued'
+      ) ORDER BY createdAt DESC,attachmentId ASC LIMIT ?`).bind(limit).all(),
   ]);
 
-  if (!counts || !oldest || !failures.success) {
+  if (!counts || !oldest || !failures.success || !history.success) {
     throw new HttpError(503, "attachment_scan_metrics_unavailable", "Attachment scan metrics could not be loaded.");
   }
   return {
     counts,
     oldestPendingAt: oldest.oldestPendingAt ?? null,
     recentFailures: failures.results,
+    recentEvents: history.results,
   };
 }
 

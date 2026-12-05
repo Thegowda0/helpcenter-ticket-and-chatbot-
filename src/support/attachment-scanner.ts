@@ -106,6 +106,8 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
 
       // Apply the verdict only while this exact, unexpired lease is still owned.
       // The result update and lease release are committed together in D1.
+      const eventAt = new Date().toISOString();
+      const scanEventId = crypto.randomUUID();
       const finalized = await env.DB.batch([
         env.DB.prepare(
           `UPDATE support_attachments SET scan_status = ?, scan_attempts = scan_attempts + 1,
@@ -115,12 +117,24 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
                 SELECT 1 FROM support_attachment_scan_leases
                  WHERE attachment_id = ? AND lease_token = ? AND lease_expires_at > ?
               )`,
-        ).bind(payload.verdict, row.attachmentId, row.attachmentId, leaseToken, new Date().toISOString()),
+        ).bind(payload.verdict, row.attachmentId, row.attachmentId, leaseToken, eventAt),
+        env.DB.prepare(
+          `INSERT INTO support_attachment_scan_events
+             (event_id,attachment_id,attempt_number,outcome,error_code,scanner_sha256,created_at)
+           SELECT ?,?,?,?,?,?,?
+            WHERE EXISTS (
+              SELECT 1 FROM support_attachments a
+              JOIN support_attachment_scan_leases l ON l.attachment_id=a.attachment_id
+              WHERE a.attachment_id=? AND a.scan_status=? AND a.scan_attempts=?
+                AND l.lease_token=? AND l.lease_expires_at>?
+            )`,
+        ).bind(scanEventId,row.attachmentId,row.scanAttempts+1,payload.verdict,null,row.sha256,eventAt,
+          row.attachmentId,payload.verdict,row.scanAttempts+1,leaseToken,eventAt),
         env.DB.prepare(
           "DELETE FROM support_attachment_scan_leases WHERE attachment_id = ? AND lease_token = ?",
         ).bind(row.attachmentId, leaseToken),
       ]);
-      if (!finalized[0]?.success) throw new Error("attachment_scan_result_persist_failed");
+      if (!finalized[0]?.success || !finalized[1]?.success) throw new Error("attachment_scan_result_persist_failed");
       if (finalized[0].meta.changes > 0) {
         if (payload.verdict === "clean") result.clean++;
         else result.rejected++;
@@ -139,6 +153,8 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
         const rawError = error instanceof Error ? error.message : "";
         const errorCode = /^[a-z0-9_]{1,80}$/i.test(rawError) ? rawError : "attachment_scan_failed";
         try {
+          const failedAt = new Date().toISOString();
+          const scanEventId = crypto.randomUUID();
           const persisted = await env.DB!.batch([
             env.DB!.prepare(
               `UPDATE support_attachments
@@ -148,12 +164,27 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
                     SELECT 1 FROM support_attachment_scan_leases
                      WHERE attachment_id = ? AND lease_token = ? AND lease_expires_at > ?
                   )`,
-            ).bind(retryAt, errorCode, row.attachmentId, row.attachmentId, leaseToken, new Date().toISOString()),
+            ).bind(retryAt, errorCode, row.attachmentId, row.attachmentId, leaseToken, failedAt),
+            env.DB!.prepare(
+              `INSERT INTO support_attachment_scan_events
+                 (event_id,attachment_id,attempt_number,outcome,error_code,scanner_sha256,created_at)
+               SELECT ?,?,?,'failed',?,NULL,?
+                WHERE EXISTS (
+                  SELECT 1 FROM support_attachments a
+                  JOIN support_attachment_scan_leases l ON l.attachment_id=a.attachment_id
+                  WHERE a.attachment_id=? AND a.scan_status='pending'
+                    AND a.scan_attempts=? AND a.scan_next_attempt_at=? AND a.scan_last_error=?
+                    AND l.lease_token=? AND l.lease_expires_at>?
+                )`,
+            ).bind(scanEventId,row.attachmentId,attempt,errorCode,failedAt,
+              row.attachmentId,attempt,retryAt,errorCode,leaseToken,failedAt),
             env.DB!.prepare(
               "DELETE FROM support_attachment_scan_leases WHERE attachment_id = ? AND lease_token = ?",
             ).bind(row.attachmentId, leaseToken),
           ]);
-          if (!persisted[0]?.success) throw new Error("attachment_scan_retry_state_failed");
+          if (!persisted[0]?.success || !persisted[1]?.success || (persisted[0]?.meta.changes ?? 0) < 1) {
+            throw new Error("attachment_scan_retry_state_failed");
+          }
         } catch {
           await releaseScanLease(env, row.attachmentId, leaseToken);
         }

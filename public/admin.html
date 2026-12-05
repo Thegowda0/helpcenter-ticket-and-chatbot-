@@ -30,6 +30,8 @@
   <div class="panel-head scan-table-head"><div><h3>Scan failures and rejected files</h3><p>Manual rescan clears the current retry state, but keeps the file quarantined until a fresh clean verdict.</p></div><button id="refreshAttachmentScans" type="button" class="replay">Refresh scans</button></div>
   <div class="table-wrap"><table><thead><tr><th>Attachment</th><th>Scan state</th><th>Attempts</th><th>Last error</th><th>Next retry</th><th>Uploaded</th><th>Action</th></tr></thead><tbody id="attachmentScanRows"><tr><td colspan="7" class="empty">Loading scan diagnostics…</td></tr></tbody></table></div>
   <p class="scan-footnote">A clean verdict is the only state that enables downloads. Manual requeue never overrides an antivirus rejection; every requeue is recorded in the support audit log.</p>
+  <div class="panel-head scan-table-head"><div><h3>Recent scan history</h3><p>Immutable record of scan verdicts, failed attempts and manual requeues.</p></div></div>
+  <div class="table-wrap"><table><thead><tr><th>Attachment</th><th>Outcome</th><th>Attempt</th><th>Diagnostic</th><th>When</th><th>Actor</th></tr></thead><tbody id="attachmentScanHistoryRows"><tr><td colspan="6" class="empty">Loading scan history…</td></tr></tbody></table></div>
 </section>
 <section class="section-head agent-section-head"><div><h2>Staff invitations</h2><p>Issue single-use invitations. The recipient must sign in with the invited, verified email address.</p></div><span id="invitationCount">0 invitations</span></section>
 <section class="panel invitation-panel">

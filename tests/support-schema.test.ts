@@ -35,6 +35,7 @@ describe("support domain migration", () => {
       "0026_notification_inbox_indexes",
       "0027_attachment_scan_leases",
       "0028_attachment_scan_retry_control",
+      "0029_attachment_scan_events",
     ]);
     expect(support).toBeDefined();
   });
@@ -187,6 +188,20 @@ describe("attachment scan retry migration", () => {
     expect(migrationSql).toContain("scan_next_attempt_at TEXT");
     expect(migrationSql).toContain("scan_last_error TEXT");
     expect(migrationSql).toContain("idx_support_attachments_scan_due");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+describe("attachment scan event migration", () => {
+  it("stores immutable per-attempt outcomes without file bytes or object keys", () => {
+    const migration = migrations.find((item) => item.id === "0029_attachment_scan_events");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migrationSql).toContain("CREATE TABLE support_attachment_scan_events");
+    expect(migrationSql).toContain("attempt_number INTEGER NOT NULL");
+    expect(migrationSql).toContain("outcome IN ('clean','rejected','failed')");
+    expect(migrationSql).toContain("error_code TEXT");
+    expect(migrationSql).toContain("scanner_sha256 TEXT");
+    expect(migrationSql).toContain("idx_support_attachment_scan_events_attachment");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });

@@ -50,13 +50,24 @@ describe("attachment scan operations", () => {
     await addAttachment(db,{id:"clean",scanStatus:"clean"});
     await addAttachment(db,{id:"rejected",scanStatus:"rejected"});
     await addAttachment(db,{id:"error",scanStatus:"error"});
+    await db.prepare("INSERT INTO support_attachment_scan_events(event_id,attachment_id,attempt_number,outcome,error_code,scanner_sha256,created_at) VALUES ('evt-fail','due',2,'failed','gateway_timeout',NULL,'2026-12-06T11:59:00.000Z'),('evt-reject','rejected',1,'rejected',NULL,?,'2026-12-06T10:01:00.000Z')")
+      .bind("a".repeat(64)).run();
+    await db.prepare("INSERT INTO support_audit_events(audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) VALUES ('evt-requeue','admin','support_attachment','rejected','attachment.scan_requeued','{}','2026-12-06T10:02:00.000Z')").run();
     const result = await getSupportAttachmentScanSummary(db,{now:new Date("2026-12-06T12:00:00.000Z"),limit:1});
     expect(result.counts).toMatchObject({pending:2,pendingDue:1,pendingBackoff:1,clean:1,rejected:1,error:1,total:5});
     expect(result.oldestPendingAt).toBe("2026-12-06T08:00:00.000Z");
     expect(result.recentFailures).toHaveLength(1);
     expect(result.recentFailures[0]).toMatchObject({attachmentId:"due",scanStatus:"pending",scanAttempts:2,lastError:"gateway_timeout"});
+    expect(result.recentEvents).toHaveLength(1);
+    expect(result.recentEvents[0]).toMatchObject({attachmentId:"due",outcome:"failed",attemptNumber:2,errorCode:"gateway_timeout"});
     const allFailures = await getSupportAttachmentScanSummary(db,{now:new Date("2026-12-06T12:00:00.000Z"),limit:10});
     expect(allFailures.recentFailures).toHaveLength(3);
+    expect(allFailures.recentEvents).toHaveLength(3);
+    expect(allFailures.recentEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({attachmentId:"rejected",outcome:"rejected",attemptNumber:1}),
+      expect.objectContaining({attachmentId:"rejected",outcome:"requeued",actorPrincipalId:"admin"}),
+      expect.objectContaining({attachmentId:"due",outcome:"failed",attemptNumber:2}),
+    ]));
     expect(allFailures.recentFailures).toEqual(expect.arrayContaining([
       expect.objectContaining({attachmentId:"rejected",scanStatus:"rejected"}),
       expect.objectContaining({attachmentId:"due",scanStatus:"pending"}),

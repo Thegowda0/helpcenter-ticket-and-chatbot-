@@ -44,3 +44,7 @@ Transient storage, scanner and gateway failures keep the attachment quarantined 
 Supervisor and administrator sessions can read `GET /v1/admin/attachment-scans?limit=25` for aggregate queue counts, oldest pending time and recent retry diagnostics. They can request `POST /v1/admin/attachments/{attachmentId}/rescan` for a failed or rejected file. The rescan action is audited and resets it to pending; it does not override the scanner verdict or enable downloads. An attachment already being scanned or already queued cannot be redundantly requeued.
 
 The scan diagnostics endpoint also returns `scannerConfigured`, which indicates only whether the API Worker's private service binding exists. It is not a scanner health check: actual scanner/gateway availability is established by successful scan results and failure telemetry. The admin console labels a missing binding as a quarantine-enforced state and does not infer that the scanner is healthy from binding presence.
+
+## Immutable attachment scan history
+
+Migration `0029_attachment_scan_events` stores one event for each completed or failed scan attempt, including the attempt number, clean/rejected/failed outcome, sanitized error code and verified object digest for clean/rejected results. It does not store file bytes or R2 object keys. The admin diagnostics API combines these immutable scan events with the existing audit entry for manual requeues, and the console displays the unified timeline. Scanner events are committed atomically with the attachment state transition and lease release.

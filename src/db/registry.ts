@@ -686,5 +686,21 @@ export const migrations: readonly Migration[] = [
       "ALTER TABLE support_attachments ADD COLUMN scan_last_error TEXT",
       "CREATE INDEX idx_support_attachments_scan_due ON support_attachments (scan_status, scan_next_attempt_at, created_at)"
     ]
+  },
+  {
+    id: "0029_attachment_scan_events",
+    statements: [
+      `CREATE TABLE support_attachment_scan_events (
+        event_id TEXT PRIMARY KEY NOT NULL,
+        attachment_id TEXT NOT NULL REFERENCES support_attachments(attachment_id) ON DELETE RESTRICT,
+        attempt_number INTEGER NOT NULL CHECK (attempt_number >= 1),
+        outcome TEXT NOT NULL CHECK (outcome IN ('clean','rejected','failed')),
+        error_code TEXT,
+        scanner_sha256 TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_attachment_scan_events_attachment ON support_attachment_scan_events (attachment_id,created_at DESC)",
+      "CREATE INDEX idx_support_attachment_scan_events_time ON support_attachment_scan_events (created_at DESC)"
+    ]
   }
 ];

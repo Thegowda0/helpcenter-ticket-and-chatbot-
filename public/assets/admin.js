@@ -47,6 +47,17 @@ async function refreshAttachmentScans(){
       $("attachmentScanHealth").textContent=needsAttention?needsAttention+" items need attention":"Service binding configured · no immediate scan failures";
       $("attachmentScanHealth").className=needsAttention?"warning-text":"healthy-text";
     }
+    const historyRows=$("attachmentScanHistoryRows");
+    const history=Array.isArray(data.recentEvents)?data.recentEvents:[];
+    historyRows.innerHTML=history.length?history.map(item=>{
+      const outcome=String(item.outcome||"unknown");
+      const pillClass=outcome==="clean"?"effective-on":outcome==="failed"||outcome==="rejected"?"manual-off":"manual-on";
+      return '<tr><td class="event">'+esc(item.fileName||"Attachment")+'<br><small>'+esc(item.attachmentId)+'</small></td>'+
+        '<td><span class="presence-pill '+pillClass+'">'+esc(outcome)+'</span></td>'+
+        '<td>'+esc(item.attemptNumber==null?"—":item.attemptNumber)+'</td>'+
+        '<td class="error-cell">'+esc(item.errorCode||"—")+'</td><td>'+esc(date(item.createdAt))+'</td>'+
+        '<td>'+esc(item.actorPrincipalId||"Scanner worker")+'</td></tr>';
+    }).join(""):'<tr><td colspan="6" class="empty">No scan history has been recorded yet.</td></tr>';
     rows.innerHTML=failures.length?failures.map(item=>{
       const canRescan=item.scanStatus==="rejected"||(item.scanStatus==="pending"&&Number(item.scanAttempts)>0);
       return '<tr><td class="event">'+esc(item.fileName||"Attachment")+'<br><small>'+esc(item.attachmentId)+'</small></td>'+
@@ -59,6 +70,7 @@ async function refreshAttachmentScans(){
     $("attachmentScanHealth").textContent="Diagnostics unavailable";
     $("attachmentScanHealth").className="warning-text";
     rows.innerHTML='<tr><td colspan="7" class="empty">'+esc(error.message)+'</td></tr>';
+    $("attachmentScanHistoryRows").innerHTML='<tr><td colspan="6" class="empty">Scan history unavailable</td></tr>';
   }
 }
 

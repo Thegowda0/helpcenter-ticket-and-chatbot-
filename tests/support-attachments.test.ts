@@ -44,6 +44,9 @@ describe("private support attachments",()=>{
   expect(result.clean).toBe(1);
   const row=await sqlite.prepare("SELECT scan_status FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{scan_status:string}>();
   expect(row?.scan_status).toBe("clean");
+  const scanEvent=await sqlite.prepare("SELECT attempt_number,outcome,error_code,scanner_sha256 FROM support_attachment_scan_events WHERE attachment_id=?").bind(uploaded.attachmentId).first<Record<string,unknown>>();
+  expect(scanEvent).toMatchObject({attempt_number:1,outcome:"clean",error_code:null});
+  expect(scanEvent?.scanner_sha256).toMatch(/^[a-f0-9]{64}$/);
   expect(scanner.fetch).toHaveBeenCalledOnce();
   sqlite.close();
  });
@@ -80,6 +83,8 @@ describe("private support attachments",()=>{
   expect(result.rejected).toBe(1);
   const row=await sqlite.prepare("SELECT scan_status FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{scan_status:string}>();
   expect(row?.scan_status).toBe("rejected");
+  const scanEvent=await sqlite.prepare("SELECT attempt_number,outcome,error_code FROM support_attachment_scan_events WHERE attachment_id=?").bind(uploaded.attachmentId).first<Record<string,unknown>>();
+  expect(scanEvent).toMatchObject({attempt_number:1,outcome:"rejected",error_code:null});
   await expect(readSupportAttachment(env,db,uploaded.attachmentId)).rejects.toMatchObject({status:423,code:"attachment_scan_rejected"});
   sqlite.close();
  });
@@ -111,6 +116,11 @@ describe("private support attachments",()=>{
   const secondState=await sqlite.prepare("SELECT scan_status,scan_attempts,scan_next_attempt_at,scan_last_error FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{scan_status:string;scan_attempts:number;scan_next_attempt_at:string;scan_last_error:string}>();
   expect(secondState).toMatchObject({scan_status:"pending",scan_attempts:2,scan_last_error:"gateway_timeout"});
   expect(Date.parse(secondState!.scan_next_attempt_at)).toBe(scanNow.getTime()+90_000);
+  const scanEvents=await sqlite.prepare("SELECT attempt_number,outcome,error_code FROM support_attachment_scan_events WHERE attachment_id=? ORDER BY attempt_number ASC").bind(uploaded.attachmentId).all<{attempt_number:number;outcome:string;error_code:string}>();
+  expect(scanEvents.results).toEqual([
+    {attempt_number:1,outcome:"failed",error_code:"attachment_scanner_invalid_verdict"},
+    {attempt_number:2,outcome:"failed",error_code:"gateway_timeout"},
+  ]);
 
   await sqlite.prepare("UPDATE support_attachments SET status='attached' WHERE attachment_id=?").bind(uploaded.attachmentId).run();
   await expect(readSupportAttachment(env,db,uploaded.attachmentId)).rejects.toMatchObject({status:423,code:"attachment_scan_pending"});
