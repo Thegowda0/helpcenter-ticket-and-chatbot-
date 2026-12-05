@@ -603,4 +603,12 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_ticket_sla_escalations_ticket ON support_ticket_sla_escalations (ticket_id,triggered_at DESC)"
     ]
   },
+  {
+    id: "0022_ticket_sla_escalation_levels",
+    statements: [
+      `ALTER TABLE support_ticket_sla_escalation_policy ADD COLUMN levels_json TEXT NOT NULL DEFAULT '[{"afterMinutes":60,"roles":["admin"]},{"afterMinutes":240,"roles":["supervisor","admin"]}]'`,
+      `CREATE TABLE support_ticket_sla_escalation_deliveries (delivery_id TEXT PRIMARY KEY NOT NULL,escalation_id TEXT NOT NULL REFERENCES support_ticket_sla_escalations(escalation_id) ON DELETE RESTRICT,level INTEGER NOT NULL CHECK (level BETWEEN 1 AND 5),due_at TEXT NOT NULL,outbox_event_id TEXT NOT NULL UNIQUE REFERENCES support_outbox(event_id) ON DELETE RESTRICT,created_at TEXT NOT NULL,UNIQUE(escalation_id,level))`,
+      "CREATE INDEX idx_ticket_sla_escalation_deliveries_due ON support_ticket_sla_escalation_deliveries (due_at,delivery_id)"
+    ]
+  },
 ];

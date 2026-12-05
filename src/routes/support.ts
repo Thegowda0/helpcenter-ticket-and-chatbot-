@@ -331,9 +331,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if (slaEscalationPolicyRoute && request.method === "PUT") {
     requireAnyRole(context as never, ["admin"]);
-    const body=await readJson<{enabled?:boolean;warningMinutes?:number;notifyOnBreach?:boolean}>(request,2048);
-    if(body.enabled===undefined||body.warningMinutes===undefined||body.notifyOnBreach===undefined)throw new HttpError(400,"sla_escalation_policy_required","Complete SLA escalation settings are required.");
-    return jsonResponse({data:await updateSupportSlaEscalationPolicy(database,{enabled:body.enabled,warningMinutes:body.warningMinutes,notifyOnBreach:body.notifyOnBreach,actorPrincipalId:context.principalId})},{headers:{"Cache-Control":"no-store"}});
+    const body=await readJson<{enabled?:boolean;warningMinutes?:number;notifyOnBreach?:boolean;levels?:unknown}>(request,4096);
+    if(body.enabled===undefined||body.warningMinutes===undefined||body.notifyOnBreach===undefined||body.levels===undefined)throw new HttpError(400,"sla_escalation_policy_required","Complete SLA escalation settings are required.");
+    return jsonResponse({data:await updateSupportSlaEscalationPolicy(database,{enabled:body.enabled,warningMinutes:body.warningMinutes,notifyOnBreach:body.notifyOnBreach,levels:body.levels,actorPrincipalId:context.principalId})},{headers:{"Cache-Control":"no-store"}});
   }
   if (slaEscalationHistoryRoute && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);

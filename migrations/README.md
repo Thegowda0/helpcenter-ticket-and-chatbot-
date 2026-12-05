@@ -60,3 +60,10 @@ The 0018 migration backfills deadline snapshots for existing non-terminal ticket
 
 ### 0019_ticket_sla_pause
 Adds pause timestamp and cumulative paused seconds to support tickets. A ticket can enter `waiting_customer` only after its first public agent response; resuming shifts the resolution deadline by the exact paused duration. Pause and resume actions are audited. The breach scanner ignores currently paused tickets. Customer replies automatically resume a paused ticket. First-response deadlines are never paused or rewritten.
+
+
+### 0021_ticket_sla_escalations
+Adds configurable warning/breach escalation policy and a durable escalation ledger with unique ticket/metric/stage protection. Scheduled processing creates supervisor/admin notification outbox events; it does not change ticket status or assignment.
+
+### 0022_ticket_sla_escalation_levels
+Adds up to five delayed follow-up levels with role-based recipients (agent, supervisor, admin), plus an idempotent delivery ledger and due-time index. Follow-ups are measured from each initial escalation record and delivered through the existing outbox. No ticket reassignment or status changes are performed.

@@ -86,6 +86,19 @@ async function resolveRecipients(
   let list = recipients.results;
   if (visibility !== "public") list = list.filter((recipient) => recipient.principal_type !== "customer");
 
+  if (row.event_type === "ticket.sla_escalation_level") {
+    const roles = Array.isArray(payload.recipient_roles) ? payload.recipient_roles.filter((role): role is string => ["agent","supervisor","admin"].includes(String(role))) : [];
+    if (roles.length) {
+      const placeholders = roles.map(() => "?").join(",");
+      const staff = await database.prepare(
+        `SELECT DISTINCT p.principal_id,p.principal_type FROM support_principals p
+          JOIN principal_roles pr ON pr.principal_id=p.principal_id
+         WHERE p.status='active' AND pr.revoked_at IS NULL AND pr.role IN (${placeholders})`,
+      ).bind(...roles).all<RecipientRow>();
+      if (!staff.success) throw new Error("Could not resolve SLA escalation level recipients");
+      for (const recipient of staff.results) if (!list.some((item) => item.principal_id===recipient.principal_id)) list.push(recipient);
+    }
+  }
   if (row.event_type === "live_chat.requested" || row.event_type === "ticket.created" || row.event_type === "ticket.sla_escalated") {
     const staff = await database.prepare(
       `SELECT DISTINCT p.principal_id, p.principal_type
@@ -240,6 +253,14 @@ export async function flushSupportOutbox(
       if (typeof payload.live_chat_id === "string") data.liveChatId = payload.live_chat_id;
       if (row.event_type === "ticket.created" || row.event_type === "ticket.assigned") {
         data.ticketId = row.aggregate_id;
+      }
+      if (row.event_type === "ticket.sla_escalation_level") {
+        data.ticketId = row.aggregate_id;
+        if (typeof payload.metric === "string") data.metric = payload.metric;
+        if (typeof payload.stage === "string") data.stage = payload.stage;
+        if (typeof payload.level === "number") data.level = payload.level;
+        if (Array.isArray(payload.recipient_roles)) data.recipientRoles = payload.recipient_roles;
+        if (typeof payload.due_at === "string") data.dueAt = payload.due_at;
       }
       if (row.event_type === "ticket.sla_escalated") {
         data.ticketId = row.aggregate_id;
