@@ -43,7 +43,7 @@ export default {
     if (bytes.byteLength !== length) return json({ error: "content_length_mismatch" }, 400);
     const digest = await crypto.subtle.digest("SHA-256", bytes);
     const actualHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    if (actualHash !== sha256.toLowerCase()) return json({ error: "content_hash_mismatch" }, 400);
+    if (actualHash !== (sha256 ?? "").toLowerCase()) return json({ error: "content_hash_mismatch" }, 400);
 
     try {
       const response = await fetch(target.toString(), {

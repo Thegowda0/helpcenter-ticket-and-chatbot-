@@ -26,6 +26,8 @@ jobs:
         run: npm run typecheck
       - name: Tests
         run: npm test
+      - name: ClamAV gateway tests
+        run: npm run test:gateway
 
 # Deliberately no Cloudflare deployment. Resource IDs, secrets, staging
 # integration and production approval gates are not configured yet.
