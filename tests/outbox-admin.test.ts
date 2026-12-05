@@ -49,6 +49,25 @@ describe("admin outbox operations", () => {
     expect(result.webPush.subscriptions).toMatchObject({ active: 5, revoked: 2, repeatedFailures: 1 });
   });
 
+  it("retries a dead Web Push delivery only when its subscription is active and audits the action", async () => {
+    const sqlite = new (await import("./sqlite-d1")).SQLiteD1();
+    const db = sqlite as unknown as D1Database;
+    await applyMigrations(db, migrations);
+    const at = "2026-12-05T12:00:00.000Z";
+    await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('admin','admin','active',?,?),('customer','customer','active',?,?)").bind(at,at,at,at).run();
+    await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('evt','ticket','t','message.created','evt-key','{}','delivered',0,?,?)").bind(at,at).run();
+    await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('sub','customer','https://push.example.test/x','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA','BBBBBBBBBBBBBBBBBBBBBB',?,?)").bind(at,at).run();
+    await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at,last_error) VALUES ('evt','sub','customer','dead',10,?,'temporary upstream error')").bind(at).run();
+    const { retryDeadWebPushDelivery } = await import("../src/support/outbox-admin");
+    const result = await retryDeadWebPushDelivery(db,{eventId:"evt",subscriptionId:"sub",actorPrincipalId:"admin",now:new Date(at)});
+    expect(result.status).toBe("pending");
+    const row=await sqlite.prepare("SELECT status,attempts,last_error,lease_owner FROM support_web_push_deliveries").first<{status:string;attempts:number;last_error:string|null;lease_owner:string|null}>();
+    expect(row).toEqual({status:"pending",attempts:0,last_error:null,lease_owner:null});
+    const audit=await sqlite.prepare("SELECT action FROM support_audit_events WHERE target_type='web_push_delivery'").first<{action:string}>();
+    expect(audit?.action).toBe("web_push.delivery_retried");
+    sqlite.close();
+  });
+
   it("resets only dead recipient deliveries and the dead parent event for replay", async () => {
     const { database, calls } = fakeDatabase();
     const result = await replayDeadOutboxEvent(database, {
