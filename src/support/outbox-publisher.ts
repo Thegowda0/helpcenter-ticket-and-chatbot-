@@ -130,13 +130,14 @@ async function updateEventAfterFanout(
   const dead = result.results.find((item) => item.status === "dead");
   const pendingCount = pending?.count ?? 0;
   const deadCount = dead?.count ?? 0;
+  const leaseCheckIso = new Date().toISOString();
   if (pendingCount > 0) {
     const updated = await database.prepare(
       `UPDATE support_outbox
           SET status = 'pending', available_at = ?, lease_owner = NULL,
               lease_expires_at = NULL, last_error = 'One or more recipient deliveries are pending'
         WHERE event_id = ? AND status = 'processing' AND lease_owner = ? AND lease_expires_at > ?`,
-    ).bind(pending?.next_at ?? nowIso, row.event_id, leaseOwner, nowIso).run();
+    ).bind(pending?.next_at ?? nowIso, row.event_id, leaseOwner, leaseCheckIso).run();
     if (!updated.success) throw new Error("Could not release outbox event for recipient retry");
     if (updated.meta.changes !== 1) throw new OutboxLeaseLostError();
     return "retried";
@@ -148,7 +149,7 @@ async function updateEventAfterFanout(
             lease_owner = NULL, lease_expires_at = NULL,
             last_error = CASE WHEN ? = 'dead' THEN 'One or more recipient deliveries exhausted retries' ELSE NULL END
       WHERE event_id = ? AND status = 'processing' AND lease_owner = ? AND lease_expires_at > ?`,
-  ).bind(finalStatus, finalStatus, nowIso, finalStatus, row.event_id, leaseOwner, nowIso).run();
+  ).bind(finalStatus, finalStatus, leaseCheckIso, finalStatus, row.event_id, leaseOwner, leaseCheckIso).run();
   if (!updated.success) throw new Error("Could not finalize outbox event");
   if (updated.meta.changes !== 1) throw new OutboxLeaseLostError();
   return finalStatus;
