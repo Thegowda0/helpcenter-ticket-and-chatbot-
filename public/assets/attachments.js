@@ -4,7 +4,7 @@ const boot=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||{};
 const token=boot.sessionToken||"";
 const cache=new Map();
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function upload(conversationId,files,attemptKey){
+async function upload(conversationId,files,attemptKey,statusId){
  if(!files.length)return [];
  if(files.length>5)throw new Error("Choose no more than five files.");
  if(cache.has(attemptKey))return cache.get(attemptKey);

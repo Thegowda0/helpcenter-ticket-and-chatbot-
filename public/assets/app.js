@@ -247,7 +247,7 @@
     const attempt=pendingLiveMessageAttempt;
     state.liveSending=true;$("liveChatSend").disabled=true;
     try{
-      const attachmentIds=await window.HCAttachments.upload(conversationId,files,attempt.key);
+      const attachmentIds=await window.HCAttachments.upload(conversationId,files,attempt.key,"liveAttachmentStatus");
       await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages",{
         method:"POST",
         headers:{"Idempotency-Key":attempt.key},
