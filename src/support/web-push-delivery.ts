@@ -70,7 +70,13 @@ export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?
  AND (lease_owner IS NULL OR lease_expires_at<=?) ORDER BY available_at LIMIT ?) RETURNING event_id,subscription_id`)
  .bind(leaseOwner,leaseUntil,iso,iso,limit).all<{event_id:string;subscription_id:string}>();
  if(!claimed.success)throw Error("Could not claim Web Push deliveries");
- if(!claimed.results.length)return {processed:0,delivered:0,retried:0,expired:0};
+ if(!claimed.results.length)return {processed:0,delivered:0,retried:0,expired:0,failed:0};
+ const orphaned=await env.DB.prepare(`UPDATE support_web_push_deliveries
+ SET status='dead',last_error='Push subscription is unavailable',lease_owner=NULL,lease_expires_at=NULL
+ WHERE lease_owner=? AND status='pending' AND NOT EXISTS (
+  SELECT 1 FROM support_push_subscriptions s WHERE s.subscription_id=support_web_push_deliveries.subscription_id AND s.revoked_at IS NULL
+ )`).bind(leaseOwner).run();
+ if(!orphaned.success)throw Error("Could not close deliveries with unavailable subscriptions");
  const rows=await env.DB.prepare(`SELECT d.event_id,d.subscription_id,d.principal_id,d.attempts,s.endpoint,s.p256dh,s.auth_secret,p.principal_type,o.event_type,o.payload_json,t.ticket_id,t.ticket_number,m.content AS message_content,m.visibility AS message_visibility,lc.live_chat_id AS live_chat_id
  FROM support_web_push_deliveries d JOIN support_push_subscriptions s ON s.subscription_id=d.subscription_id
  JOIN support_principals p ON p.principal_id=d.principal_id JOIN support_outbox o ON o.event_id=d.event_id
@@ -79,8 +85,8 @@ export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?
  LEFT JOIN support_live_chat_requests lc ON lc.conversation_id=COALESCE(t.human_conversation_id,json_extract(o.payload_json,'$.conversation_id'),CASE WHEN o.aggregate_type='conversation' THEN o.aggregate_id END)
  WHERE d.lease_owner=? AND d.status='pending' AND s.revoked_at IS NULL ORDER BY d.available_at`).bind(leaseOwner).all<PushRow>();
  if(!rows.success)throw Error("Could not load claimed Web Push deliveries");
- const stats={processed:0,delivered:0,retried:0,expired:0,failed:0};
- for(const row of rows.results){stats.processed++;try{
+ const stats={processed:claimed.results.length,delivered:0,retried:0,expired:orphaned.meta.changes??0,failed:0};
+ for(const row of rows.results){try{
   if(row.message_visibility==="internal"&&row.principal_type==="customer")throw Error("Internal message is not customer-visible");
   const ok=await send(env,row,options.fetcher??fetch);
   if(!ok){

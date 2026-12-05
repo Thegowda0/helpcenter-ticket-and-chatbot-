@@ -23,8 +23,12 @@ describe("encrypted Web Push delivery",()=>{
   const publicKey=b64(new Uint8Array(await crypto.subtle.exportKey("raw",vapid.publicKey)));
   const privateKey=jwk.d!;
   const fetcher=vi.fn(async(_input:RequestInfo|URL,_init?:RequestInit)=>new Response(null,{status:201}));
+  await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,revoked_at,created_at,updated_at) VALUES ('sub-revoked','customer','https://push.example.test/revoked',?,?,?, ?,?)").bind(p256dh,auth,at,at,at).run();
+  await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at) VALUES ('evt','sub-revoked','customer','pending',0,?)").bind(at).run();
   const result=await flushWebPushDeliveries({DB:db,WEB_PUSH_VAPID_PUBLIC_KEY:publicKey,WEB_PUSH_VAPID_PRIVATE_KEY:privateKey,WEB_PUSH_SUBJECT:"mailto:help@example.test"},{now:new Date(at),fetcher});
-  expect(result).toMatchObject({processed:1,delivered:1,retried:0,expired:0});
+  expect(result).toMatchObject({processed:2,delivered:1,retried:0,expired:1,failed:0});
+  const revokedDelivery=await sqlite.prepare("SELECT status,lease_owner,lease_expires_at FROM support_web_push_deliveries WHERE subscription_id='sub-revoked'").first<{status:string;lease_owner:string|null;lease_expires_at:string|null}>();
+  expect(revokedDelivery).toEqual({status:"dead",lease_owner:null,lease_expires_at:null});
   const delivery=await sqlite.prepare("SELECT status FROM support_web_push_deliveries WHERE event_id='evt' AND subscription_id='sub'").first<{status:string}>();
   expect(delivery?.status).toBe("delivered");
   const init=fetcher.mock.calls[0]?.[1];
