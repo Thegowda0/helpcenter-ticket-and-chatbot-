@@ -9,6 +9,7 @@ import { assignSupportTicket, listSupportMessages, markSupportConversationRead }
 import { readAgentPresence, updateAgentPresence } from "../support/agent-presence";
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
 import { endLiveChat } from "../support/live-chat-lifecycle";
+import { declineLiveChat } from "../support/live-chat-decline";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -200,7 +201,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
-  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|end)$/.exec(url.pathname);
+  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);
   if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !liveChatAgentCollection && !liveChatActionMatch) return null;
 
   const { database, context } = await auth(request, env);
@@ -260,6 +261,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       const accepted = await database.prepare("SELECT live_chat_id AS liveChatId, conversation_id AS conversationId, status, accepted_at AS acceptedAt FROM support_live_chat_requests WHERE live_chat_id = ? AND assigned_agent_principal_id = ? AND status = 'accepted' LIMIT 1").bind(liveChatId, context.principalId).first();
       if (!accepted) throw new HttpError(409, "live_chat_already_claimed", "Another agent has already accepted this live chat.");
       return jsonResponse({ data: accepted });
+    }
+    if (action === "decline") {
+      const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+      const declined = await declineLiveChat(database, { liveChatId, agentPrincipalId: context.principalId, canDeclineAny: elevated }, new Date(now));
+      const rerouted = await routeWaitingLiveChat(database, liveChatId, new Date(now));
+      return jsonResponse({ data: { ...declined, status: rerouted.status, assignedAgentPrincipalId: rerouted.assignedAgentPrincipalId } });
     }
     const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
     const result = await endLiveChat(database, { liveChatId, actorPrincipalId: context.principalId, canEndAny: elevated }, new Date(now));

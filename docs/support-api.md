@@ -97,3 +97,8 @@ The static agent ticket workspace is available at `/agent.html`. It consumes the
 ## Live-chat lifecycle
 
 POST /v1/live-chats/{liveChatId}/end ends an accepted chat for its assigned agent, or for a supervisor/admin. The operation atomically marks the live-chat request as ended, closes the human conversation (preventing further messages), marks the assigned agent's participant record as left, and records both an audit event and a live_chat.ended outbox event. Repeated end attempts are rejected with 409 live_chat_not_endable; they do not create duplicate lifecycle events.
+
+
+## Declining and reassigning live chats
+
+The assigned agent can decline an accepted live chat; supervisors/admins can release it as well. The platform records the declining agent against that specific chat, releases the assignment, removes the agent as an active participant, and writes audit/outbox events in one D1 batch. Automatic routing then selects another effectively available agent while excluding every agent who has already declined that chat. Declining does not change global availability. If no other eligible agent exists, the request returns to the waiting queue.

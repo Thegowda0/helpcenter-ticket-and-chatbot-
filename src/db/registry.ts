@@ -341,4 +341,11 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX idx_live_chat_agent_active ON support_live_chat_requests (assigned_agent_principal_id, status, updated_at)`,
     ],
   },
+  {
+    id: "0006_live_chat_declines",
+    statements: [
+      "CREATE TABLE support_live_chat_declines (live_chat_id TEXT NOT NULL REFERENCES support_live_chat_requests(live_chat_id) ON DELETE RESTRICT, agent_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT, declined_at TEXT NOT NULL, PRIMARY KEY (live_chat_id, agent_principal_id))",
+      "CREATE INDEX idx_live_chat_declines_agent ON support_live_chat_declines (agent_principal_id, declined_at)",
+    ],
+  },
 ];
