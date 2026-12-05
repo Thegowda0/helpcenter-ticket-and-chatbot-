@@ -33,7 +33,7 @@ export async function getSupportAttachmentScanSummary(
       FROM support_attachments
       WHERE status IN ('staged','attached')
         AND (scan_status='rejected' OR (scan_status='pending' AND scan_attempts>0))
-      ORDER BY COALESCE(scan_next_attempt_at,created_at) ASC, created_at ASC LIMIT ?`).bind(limit).all(),
+      ORDER BY created_at ASC, attachment_id ASC LIMIT ?`).bind(limit).all(),
   ]);
 
   if (!counts || !oldest || !failures.success) {
