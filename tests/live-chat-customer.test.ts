@@ -9,7 +9,7 @@ function dbWith(result: unknown) {
 describe("customer live-chat restoration", () => {
   it("returns the latest chat scoped to the authenticated customer", async () => {
     const db = dbWith({ liveChatId: "chat-1", conversationId: "conv-1", status: "accepted", assignedAgentName: "Support" });
-    await expect(getCustomerCurrentLiveChat(db, "customer-1")).resolves.toMatchObject({ liveChatId: "chat-1", status: "accepted" });
+    await expect(getCustomerCurrentLiveChat(db, "customer-1")).resolves.toMatchObject({ liveChatId: "chat-1", conversationId: "conv-1", status: "accepted", assignedAgentName: "Support" });
     expect((db as unknown as { statement: { bind: ReturnType<typeof vi.fn> } }).statement.bind).toHaveBeenCalledWith("customer-1");
   });
   it("returns null when no chat can be restored", async () => {

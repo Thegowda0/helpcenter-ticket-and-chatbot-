@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -180,7 +180,7 @@
     else list.scrollTop=oldTop + Math.max(0,list.scrollHeight-oldHeight);
   }
   async function refreshLiveChat(){
-    if(state.liveRefreshing)return;
+    if(state.liveRefreshing){state.liveRefreshPending=true;return;}
     state.liveRefreshing=true;
     try{
       const current=await api("/v1/live-chats/current");
@@ -205,7 +205,10 @@
         state.liveMessages=[];state.liveAfterSequence=0;renderLiveChat(false);
       }
       if(previousStatus!==state.liveChat?.status) renderLiveChat(false);
-    }finally{state.liveRefreshing=false;}
+    }finally{
+      state.liveRefreshing=false;
+      if(state.liveRefreshPending){state.liveRefreshPending=false;queueMicrotask(()=>refreshLiveChat().catch(()=>{}));}
+    }
   }
   async function startLiveChat(){
     if(state.liveStarting)return;
