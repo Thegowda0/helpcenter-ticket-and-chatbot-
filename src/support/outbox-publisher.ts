@@ -76,6 +76,24 @@ async function resolveRecipients(
   if (!recipients.success) throw new Error("Could not resolve realtime recipients");
   let list = recipients.results;
   if (visibility !== "public") list = list.filter((recipient) => recipient.principal_type !== "customer");
+  // Waiting live-chat requests must wake the staff inbox even before a
+  // specific agent has been selected. This sends only an opaque refresh event.
+  if (row.event_type === "live_chat.requested") {
+    const staff = await database.prepare(
+      `SELECT DISTINCT p.principal_id, p.principal_type
+         FROM support_principals p
+         JOIN principal_roles pr ON pr.principal_id = p.principal_id
+        WHERE p.status = 'active'
+          AND p.principal_type IN ('agent', 'admin')
+          AND pr.revoked_at IS NULL
+          AND pr.role IN ('agent', 'supervisor', 'admin')`,
+    ).all<RecipientRow>();
+    if (!staff.success) throw new Error("Could not resolve live-chat inbox recipients");
+    for (const recipient of staff.results) {
+      if (!list.some((item) => item.principal_id === recipient.principal_id)) list.push(recipient);
+    }
+  }
+
   const assignedAgent = typeof payload.agent_principal_id === "string" ? payload.agent_principal_id : null;
   if (assignedAgent && !list.some((recipient) => recipient.principal_id === assignedAgent)) {
     const active = await database.prepare(
