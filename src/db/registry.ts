@@ -649,5 +649,13 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_web_push_due ON support_web_push_deliveries (status, available_at, event_id)"
     ],
+  },
+  {
+    id: "0025_web_push_delivery_leases",
+    statements: [
+      "ALTER TABLE support_web_push_deliveries ADD COLUMN lease_owner TEXT",
+      "ALTER TABLE support_web_push_deliveries ADD COLUMN lease_expires_at TEXT",
+      "CREATE INDEX idx_support_web_push_lease ON support_web_push_deliveries (status,available_at,lease_expires_at)"
+    ],
   }
 ];

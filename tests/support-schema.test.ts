@@ -31,6 +31,7 @@ describe("support domain migration", () => {
       "0022_ticket_sla_escalation_levels",
       "0023_customer_notification_reads",
       "0024_web_push_subscriptions",
+      "0025_web_push_delivery_leases",
     ]);
     expect(support).toBeDefined();
   });
