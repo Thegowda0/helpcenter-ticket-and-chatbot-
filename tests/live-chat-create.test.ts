@@ -34,7 +34,7 @@ describe("live-chat creation idempotency", () => {
     const { db: matchingDb } = dbWithExisting(expected);
     const result = await createLiveChatRequest(matchingDb, input);
     expect(result).toMatchObject({ liveChatId: "chat-existing", conversationId: "conversation-existing", created: false });
-    expect(matchingDb.batch).toHaveBeenCalledTimes(1);
+    expect(matchingDb.batch).not.toHaveBeenCalled();
   });
 
   it("rejects reuse of a key with a different request payload", async () => {
