@@ -212,6 +212,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
   const liveChatTransferTargets = url.pathname === "/v1/agent/live-chat-transfer-targets";
+  const ticketAssignmentTargets = url.pathname === "/v1/agent/ticket-assignment-targets";
+  const ticketAssignmentHistoryMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignments$/.exec(url.pathname);
   const liveChatTransferHistoryMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/transfers$/.exec(url.pathname);
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
@@ -222,7 +224,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -378,6 +380,36 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       assignedAgentPrincipalId: string | null; assignedAgentName: string | null; createdAt: string;
     }>();
     if (!history.success) throw new HttpError(503, "live_chat_history_unavailable", "Transfer history could not be loaded.");
+    return jsonResponse({ data: { items: history.results } }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (ticketAssignmentTargets && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const agents = await listSupervisorAgentPresence(database);
+    return jsonResponse({ data: { items: agents.map(agent => ({
+      principalId: agent.principalId, displayName: agent.displayName, roles: agent.roles,
+      effectiveAvailable: agent.effectiveAvailable, openTickets: agent.openTickets,
+      activeLiveChats: agent.activeLiveChats, workload: agent.openTickets + agent.activeLiveChats,
+    })).sort((a,b) => Number(a.effectiveAvailable !== b.effectiveAvailable) * (a.effectiveAvailable ? -1 : 1) ||
+      a.workload - b.workload || a.displayName.localeCompare(b.displayName)) } });
+  }
+
+  if (ticketAssignmentHistoryMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const ticketId = ticketAssignmentHistoryMatch[1];
+    const exists = await database.prepare("SELECT 1 AS found FROM support_tickets WHERE ticket_id=? LIMIT 1")
+      .bind(ticketId).first<{found:number}>();
+    if (!exists) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+    const history = await database.prepare(
+      `SELECT a.assignment_id AS assignmentId, a.assignment_type AS assignmentType,
+              a.assigned_at AS assignedAt, a.ended_at AS endedAt,
+              agent.display_name AS agentName, actor.display_name AS assignedByName
+         FROM support_ticket_assignments a
+         JOIN support_principals agent ON agent.principal_id=a.agent_principal_id
+         LEFT JOIN support_principals actor ON actor.principal_id=a.assigned_by_principal_id
+        WHERE a.ticket_id=? ORDER BY a.assigned_at DESC LIMIT 50`,
+    ).bind(ticketId).all();
+    if (!history.success) throw new HttpError(503, "ticket_assignment_history_unavailable", "Assignment history could not be loaded.");
     return jsonResponse({ data: { items: history.results } }, { headers: { "Cache-Control": "no-store" } });
   }
 

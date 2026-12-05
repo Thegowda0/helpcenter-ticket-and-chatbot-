@@ -26,3 +26,5 @@
 .transfer-history article:first-of-type{border-top:0}
 .transfer-history article span{font-weight:650}
 .transfer-history article small{color:#64748b}
+
+.ticket-assignment-history{margin-top:10px}
