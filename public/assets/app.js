@@ -54,7 +54,7 @@
     list.innerHTML=state.aiMessages.map(m=>{
       const mine=m.senderType==="customer"||m.senderPrincipalId===bootstrap.principalId;
       const author=mine?"You":m.senderType==="assistant"?"AI assistant":"Support";
-      return '<article class="ai-message '+(mine?"mine":"")+'"><span class="message-author">'+esc(author)+'</span><div class="message-bubble">'+esc(m.content)+'</div><span class="message-time">'+esc(dateLabel(m.createdAt))+'</span></article>';
+      return '<article class="ai-message '+(mine?"mine":"")+'"><span class="message-author">'+esc(author)+'</span><div class="message-bubble">'+esc(m.content)+'</div>'+window.HCAttachments.render(m.attachments)+'<span class="message-time">'+esc(dateLabel(m.createdAt))+'</span></article>';
     }).join("");
     if(shouldStickToBottom||nearBottom)list.scrollTop=list.scrollHeight;else list.scrollTop=oldTop+(list.scrollHeight-oldHeight);
   }
@@ -238,22 +238,24 @@
   $("liveChatForm").addEventListener("submit",async event=>{
     event.preventDefault();
     if(state.liveSending||state.liveChat?.status!=="accepted")return;
-    const input=$("liveChatInput"),content=input.value.trim();
-    if(!content)return;
+    const input=$("liveChatInput"),content=input.value.trim(),files=Array.from($("liveChatFiles").files);
+    if(!content&&!files.length)return;
     const conversationId=state.liveChat.conversationId;
-    const sameAttempt=pendingLiveMessageAttempt&&pendingLiveMessageAttempt.conversationId===conversationId&&pendingLiveMessageAttempt.content===content;
-    if(!sameAttempt)pendingLiveMessageAttempt={conversationId,content,key:crypto.randomUUID()};
+    const fileSignature=files.map(file=>file.name+":"+file.size+":"+file.lastModified).join("|");
+    const sameAttempt=pendingLiveMessageAttempt&&pendingLiveMessageAttempt.conversationId===conversationId&&pendingLiveMessageAttempt.content===content&&pendingLiveMessageAttempt.fileSignature===fileSignature;
+    if(!sameAttempt)pendingLiveMessageAttempt={conversationId,content,fileSignature,key:crypto.randomUUID()};
     const attempt=pendingLiveMessageAttempt;
     state.liveSending=true;$("liveChatSend").disabled=true;
     try{
+      const attachmentIds=await window.HCAttachments.upload(conversationId,files,attempt.key);
       await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages",{
         method:"POST",
         headers:{"Idempotency-Key":attempt.key},
-        body:JSON.stringify({content})
+        body:JSON.stringify({content,attachmentIds})
       });
       if(pendingLiveMessageAttempt===attempt)pendingLiveMessageAttempt=null;
       if(state.liveChat?.conversationId!==conversationId)return;
-      input.value="";
+      input.value="";$("liveChatFiles").value="";$("liveAttachmentStatus").textContent="";
       await refreshLiveChat();
     }catch(error){toast(error.message);}
     finally{state.liveSending=false;$("liveChatSend").disabled=false;}
