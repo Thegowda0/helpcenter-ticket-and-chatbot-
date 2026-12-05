@@ -48,3 +48,7 @@ The scan diagnostics endpoint also returns `scannerConfigured`, which indicates 
 ## Immutable attachment scan history
 
 Migration `0029_attachment_scan_events` stores one event for each completed or failed scan attempt, including the attempt number, clean/rejected/failed outcome, sanitized error code and verified object digest for clean/rejected results. It does not store file bytes or R2 object keys. The admin diagnostics API combines these immutable scan events with the existing audit entry for manual requeues, and the console displays the unified timeline. Scanner events are committed atomically with the attachment state transition and lease release.
+
+## End-to-end scanner verification
+
+CI runs `services/attachment-scanner/integration.test.mjs` against the actual ClamAV service container. The test uploads one benign text file and the standard EICAR test signature into an in-memory R2/D1 fixture, routes them through the real private scanner Worker handler and authenticated gateway, verifies clean and rejected D1 scan events, and asserts that only the clean attachment can be downloaded. The test's HTTPS gateway hostname is mapped to a local ephemeral HTTP listener only inside the test process; production configuration still requires HTTPS.

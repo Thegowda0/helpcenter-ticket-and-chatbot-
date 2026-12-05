@@ -44,6 +44,12 @@ jobs:
           CLAMD_HOST: 127.0.0.1
           CLAMD_PORT: "3310"
         run: npm run test:gateway
+      - name: End-to-end private attachment scanner integration
+        env:
+          CLAMD_INTEGRATION: "1"
+          CLAMD_HOST: 127.0.0.1
+          CLAMD_PORT: "3310"
+        run: npx vitest run services/attachment-scanner/integration.test.mjs
 
 # Deliberately no Cloudflare deployment. Resource IDs, secrets, staging
 # integration and production approval gates are not configured yet.
