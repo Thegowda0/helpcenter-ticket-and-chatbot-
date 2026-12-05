@@ -32,6 +32,7 @@ import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
 import { acceptStaffInvitation, createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
 import { getAiResponseJobSummary, retryAiResponseJobManually } from "../support/ai-response-jobs";
 import { listCustomerNotifications, markCustomerNotificationRead, markAllCustomerNotificationsRead } from "../support/customer-notifications";
+import { uploadSupportAttachment, readSupportAttachment } from "../support/attachments";
 import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
@@ -227,6 +228,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const url = new URL(request.url);
   const messageMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const readMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
+  const conversationAttachmentMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const attachmentDownloadMatch = /^\/v1\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketCloseMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.exec(url.pathname);
   const ticketReopenMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.exec(url.pathname);
@@ -279,7 +282,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !pushConfig && !pushSubscriptions) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !pushConfig && !pushSubscriptions && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -783,6 +786,38 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const data = await revokePushSubscription(database, context.principalId, body.endpoint);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
+  if (conversationAttachmentMatch && request.method === "POST") {
+    const conversationId = conversationAttachmentMatch[1];
+    const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+    if (!access.participant && !access.internal) throw new HttpError(403, "attachment_upload_forbidden", "You cannot upload files to this conversation.");
+    const target = await database.prepare(
+      "SELECT c.conversation_type AS conversationType,c.status AS conversationStatus,t.ticket_id AS ticketId,t.status AS ticketStatus FROM support_conversations c LEFT JOIN support_tickets t ON t.human_conversation_id=c.conversation_id WHERE c.conversation_id=? LIMIT 1",
+    ).bind(conversationId).first<{conversationType:string;conversationStatus:string;ticketId:string|null;ticketStatus:string|null}>();
+    if (!target || target.conversationType !== "human") throw new HttpError(404, "conversation_not_found", "The human support conversation was not found.");
+    if (!["active","paused"].includes(target.conversationStatus) || (target.ticketStatus !== null && ["closed","archived","converted"].includes(target.ticketStatus))) {
+      throw new HttpError(409, "conversation_not_writable", "Files cannot be added to a closed conversation.");
+    }
+    const contentLength = Number(request.headers.get("content-length") ?? 0);
+    if (contentLength > 11 * 1024 * 1024) throw new HttpError(413, "attachment_size_invalid", "Attachments must be 10 MB or smaller.");
+    let form: FormData;
+    try { form = await request.formData(); } catch { throw new HttpError(400, "attachment_form_invalid", "Choose a valid file to upload."); }
+    const file = form.get("file");
+    if (typeof File === "undefined" || !(file instanceof File)) throw new HttpError(400, "attachment_file_required", "Choose a file to upload.");
+    const uploaded = await uploadSupportAttachment(env, { database, conversationId, ticketId: target.ticketId, principalId: context.principalId, file });
+    return jsonResponse({ data: uploaded }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (attachmentDownloadMatch && request.method === "GET") {
+    const attachmentId = attachmentDownloadMatch[1];
+    const attachment = await database.prepare(
+      "SELECT conversation_id AS conversationId,status FROM support_attachments WHERE attachment_id=? LIMIT 1",
+    ).bind(attachmentId).first<{conversationId:string;status:string}>();
+    if (!attachment || attachment.status !== "attached") throw new HttpError(404, "attachment_not_found", "The attachment was not found.");
+    const access = await canReadConversation(database, attachment.conversationId, context.principalId, context.roles);
+    if (!access.participant && !access.internal) throw new HttpError(403, "attachment_download_forbidden", "You cannot access this attachment.");
+    return readSupportAttachment(env, database, attachmentId);
+  }
+
   if (customerNotifications && request.method === "GET") {
     requireAnyRole(context as never, ["customer"]);
     const data = await listCustomerNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30));
