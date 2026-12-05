@@ -68,6 +68,23 @@ describe("encrypted Web Push delivery",()=>{
   sqlite.close();
  });
 
+ it("never enqueues internal-message push alerts for customer subscriptions",async()=>{
+  const { enqueueWebPushDeliveries } = await import("../src/support/web-push-delivery");
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?),('agent','agent','active',?,?)").bind(at,at,at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_tickets(ticket_id,ticket_number,customer_principal_id,human_conversation_id,subject,status,priority,last_activity_at,created_at,updated_at) VALUES ('ticket','T-1','customer','conv','Order help','active','normal',?,?,?)").bind(at,at,at).run();
+  await sqlite.prepare("INSERT INTO support_messages(message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('internal-msg','conv','ticket','agent','agent','internal','internal_note','Private note',1,1,?)").bind(at).run();
+  await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('internal-evt','ticket','ticket','message.created','msg:internal',?,'pending',0,?,?)").bind(JSON.stringify({message_id:"internal-msg"}),at,at).run();
+  const key="A".repeat(87),auth="B".repeat(22);
+  await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('sub-c','customer','https://push.example.test/c',?,?,?,?),('sub-a','agent','https://push.example.test/a',?,?,?,?)").bind(key,auth,at,at,key,auth,at,at).run();
+  await enqueueWebPushDeliveries(db,"internal-evt",[{principal_id:"customer"},{principal_id:"agent"}],at);
+  const queued=await sqlite.prepare("SELECT principal_id FROM support_web_push_deliveries ORDER BY principal_id").all<{principal_id:string}>();
+  expect(queued.results.map(row=>row.principal_id)).toEqual(["agent"]);
+  sqlite.close();
+ });
+
  it("queues live-chat-connected push only for the customer, not the accepting agent",async()=>{
   const { enqueueWebPushDeliveries } = await import("../src/support/web-push-delivery");
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);

@@ -57,8 +57,14 @@ export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,reci
  AND principal_id <> COALESCE((SELECT sender_principal_id FROM support_messages WHERE message_id=(SELECT json_extract(payload_json,'$.message_id') FROM support_outbox WHERE event_id=?)), '')
  AND NOT (principal_id IN (SELECT principal_id FROM support_principals WHERE principal_type='customer') AND (SELECT event_type FROM support_outbox WHERE event_id=?)='ticket.created')
  AND principal_id <> COALESCE((SELECT json_extract(payload_json,'$.agent_principal_id') FROM support_outbox WHERE event_id=? AND event_type='live_chat.accepted'),'')
+ AND NOT EXISTS (
+   SELECT 1 FROM support_outbox o
+   JOIN support_messages m ON m.message_id=json_extract(o.payload_json,'$.message_id')
+   WHERE o.event_id=? AND o.event_type='message.created' AND m.visibility<>'public'
+     AND principal_id IN (SELECT principal_id FROM support_principals WHERE principal_type='customer')
+ )
  AND (SELECT event_type FROM support_outbox WHERE event_id=?) IN (${eventTypes.map(()=>'?').join(',')})`)
- .bind(eventId,now,Date.parse(now),...ids,eventId,eventId,eventId,eventId,...eventTypes).run();
+ .bind(eventId,now,Date.parse(now),...ids,eventId,eventId,eventId,eventId,eventId,...eventTypes).run();
  if(!result.success)throw Error("Could not enqueue Web Push deliveries");
 }
 export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){
