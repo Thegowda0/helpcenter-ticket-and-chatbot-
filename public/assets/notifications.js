@@ -13,7 +13,7 @@ function deliver(event,id){
  const type=String(event.eventType||""),data=event.data||{};
  if(type==="message.created"&&data.senderPrincipalId===bootstrap.principalId)return;
  if(type==="live_chat.accepted"&&(data.agentPrincipalId||data.agent_principal_id)===bootstrap.principalId)return;
- const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.reopened","live_chat.requested","live_chat.accepted","live_chat.transferred","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
+ const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
  if(!important)return;
  playSound();
  if((document.hidden||!document.hasFocus())&&"Notification"in window&&Notification.permission==="granted"){
