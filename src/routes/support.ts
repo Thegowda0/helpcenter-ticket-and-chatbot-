@@ -31,6 +31,7 @@ import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/ou
 import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
 import { acceptStaffInvitation, createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
 import { getAiResponseJobSummary, retryAiResponseJobManually } from "../support/ai-response-jobs";
+import { listCustomerNotifications, markCustomerNotificationRead, markAllCustomerNotificationsRead } from "../support/customer-notifications";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -247,6 +248,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
+  const customerNotifications = url.pathname === "/v1/notifications";
+  const customerNotificationRead = /^\/v1\/notifications\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
@@ -759,6 +762,22 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     if (typeof body.isAvailable !== "boolean") throw new HttpError(400, "availability_required", "Choose whether you are available.");
     const data = await updateAgentPresence(database, context.principalId, { isAvailable: body.isAvailable, dailyAvailableFrom: body.dailyAvailableFrom, dailyAvailableUntil: body.dailyAvailableUntil, timezone: body.timezone });
     return jsonResponse({ data });
+  }
+
+  if (customerNotifications && request.method === "GET") {
+    requireAnyRole(context as never, ["customer"]);
+    const data = await listCustomerNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30));
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (customerNotifications && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    const data = await markAllCustomerNotificationsRead(database, context.principalId);
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (customerNotificationRead && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    const data = await markCustomerNotificationRead(database, context.principalId, customerNotificationRead[1]);
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (ticketListMatch && request.method === "POST") {

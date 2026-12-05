@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -14,6 +14,11 @@
     const body=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(body.message||body.error||`Request failed (${response.status})`);
     return body.data;
+  }
+  async function refreshNotifications(){
+    const data=await api("/v1/notifications?limit=30");state.notifications=data.items||[];
+    $("notificationUnread").textContent=String(data.unreadCount||0)+" unread";
+    $("notificationList").innerHTML=state.notifications.length?state.notifications.map(item=>'<button type="button" class="ticket-item '+(item.isRead?'':'selected')+'" data-notification="'+esc(item.eventId)+'" data-ticket="'+esc(item.ticketId)+'"><div class="ticket-top"><span class="ticket-number">#'+esc(item.ticketNumber)+'</span><span class="status-pill">'+(item.isRead?'Read':'New')+'</span></div><div class="ticket-title">'+esc(item.title)+'</div><div class="ticket-preview">'+esc(item.body)+'</div><div class="ticket-date">'+esc(dateLabel(item.createdAt))+'</div></button>').join(""):'<div class="empty-conversation"><p>You’re all caught up. Ticket updates will appear here.</p></div>';
   }
   function renderTickets(){
     $("ticketCount").textContent=`${state.tickets.length}${state.cursor?"+":""} request${state.tickets.length===1?"":"s"}`;
@@ -292,6 +297,8 @@
     }catch(error){toast(error.message||"Unable to create your ticket. Please try again.");}
     finally{state.creatingTicket=false;button.disabled=false;button.innerHTML='Submit ticket <span>↗</span>';}
   });
+  $("notificationList").addEventListener("click",async event=>{const button=event.target.closest("[data-notification]");if(!button)return;try{await api("/v1/notifications/"+encodeURIComponent(button.dataset.notification)+"/read",{method:"POST",body:"{}"});await refreshNotifications();await openTicket(button.dataset.ticket);}catch(error){toast(error.message);}});
+  $("markNotificationsRead").addEventListener("click",async()=>{try{await api("/v1/notifications",{method:"POST",body:"{}"});await refreshNotifications();}catch(error){toast(error.message);}});
   $("ticketList").addEventListener("click",event=>{const button=event.target.closest("[data-ticket]");if(button)openTicket(button.dataset.ticket);});
   $("refreshButton").addEventListener("click",()=>loadTickets().then(()=>toast("Requests refreshed")).catch(e=>toast(e.message)));
   $("loadMore").addEventListener("click",()=>loadTickets(true).catch(e=>toast(e.message)));
@@ -309,6 +316,7 @@
     sessionToken: token,
     principalId: bootstrap.principalId,
     onEvent: () => {
+      if (!document.hidden) refreshNotifications().catch(() => {});
       if (!document.hidden) {
         refreshLiveChat().catch(() => {});
         if (state.ticket?.humanConversationId) refreshMessages().catch(() => {});
@@ -319,6 +327,7 @@
     // Realtime is only a wake-up signal; the API remains the source of truth.
     onStatus: (status) => {
       if (status === "connected" && !document.hidden) {
+        refreshNotifications().catch(() => {});
         refreshLiveChat().catch(() => {});
         if (state.ticket?.humanConversationId) refreshMessages().catch(() => {});
         if (state.aiConversation?.status === "active") refreshAiConversation().catch(() => {});
@@ -328,7 +337,7 @@
   window.addEventListener("pagehide", () => realtime?.close(), { once: true });
   $("authNotice").hidden=true;$("portal").hidden=false;
   $("liveChatPanel").hidden=false;
-  initializeAiSupport();
+  initializeAiSupport();refreshNotifications().catch(()=>{});
   loadTickets().then(async()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});}).catch(error=>{
     $("portal").hidden=true;$("authNotice").hidden=false;$("authNotice").querySelector("strong").textContent="Unable to load support history";$("authNotice").querySelector("p").textContent=error.message;
   });

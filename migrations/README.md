@@ -67,3 +67,7 @@ Adds configurable warning/breach escalation policy and a durable escalation ledg
 
 ### 0022_ticket_sla_escalation_levels
 Adds up to five delayed follow-up levels with role-based recipients (agent, supervisor, admin), plus an idempotent delivery ledger and due-time index. Follow-ups are measured from each initial escalation record and delivered through the existing outbox. No ticket reassignment or status changes are performed.
+
+
+## 0023_customer_notification_reads
+Adds per-customer read state for notification items derived from delivered support outbox events. The event/outbox remains the source of truth; this migration stores only read timestamps and does not duplicate message content.

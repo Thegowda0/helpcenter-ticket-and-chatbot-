@@ -611,4 +611,11 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_ticket_sla_escalation_deliveries_due ON support_ticket_sla_escalation_deliveries (due_at,delivery_id)"
     ]
   },
+  {
+    id: "0023_customer_notification_reads",
+    statements: [
+      `CREATE TABLE support_notification_reads (event_id TEXT NOT NULL REFERENCES support_outbox(event_id) ON DELETE RESTRICT, principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT, read_at TEXT NOT NULL, PRIMARY KEY(event_id,principal_id))`,
+      "CREATE INDEX idx_support_notification_reads_principal ON support_notification_reads (principal_id,read_at DESC)"
+    ]
+  },
 ];
