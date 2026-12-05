@@ -2,7 +2,7 @@
 "use strict";
 const status=document.getElementById("activationStatus");
 const button=document.getElementById("activateButton");
-const agentLink=document.getElementById("agentLink");
+const staffLink=document.getElementById("staffLink");
 const params=new URLSearchParams(location.search);
 const token=params.get("token")||"";
 const assertion=window.__HC_IDENTITY_ASSERTION__;
@@ -21,7 +21,7 @@ button.addEventListener("click",async()=>{
   if(!response.ok)throw new Error(body.message||body.error||"Invitation activation failed.");
   const data=body.data||{};
   if(!data.sessionToken||!data.principalId)throw new Error("The activation response was incomplete.");
-  sessionStorage.setItem("hc_agent_activation",JSON.stringify({sessionToken:data.sessionToken,principalId:data.principalId,principalType:"agent",roles:[data.role]}));
+  const isAdmin=data.role==="admin";\n  const storageKey=isAdmin?"hc_admin_activation":"hc_agent_activation";\n  sessionStorage.setItem(storageKey,JSON.stringify({sessionToken:data.sessionToken,principalId:data.principalId,principalType:isAdmin?"admin":"agent",roles:[data.role]}));
   history.replaceState(null,"",location.pathname);
   show("Account activated","Your staff account is ready. Continue to the agent workspace.");
   button.hidden=true;agentLink.hidden=false;
