@@ -5,6 +5,7 @@ import { drainAiResponseJobs } from "./support/ai-response-worker";
 import { expireStaleWaitingLiveChats, liveChatQueueTimeoutFromEnv } from "./support/live-chat-queue-timeout";
 import { detectSupportTicketSlaBreaches } from "./support/ticket-sla";
 import { processSupportTicketSlaEscalations } from "./support/ticket-sla-escalations";
+import { flushWebPushDeliveries } from "./support/web-push-delivery";
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -27,9 +28,10 @@ export default {
     // handleRequest resolves only after the route's D1 batch/commit has completed.
     // Dispatch in the background so the client response is not held open.
     if (response.ok && mayCreateOutboxEvent(request)) {
-      context.waitUntil(flushSupportOutbox(env, { batchSize: 40 }).catch((error) => {
-        console.error("support_outbox.request_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
-      }));
+      context.waitUntil((async () => {
+        try { await flushSupportOutbox(env, { batchSize: 40 }); } catch (error) { console.error("support_outbox.request_dispatch_failed", error instanceof Error ? error.message : "unknown_error"); }
+        try { await flushWebPushDeliveries(env, { limit: 30 }); } catch (error) { console.error("support_web_push.request_dispatch_failed", error instanceof Error ? error.message : "unknown_error"); }
+      })());
     }
     return response;
   },
@@ -61,6 +63,9 @@ export default {
       }
       await flushSupportOutbox(env).catch((error) => {
         console.error("support_outbox.flush_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await flushWebPushDeliveries(env, { limit: 50 }).catch((error) => {
+        console.error("support_web_push.flush_failed", error instanceof Error ? error.message : "unknown_error");
       });
     })());
   },
