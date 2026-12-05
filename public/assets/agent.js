@@ -29,8 +29,17 @@ async function loadNotifications(append=false){
  list.innerHTML=(notificationItems.length?notificationItems.map(item=>'<button type="button" class="staff-notification-item '+(item.isRead?"":"unread")+'" data-notification-event="'+esc(item.eventId)+'" data-notification-url="'+esc(item.url)+'"><strong>'+esc(item.title)+'</strong><p>'+esc(item.body)+(item.ticketNumber?" · #"+esc(item.ticketNumber):"")+'</p><time>'+esc(date(item.createdAt))+'</time></button>').join(""):'<p class="staff-notification-empty">You are all caught up.</p>')+(notificationCursor?'<button type="button" class="staff-notification-load-more" data-load-older-notifications>Load older notifications</button>':'');
  }finally{notificationLoading=false;}
 }
+const notificationReadChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-notification-read-state-v1"):null;
+const notificationPrincipal=String(bootstrap.principalId||"");
+function announceNotificationRead(){const signal={principalId:notificationPrincipal,at:Date.now(),nonce:Math.random().toString(36).slice(2)};notificationReadChannel?.postMessage(signal);try{localStorage.setItem("hc_notification_read_signal_v1",JSON.stringify(signal));}catch{}}
+function syncNotificationRead(signal){if(!signal||signal.principalId!==notificationPrincipal)return;loadNotifications().catch(()=>{});}
+notificationReadChannel?.addEventListener("message",event=>syncNotificationRead(event.data));
+window.addEventListener("storage",event=>{if(event.key==="hc_notification_read_signal_v1"&&event.newValue){try{syncNotificationRead(JSON.parse(event.newValue));}catch{}}});
+window.addEventListener("focus",()=>loadNotifications().catch(()=>{}));
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadNotifications().catch(()=>{});});
+window.setInterval(()=>{if(!document.hidden)loadNotifications().catch(()=>{});},60000);
 async function markAllNotificationsRead(){
- try{await api("/v1/notifications",{method:"POST",body:"{}"});await loadNotifications();}
+ try{await api("/v1/notifications",{method:"POST",body:"{}"});announceNotificationRead();await loadNotifications();}
  catch(error){toast(error.message);}
 }
 const notificationToggle=document.querySelector("[data-open-notifications]");
@@ -47,7 +56,7 @@ document.querySelector("[data-notification-list]")?.addEventListener("click",asy
  const item=event.target.closest("[data-notification-event]");
  if(!item)return;
  const eventId=item.dataset.notificationEvent,url=item.dataset.notificationUrl||"/agent.html";
- try{await api("/v1/notifications/"+encodeURIComponent(eventId)+"/read",{method:"POST",body:"{}"});}catch(error){toast(error.message);return;}
+ try{await api("/v1/notifications/"+encodeURIComponent(eventId)+"/read",{method:"POST",body:"{}"});announceNotificationRead();}catch(error){toast(error.message);return;}
  location.href=url;
 });
 
