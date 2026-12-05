@@ -1,0 +1,221 @@
+{
+  "format": "helpcenter-migration-export-profile/v1",
+  "snapshotWindowId": "REPLACE_WITH_SHARED_FREEZE_WINDOW_ID",
+  "sourceSystem": "wordpress_hck",
+  "entities": {
+    "ai_conversations": {
+      "source": {
+        "table": "REPLACE_WITH_VERIFIED_SOURCE_TABLE",
+        "idColumn": "REPLACE_WITH_SOURCE_PRIMARY_KEY",
+        "entityType": "ai_conversations",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_SOURCE_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_SOURCE_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      },
+      "target": {
+        "table": "REPLACE_WITH_VERIFIED_D1_TARGET_TABLE",
+        "idColumn": "REPLACE_WITH_D1_PRIMARY_KEY",
+        "entityType": "REPLACE_WITH_TARGET_MAPPING_TYPE",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_D1_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_D1_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      }
+    },
+    "ai_messages": {
+      "source": {
+        "table": "REPLACE_WITH_VERIFIED_SOURCE_TABLE",
+        "idColumn": "REPLACE_WITH_SOURCE_PRIMARY_KEY",
+        "entityType": "ai_messages",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_SOURCE_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_SOURCE_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      },
+      "target": {
+        "table": "REPLACE_WITH_VERIFIED_D1_TARGET_TABLE",
+        "idColumn": "REPLACE_WITH_D1_PRIMARY_KEY",
+        "entityType": "REPLACE_WITH_TARGET_MAPPING_TYPE",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_D1_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_D1_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      }
+    },
+    "ai_escalations": {
+      "source": {
+        "table": "REPLACE_WITH_VERIFIED_SOURCE_TABLE",
+        "idColumn": "REPLACE_WITH_SOURCE_PRIMARY_KEY",
+        "entityType": "ai_escalations",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_SOURCE_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_SOURCE_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      },
+      "target": {
+        "table": "REPLACE_WITH_VERIFIED_D1_TARGET_TABLE",
+        "idColumn": "REPLACE_WITH_D1_PRIMARY_KEY",
+        "entityType": "REPLACE_WITH_TARGET_MAPPING_TYPE",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_D1_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_D1_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      }
+    },
+    "ai_escalation_messages": {
+      "source": {
+        "table": "REPLACE_WITH_VERIFIED_SOURCE_TABLE",
+        "idColumn": "REPLACE_WITH_SOURCE_PRIMARY_KEY",
+        "entityType": "ai_escalation_messages",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_SOURCE_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_SOURCE_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      },
+      "target": {
+        "table": "REPLACE_WITH_VERIFIED_D1_TARGET_TABLE",
+        "idColumn": "REPLACE_WITH_D1_PRIMARY_KEY",
+        "entityType": "REPLACE_WITH_TARGET_MAPPING_TYPE",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_D1_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_D1_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      }
+    },
+    "hck_tickets": {
+      "source": {
+        "table": "REPLACE_WITH_VERIFIED_SOURCE_TABLE",
+        "idColumn": "REPLACE_WITH_SOURCE_PRIMARY_KEY",
+        "entityType": "hck_tickets",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_SOURCE_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_SOURCE_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      },
+      "target": {
+        "table": "REPLACE_WITH_VERIFIED_D1_TARGET_TABLE",
+        "idColumn": "REPLACE_WITH_D1_PRIMARY_KEY",
+        "entityType": "REPLACE_WITH_TARGET_MAPPING_TYPE",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_D1_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_D1_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      }
+    },
+    "hck_ticket_messages": {
+      "source": {
+        "table": "REPLACE_WITH_VERIFIED_SOURCE_TABLE",
+        "idColumn": "REPLACE_WITH_SOURCE_PRIMARY_KEY",
+        "entityType": "hck_ticket_messages",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_SOURCE_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_SOURCE_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      },
+      "target": {
+        "table": "REPLACE_WITH_VERIFIED_D1_TARGET_TABLE",
+        "idColumn": "REPLACE_WITH_D1_PRIMARY_KEY",
+        "entityType": "REPLACE_WITH_TARGET_MAPPING_TYPE",
+        "fields": {
+          "status": {
+            "column": "REPLACE_WITH_D1_STATUS_COLUMN",
+            "type": "text"
+          },
+          "createdAt": {
+            "column": "REPLACE_WITH_D1_TIMESTAMP_COLUMN",
+            "type": "timestamp"
+          }
+        }
+      }
+    }
+  },
+  "invariants": {
+    "source_mysql": {
+      "orphan_messages": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "unmapped_legacy_rows": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "duplicate_legacy_mappings": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "missing_principal_mappings": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "sequence_conflicts": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "public_internal_note_leaks": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "missing_attachment_objects": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "attachment_checksum_mismatches": "SELECT 0 AS value -- replace with a verified read-only count query"
+    },
+    "target_d1": {
+      "orphan_messages": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "unmapped_legacy_rows": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "duplicate_legacy_mappings": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "missing_principal_mappings": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "sequence_conflicts": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "public_internal_note_leaks": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "missing_attachment_objects": "SELECT 0 AS value -- replace with a verified read-only count query",
+      "attachment_checksum_mismatches": "SELECT 0 AS value -- replace with a verified read-only count query"
+    }
+  }
+}
