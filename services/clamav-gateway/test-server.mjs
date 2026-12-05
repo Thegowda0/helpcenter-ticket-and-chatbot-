@@ -17,7 +17,7 @@ async function post(bytes, headers = {}) {
   const hash = createHash("sha256").update(bytes).digest("hex");
   return fetch(`${base}/v1/scan`, { method: "POST", body: bytes, headers: {
     Authorization: `Bearer ${token}`, "Content-Type": "application/octet-stream",
-    "X-Content-SHA256": hash, ...headers,
+    "Content-Length": String(bytes.length), "X-Content-SHA256": hash, ...headers,
   }});
 }
 

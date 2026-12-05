@@ -1,0 +1,9 @@
+name = "helpcenter-attachment-scanner"
+main = "src/index.ts"
+compatibility_date = "2026-12-04"
+workers_dev = false
+
+# This Worker is intended to be invoked only through a service binding.
+# Do not add a public route or workers.dev endpoint.
+# Configure CLAMAV_GATEWAY_URL as a non-secret variable and
+# SCANNER_GATEWAY_TOKEN as a Worker secret in the target environment.

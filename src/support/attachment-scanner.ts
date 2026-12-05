@@ -1,9 +1,9 @@
 import type { Env } from "../env";
 
 /**
- * Private scanner contract: POST raw bytes to /v1/scan.
- * Return JSON {"verdict":"clean"} or {"verdict":"rejected"}.
- * Any timeout, non-2xx, malformed response, or unknown verdict fails closed.
+ * Private service-binding contract. The private scanner Worker forwards to
+ * the operator-hosted ClamAV gateway and echoes the verified SHA-256 digest.
+ * Any timeout, non-2xx, malformed response, or digest mismatch fails closed.
  */
 export async function scanPendingSupportAttachments(env: Env, limit = 10) {
   if (!env.DB || !env.SUPPORT_ATTACHMENTS || !env.ATTACHMENT_SCANNER) {
@@ -35,11 +35,13 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10) {
           "X-Content-Length": String(row.byteSize),
         },
         body: bytes,
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(65_000),
       });
       if (!response.ok) throw new Error("attachment_scanner_unavailable");
-      const payload = await response.json() as { verdict?: unknown };
-      if (payload.verdict !== "clean" && payload.verdict !== "rejected") throw new Error("attachment_scanner_invalid_verdict");
+      const payload = await response.json() as { verdict?: unknown; sha256?: unknown };
+      if ((payload.verdict !== "clean" && payload.verdict !== "rejected") || payload.sha256 !== row.sha256) {
+        throw new Error("attachment_scanner_invalid_verdict");
+      }
       const verdict = payload.verdict;
       const update = await env.DB.prepare(
         `UPDATE support_attachments SET scan_status = ?
