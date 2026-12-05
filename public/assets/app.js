@@ -312,6 +312,16 @@
       if (!document.hidden) {
         refreshLiveChat().catch(() => {});
         if (state.ticket?.humanConversationId) refreshMessages().catch(() => {});
+        if (state.aiConversation?.status === "active") refreshAiConversation().catch(() => {});
+      }
+    },
+    // Reconcile from the durable message cursor after every Ably reconnect.
+    // Realtime is only a wake-up signal; the API remains the source of truth.
+    onStatus: (status) => {
+      if (status === "connected" && !document.hidden) {
+        refreshLiveChat().catch(() => {});
+        if (state.ticket?.humanConversationId) refreshMessages().catch(() => {});
+        if (state.aiConversation?.status === "active") refreshAiConversation().catch(() => {});
       }
     }
   });
