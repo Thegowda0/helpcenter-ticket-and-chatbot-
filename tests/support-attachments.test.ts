@@ -180,6 +180,32 @@ describe("private support attachments",()=>{
   sqlite.close();
  });
 
+ it("skips a leased oldest attachment so newer pending files are not starved",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  const bytes=Uint8Array.from([137,80,78,71,13,10,26,10,0]);const objects=new Map<string,Uint8Array>();
+  const bucket={put:vi.fn(async(key:string,value:Uint8Array)=>{objects.set(key,value);}),get:vi.fn(async(key:string)=>{const value=objects.get(key);return value?{arrayBuffer:async()=>value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength)}:null;})};
+  const scanner={fetch:vi.fn(async(_url:string,init?:RequestInit)=>new Response(JSON.stringify({verdict:"clean",sha256:new Headers(init?.headers).get("X-Content-SHA256")}),{status:200}))};
+  const env={DB:db,SUPPORT_ATTACHMENTS:bucket,ATTACHMENT_SCANNER:scanner} as unknown as Env;
+  const oldest=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([bytes],"oldest.png",{type:"image/png"})},new Date(at));
+  const newer=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([bytes],"newer.png",{type:"image/png"})},new Date(at));
+  await sqlite.prepare("UPDATE support_attachments SET created_at=? WHERE attachment_id=?").bind("2026-12-05T11:58:00.000Z",oldest.attachmentId).run();
+  await sqlite.prepare("UPDATE support_attachments SET created_at=? WHERE attachment_id=?").bind("2026-12-05T11:59:00.000Z",newer.attachmentId).run();
+  await sqlite.prepare("INSERT INTO support_attachment_scan_leases(attachment_id,lease_token,lease_expires_at,created_at) VALUES (?,?,?,?)").bind(oldest.attachmentId,"worker-owning-oldest","2026-12-05T12:02:00.000Z","2026-12-05T11:59:00.000Z").run();
+  const result=await scanPendingSupportAttachments(env,1,new Date(at));
+  expect(result).toMatchObject({examined:1,clean:1,rejected:0,failed:0,scannerConfigured:true});
+  expect(scanner.fetch).toHaveBeenCalledOnce();
+  expect(new Headers(scanner.fetch.mock.calls[0]?.[1]?.headers).get("X-Attachment-Id")).toBe(newer.attachmentId);
+  const states=await sqlite.prepare("SELECT attachment_id,scan_status FROM support_attachments ORDER BY created_at ASC").all<{attachment_id:string;scan_status:string}>();
+  expect(states.results).toEqual([
+   {attachment_id:oldest.attachmentId,scan_status:"pending"},
+   {attachment_id:newer.attachmentId,scan_status:"clean"},
+  ]);
+  sqlite.close();
+ });
+ 
  it("reports an unconfigured scanner without releasing any attachment",async()=>{
   const result=await scanPendingSupportAttachments({} as Env);
   expect(result).toEqual({examined:0,clean:0,rejected:0,failed:0,scannerConfigured:false});
