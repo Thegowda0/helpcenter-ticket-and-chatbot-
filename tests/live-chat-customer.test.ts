@@ -12,6 +12,11 @@ describe("customer live-chat restoration", () => {
     await expect(getCustomerCurrentLiveChat(db, "customer-1")).resolves.toMatchObject({ liveChatId: "chat-1", conversationId: "conv-1", status: "accepted", assignedAgentName: "Support" });
     expect((db as unknown as { statement: { bind: ReturnType<typeof vi.fn> } }).statement.bind).toHaveBeenCalledWith("customer-1");
   });
+  it("exposes a safe requeue signal when an agent declines the chat", async () => {
+    const declinedAt = "2026-12-05T12:00:00.000Z";
+    const db = dbWith({ liveChatId: "chat-1", conversationId: "conv-1", status: "waiting", lastAgentDeclinedAt: declinedAt });
+    await expect(getCustomerCurrentLiveChat(db, "customer-1")).resolves.toMatchObject({ status: "waiting", lastAgentDeclinedAt: declinedAt });
+  });
   it("returns null when no chat can be restored", async () => {
     await expect(getCustomerCurrentLiveChat(dbWith(null), "customer-1")).resolves.toBeNull();
   });

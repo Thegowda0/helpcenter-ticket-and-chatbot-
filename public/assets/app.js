@@ -168,7 +168,7 @@
     const chat=state.liveChat;
     $("liveChatBadge").textContent=chat?statusLabel(chat.status):"Not started";
     $("liveChatBadge").className="status-pill "+(chat&&chat.status==="accepted"?"status-active":"");
-    $("liveChatStatus").textContent=!chat?"Connect with a support agent in real time.":chat.status==="waiting"?"Your request is in the queue. We are finding an available agent.":chat.status==="accepted"?"Connected with "+(chat.assignedAgentName||"a support agent")+". Send a message below.":"This chat has ended. You can review the conversation here.";
+    $("liveChatStatus").textContent=!chat?"Connect with a support agent in real time.":chat.status==="waiting"?(chat.lastAgentDeclinedAt?"An agent became unavailable. We are finding another available agent.":"Your request is in the queue. We are finding an available agent."):chat.status==="accepted"?"Connected with "+(chat.assignedAgentName||"a support agent")+". Send a message below.":"This chat has ended. You can review the conversation here.";
     $("startLiveChat").hidden=!!chat&&chat.status!=="ended";
     $("liveChatForm").hidden=!chat||chat.status!=="accepted";
     $("endLiveChat").hidden=!chat||!["waiting","accepted"].includes(chat.status);
