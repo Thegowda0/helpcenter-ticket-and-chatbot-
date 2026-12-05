@@ -43,7 +43,7 @@ async function loadChats(){
 }
 async function openChat(id){
   const requestId=++state.chatDetailRequestId;
-  $("assignTicket").hidden=true;
+  $("assignTicket").hidden=true;$("closeTicket").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}
@@ -364,11 +364,24 @@ const realtime = window.HCRealtime?.connect({
 
     const eventType = typeof event.eventType === "string" ? event.eventType : "";
     const data = event.data || {};
-    const isTicketInboxEvent = eventType === "ticket.created" || eventType === "ticket.assigned";
+    const isTicketInboxEvent = eventType === "ticket.created" || eventType === "ticket.assigned" || eventType === "ticket.closed";
     const isLiveChatEvent = eventType.startsWith("live_chat.");
 
     if (eventType === "ticket.created") {
       toast("A new support ticket has arrived");
+    } else if (eventType === "ticket.closed") {
+      if (data.assignedAgentPrincipalId === boot.principalId || data.closedByPrincipalId === boot.principalId) {
+        toast(data.closedByPrincipalId === boot.principalId ? "You closed a support ticket" : "A support ticket assigned to you was closed");
+      }
+      if (state.selected === data.ticketId && state.mode === "tickets") {
+        state.detailRequestId++;
+        state.messageRequestId++;
+        state.ticket = null;
+        state.conversationId = null;
+        state.messages = [];
+        $("detail").hidden = true;
+        $("empty").hidden = false;
+      }
     } else if (eventType === "ticket.assigned") {
       if (data.assignedAgentPrincipalId === boot.principalId) {
         toast("A support ticket has been assigned to you");
