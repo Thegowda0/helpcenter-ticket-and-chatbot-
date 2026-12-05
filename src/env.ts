@@ -8,6 +8,8 @@ export interface Env {
   WP_ASSERTION_ISSUER?: string;
   WP_ASSERTION_AUDIENCE?: string;
   SUPPORT_SESSION_TTL_SECONDS?: string;
+  /** Maximum time a customer live-chat request may wait before expiring (60–86400 seconds; default 900). */
+  LIVE_CHAT_QUEUE_TIMEOUT_SECONDS?: string;
   /** Ably REST API key (name:secret), stored as a Worker secret. */
   ABLY_API_KEY?: string;
   /** HTTPS OpenAI-compatible endpoint; configure explicitly, never expose to browser. */

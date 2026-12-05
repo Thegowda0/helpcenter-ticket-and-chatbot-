@@ -3,7 +3,7 @@ import { HttpError } from "../http/errors";
 export type CustomerLiveChat = {
   liveChatId: string;
   conversationId: string;
-  status: "waiting" | "accepted" | "ended";
+  status: "waiting" | "accepted" | "ended" | "expired";
   requestedAt: string;
   acceptedAt: string | null;
   endedAt: string | null;
@@ -15,7 +15,7 @@ export type CustomerLiveChat = {
 export async function getCustomerCurrentLiveChat(database: D1Database, customerPrincipalId: string): Promise<CustomerLiveChat | null> {
   const result = await database.prepare(
     `SELECT r.live_chat_id AS liveChatId, r.conversation_id AS conversationId,
-            CASE WHEN r.status = 'expired' THEN 'ended' ELSE r.status END AS status,
+            r.status,
             r.requested_at AS requestedAt, r.accepted_at AS acceptedAt, r.ended_at AS endedAt,
             r.assigned_agent_principal_id AS assignedAgentPrincipalId,
             a.display_name AS assignedAgentName,

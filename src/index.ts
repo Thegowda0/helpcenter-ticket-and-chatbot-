@@ -2,6 +2,7 @@ import type { Env } from "./env";
 import { handleRequest } from "./app";
 import { flushSupportOutbox } from "./support/outbox-publisher";
 import { drainAiResponseJobs } from "./support/ai-response-worker";
+import { expireStaleWaitingLiveChats, liveChatQueueTimeoutFromEnv } from "./support/live-chat-queue-timeout";
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -11,7 +12,7 @@ function mayCreateOutboxEvent(request: Request): boolean {
     /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/assignment$/.test(path) ||
-    /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end)$/.test(path);
+    /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end)$/.test(path) ||
     /^\/v1\/agent\/live-chats\/[A-Za-z0-9._:-]{1,128}\/handoff$/.test(path);
 }
 
@@ -29,6 +30,14 @@ export default {
   },
   scheduled(_controller: ScheduledController, env: Env, context: ExecutionContext): void {
     context.waitUntil((async () => {
+      try {
+        if (env.DB) {
+          const queueResult = await expireStaleWaitingLiveChats(env.DB, liveChatQueueTimeoutFromEnv(env));
+          if (queueResult.expired > 0) console.info("live_chat.queue_expired", queueResult);
+        }
+      } catch (error) {
+        console.error("live_chat.queue_timeout_failed", error instanceof Error ? error.message : "unknown_error");
+      }
       try {
         const result = await drainAiResponseJobs(env, { batchSize: 5 });
         if (result.processed > 0) await flushSupportOutbox(env);

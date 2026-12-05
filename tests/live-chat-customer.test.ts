@@ -17,6 +17,10 @@ describe("customer live-chat restoration", () => {
     const db = dbWith({ liveChatId: "chat-1", conversationId: "conv-1", status: "waiting", lastAgentDeclinedAt: declinedAt });
     await expect(getCustomerCurrentLiveChat(db, "customer-1")).resolves.toMatchObject({ status: "waiting", lastAgentDeclinedAt: declinedAt });
   });
+  it("preserves the expired status so the customer can start a fresh request", async () => {
+    const db = dbWith({ liveChatId: "chat-expired", conversationId: "conv-expired", status: "expired", lastAgentDeclinedAt: null });
+    await expect(getCustomerCurrentLiveChat(db, "customer-1")).resolves.toMatchObject({ status: "expired" });
+  });
   it("returns null when no chat can be restored", async () => {
     await expect(getCustomerCurrentLiveChat(dbWith(null), "customer-1")).resolves.toBeNull();
   });
