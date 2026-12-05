@@ -9,6 +9,7 @@ import { appendSupportMessage } from "../support/messages";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { listSupervisorAgentPresence, readAgentPresence, updateAgentPresence } from "../support/agent-presence";
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
+import { createLiveChatRequest } from "../support/live-chat-create";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
 import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
@@ -318,21 +319,16 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["customer"]);
     const body = await readJson<{ subject?: string }>(request, 4096);
     const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 160) : "Live chat";
-    const conversationId = crypto.randomUUID();
-    const liveChatId = crypto.randomUUID();
-    const now = new Date().toISOString();
-    const eventId = crypto.randomUUID();
-    const eventKey = "live_chat.requested:" + liveChatId;
-    const payload = JSON.stringify({ live_chat_id: liveChatId, conversation_id: conversationId, customer_principal_id: context.principalId });
-    const result = await database.batch([
-      database.prepare("INSERT INTO support_conversations (conversation_id, principal_id, conversation_type, status, title, last_committed_sequence, message_count, created_at, updated_at) VALUES (?, ?, 'human', 'active', ?, 0, 0, ?, ?)").bind(conversationId, context.principalId, subject || "Live chat", now, now),
-      database.prepare("INSERT INTO support_conversation_participants (conversation_id, principal_id, participant_role, joined_at, left_at) VALUES (?, ?, 'customer', ?, NULL)").bind(conversationId, context.principalId, now),
-      database.prepare("INSERT INTO support_live_chat_requests (live_chat_id, conversation_id, customer_principal_id, status, requested_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?)").bind(liveChatId, conversationId, context.principalId, now, now),
-      database.prepare("INSERT INTO support_outbox (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at) VALUES (?, 'conversation', ?, 'live_chat.requested', ?, ?, 'pending', 0, ?, ?)").bind(eventId, conversationId, eventKey, payload, now, now),
-    ]);
-    if (result.some(item => !item.success)) throw new HttpError(503, "live_chat_create_failed", "Your live-chat request could not be saved.");
-    const routed = await routeWaitingLiveChat(database, liveChatId, new Date(now));
-    return jsonResponse({ data: { liveChatId, conversationId, status: routed.status, assignedAgentPrincipalId: routed.assignedAgentPrincipalId, requestedAt: now } }, { status: 201 });
+    const idempotencyKey = request.headers.get("idempotency-key") ?? "";
+    const created = await createLiveChatRequest(database, {
+      customerPrincipalId: context.principalId,
+      subject: subject || "Live chat",
+      idempotencyKey,
+    });
+    const routed = created.status === "waiting"
+      ? await routeWaitingLiveChat(database, created.liveChatId)
+      : { status: created.status, assignedAgentPrincipalId: created.assignedAgentPrincipalId };
+    return jsonResponse({ data: { ...created, status: routed.status, assignedAgentPrincipalId: routed.assignedAgentPrincipalId } }, { status: created.created ? 201 : 200 });
   }
 
   if (liveChatAgentCollection && request.method === "GET") {
