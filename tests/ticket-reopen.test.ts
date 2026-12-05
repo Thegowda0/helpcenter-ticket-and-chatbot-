@@ -3,6 +3,7 @@ import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { closeSupportTicket } from "../src/support/ticket-lifecycle";
 import { reopenSupportTicket } from "../src/support/ticket-reopen";
+import { appendSupportMessage } from "../src/support/messages";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("support ticket reopening", () => {
@@ -32,7 +33,13 @@ describe("support ticket reopening", () => {
     expect(Number((await database!.prepare("SELECT COUNT(*) AS total FROM support_conversation_participants WHERE conversation_id='conv-1' AND left_at IS NULL").first<{total:number}>())?.total)).toBe(2);
     expect(Number((await database!.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_id='ticket-1' AND action='ticket.reopened'").first<{total:number}>())?.total)).toBe(1);
     expect(await database!.prepare("SELECT event_type,payload_json FROM support_outbox WHERE event_key=?").bind("ticket.reopened:ticket-1:"+reopenedAt).first()).toMatchObject({event_type:"ticket.reopened"});
-    expect(at).toBeTruthy();
+    const reply = await appendSupportMessage(d1, {
+      conversationId:"conv-1", ticketId:"ticket-1", senderPrincipalId:"customer-1",
+      senderType:"customer", content:"Following up after reopening", clientMessageId:"reopened-reply-001",
+    });
+    expect(reply.duplicate).toBe(false);
+    expect(reply.ticketId).toBe("ticket-1");
+        expect(at).toBeTruthy();
   });
 
   it("does not allow an unrelated agent to reopen a closed ticket", async () => {

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { closeSupportTicket } from "../src/support/ticket-lifecycle";
+import { appendSupportMessage } from "../src/support/messages";
+import { assignSupportTicket } from "../src/support/operations";
 import { HttpError } from "../src/http/errors";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -40,4 +42,17 @@ describe("support ticket lifecycle", () => {
     expect((await database!.prepare("SELECT status FROM support_tickets WHERE ticket_id='ticket-1'").first<{status:string}>())?.status).toBe("active");
     expect(Number((await database!.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE event_type='ticket.closed'").first<{total:number}>())?.total)).toBe(0);
   });
+  it("rejects replies and reassignment after a ticket is closed", async () => {
+    const { d1, at } = await seed();
+    await closeSupportTicket(d1, { ticketId:"ticket-1", actorPrincipalId:"agent-1", canCloseAny:false }, new Date(at));
+    await expect(appendSupportMessage(d1, {
+      conversationId:"conv-1", ticketId:"ticket-1", senderPrincipalId:"customer-1",
+      senderType:"customer", content:"A late reply", clientMessageId:"closed-reply-001",
+    })).rejects.toMatchObject({status:409,code:"conversation_not_writable"});
+    await expect(assignSupportTicket(d1, {
+      ticketId:"ticket-1", agentPrincipalId:"agent-1", actorPrincipalId:"agent-1", assignmentType:"manual",
+    })).rejects.toMatchObject({status:409,code:"ticket_not_assignable"});
+    expect(Number((await database!.prepare("SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id='conv-1'").first<{total:number}>())?.total)).toBe(0);
+  });
+
 });
