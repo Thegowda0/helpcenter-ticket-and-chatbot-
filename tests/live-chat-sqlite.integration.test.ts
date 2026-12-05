@@ -265,7 +265,7 @@ describe("live-chat decline and rerouting against SQLite", () => {
     const restoredCustomerChat = await getCustomerCurrentLiveChat(d1, "customer-cancelled");
     expect(restoredCustomerChat).toMatchObject({
       liveChatId: "chat-capacity-wait",
-      status: "ended",
+      status: "expired",
       endedAt: at,
       assignedAgentPrincipalId: null,
     });
