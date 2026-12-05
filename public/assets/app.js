@@ -193,12 +193,21 @@
       if(state.liveChat){
         const list=$("liveChatMessages");
         const wasNearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<80;
-        const page=await api("/v1/conversations/"+encodeURIComponent(state.liveChat.conversationId)+"/messages?after="+state.liveAfterSequence+"&limit=100");
-        const known=new Set(state.liveMessages.map(m=>m.messageId));
-        const incoming=(page.messages||[]).filter(m=>!known.has(m.messageId));
-        if(incoming.length){state.liveMessages.push(...incoming);added=true;}
-        if(page.nextAfterSequence!==null&&page.nextAfterSequence!==undefined){
-          state.liveAfterSequence=Math.max(state.liveAfterSequence,Number(page.nextAfterSequence)||0);
+        // Drain several committed-sequence pages during restoration so a long
+        // conversation is not shown as incomplete for multiple polling cycles.
+        // The bound keeps one refresh from monopolizing the customer's browser.
+        for(let pageNumber=0;pageNumber<10;pageNumber++){
+          const conversationId=state.liveChat.conversationId;
+          const page=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after="+state.liveAfterSequence+"&limit=100");
+          if(state.liveChat?.conversationId!==conversationId)break;
+          const known=new Set(state.liveMessages.map(m=>m.messageId));
+          const incoming=(page.messages||[]).filter(m=>!known.has(m.messageId));
+          if(incoming.length){state.liveMessages.push(...incoming);added=true;}
+          if(page.nextAfterSequence!==null&&page.nextAfterSequence!==undefined){
+            const nextSequence=Number(page.nextAfterSequence)||0;
+            if(nextSequence>state.liveAfterSequence)state.liveAfterSequence=nextSequence;
+          }
+          if(!page.hasMore||!incoming.length)break;
         }
         renderLiveChat(added&&wasNearBottom);
       }else{
