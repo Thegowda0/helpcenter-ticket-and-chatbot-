@@ -3,10 +3,12 @@ import { HttpError } from "../http/errors";
 const CUSTOMER_VISIBLE_EVENTS = ["message.created","ticket.closed","ticket.reopened","ticket.archived"] as const;
 
 export async function listCustomerNotifications(database:D1Database,principalId:string,limit=30,cursor?:string){
- const cursorParts=cursor?.split("~")??[];
- const beforeCreatedAt=cursorParts.length===2?decodeURIComponent(cursorParts[0]):null;
- const beforeEventId=cursorParts.length===2?decodeURIComponent(cursorParts[1]):null;
- if(cursor && (!beforeCreatedAt || !beforeEventId || !Number.isFinite(Date.parse(beforeCreatedAt))))throw new HttpError(400,"invalid_notification_cursor","The notification cursor is invalid.");
+ let beforeCreatedAt:string|null=null,beforeEventId:string|null=null;
+ if(cursor){
+  try{const cursorParts=cursor.split("~");if(cursorParts.length!==2)throw new Error("invalid");beforeCreatedAt=decodeURIComponent(cursorParts[0]);beforeEventId=decodeURIComponent(cursorParts[1]);}
+  catch{throw new HttpError(400,"invalid_notification_cursor","The notification cursor is invalid.");}
+  if(!beforeCreatedAt||!beforeEventId||!Number.isFinite(Date.parse(beforeCreatedAt)))throw new HttpError(400,"invalid_notification_cursor","The notification cursor is invalid.");
+ }
  const bounded=Math.max(1,Math.min(50,Math.trunc(limit)||30));
  const placeholders=CUSTOMER_VISIBLE_EVENTS.map(()=>"?").join(",");
  const rows=await database.prepare(`SELECT o.event_id AS eventId,o.event_type AS eventType,o.created_at AS createdAt,t.ticket_id AS ticketId,t.ticket_number AS ticketNumber,t.subject AS subject,m.sender_principal_id AS senderPrincipalId,m.content AS messageContent,CASE WHEN r.event_id IS NULL THEN 0 ELSE 1 END AS isRead FROM support_outbox_deliveries d JOIN support_outbox o ON o.event_id=d.event_id JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id')) LEFT JOIN support_messages m ON m.message_id=json_extract(o.payload_json,'$.message_id') LEFT JOIN support_notification_reads r ON r.event_id=o.event_id AND r.principal_id=d.principal_id WHERE d.principal_id=? AND t.customer_principal_id=? AND o.event_type IN (${placeholders}) AND (o.event_type<>'message.created' OR (m.message_id IS NOT NULL AND m.visibility='public' AND m.sender_principal_id<>?)) AND (? IS NULL OR o.created_at < ? OR (o.created_at = ? AND o.event_id < ?)) ORDER BY o.created_at DESC,o.event_id DESC LIMIT ?`).bind(principalId,principalId,...CUSTOMER_VISIBLE_EVENTS,principalId,beforeCreatedAt,beforeCreatedAt,beforeCreatedAt,beforeEventId,bounded+1).all<any>();

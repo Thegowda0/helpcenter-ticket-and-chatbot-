@@ -27,10 +27,12 @@ function eventCopy(eventType:string){
 }
 
 export async function listStaffNotifications(database:D1Database,principalId:string,limit=30,cursor?:string){
- const cursorParts=cursor?.split("~")??[];
- const beforeCreatedAt=cursorParts.length===2?decodeURIComponent(cursorParts[0]):null;
- const beforeEventId=cursorParts.length===2?decodeURIComponent(cursorParts[1]):null;
- if(cursor && (!beforeCreatedAt || !beforeEventId || !Number.isFinite(Date.parse(beforeCreatedAt))))throw new HttpError(400,"invalid_notification_cursor","The notification cursor is invalid.");
+ let beforeCreatedAt:string|null=null,beforeEventId:string|null=null;
+ if(cursor){
+  try{const cursorParts=cursor.split("~");if(cursorParts.length!==2)throw new Error("invalid");beforeCreatedAt=decodeURIComponent(cursorParts[0]);beforeEventId=decodeURIComponent(cursorParts[1]);}
+  catch{throw new HttpError(400,"invalid_notification_cursor","The notification cursor is invalid.");}
+  if(!beforeCreatedAt||!beforeEventId||!Number.isFinite(Date.parse(beforeCreatedAt)))throw new HttpError(400,"invalid_notification_cursor","The notification cursor is invalid.");
+ }
  const bounded=Math.max(1,Math.min(50,Math.trunc(limit)||30));
  const placeholders=STAFF_EVENTS.map(()=>"?").join(",");
  const rows=await database.prepare(`SELECT o.event_id AS eventId,o.event_type AS eventType,o.created_at AS createdAt,

@@ -17,6 +17,9 @@ describe("staff notification inbox",()=>{
   const listed=await listStaffNotifications(db,"agent-a");
   expect(listed.unreadCount).toBe(2);
   expect(listed.items).toHaveLength(2);
+  const firstPage=await listStaffNotifications(db,"agent-a",1);expect(firstPage.items).toHaveLength(1);expect(firstPage.nextCursor).toBeTruthy();
+  const secondPage=await listStaffNotifications(db,"agent-a",1,firstPage.nextCursor!);expect(secondPage.items).toHaveLength(1);expect(secondPage.items[0].eventId).not.toBe(firstPage.items[0].eventId);expect(secondPage.nextCursor).toBeNull();
+  await expect(listStaffNotifications(db,"agent-a",1,"bad%xx~id")).rejects.toMatchObject({status:400});
   expect(listed.items.find(item=>item.eventId==="event-assigned")).toMatchObject({ticketId:"ticket",ticketNumber:"T-42",title:"Ticket assignment updated",isRead:false,url:"/agent.html?ticket=ticket"});
   await markStaffNotificationRead(db,"agent-a","event-message",new Date(at));
   expect((await listStaffNotifications(db,"agent-a")).unreadCount).toBe(1);

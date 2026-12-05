@@ -19,7 +19,9 @@ describe("customer notifications",()=>{
   await sqlite.prepare("INSERT INTO support_messages (message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('msg2','conv','ticket','agent','agent','public','message','Second update',2,2,?)").bind(at).run();
   await sqlite.prepare("INSERT INTO support_outbox (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('evt2','ticket','ticket','message.created','evt-key-2',?, 'delivered',0,?,?)").bind(JSON.stringify({message_id:"msg2"}),at,at).run();
   await sqlite.prepare("INSERT INTO support_outbox_deliveries (event_id,principal_id,status,attempts,available_at,delivered_at) VALUES ('evt2','cust','delivered',1,?,?)").bind(at,at).run();
-  const limited=await listCustomerNotifications(db,"cust",1);expect(limited.items).toHaveLength(1);expect(limited.unreadCount).toBe(2);
+  const limited=await listCustomerNotifications(db,"cust",1);expect(limited.items).toHaveLength(1);expect(limited.unreadCount).toBe(2);expect(limited.nextCursor).toBeTruthy();
+  const older=await listCustomerNotifications(db,"cust",1,limited.nextCursor!);expect(older.items).toHaveLength(1);expect(older.items[0].eventId).not.toBe(limited.items[0].eventId);expect(older.nextCursor).toBeNull();
+  await expect(listCustomerNotifications(db,"cust",1,"%E0%A4%A~bad")).rejects.toMatchObject({status:400});
   await markCustomerNotificationRead(db,"cust","evt",new Date(at));expect((await listCustomerNotifications(db,"cust")).unreadCount).toBe(1);
   await expect(markCustomerNotificationRead(db,"other","evt",new Date(at))).rejects.toMatchObject({status:404});
   // Customer read actions must be limited to customer-visible notification events.
