@@ -28,7 +28,7 @@ export function scanWithClamd(bytes, { host = process.env.CLAMD_HOST ?? "clamav"
       response += chunk.toString("utf8");
       if (response.length > 4096) return finish(new Error("clamd_invalid_response"));
       if (response.includes("\0")) {
-        const verdict = response.trim();
+        const verdict = response.slice(0, response.indexOf("\0")).trim();
         if (verdict.endsWith("OK")) finish(null, "clean");
         else if (verdict.includes(" FOUND")) finish(null, "rejected");
         else finish(new Error("clamd_scan_error"));
@@ -63,7 +63,7 @@ export function pingClamd({ host = process.env.CLAMD_HOST ?? "clamav", port = Nu
     socket.on("error", (error) => finish(error));
     socket.on("data", (chunk) => {
       response += chunk.toString("utf8");
-      if (response.includes("\0")) finish(response.trim() === "PONG" ? null : new Error("clamd_ping_failed"), response.trim() === "PONG");
+      if (response.includes("\0")) {\n        const pong = response.slice(0, response.indexOf("\0")).trim();\n        finish(pong === "PONG" ? null : new Error("clamd_ping_failed"), pong === "PONG");\n      }
     });
     socket.on("connect", () => socket.write("zPING\0"));
   });
