@@ -33,7 +33,7 @@ export async function uploadSupportAttachment(env:Env,input:{database:D1Database
  VALUES (?,?,?,?,'r2',?,?,?,?,?,'clean','staged',?,?)`).bind(attachmentId,input.conversationId,input.ticketId,input.principalId,objectKey,fileName,type.mime,bytes.byteLength,digest,expiresAt,createdAt).run();
  if(!inserted.success||inserted.meta.changes!==1)throw new HttpError(503,"attachment_record_failed","The attachment could not be registered.");
  try{
-  await env.SUPPORT_ATTACHMENTS.put(objectKey,bytes,{httpMetadata:{contentType:type.mime,contentDisposition:"attachment; filename=\\""+fileName.replace(/["\\]/g,"_")+"\\""},customMetadata:{attachmentId,uploadedBy:input.principalId}});
+  await env.SUPPORT_ATTACHMENTS.put(objectKey,bytes,{httpMetadata:{contentType:type.mime,contentDisposition:'attachment; filename="' + fileName.replace(/["\\]/g,"_") + '"'},customMetadata:{attachmentId,uploadedBy:input.principalId}});
  }catch{
   await input.database.prepare("UPDATE support_attachments SET status='orphaned',scan_status='error' WHERE attachment_id=? AND status='staged'").bind(attachmentId).run();
   throw new HttpError(503,"attachment_upload_failed","The file could not be stored. Please retry.");
@@ -50,7 +50,7 @@ export async function readSupportAttachment(env:Env,database:D1Database,attachme
  const safeName=row.fileName.replace(/["\\\r\n]/g,"_");
  return new Response(object.body,{headers:{
   "Content-Type":"application/octet-stream",
-  "Content-Disposition":"attachment; filename=\\""+safeName+"\\"",
+  "Content-Disposition": 'attachment; filename="' + safeName + '"',
   "Content-Length":String(row.byteSize),
   "Cache-Control":"private, no-store",
   "X-Content-Type-Options":"nosniff"
