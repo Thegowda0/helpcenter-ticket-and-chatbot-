@@ -665,4 +665,17 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_outbox_notification_feed ON support_outbox (event_type,created_at DESC,event_id DESC)"
     ]
   }
+  ,
+  {
+    id: "0027_attachment_scan_leases",
+    statements: [
+      `CREATE TABLE support_attachment_scan_leases (
+        attachment_id TEXT PRIMARY KEY NOT NULL REFERENCES support_attachments(attachment_id) ON DELETE RESTRICT,
+        lease_token TEXT NOT NULL,
+        lease_expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_attachment_scan_lease_expiry ON support_attachment_scan_leases (lease_expires_at)"
+    ]
+  }
 ];

@@ -33,6 +33,7 @@ describe("support domain migration", () => {
       "0024_web_push_subscriptions",
       "0025_web_push_delivery_leases",
       "0026_notification_inbox_indexes",
+      "0027_attachment_scan_leases",
     ]);
     expect(support).toBeDefined();
   });
@@ -162,5 +163,17 @@ describe("staff invitation migration", () => {
     expect(sql).toContain("accepted_at INTEGER");
     expect(sql).toContain("revoked_at INTEGER");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+describe("attachment scan lease migration", () => {
+  it("adds a unique per-attachment lease with expiry for cross-isolate scan claims", () => {
+    const migration = migrations.find((item) => item.id === "0027_attachment_scan_leases");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migrationSql).toContain("attachment_id TEXT PRIMARY KEY");
+    expect(migrationSql).toContain("lease_token TEXT NOT NULL");
+    expect(migrationSql).toContain("lease_expires_at TEXT NOT NULL");
+    expect(migrationSql).toContain("idx_support_attachment_scan_lease_expiry");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
