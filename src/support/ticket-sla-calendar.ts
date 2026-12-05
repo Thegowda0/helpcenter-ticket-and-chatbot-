@@ -12,34 +12,17 @@ export const DEFAULT_SUPPORT_BUSINESS_HOURS: SupportBusinessHours = {
   enabled: false, timezone: "UTC", weekdays: [1,2,3,4,5],
   startTime: "09:00", endTime: "17:00", holidays: [],
 };
-function validTime(value: string): boolean { return /^([01]\d|2[0-3]):[0-5]\d$/.test(value); }
-function parseLocalParts(date: Date, timezone: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone, year:"numeric", month:"2-digit", day:"2-digit",
-    hour:"2-digit", minute:"2-digit", second:"2-digit", hourCycle:"h23",
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map(part=>[part.type,part.value]));
-  return {year:Number(values.year),month:Number(values.month),day:Number(values.day),
-    hour:Number(values.hour),minute:Number(values.minute),second:Number(values.second)};
-}
-function localWallTimeToUtc(year:number,month:number,day:number,hour:number,minute:number,timezone:string):number {
-  const desired=Date.UTC(year,month-1,day,hour,minute,0);
-  let guess=desired;
-  for(let i=0;i<4;i++){
-    const p=parseLocalParts(new Date(guess),timezone);
-    const represented=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);
-    const delta=desired-represented;
-    if(delta===0)break;
-    guess+=delta;
-  }
-  return guess;
+function validTime(value: string): boolean {
+  if (typeof value !== "string" || !/^\d{2}:\d{2}$/.test(value)) return false;
+  const [hour, minute] = value.split(":").map(Number);
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
 }
 export function validateSupportBusinessHours(input: SupportBusinessHours): SupportBusinessHours {
   if(!input||typeof input.enabled!=="boolean"||typeof input.timezone!=="string"||input.timezone.length>80||
      !validTime(input.startTime)||!validTime(input.endTime)||input.startTime>=input.endTime||
      !Array.isArray(input.weekdays)||input.weekdays.length<1||input.weekdays.length>7||
      input.weekdays.some(day=>!Number.isInteger(day)||day<0||day>6)||new Set(input.weekdays).size!==input.weekdays.length||
-     !Array.isArray(input.holidays)||input.holidays.length>366||input.holidays.some(day=>typeof day!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(day))){
+     !Array.isArray(input.holidays)||input.holidays.length>366||input.holidays.some(day=>typeof day!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||new Date(day+"T00:00:00.000Z").toISOString().slice(0,10)!==day)){
     throw new HttpError(400,"invalid_business_hours","Business hours configuration is invalid.");
   }
   try { new Intl.DateTimeFormat("en-US",{timeZone:input.timezone}).format(new Date()); }

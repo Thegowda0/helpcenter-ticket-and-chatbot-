@@ -2,8 +2,8 @@ import { HttpError } from "../http/errors";
 import { DEFAULT_SUPPORT_BUSINESS_HOURS, validateSupportBusinessHours, type SupportBusinessHours } from "./ticket-sla-calendar";
 
 export async function getSupportBusinessHours(database:D1Database):Promise<SupportBusinessHours>{
- const row=await database.prepare("SELECT enabled,timezone,weekdays_json AS weekdaysJson,start_time AS startTime,end_time AS endTime,holidays_json AS holidaysJson FROM support_sla_business_hours WHERE singleton_id=1").first<{enabled:number;timezone:string;weekdaysJson:string;startTime:string;endTime:string;holidaysJson:string}>();
- if(!row)throw new HttpError(503,"business_hours_unavailable","Business hours configuration could not be loaded.");
+ let row;\n try { row=await database.prepare("SELECT enabled,timezone,weekdays_json AS weekdaysJson,start_time AS startTime,end_time AS endTime,holidays_json AS holidaysJson FROM support_sla_business_hours WHERE singleton_id=1").first<{enabled:number;timezone:string;weekdaysJson:string;startTime:string;endTime:string;holidaysJson:string}>(); }\n catch(error) { if(error instanceof Error && error.message.includes("no such table")) return {...DEFAULT_SUPPORT_BUSINESS_HOURS}; throw error; }
+ if(!row)return {...DEFAULT_SUPPORT_BUSINESS_HOURS};
  try{return validateSupportBusinessHours({enabled:row.enabled===1,timezone:row.timezone,weekdays:JSON.parse(row.weekdaysJson),startTime:row.startTime,endTime:row.endTime,holidays:JSON.parse(row.holidaysJson)});}
  catch(error){if(error instanceof HttpError)throw error;throw new HttpError(503,"business_hours_corrupt","Stored business hours configuration is invalid.");}
 }
