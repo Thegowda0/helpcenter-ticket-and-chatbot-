@@ -63,7 +63,10 @@ export function pingClamd({ host = process.env.CLAMD_HOST ?? "clamav", port = Nu
     socket.on("error", (error) => finish(error));
     socket.on("data", (chunk) => {
       response += chunk.toString("utf8");
-      if (response.includes("\0")) {\n        const pong = response.slice(0, response.indexOf("\0")).trim();\n        finish(pong === "PONG" ? null : new Error("clamd_ping_failed"), pong === "PONG");\n      }
+      if (response.includes("\0")) {
+        const pong = response.slice(0, response.indexOf("\0")).trim();
+        finish(pong === "PONG" ? null : new Error("clamd_ping_failed"), pong === "PONG");
+      }
     });
     socket.on("connect", () => socket.write("zPING\0"));
   });
