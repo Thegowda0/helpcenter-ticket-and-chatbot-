@@ -23,9 +23,13 @@ describe("AI to live-agent escalation", () => {
     const source = await database.prepare("SELECT status FROM support_conversations WHERE conversation_id=?").bind(ai.conversationId).first<{status:string}>();
     const job = await database.prepare("SELECT status,last_error_code,lease_token FROM support_ai_response_jobs WHERE conversation_id=?").bind(ai.conversationId).first<{status:string;last_error_code:string;lease_token:string|null}>();
     const link = await database.prepare("SELECT origin_ai_conversation_id FROM support_live_chat_requests WHERE live_chat_id=?").bind(chat.liveChatId).first<{origin_ai_conversation_id:string}>();
+    const summary = await database.prepare("SELECT message_kind,visibility,content FROM support_messages WHERE conversation_id=? AND message_kind='handoff_summary'").bind(chat.conversationId).first<{message_kind:string;visibility:string;content:string}>();
     expect(source?.status).toBe("converted");
     expect(job).toEqual({status:"blocked",last_error_code:"conversation_escalated",lease_token:null});
     expect(link?.origin_ai_conversation_id).toBe(ai.conversationId);
+    expect(summary?.message_kind).toBe("handoff_summary");
+    expect(summary?.visibility).toBe("internal");
+    expect(summary?.content).toContain("Original customer concern: Need a person");
     const retry = await createLiveChatRequest(db,input,new Date(at));
     expect(retry).toMatchObject({liveChatId:chat.liveChatId,created:false});
     await expect(createLiveChatRequest(db,{...input,idempotencyKey:"ai-live-escalate-request-002"},new Date(at)))
