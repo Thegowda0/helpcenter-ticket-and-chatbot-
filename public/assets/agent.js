@@ -535,4 +535,6 @@ setInterval(refreshVisibleWorkspace, 15000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshVisibleWorkspace();
 });
+window.addEventListener("online", () => { if (!document.hidden) refreshVisibleWorkspace(); });
+window.addEventListener("pageshow", () => { if (!document.hidden) refreshVisibleWorkspace(); });
 })();
