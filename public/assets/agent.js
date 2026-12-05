@@ -43,7 +43,7 @@ async function loadChats(){
 }
 async function openChat(id){
   const requestId=++state.chatDetailRequestId;
-  $("assignTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;
+  $("assignTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}
@@ -226,6 +226,42 @@ function drawTransferHistory(items){
     '<article><span>'+esc(item.previousAgentName||"Previous agent")+' → '+esc(item.assignedAgentName||"Receiving agent")+'</span><small>Transferred by '+esc(item.actorName||"Support staff")+' · '+esc(date(item.createdAt))+'</small></article>'
   ).join(""):"";
 }
+function openRetentionDialog(){
+  if(!state.ticket)return;
+  const held=!!state.ticket.retentionHoldAt;
+  $("retentionTitle").textContent=held?"Release retention hold":"Place retention hold";
+  $("retentionDescription").textContent=held
+    ?"Releasing the hold removes this preservation restriction. The action remains in the audit trail."
+    :"Preserve this ticket from future deletion or purge workflows. A reason is required.";
+  $("retentionReason").value="";
+  $("retentionReason").hidden=held;
+  $("confirmRetention").textContent=held?"Release hold":"Place hold";
+  $("retentionDialog").hidden=false;
+}
+function closeRetentionDialog(){$("retentionDialog").hidden=true;}
+async function confirmRetentionHold(){
+  if(!state.selected||!state.ticket)return;
+  const onHold=!state.ticket.retentionHoldAt;
+  const reason=$("retentionReason").value.trim();
+  if(onHold&&reason.length<8){toast("Please provide a reason of at least 8 characters.");return;}
+  const button=$("confirmRetention");button.disabled=true;
+  try{
+    const result=await api("/v1/tickets/"+encodeURIComponent(state.selected)+"/retention-hold",{
+      method:"POST",body:JSON.stringify({onHold,reason:onHold?reason:undefined})
+    });
+    state.ticket.retentionHoldAt=result.holdAt;
+    state.ticket.retentionHoldReason=result.reason;
+    closeRetentionDialog();
+    toast(onHold?"Retention hold placed":"Retention hold released");
+    await open(state.selected);
+  }catch(error){toast(error.message);}
+  finally{button.disabled=false;}
+}
+$("retentionHold").addEventListener("click",openRetentionDialog);
+$("closeRetention").addEventListener("click",closeRetentionDialog);
+$("cancelRetention").addEventListener("click",closeRetentionDialog);
+$("confirmRetention").addEventListener("click",confirmRetentionHold);
+
 async function open(id){
   const requestId=++state.detailRequestId;
   $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
@@ -239,11 +275,13 @@ async function open(id){
     $("detailType").textContent="SUPPORT TICKET";$("transferChat").hidden=true;
     $("closeTicket").hidden=["closed","archived","converted"].includes(t.status);
     $("archiveTicket").hidden=t.status!=="closed"||!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
+    const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");$("retentionHold").hidden=!elevated;$("retentionHold").textContent=t.retentionHoldAt?"Release retention hold":"Place retention hold";$("retentionHold").title=t.retentionHoldAt?"Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded"):"Preserve this ticket from future purge workflows";
     $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
     $("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;
     $("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);
     $("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("assignee").textContent=t.assignedAgentName||"Unassigned";
     $("firstDue").textContent=date(t.firstResponseDueAt);$("resolveDue").textContent=date(t.resolutionDueAt);
+    if(t.retentionHoldAt){$("status").textContent=label(t.status)+" · RETENTION HOLD";$("status").title="Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded");}else{$("status").title="";}
     $("concern").hidden=!t.initialConcern;$("concern").textContent=t.initialConcern||"";
     if(!t.humanConversationId){state.messages=[];$("messages").textContent="No human conversation is linked to this ticket.";$("composer").hidden=true;return;}
     const p=await api("/v1/conversations/"+encodeURIComponent(t.humanConversationId)+"/messages?after=0&limit=100");
