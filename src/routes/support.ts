@@ -35,6 +35,7 @@ import { getAiResponseJobSummary, retryAiResponseJobManually } from "../support/
 import { listCustomerNotifications, markCustomerNotificationRead, markAllCustomerNotificationsRead } from "../support/customer-notifications";
 import { listStaffNotifications, markStaffNotificationRead, markAllStaffNotificationsRead } from "../support/staff-notifications";
 import { uploadSupportAttachment, readSupportAttachment } from "../support/attachments";
+import { getSupportAttachmentScanSummary, rescanSupportAttachment } from "../support/attachment-scan-admin";
 import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
@@ -277,6 +278,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
+  const attachmentScanMetrics = url.pathname === "/v1/admin/attachment-scans";
+  const attachmentRescanMatch = /^\/v1\/admin\/attachments\/([A-Za-z0-9._:-]{1,128})\/rescan$/.exec(url.pathname);
   const webPushRetryMatch = /^\/v1\/admin\/web-push-deliveries\/([A-Za-z0-9._:-]{1,128})\/([A-Za-z0-9._:-]{1,128})\/retry$/.exec(url.pathname);
   const aiJobRetryMatch = /^\/v1\/admin\/ai-response-jobs\/([A-Za-z0-9._:-]{1,128})\/retry$/.exec(url.pathname);
   const aiJobMetrics = url.pathname === "/v1/admin/ai-response-jobs";
@@ -286,7 +289,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -464,6 +467,22 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (adminAgentPresence && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     return jsonResponse({ data: { items: await listSupervisorAgentPresence(database) } });
+  }
+
+  if (attachmentScanMetrics && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const rawLimit = url.searchParams.get("limit");
+    const limit = rawLimit === null ? 25 : Number(rawLimit);
+    return jsonResponse({ data: await getSupportAttachmentScanSummary(database, new Date(), limit) }, {
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
+  if (attachmentRescanMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: await rescanSupportAttachment(database, {
+      attachmentId: attachmentRescanMatch[1], actorPrincipalId: context.principalId,
+    }) }, { status: 202, headers: { "Cache-Control": "no-store" } });
   }
 
   if (outboxMetrics && request.method === "GET") {

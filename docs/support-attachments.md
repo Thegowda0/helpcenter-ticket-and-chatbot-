@@ -38,3 +38,7 @@ The D1 migration registry includes `0027_attachment_scan_leases`; apply it to st
 ## Scanner retry control
 
 Transient storage, scanner and gateway failures keep the attachment quarantined and record a sanitized error code. The API Worker schedules retries with exponential backoff starting at 30 seconds, doubling per failed attempt and capped at 30 minutes. Successful scans clear the retry timestamp and last error. The scan-attempt count is retained for operational diagnostics; retry scheduling does not make a pending or rejected attachment downloadable.
+
+## Attachment scan operations API
+
+Supervisor and administrator sessions can read `GET /v1/admin/attachment-scans?limit=25` for aggregate queue counts, oldest pending time and recent retry diagnostics. They can request `POST /v1/admin/attachments/{attachmentId}/rescan` for a failed or rejected file. The rescan action is audited and resets it to pending; it does not override the scanner verdict or enable downloads. An attachment already being scanned or already queued cannot be redundantly requeued.
