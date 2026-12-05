@@ -30,7 +30,7 @@ export async function uploadSupportAttachment(env:Env,input:{database:D1Database
  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
  const inserted=await input.database.prepare(`INSERT INTO support_attachments
  (attachment_id,conversation_id,ticket_id,uploaded_by_principal_id,storage_provider,object_key,original_filename,content_type,byte_size,sha256_hex,scan_status,status,expires_at,created_at)
- VALUES (?,?,?,?,'r2',?,?,?,?,?,'clean','staged',?,?)`).bind(attachmentId,input.conversationId,input.ticketId,input.principalId,objectKey,fileName,type.mime,bytes.byteLength,digest,expiresAt,createdAt).run();
+ VALUES (?,?,?,?,'r2',?,?,?,?,?,'pending','staged',?,?)`).bind(attachmentId,input.conversationId,input.ticketId,input.principalId,objectKey,fileName,type.mime,bytes.byteLength,digest,expiresAt,createdAt).run();
  if(!inserted.success||inserted.meta.changes!==1)throw new HttpError(503,"attachment_record_failed","The attachment could not be registered.");
  try{
   await env.SUPPORT_ATTACHMENTS.put(objectKey,bytes,{httpMetadata:{contentType:type.mime,contentDisposition:'attachment; filename="' + fileName.replace(/["\\]/g,"_") + '"'},customMetadata:{attachmentId,uploadedBy:input.principalId}});
