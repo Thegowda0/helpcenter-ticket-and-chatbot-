@@ -50,7 +50,7 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
 }
 export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,recipients:Recipient[],now:string){
  const ids=[...new Set(recipients.map(r=>r.principal_id))];if(!ids.length)return;
- const eventTypes=["message.created","ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","ticket.sla_escalated","ticket.sla_escalation_level"];
+ const eventTypes=["message.created","ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired","ticket.sla_escalated","ticket.sla_escalation_level"];
  const result=await db.prepare(`INSERT OR IGNORE INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at)
  SELECT ?,subscription_id,principal_id,'pending',0,? FROM support_push_subscriptions
  WHERE revoked_at IS NULL AND (expiration_time IS NULL OR expiration_time>?) AND principal_id IN (${ids.map(()=>"?").join(",")})

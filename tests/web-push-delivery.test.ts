@@ -119,4 +119,18 @@ describe("encrypted Web Push delivery",()=>{
  });
 
 
+ it.each(["live_chat.declined","live_chat.expired"])("queues browser push for %s lifecycle events",async(eventType)=>{
+  const { enqueueWebPushDeliveries } = await import("../src/support/web-push-delivery");
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z",key="A".repeat(87),auth="B".repeat(22);
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('agent','agent','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('sub','agent','https://push.example.test/agent',?,?,?,?)").bind(key,auth,at,at).run();
+  await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('lifecycle-evt','conversation','conv',?,'lifecycle-evt','{}','pending',0,?,?)").bind(eventType,at,at).run();
+  await enqueueWebPushDeliveries(db,"lifecycle-evt",[{principal_id:"agent"}],at);
+  const queued=await sqlite.prepare("SELECT principal_id FROM support_web_push_deliveries WHERE event_id='lifecycle-evt'").all<{principal_id:string}>();
+  expect(queued.results.map(row=>row.principal_id)).toEqual(["agent"]);
+  sqlite.close();
+ });
+
+
 });
