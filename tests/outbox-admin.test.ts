@@ -15,7 +15,7 @@ function fakeDatabase() {
           if (sql.includes("MIN(available_at)")) return { oldestPendingAt: "2026-12-05T09:00:00.000Z" };
           if (sql.includes("MIN(created_at)")) return { oldestPendingAt: "2026-12-05T10:00:00.000Z" };
           if (sql.includes("FROM support_web_push_deliveries")) return { pending: 4, delivered: 9, dead: 2, leased: 1, ready: 3, attempts: 17 };
-          if (sql.includes("FROM support_push_subscriptions")) return { active: 5, revoked: 2, repeatedFailures: 1 };
+          if (sql.includes("FROM support_push_subscriptions")) return { active: 5, revoked: 2, expired: 1, repeatedFailures: 1 };
           if (sql.includes("FROM support_outbox_deliveries")) return { pending: 2, delivered: 7, dead: 1, attempts: 13 };
           if (sql.includes("FROM support_outbox WHERE event_id")) return { status: "dead" };
           return { pending: 3, processing: 1, delivered: 7, dead: 1, total: 12 };

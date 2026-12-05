@@ -27,10 +27,11 @@ export async function getOutboxOperationsSummary(database: D1Database) {
       FROM support_web_push_deliveries`).bind(now, now).first<Record<string, number>>(),
     database.prepare("SELECT MIN(available_at) AS oldestPendingAt FROM support_web_push_deliveries WHERE status = 'pending'").first<{ oldestPendingAt: string | null }>(),
     database.prepare(`SELECT
-      SUM(CASE WHEN revoked_at IS NULL THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN revoked_at IS NULL AND (expiration_time IS NULL OR expiration_time > ?) THEN 1 ELSE 0 END) AS active,
       SUM(CASE WHEN revoked_at IS NOT NULL THEN 1 ELSE 0 END) AS revoked,
+      SUM(CASE WHEN revoked_at IS NULL AND expiration_time IS NOT NULL AND expiration_time <= ? THEN 1 ELSE 0 END) AS expired,
       SUM(CASE WHEN revoked_at IS NULL AND failure_count >= 3 THEN 1 ELSE 0 END) AS repeatedFailures
-      FROM support_push_subscriptions`).first<Record<string, number>>(),
+      FROM support_push_subscriptions`).bind(String(Date.parse(now)),String(Date.parse(now))).first<Record<string, number>>(),
     database.prepare(`SELECT o.event_id AS eventId, o.event_type AS eventType,
       o.aggregate_type AS aggregateType, o.aggregate_id AS aggregateId,
       o.attempts, o.last_error AS lastError, o.created_at AS createdAt,
