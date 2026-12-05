@@ -53,18 +53,18 @@ async function notify(event){
  const candidates=candidateSets.get(id)||new Map();
  candidates.set(tabId,!document.hidden&&document.hasFocus());
  candidateSets.set(id,candidates);
- const result=new Promise(resolve=>{
-  pendingNotifications.set(id,result);
-  channel.postMessage({type:"candidate",id,tabId,focused:!document.hidden&&document.hasFocus()});
-  setTimeout(async()=>{
-   const winner=[...candidates.entries()].sort((a,b)=>Number(b[1])-Number(a[1])||a[0].localeCompare(b[0]))[0];
-   const handled=Boolean(winner&&winner[0]===tabId&&await deliver(event,id));
-   if(handled){markSeen(id);channel.postMessage({type:"done",id});}
-   candidateSets.delete(id);
-   pendingNotifications.delete(id);
-   resolve(handled);
-  },120);
- });
+ let resolveResult;
+ const result=new Promise(resolve=>{resolveResult=resolve;});
+ pendingNotifications.set(id,result);
+ channel.postMessage({type:"candidate",id,tabId,focused:!document.hidden&&document.hasFocus()});
+ setTimeout(async()=>{
+  const winner=[...candidates.entries()].sort((a,b)=>Number(b[1])-Number(a[1])||a[0].localeCompare(b[0]))[0];
+  const handled=Boolean(winner&&winner[0]===tabId&&await deliver(event,id));
+  if(handled){markSeen(id);channel.postMessage({type:"done",id});}
+  candidateSets.delete(id);
+  pendingNotifications.delete(id);
+  resolveResult(handled);
+ },120);
  return result;
 }
 function decodeKey(value){const padded=value+"=".repeat((4-value.length%4)%4),raw=atob(padded.replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
