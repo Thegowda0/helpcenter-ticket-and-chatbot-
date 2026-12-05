@@ -126,6 +126,17 @@
     }catch(error){toast(error.message);}finally{state.sending=false;$("sendButton").disabled=false;}
   });
   if(!token){$("authNotice").hidden=false;return;}
+  const realtime = window.HCRealtime?.connect({
+    sessionToken: token,
+    principalId: bootstrap.principalId,
+    onEvent: () => {
+      if (!document.hidden) {
+        refreshLiveChat().catch(() => {});
+        if (state.ticket?.humanConversationId) refreshMessages().catch(() => {});
+      }
+    }
+  });
+  window.addEventListener("pagehide", () => realtime?.close(), { once: true });
   $("authNotice").hidden=true;$("portal").hidden=false;
   $("liveChatPanel").hidden=false;
   loadTickets().then(async()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});});}).catch(error=>{

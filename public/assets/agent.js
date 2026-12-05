@@ -81,5 +81,42 @@ document.querySelectorAll("[data-chat-queue]").forEach(b=>b.addEventListener("cl
 $("search").addEventListener("input",e=>{state.search=e.target.value.trim();clearTimeout(timer);timer=setTimeout(()=>load(false).catch(x=>toast(x.message)),250);});
 $("internal").addEventListener("change",e=>$("mode").textContent=e.target.checked?"Internal note":"Public reply");
 $("composer").addEventListener("submit",async e=>{e.preventDefault();if(state.busy||!state.conversationId)return;const content=$("content").value.trim();if(!content)return;state.busy=true;$("send").disabled=true;try{await api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({content:content,messageKind:$("internal").checked?"internal_note":"message"})});$("content").value="";const p=await api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100");state.messages=p.messages||[];drawMessages();if(state.mode==="tickets")await load(false);else await loadChats();toast("Message saved");}catch(x){toast(x.message);}finally{state.busy=false;$("send").disabled=false;}});
-if(!token){$("auth").hidden=false;return;}$("auth").hidden=true;$("workspace").hidden=false;load(false).then(()=>{if(state.items.length)open(state.items[0].ticketId);loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
+if(!token){$("auth").hidden=false;return;}
+$("auth").hidden=true;$("workspace").hidden=false;
+const realtime = window.HCRealtime?.connect({
+  sessionToken: token,
+  principalId: boot.principalId,
+  onEvent: (event) => {
+    if (document.hidden) return;
+    if (state.mode === "chats") loadChats().catch(() => {});
+    if (state.conversationId && (!event.data?.conversationId || event.data.conversationId === state.conversationId)) {
+      api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100")
+        .then(page => { state.messages = page.messages || []; drawMessages(); })
+        .catch(() => {});
+    }
+    if (state.mode === "tickets") load(false).catch(() => {});
+  }
+});
+window.addEventListener("pagehide", () => realtime?.close(), { once: true });
+load(false).then(()=>{if(state.items.length)open(state.items[0].ticketId);loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
+setInterval(() => {
+  if (document.hidden) return;
+  if (state.mode === "chats") loadChats().catch(() => {});
+  else load(false).catch(() => {});
+  if (state.conversationId) {
+    api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100")
+      .then(page => { state.messages = page.messages || []; drawMessages(); })
+      .catch(() => {});
+  }
+}, 15000);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (state.mode === "chats") loadChats().catch(() => {});
+  else load(false).catch(() => {});
+  if (state.conversationId) {
+    api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100")
+      .then(page => { state.messages = page.messages || []; drawMessages(); })
+      .catch(() => {});
+  }
+});
 })();
