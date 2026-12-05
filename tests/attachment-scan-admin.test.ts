@@ -50,7 +50,7 @@ describe("attachment scan operations", () => {
     await addAttachment(db,{id:"clean",scanStatus:"clean"});
     await addAttachment(db,{id:"rejected",scanStatus:"rejected"});
     await addAttachment(db,{id:"error",scanStatus:"error"});
-    const result = await getSupportAttachmentScanSummary(db,new Date("2026-12-06T12:00:00.000Z"),1);
+    const result = await getSupportAttachmentScanSummary(db,{now:new Date("2026-12-06T12:00:00.000Z"),limit:1});
     expect(result.counts).toMatchObject({pending:2,pendingDue:1,pendingBackoff:1,clean:1,rejected:1,error:1,total:5});
     expect(result.oldestPendingAt).toBe("2026-12-06T08:00:00.000Z");
     expect(result.recentFailures).toHaveLength(1);
