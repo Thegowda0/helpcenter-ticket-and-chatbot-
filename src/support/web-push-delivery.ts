@@ -1,6 +1,6 @@
 import type { Env } from "../env";
 interface Recipient { principal_id:string; }
-interface PushRow {event_id:string;subscription_id:string;principal_id:string;endpoint:string;p256dh:string;auth_secret:string;principal_type:string;event_type:string;payload_json:string;ticket_id:string|null;ticket_number:string|null;message_content:string|null;message_visibility:string|null;attempts:number;}
+interface PushRow {event_id:string;subscription_id:string;principal_id:string;endpoint:string;p256dh:string;auth_secret:string;principal_type:string;event_type:string;payload_json:string;ticket_id:string|null;ticket_number:string|null;message_content:string|null;message_visibility:string|null;live_chat_id:string|null;attempts:number;}
 const MAX_ATTEMPTS=10;
 const enc=new TextEncoder();
 const buffer=(bytes:Uint8Array):ArrayBuffer=>Uint8Array.from(bytes).buffer;
@@ -38,7 +38,8 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
  const title=message?(customer?"New reply from support":"New customer message"):"HelpCenter support update";
  const body=message?(row.message_content??"A new message has arrived.").slice(0,180):
  row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":row.event_type==="live_chat.requested"?"A customer is waiting for live support.":row.event_type==="live_chat.transferred"?"A live chat has been transferred to you.":"You have a new support update.";
- const url=(customer?"/":"/agent.html")+(row.ticket_id?"?ticket="+encodeURIComponent(row.ticket_id):"");
+ const liveChatId=row.live_chat_id||String((JSON.parse(row.payload_json||"{}") as Record<string,unknown>).live_chat_id||"");
+ const url=row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId):(customer?"/":"/agent.html");
  const payload=await encrypt(row,JSON.stringify({title,body,tag:row.event_id,url}));
  const response=await fetcher(row.endpoint,{method:"POST",redirect:"manual",headers:{Authorization:await authorization(row.endpoint,env),"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"},body:payload});
  if(response.status===404||response.status===410)return false;
@@ -47,31 +48,50 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
 }
 export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,recipients:Recipient[],now:string){
  const ids=[...new Set(recipients.map(r=>r.principal_id))];if(!ids.length)return;
+ const eventTypes=["message.created","ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.transferred","live_chat.ended","ticket.sla_escalated","ticket.sla_escalation_level"];
  const result=await db.prepare(`INSERT OR IGNORE INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at)
  SELECT ?,subscription_id,principal_id,'pending',0,? FROM support_push_subscriptions
  WHERE revoked_at IS NULL AND (expiration_time IS NULL OR expiration_time>?) AND principal_id IN (${ids.map(()=>"?").join(",")})
  AND principal_id <> COALESCE((SELECT sender_principal_id FROM support_messages WHERE message_id=(SELECT json_extract(payload_json,'$.message_id') FROM support_outbox WHERE event_id=?)), '')
- AND NOT (principal_id IN (SELECT principal_id FROM support_principals WHERE principal_type='customer') AND (SELECT event_type FROM support_outbox WHERE event_id=?)='ticket.created')`)
- .bind(eventId,now,Date.now(),...ids,eventId,eventId).run();
+ AND NOT (principal_id IN (SELECT principal_id FROM support_principals WHERE principal_type='customer') AND (SELECT event_type FROM support_outbox WHERE event_id=?)='ticket.created')
+ AND (SELECT event_type FROM support_outbox WHERE event_id=?) IN (${eventTypes.map(()=>'?').join(',')})`)
+ .bind(eventId,now,Date.now(),...ids,eventId,eventId,eventId,...eventTypes).run();
  if(!result.success)throw Error("Could not enqueue Web Push deliveries");
 }
 export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){
  if(!env.DB||!env.WEB_PUSH_VAPID_PUBLIC_KEY||!env.WEB_PUSH_VAPID_PRIVATE_KEY)return {processed:0,delivered:0,retried:0,expired:0};
  const now=options.now??new Date(),iso=now.toISOString(),limit=Math.max(1,Math.min(100,options.limit??30));
- const rows=await env.DB.prepare(`SELECT d.event_id,d.subscription_id,d.principal_id,d.attempts,s.endpoint,s.p256dh,s.auth_secret,p.principal_type,o.event_type,o.payload_json,t.ticket_id,t.ticket_number,m.content AS message_content,m.visibility AS message_visibility
+ const leaseOwner=crypto.randomUUID(),leaseUntil=new Date(now.getTime()+120000).toISOString();
+ const claimed=await env.DB.prepare(`UPDATE support_web_push_deliveries SET lease_owner=?,lease_expires_at=?
+ WHERE rowid IN (SELECT rowid FROM support_web_push_deliveries WHERE status='pending' AND available_at<=?
+ AND (lease_owner IS NULL OR lease_expires_at<=?) ORDER BY available_at LIMIT ?) RETURNING event_id,subscription_id`)
+ .bind(leaseOwner,leaseUntil,iso,iso,limit).all<{event_id:string;subscription_id:string}>();
+ if(!claimed.success)throw Error("Could not claim Web Push deliveries");
+ if(!claimed.results.length)return {processed:0,delivered:0,retried:0,expired:0};
+ const rows=await env.DB.prepare(`SELECT d.event_id,d.subscription_id,d.principal_id,d.attempts,s.endpoint,s.p256dh,s.auth_secret,p.principal_type,o.event_type,o.payload_json,t.ticket_id,t.ticket_number,m.content AS message_content,m.visibility AS message_visibility,lc.live_chat_id AS live_chat_id
  FROM support_web_push_deliveries d JOIN support_push_subscriptions s ON s.subscription_id=d.subscription_id
  JOIN support_principals p ON p.principal_id=d.principal_id JOIN support_outbox o ON o.event_id=d.event_id
  LEFT JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id'))
  LEFT JOIN support_messages m ON m.message_id=json_extract(o.payload_json,'$.message_id')
- WHERE d.status='pending' AND d.available_at<=? AND s.revoked_at IS NULL ORDER BY d.available_at LIMIT ?`).bind(iso,limit).all<PushRow>();
- if(!rows.success)throw Error("Could not load Web Push deliveries");
+ LEFT JOIN support_live_chat_requests lc ON lc.conversation_id=COALESCE(t.human_conversation_id,json_extract(o.payload_json,'$.conversation_id'),CASE WHEN o.aggregate_type='conversation' THEN o.aggregate_id END)
+ WHERE d.lease_owner=? AND d.status='pending' AND s.revoked_at IS NULL ORDER BY d.available_at`).bind(leaseOwner).all<PushRow>();
+ if(!rows.success)throw Error("Could not load claimed Web Push deliveries");
  const stats={processed:0,delivered:0,retried:0,expired:0};
  for(const row of rows.results){stats.processed++;try{
   if(row.message_visibility==="internal"&&row.principal_type==="customer")throw Error("Internal message is not customer-visible");
   const ok=await send(env,row,options.fetcher??fetch);
-  if(!ok){await env.DB.prepare("UPDATE support_push_subscriptions SET revoked_at=?,updated_at=? WHERE subscription_id=?").bind(iso,iso,row.subscription_id).run();await env.DB.prepare("UPDATE support_web_push_deliveries SET status='dead',last_error='Push subscription expired' WHERE event_id=? AND subscription_id=?").bind(row.event_id,row.subscription_id).run();stats.expired++;continue;}
-  await env.DB.prepare("UPDATE support_web_push_deliveries SET status='delivered',delivered_at=?,last_error=NULL WHERE event_id=? AND subscription_id=? AND status='pending'").bind(iso,row.event_id,row.subscription_id).run();
+  if(!ok){
+   await env.DB.prepare("UPDATE support_push_subscriptions SET revoked_at=?,updated_at=? WHERE subscription_id=?").bind(iso,iso,row.subscription_id).run();
+   await env.DB.prepare("UPDATE support_web_push_deliveries SET status='dead',last_error='Push subscription expired',lease_owner=NULL,lease_expires_at=NULL WHERE event_id=? AND subscription_id=? AND lease_owner=?").bind(row.event_id,row.subscription_id,leaseOwner).run();
+   stats.expired++;continue;
+  }
+  await env.DB.prepare("UPDATE support_web_push_deliveries SET status='delivered',delivered_at=?,last_error=NULL,lease_owner=NULL,lease_expires_at=NULL WHERE event_id=? AND subscription_id=? AND status='pending' AND lease_owner=?").bind(iso,row.event_id,row.subscription_id,leaseOwner).run();
   await env.DB.prepare("UPDATE support_push_subscriptions SET last_success_at=?,failure_count=0 WHERE subscription_id=?").bind(iso,row.subscription_id).run();stats.delivered++;
- }catch(error){const attempts=row.attempts+1,dead=attempts>=MAX_ATTEMPTS,delay=Math.min(3600,10*2**Math.min(attempts-1,8));await env.DB.prepare("UPDATE support_web_push_deliveries SET attempts=?,status=?,available_at=?,last_error=? WHERE event_id=? AND subscription_id=? AND status='pending'").bind(attempts,dead?"dead":"pending",new Date(now.getTime()+delay*1000).toISOString(),(error instanceof Error?error.message:"Push delivery failed").slice(0,300),row.event_id,row.subscription_id).run();await env.DB.prepare("UPDATE support_push_subscriptions SET failure_count=failure_count+1 WHERE subscription_id=?").bind(row.subscription_id).run();if(!dead)stats.retried++;}}
+ }catch(error){
+  const attempts=row.attempts+1,dead=attempts>=MAX_ATTEMPTS,delay=Math.min(3600,10*2**Math.min(attempts-1,8));
+  await env.DB.prepare("UPDATE support_web_push_deliveries SET attempts=?,status=?,available_at=?,last_error=?,lease_owner=NULL,lease_expires_at=NULL WHERE event_id=? AND subscription_id=? AND status='pending' AND lease_owner=?")
+   .bind(attempts,dead?"dead":"pending",new Date(now.getTime()+delay*1000).toISOString(),(error instanceof Error?error.message:"Push delivery failed").slice(0,300),row.event_id,row.subscription_id,leaseOwner).run();
+  await env.DB.prepare("UPDATE support_push_subscriptions SET failure_count=failure_count+1 WHERE subscription_id=?").bind(row.subscription_id).run();if(!dead)stats.retried++;
+ }}
  return stats;
 }
