@@ -1,7 +1,8 @@
 import { HttpError } from "../http/errors";
 
 export async function getOutboxOperationsSummary(database: D1Database) {
-  const [events, recipients, oldest, failures] = await Promise.all([
+  const now = new Date().toISOString();
+  const [events, recipients, oldest, failures, pushDeliveries, pushOldest, pushSubscriptions] = await Promise.all([
     database.prepare(`SELECT
       SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
       SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) AS processing,
@@ -16,6 +17,20 @@ export async function getOutboxOperationsSummary(database: D1Database) {
       COALESCE(SUM(attempts), 0) AS attempts
       FROM support_outbox_deliveries`).first<Record<string, number>>(),
     database.prepare("SELECT MIN(created_at) AS oldestPendingAt FROM support_outbox WHERE status = 'pending'").first<{ oldestPendingAt: string | null }>(),
+    database.prepare(`SELECT
+      SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS delivered,
+      SUM(CASE WHEN status = 'dead' THEN 1 ELSE 0 END) AS dead,
+      SUM(CASE WHEN status = 'pending' AND lease_owner IS NOT NULL AND lease_expires_at > ? THEN 1 ELSE 0 END) AS leased,
+      SUM(CASE WHEN status = 'pending' AND (lease_owner IS NULL OR lease_expires_at <= ?) THEN 1 ELSE 0 END) AS ready,
+      COALESCE(SUM(attempts), 0) AS attempts
+      FROM support_web_push_deliveries`).bind(now, now).first<Record<string, number>>(),
+    database.prepare("SELECT MIN(available_at) AS oldestPendingAt FROM support_web_push_deliveries WHERE status = 'pending'").first<{ oldestPendingAt: string | null }>(),
+    database.prepare(`SELECT
+      SUM(CASE WHEN revoked_at IS NULL THEN 1 ELSE 0 END) AS active,
+      SUM(CASE WHEN revoked_at IS NOT NULL THEN 1 ELSE 0 END) AS revoked,
+      SUM(CASE WHEN revoked_at IS NULL AND failure_count >= 3 THEN 1 ELSE 0 END) AS repeatedFailures
+      FROM support_push_subscriptions`).first<Record<string, number>>(),
     database.prepare(`SELECT o.event_id AS eventId, o.event_type AS eventType,
       o.aggregate_type AS aggregateType, o.aggregate_id AS aggregateId,
       o.attempts, o.last_error AS lastError, o.created_at AS createdAt,
@@ -25,7 +40,7 @@ export async function getOutboxOperationsSummary(database: D1Database) {
       WHERE o.status = 'dead'
       GROUP BY o.event_id ORDER BY o.created_at DESC LIMIT 50`).all(),
   ]);
-  if (!events || !recipients || !oldest || !failures.success) {
+  if (!events || !recipients || !oldest || !failures.success || !pushDeliveries || !pushOldest || !pushSubscriptions) {
     throw new HttpError(503, "outbox_metrics_unavailable", "Outbox operational metrics could not be loaded.");
   }
   return {
@@ -33,6 +48,11 @@ export async function getOutboxOperationsSummary(database: D1Database) {
     recipients: recipients,
     oldestPendingAt: oldest?.oldestPendingAt ?? null,
     deadLetters: failures.results,
+    webPush: {
+      deliveries: pushDeliveries,
+      oldestPendingAt: pushOldest.oldestPendingAt ?? null,
+      subscriptions: pushSubscriptions,
+    },
   };
 }
 
