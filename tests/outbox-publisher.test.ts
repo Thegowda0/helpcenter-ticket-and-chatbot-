@@ -265,7 +265,7 @@ describe("recipient-scoped realtime outbox delivery", () => {
     expect(deliveries.every(row => row.status === "delivered")).toBe(true);
     expect(outbox.status).toBe("delivered");
     const published = (fetcher.mock.calls as unknown as Array<[RequestInfo | URL, RequestInit]>).map(call => JSON.parse(String(call[1]?.body)) as Array<{ data: { actorPrincipalId?: string } }>);
-    expect(published.flat().every(message => message.data.actorPrincipalId === "supervisor-1")).toBe(true);
+    expect(published.flat().every(message => message.data.data.actorPrincipalId === "supervisor-1")).toBe(true);
   });
 
   it("notifies both the former and receiving agents after ticket reassignment", async () => {
