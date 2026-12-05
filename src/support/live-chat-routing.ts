@@ -11,14 +11,15 @@ export async function routeWaitingLiveChat(database: D1Database, liveChatId: str
     const id = crypto.randomUUID();
     const audit = crypto.randomUUID();
     const result = await database.batch([
-      database.prepare("UPDATE support_live_chat_requests SET status='accepted',assigned_agent_principal_id=?,accepted_at=?,updated_at=? WHERE live_chat_id=? AND status='waiting' AND assigned_agent_principal_id IS NULL").bind(candidate.principalId,at,at,liveChatId),
+      database.prepare("UPDATE support_live_chat_requests SET status='accepted',assigned_agent_principal_id=?,accepted_at=?,updated_at=? WHERE live_chat_id=? AND status='waiting' AND assigned_agent_principal_id IS NULL AND (SELECT COUNT(*) FROM support_live_chat_requests active WHERE active.assigned_agent_principal_id=? AND active.status='accepted') < 3").bind(candidate.principalId,at,at,liveChatId,candidate.principalId),
       database.prepare("INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at,left_at) SELECT conversation_id,?,'agent',?,NULL FROM support_live_chat_requests WHERE live_chat_id=? AND status='accepted' AND assigned_agent_principal_id=? AND changes()=1 ON CONFLICT(conversation_id,principal_id) DO UPDATE SET participant_role='agent',joined_at=excluded.joined_at,left_at=NULL").bind(candidate.principalId,at,liveChatId,candidate.principalId),
       database.prepare("INSERT INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) SELECT ?,NULL,'live_chat',?,'live_chat.auto_assigned',?,? WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id=? AND assigned_agent_principal_id=? AND status='accepted')").bind(audit,liveChatId,payload,at,liveChatId,candidate.principalId),
       database.prepare("INSERT INTO support_outbox (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) SELECT ?,'conversation',conversation_id,'live_chat.accepted',?,?,'pending',0,?,? FROM support_live_chat_requests WHERE live_chat_id=? AND assigned_agent_principal_id=? AND status='accepted' AND changes()=1").bind(id,"live_chat.accepted:"+liveChatId,payload,at,at,liveChatId,candidate.principalId)
     ]);
     if (result.some(x=>!x.success)) throw new Error("Automatic live-chat assignment failed");
     if ((result[0].meta.changes ?? 0) === 1) return {status:"accepted",assignedAgentPrincipalId:candidate.principalId};
-    return {status:"waiting",assignedAgentPrincipalId:null};
+    const current = await database.prepare("SELECT status, assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_live_chat_requests WHERE live_chat_id = ? LIMIT 1").bind(liveChatId).first<{status:string;assignedAgentPrincipalId:string|null}>();
+    if (!current || current.status !== "waiting") return {status:current?.status ?? "waiting",assignedAgentPrincipalId:current?.assignedAgentPrincipalId ?? null};
   }
   return {status:"waiting",assignedAgentPrincipalId:null};
 }
