@@ -236,7 +236,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const retentionPreviewRoute = url.pathname === "/v1/admin/tickets/retention-preview";
   const slaBreachesRoute = url.pathname === "/v1/admin/tickets/sla-breaches";
   const slaPolicyRoute = url.pathname === "/v1/admin/tickets/sla-policy";
-  const slaBusinessHoursRoute = url.pathname === "/v1/admin/tickets/sla-business-hours";\n  const slaPreviewRoute = url.pathname === "/v1/admin/tickets/sla-preview";
+  const slaBusinessHoursRoute = url.pathname === "/v1/admin/tickets/sla-business-hours";
+  const slaPreviewRoute = url.pathname === "/v1/admin/tickets/sla-preview";
   const qualityReviewCollection = url.pathname === "/v1/admin/ticket-quality-reviews";
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
