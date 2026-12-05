@@ -7,7 +7,10 @@ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;
 async function upload(conversationId,files,attemptKey,statusId){
  if(!files.length)return [];
  if(files.length>5)throw new Error("Choose no more than five files.");
- const ids=cache.get(attemptKey)||[];
+ const fingerprint=Array.from(files,file=>[file.name,file.size,file.type,file.lastModified].join(":")).join("|");
+ const cached=cache.get(attemptKey);
+ if(cached&&cached.fingerprint!==fingerprint)throw new Error("The selected files changed. Start a new message attempt.");
+ const ids=cached?cached.ids.slice():[];
  if(ids.length>files.length)throw new Error("The selected files changed. Start a new message attempt.");
  const status=document.getElementById(statusId||"attachmentStatus");
  for(let i=ids.length;i<files.length;i++){
@@ -17,7 +20,7 @@ async function upload(conversationId,files,attemptKey,statusId){
   const form=new FormData();form.append("file",file);
   const response=await fetch("/v1/conversations/"+encodeURIComponent(conversationId)+"/attachments",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
   const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||"Attachment upload failed");
-  ids.push(body.data.attachmentId);cache.set(attemptKey,ids.slice());
+  ids.push(body.data.attachmentId);cache.set(attemptKey,{fingerprint,ids:ids.slice()});
  }
  if(status)status.textContent=files.length?"Uploaded "+files.length+" file(s). Security review is pending before downloads are enabled.":"";
  return ids;
