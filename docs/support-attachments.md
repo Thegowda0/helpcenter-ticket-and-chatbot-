@@ -33,7 +33,7 @@ The container image versions and scanner topology must be reviewed and pinned to
 
 ## Operational readiness
 
-The D1 migration registry includes `0027_attachment_scan_leases`; apply it to staging before enabling the lease-aware scan worker. The API Worker must also have the private `ATTACHMENT_SCANNER` service binding configured. When the binding is absent, the scheduled worker emits `support_attachments.scanner_not_configured` and leaves every file quarantined. This is a fail-closed state, not a functioning malware-scanning deployment.
+The D1 migration registry includes `0027_attachment_scan_leases` and `0028_attachment_scan_retry_control`; apply both to staging before enabling the lease- and retry-aware scan worker. The API Worker must also have the private `ATTACHMENT_SCANNER` service binding configured. When the binding is absent, the scheduled worker emits `support_attachments.scanner_not_configured` and leaves every file quarantined. This is a fail-closed state, not a functioning malware-scanning deployment.
 
 ## Scanner retry control
 
