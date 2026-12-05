@@ -20,6 +20,7 @@ describe("support domain migration", () => {
       "0011_ai_response_jobs",
       "0012_one_ticket_per_ai_handoff",
       "0013_ai_live_chat_escalation",
+      "0014_ticket_retention_hold",
     ]);
     expect(support).toBeDefined();
   });
@@ -59,6 +60,16 @@ describe("support domain migration", () => {
     const migrationSql = migration?.statements.join("\\n") ?? "";
     expect(migrationSql).toContain("origin_ai_conversation_id");
     expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_live_chat_one_per_ai_conversation");
+  });
+
+  it("adds retention-hold metadata without destructive deletion statements", () => {
+    const migration = migrations.find((item) => item.id === "0014_ticket_retention_hold");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migrationSql).toContain("retention_hold_at TEXT");
+    expect(migrationSql).toContain("retention_hold_by_principal_id TEXT");
+    expect(migrationSql).toContain("retention_hold_reason TEXT");
+    expect(migrationSql).toContain("idx_support_tickets_retention_hold");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("creates the complete first-pass support domain", () => {
