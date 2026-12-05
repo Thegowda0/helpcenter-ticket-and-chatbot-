@@ -26,6 +26,7 @@ async function loadChats(){
   if(state.chatQueue==="waiting") $("waitingBadge").textContent=state.chats.length?String(state.chats.length):"";
 }
 async function openChat(id){
+  $("assignTicket").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}

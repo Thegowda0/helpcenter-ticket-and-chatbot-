@@ -38,6 +38,17 @@ export async function assignSupportTicket(
     throw new HttpError(400, "invalid_assignment_timestamp", "The assignment timestamp must be a UTC ISO timestamp.");
   }
 
+  const ticket = await database.prepare(
+    "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? LIMIT 1",
+  ).bind(input.ticketId).first<{assignedAgentPrincipalId:string|null;status:string}>();
+  if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+  if (["closed", "archived", "converted"].includes(ticket.status)) {
+    throw new HttpError(409, "ticket_not_assignable", "Closed or converted tickets cannot be reassigned.");
+  }
+  if (ticket.assignedAgentPrincipalId === input.agentPrincipalId) {
+    throw new HttpError(409, "ticket_already_assigned", "This ticket is already assigned to the selected agent.");
+  }
+
   const agent = await database.prepare(
     `SELECT p.principal_id
        FROM support_principals p
@@ -74,8 +85,13 @@ export async function assignSupportTicket(
             )
             AND principal_id <> ?
             AND participant_role = 'agent'
-            AND left_at IS NULL`,
-      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId),
+            AND left_at IS NULL
+            AND EXISTS (
+              SELECT 1 FROM support_tickets t
+               WHERE t.ticket_id = ? AND t.status NOT IN ('closed','archived','converted')
+                 AND COALESCE(t.assigned_agent_principal_id, '') <> ?
+            )`,
+      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId, input.ticketId, input.agentPrincipalId),
       database.prepare(
         `UPDATE support_tickets
             SET assigned_agent_principal_id = ?,
