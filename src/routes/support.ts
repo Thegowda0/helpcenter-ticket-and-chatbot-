@@ -210,6 +210,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
+  const customerAiConversationList = url.pathname === "/v1/ai-conversations";
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
   const liveChatTransferTargets = url.pathname === "/v1/agent/live-chat-transfer-targets";
@@ -225,7 +226,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -320,6 +321,34 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (customerLiveChatCurrent && request.method === "GET") {
     requireAnyRole(context as never, ["customer"]);
     return jsonResponse({ data: await getCustomerCurrentLiveChat(database, context.principalId) });
+  }
+
+  // AI history is intentionally separate from human chats and ticket transcripts.
+  if (customerAiConversationList && request.method === "GET") {
+    requireAnyRole(context as never, ["customer"]);
+    const rawLimit = url.searchParams.get("limit");
+    const limit = rawLimit === null ? 25 : Number(rawLimit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+      throw new HttpError(400, "invalid_ai_conversation_page_size", "AI conversation page size must be between 1 and 50.");
+    }
+    const rows = await database.prepare(
+      `SELECT c.conversation_id AS conversationId, c.title, c.status,
+              c.message_count AS messageCount, c.created_at AS createdAt,
+              c.updated_at AS updatedAt,
+              (SELECT m.content FROM support_messages m
+                WHERE m.conversation_id = c.conversation_id
+                  AND m.visibility = 'public' AND m.deleted_at IS NULL
+                ORDER BY m.conversation_sequence DESC LIMIT 1) AS lastMessagePreview
+         FROM support_conversations c
+        WHERE c.principal_id = ? AND c.conversation_type = 'ai'
+        ORDER BY c.updated_at DESC, c.conversation_id DESC
+        LIMIT ?`,
+    ).bind(context.principalId, limit).all<{
+      conversationId: string; title: string; status: string; messageCount: number;
+      createdAt: string; updatedAt: string; lastMessagePreview: string | null;
+    }>();
+    if (!rows.success) throw new HttpError(503, "ai_conversation_history_unavailable", "AI conversation history could not be loaded.");
+    return jsonResponse({ data: { items: rows.results } }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (liveChatCollection && request.method === "POST") {
