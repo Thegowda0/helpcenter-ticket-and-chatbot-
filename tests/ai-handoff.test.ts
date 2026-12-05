@@ -18,6 +18,8 @@ describe("AI conversation ticket handoff", () => {
     await database.prepare("INSERT INTO support_messages (message_id,conversation_id,conversation_sequence,sender_principal_id,sender_type,message_kind,visibility,content,client_message_id,created_at) VALUES ('ai-trigger-1',?,1,'customer-1','customer','message','public','Please help','customer-msg-1',?)").bind(ai.conversationId,at).run();
     const job = await database.prepare("SELECT job_id FROM support_ai_response_jobs WHERE conversation_id=?").bind(ai.conversationId).first<{job_id:string}>();
     expect(job?.job_id).toBeTruthy();
+    const ownership = await database.prepare("SELECT principal_id, conversation_type, status FROM support_conversations WHERE conversation_id=?").bind(ai.conversationId).first<{principal_id:string;conversation_type:string;status:string}>();
+    expect(ownership).toEqual({principal_id:"customer-1",conversation_type:"ai",status:"active"});
     const input = {customerPrincipalId:"customer-1",subject:"Order issue",initialConcern:"Please help",originAiConversationId:ai.conversationId,idempotencyKey:"ticket-handoff-request-0001",year:2026,createdAt:at};
     const created = await createSupportTicket(d1,input);
     expect(created.created).toBe(true);
