@@ -19,6 +19,13 @@ const MAX_ATTEMPTS = 12;
 const LEASE_SECONDS = 45;
 const BATCH_SIZE = 40;
 
+class OutboxLeaseLostError extends Error {
+  constructor() {
+    super("Outbox event lease was lost");
+    this.name = "OutboxLeaseLostError";
+  }
+}
+
 export function outboxRetryDelaySeconds(attempt: number): number {
   const safeAttempt = Math.max(1, Math.min(10, Math.floor(attempt)));
   return Math.min(3600, 5 * (2 ** (safeAttempt - 1)));
@@ -129,8 +136,9 @@ async function updateEventAfterFanout(
           SET status = 'pending', available_at = ?, lease_owner = NULL,
               lease_expires_at = NULL, last_error = 'One or more recipient deliveries are pending'
         WHERE event_id = ? AND status = 'processing' AND lease_owner = ?`,
-    ).bind(pending?.next_at ?? nowIso, row.event_id, leaseOwner).run();
+    ).bind(pending?.next_at ?? nowIso, row.event_id, leaseOwner, nowIso).run();
     if (!updated.success) throw new Error("Could not release outbox event for recipient retry");
+    if (updated.meta.changes !== 1) throw new OutboxLeaseLostError();
     return "retried";
   }
   const finalStatus = deadCount > 0 ? "dead" : "delivered";
@@ -139,9 +147,10 @@ async function updateEventAfterFanout(
         SET status = ?, delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END,
             lease_owner = NULL, lease_expires_at = NULL,
             last_error = CASE WHEN ? = 'dead' THEN 'One or more recipient deliveries exhausted retries' ELSE NULL END
-      WHERE event_id = ? AND status = 'processing' AND lease_owner = ?`,
-  ).bind(finalStatus, finalStatus, nowIso, finalStatus, row.event_id, leaseOwner).run();
+      WHERE event_id = ? AND status = 'processing' AND lease_owner = ? AND lease_expires_at > ?`,
+  ).bind(finalStatus, finalStatus, nowIso, finalStatus, row.event_id, leaseOwner, nowIso).run();
   if (!updated.success) throw new Error("Could not finalize outbox event");
+  if (updated.meta.changes !== 1) throw new OutboxLeaseLostError();
   return finalStatus;
 }
 
@@ -220,33 +229,51 @@ export async function flushSupportOutbox(
 
       for (const recipient of due.results) {
         try {
+          const leaseCheckAt = new Date();
+          const leaseCheckIso = leaseCheckAt.toISOString();
           const renewedLease = await database.prepare(
             `UPDATE support_outbox SET lease_expires_at = ?
-              WHERE event_id = ? AND status = 'processing' AND lease_owner = ?`,
-          ).bind(new Date(Date.now() + LEASE_SECONDS * 1000).toISOString(),
-            row.event_id, leaseOwner).run();
-          if (!renewedLease.success || renewedLease.meta.changes !== 1) {
-            throw new Error("Outbox event lease was lost before recipient publish");
-          }
+              WHERE event_id = ? AND status = 'processing' AND lease_owner = ?
+                AND lease_expires_at > ?`,
+          ).bind(new Date(leaseCheckAt.getTime() + LEASE_SECONDS * 1000).toISOString(),
+            row.event_id, leaseOwner, leaseCheckIso).run();
+          if (!renewedLease.success) throw new Error("Could not renew outbox event lease");
+          if (renewedLease.meta.changes !== 1) throw new OutboxLeaseLostError();
           await publishAblyEvent(env, recipient.principal_id, envelope, options.fetcher);
+          const acknowledgedAt = new Date().toISOString();
           const acknowledged = await database.prepare(
             `UPDATE support_outbox_deliveries
                 SET status = 'delivered', delivered_at = ?, last_error = NULL
-              WHERE event_id = ? AND principal_id = ? AND status = 'pending'`,
-          ).bind(nowIso, row.event_id, recipient.principal_id).run();
+              WHERE event_id = ? AND principal_id = ? AND status = 'pending'
+                AND EXISTS (
+                  SELECT 1 FROM support_outbox
+                   WHERE event_id = ? AND status = 'processing'
+                     AND lease_owner = ? AND lease_expires_at > ?
+                )`,
+          ).bind(acknowledgedAt, row.event_id, recipient.principal_id,
+            row.event_id, leaseOwner, acknowledgedAt).run();
           if (!acknowledged.success) throw new Error("Could not acknowledge recipient delivery");
+          if (acknowledged.meta.changes !== 1) throw new OutboxLeaseLostError();
         } catch (error) {
+          if (error instanceof OutboxLeaseLostError) throw error;
           const message = (error instanceof Error ? error.message : "Unknown Ably delivery error").slice(0, 500);
           const attempts = recipient.attempts + 1;
           const terminal = attempts >= MAX_ATTEMPTS;
           const availableAt = new Date(now.getTime() + outboxRetryDelaySeconds(attempts) * 1000).toISOString();
+          const failureRecordedAt = new Date().toISOString();
           const recorded = await database.prepare(
             `UPDATE support_outbox_deliveries
                 SET attempts = ?, status = ?, available_at = ?, last_error = ?
-              WHERE event_id = ? AND principal_id = ? AND status = 'pending'`,
+              WHERE event_id = ? AND principal_id = ? AND status = 'pending'
+                AND EXISTS (
+                  SELECT 1 FROM support_outbox
+                   WHERE event_id = ? AND status = 'processing'
+                     AND lease_owner = ? AND lease_expires_at > ?
+                )`,
           ).bind(attempts, terminal ? "dead" : "pending", availableAt, message,
-            row.event_id, recipient.principal_id).run();
+            row.event_id, recipient.principal_id, row.event_id, leaseOwner, failureRecordedAt).run();
           if (!recorded.success) throw new Error("Could not record recipient delivery failure");
+          if (recorded.meta.changes !== 1) throw new OutboxLeaseLostError();
         }
       }
 
@@ -255,15 +282,20 @@ export async function flushSupportOutbox(
       else if (finalState === "dead") stats.dead++;
       else stats.retried++;
     } catch (error) {
+      if (error instanceof OutboxLeaseLostError) {
+        stats.retried++;
+        continue;
+      }
       const message = (error instanceof Error ? error.message : "Unknown realtime publishing error").slice(0, 500);
       const dead = row.attempts >= MAX_ATTEMPTS;
       const delay = outboxRetryDelaySeconds(row.attempts);
       await database.prepare(
         `UPDATE support_outbox
             SET status = ?, available_at = ?, lease_owner = NULL, lease_expires_at = NULL, last_error = ?
-          WHERE event_id = ? AND status = 'processing' AND lease_owner = ?`,
+          WHERE event_id = ? AND status = 'processing' AND lease_owner = ?
+            AND lease_expires_at > ?`,
       ).bind(dead ? "dead" : "pending", new Date(now.getTime() + delay * 1000).toISOString(),
-        message, row.event_id, leaseOwner).run();
+        message, row.event_id, leaseOwner, new Date().toISOString()).run();
       if (dead) stats.dead++;
       else stats.retried++;
     }
