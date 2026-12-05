@@ -54,7 +54,7 @@ describe("live-chat acceptance concurrency guard", () => {
     expect(statements[0]).toContain("assigned_agent_principal_id IS NULL");
     expect(statements[0]).toContain("COUNT(*)");
     expect(statements[0]).toContain("< 3");
-    expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(4);
+    expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(5);
   });
 
   it("rejects a losing concurrent claimant", async () => {

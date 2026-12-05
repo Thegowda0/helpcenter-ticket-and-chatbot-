@@ -15,6 +15,7 @@ describe("support domain migration", () => {
       "0006_live_chat_declines",
       "0007_outbox_recipient_delivery",
       "0008_staff_invitations",
+      "0009_live_chat_assignment_history",
     ]);
     expect(support).toBeDefined();
   });
@@ -29,6 +30,17 @@ describe("support domain migration", () => {
     expect(deliverySql).toContain("delivered_at TEXT");
     expect(deliverySql).toContain("last_error TEXT");
     expect(deliverySql).not.toMatch(/\b(DROP TABLE|DELETE FROM)\b/i);
+  });
+
+  it("records live-chat assignment history additively and preserves one active assignment", () => {
+    const migration = migrations.find((item) => item.id === "0009_live_chat_assignment_history");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_live_chat_assignments");
+    expect(migrationSql).toContain("assignment_type IN ('automatic', 'manual', 'transfer', 'restore')");
+    expect(migrationSql).toContain("WHERE ended_at IS NULL");
+    expect(migrationSql).toContain("INSERT INTO support_live_chat_assignments");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("creates the complete first-pass support domain", () => {

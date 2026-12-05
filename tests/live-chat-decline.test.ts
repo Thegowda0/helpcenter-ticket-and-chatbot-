@@ -19,7 +19,7 @@ describe("live-chat decline", () => {
     const { db, sql } = fakeDb();
     await expect(declineLiveChat(db, { liveChatId: "chat-1", agentPrincipalId: "supervisor-1", canDeclineAny: true }, new Date("2026-12-05T00:00:00.000Z"))).resolves.toMatchObject({ liveChatId: "chat-1", declinedByPrincipalId: "supervisor-1" });
     expect(db.batch).toHaveBeenCalledTimes(1);
-    expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(5);
+    expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(6);
     expect(sql[0]).toContain("SELECT live_chat_id, assigned_agent_principal_id");
     expect(sql[0]).toContain("(assigned_agent_principal_id=? OR ?=1)");
     expect(sql[1]).toContain("AND changes()=1");
