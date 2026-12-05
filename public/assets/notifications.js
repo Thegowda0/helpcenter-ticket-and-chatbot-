@@ -28,13 +28,14 @@ async function deliver(event,id){
  const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
  if(!important)return false;
  const background=document.hidden||!document.hasFocus();
+ const requestedUrl=typeof event.url==="string"&&event.url.startsWith("/")&&!event.url.startsWith("//")?event.url:(bootstrap.principalType==="customer"?"/":"/agent.html");
  playSound();
  if(background){
   if(!("Notification"in window)||Notification.permission!=="granted")return false;
   const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):type==="live_chat.accepted"?"A support agent has connected":"HelpCenter update";
   const body=type==="message.created"?"A new message has arrived in your support conversation.":type==="live_chat.accepted"?"A support agent has joined your live chat.":"A support update needs your attention.";
   try{
-   if("serviceWorker"in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification(title,{body,tag:id||type,renotify:false,data:{url:bootstrap.principalType==="customer"?"/":"/agent.html"}});}
+   if("serviceWorker"in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification(title,{body,tag:id||type,renotify:false,data:{url:requestedUrl}});}
    else new Notification(title,{body,tag:id||type,renotify:false});
    return true;
   }catch{return false;}
@@ -113,7 +114,7 @@ if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("messag
   if(typeof payload.recipientPrincipalId==="string"&&payload.recipientPrincipalId!==(bootstrap.principalId||"")){
    event.ports?.[0]?.postMessage({handled:false,ignore:true});return;
   }
-  if(payload.recipientPrincipalId===bootstrap.principalId){try{handled=await notify({eventId:payload.tag,eventType:payload.eventType||"message.created",data:{}});}catch{handled=false;}}
+  if(payload.recipientPrincipalId===bootstrap.principalId){try{handled=await notify({eventId:payload.tag,eventType:payload.eventType||"message.created",url:payload.url,data:{}});}catch{handled=false;}}
   event.ports?.[0]?.postMessage({handled,ignore:false});
  }
 });
