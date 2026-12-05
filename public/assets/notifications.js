@@ -11,10 +11,10 @@ async function api(path,options={}){const r=await fetch(path,{...options,headers
 function playSound(){if(!soundEnabled)return;const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});const now=audioContext.currentTime;[660,880].forEach((frequency,i)=>{const o=audioContext.createOscillator(),g=audioContext.createGain(),start=now+i*.17;o.type="sine";o.frequency.value=frequency;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.13,start+.025);g.gain.exponentialRampToValueAtTime(.0001,start+.15);o.connect(g);g.connect(audioContext.destination);o.start(start);o.stop(start+.16);});}catch{}}
 function deliver(event,id){
  const type=String(event.eventType||""),data=event.data||{};
- if(type==="message.created"&&data.senderPrincipalId===bootstrap.principalId)return;
- if(type==="live_chat.accepted"&&(data.agentPrincipalId||data.agent_principal_id)===bootstrap.principalId)return;
+ if(type==="message.created"&&data.senderPrincipalId===bootstrap.principalId)return false;
+ if(type==="live_chat.accepted"&&(data.agentPrincipalId||data.agent_principal_id)===bootstrap.principalId)return false;
  const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
- if(!important)return;
+ if(!important)return false;
  playSound();
  if((document.hidden||!document.hasFocus())&&"Notification"in window&&Notification.permission==="granted"){
   const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):type==="live_chat.accepted"?"A support agent has connected":"HelpCenter update";
@@ -22,16 +22,17 @@ function deliver(event,id){
   const show=async()=>{try{if("serviceWorker"in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification(title,{body,tag:id||type,renotify:false,data:{url:bootstrap.principalType==="customer"?"/":"/agent.html"}});}else new Notification(title,{body,tag:id||type,renotify:false});}catch{}};
   if("serviceWorker"in navigator&&"PushManager"in window)navigator.serviceWorker.ready.then(reg=>reg.pushManager.getSubscription()).then(sub=>{if(!sub)show();}).catch(show);else show();
  }
+ return true;
 }
 function notify(event){
- if(!event||typeof event!=="object")return;
+ if(!event||typeof event!=="object")return false;
  const id=typeof event.eventId==="string"?event.eventId:"";
- if(!id){deliver(event,"");return;}
- if(seen.has(id)||candidateSets.has("pending:"+id))return;
+ if(!id)return deliver(event,"");
+ if(seen.has(id)||candidateSets.has("pending:"+id))return true;
  const candidates=candidateSets.get(id)||new Map();
  candidates.set(tabId,!document.hidden&&document.hasFocus());
  candidateSets.set(id,candidates);
- if(!channel){seen.add(id);deliver(event,id);return;}
+ if(!channel){seen.add(id);return deliver(event,id);}
  channel.postMessage({type:"candidate",id,tabId,focused:!document.hidden&&document.hasFocus()});
  candidateSets.set("pending:"+id,candidates);
  setTimeout(()=>{
@@ -42,12 +43,13 @@ function notify(event){
   if(winner&&winner[0]===tabId)deliver(event,id);
   candidateSets.delete(id);
  },120);
+ return true;
 }
 function decodeKey(value){const padded=value+"=".repeat((4-value.length%4)%4),raw=atob(padded.replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(raw,c=>c.charCodeAt(0));}
 async function disablePush(){if(!("serviceWorker"in navigator))return {disabled:true};const registration=await navigator.serviceWorker.getRegistration("/");const subscription=await registration?.pushManager.getSubscription();if(subscription){await api("/v1/push/subscriptions",{method:"DELETE",body:JSON.stringify({endpoint:subscription.endpoint})});await subscription.unsubscribe();}return {disabled:true};}
 async function enablePush(){if(!token||!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window))throw new Error("This browser does not support web push notifications.");const config=await api("/v1/push/config");if(!config.enabled||!config.publicKey)throw new Error("Web Push is not configured on the server yet.");const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Notification permission was not granted.");const registration=await navigator.serviceWorker.register("/sw.js",{scope:"/"});await navigator.serviceWorker.ready;const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(config.publicKey)});await api("/v1/push/subscriptions",{method:"POST",body:JSON.stringify(sub.toJSON())});playSound();return registration;}
 function mount(){const host=document.querySelector("[data-notification-controls]");if(!host||!token)return;host.innerHTML='<button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-disable-push>Disable on this device</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status role="status" aria-live="polite"></span>';host.querySelector("[data-sound-toggle]").checked=soundEnabled;const status=host.querySelector("[data-push-status]");host.querySelector("[data-enable-push]").addEventListener("click",async()=>{status.textContent="Enabling browser notifications…";try{await enablePush();status.textContent="Browser notifications enabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-disable-push]").addEventListener("click",async()=>{try{await disablePush();status.textContent="Browser notifications disabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-test-notification]").addEventListener("click",async()=>{playSound();if("Notification"in window&&Notification.permission==="granted"&&"serviceWorker"in navigator){const reg=await navigator.serviceWorker.ready;await reg.showNotification("HelpCenter test notification",{body:"Your browser notification and sound settings are working.",tag:"helpcenter-test",renotify:false});status.textContent="Test notification sent to this browser.";}else status.textContent="Test sound played. Enable browser notifications to test desktop alerts.";});host.querySelector("[data-sound-toggle]").addEventListener("change",e=>{soundEnabled=e.target.checked;localStorage.setItem("hc_notification_sound",soundEnabled?"on":"off");if(soundEnabled)playSound();});function unlockAudio(){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});}catch{}}document.addEventListener("pointerdown",unlockAudio,{once:true});document.addEventListener("keydown",unlockAudio,{once:true});if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{});}
 window.HCNotifications={notify,playSound,enablePush};
-if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",event=>{if(event.data?.type==="hc-push-active"){const payload=event.data.payload||{};const handled=payload.recipientPrincipalId===bootstrap.principalId;if(handled)notify({eventId:payload.tag,eventType:payload.eventType||"message.created",data:{}});event.ports?.[0]?.postMessage({handled});}});
+if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",event=>{if(event.data?.type==="hc-push-active"){const payload=event.data.payload||{};const handled=payload.recipientPrincipalId===bootstrap.principalId&&notify({eventId:payload.tag,eventType:payload.eventType||"message.created",data:{}})===true;event.ports?.[0]?.postMessage({handled});}});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});else mount();
 })();
