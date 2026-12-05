@@ -4,6 +4,7 @@ import { migrations } from "../src/db/registry";
 import { declineLiveChat } from "../src/support/live-chat-decline";
 import { acceptLiveChat } from "../src/support/live-chat-accept";
 import { routeWaitingLiveChat } from "../src/support/live-chat-routing";
+import { getCustomerCurrentLiveChat } from "../src/support/live-chat-customer";
 import { endCustomerLiveChat, endLiveChat } from "../src/support/live-chat-lifecycle";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -249,5 +250,14 @@ describe("live-chat decline and rerouting against SQLite", () => {
       "SELECT COUNT(*) AS total FROM support_outbox WHERE event_key='live_chat.customer_ended:chat-capacity-wait'",
     ).first<{ total: number }>();
     expect(Number(customerEndOutbox?.total)).toBe(1);
+
+    const restoredCustomerChat = await getCustomerCurrentLiveChat(d1, "customer-1");
+    expect(restoredCustomerChat).toMatchObject({
+      liveChatId: "chat-capacity-wait",
+      status: "ended",
+      endedAt: at,
+      assignedAgentPrincipalId: null,
+    });
+
   });
 });
