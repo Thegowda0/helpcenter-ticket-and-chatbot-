@@ -1,6 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 
-type BoundValue = string | number | null | ArrayBuffer;
+type BoundValue = string | number | null | ArrayBuffer | Uint8Array;
+
+function sqliteValues(values: BoundValue[]) {
+  return values.map((value) => value instanceof ArrayBuffer ? new Uint8Array(value) : value);
+}
 
 class SQLitePrepared {
   constructor(
@@ -14,7 +18,7 @@ class SQLitePrepared {
   }
 
   async run() {
-    const result = this.database.prepare(this.sql).run(...this.values);
+    const result = this.database.prepare(this.sql).run(...sqliteValues(this.values));
     return {
       success: true,
       meta: {
@@ -28,7 +32,7 @@ class SQLitePrepared {
   }
 
   async all<T>() {
-    const results = this.database.prepare(this.sql).all(...this.values) as T[];
+    const results = this.database.prepare(this.sql).all(...sqliteValues(this.values)) as T[];
     return {
       success: true,
       results,
@@ -37,7 +41,7 @@ class SQLitePrepared {
   }
 
   async first<T>(columnName?: string): Promise<T | null> {
-    const row = this.database.prepare(this.sql).get(...this.values) as Record<string, unknown> | undefined;
+    const row = this.database.prepare(this.sql).get(...sqliteValues(this.values)) as Record<string, unknown> | undefined;
     if (!row) return null;
     return (columnName ? row[columnName] : row) as T;
   }

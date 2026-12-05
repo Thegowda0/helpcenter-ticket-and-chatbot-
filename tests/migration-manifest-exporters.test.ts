@@ -5,7 +5,7 @@ import {
 } from "../scripts/export-migration-manifest.mjs";
 
 function makeProfile() {
-  const entities={};
+  const entities: Record<string, {source: {table:string;idColumn:string;entityType:string;fields:Record<string,{column:string;type:string}>};target:{table:string;idColumn:string;entityType:string;fields:Record<string,{column:string;type:string}>}}> = {};
   for (const key of ENTITY_KEYS) {
     const table = key==="ai_conversations" ? "support_conversations" :
       key==="ai_messages" || key==="ai_escalation_messages" ? "support_messages" : "support_tickets";
@@ -51,7 +51,7 @@ describe("migration manifest exporter safety",()=>{
   });
   it("exports only source IDs and semantic hashes from InnoDB snapshot rows",async()=>{
     const profile=makeProfile();
-    const connection={query:vi.fn(async(sql)=>{
+    const connection={query:vi.fn(async(sql: string)=>{
       if(sql.includes("INFORMATION_SCHEMA.TABLES"))return [[{engine:"InnoDB"}],[]];
       if(sql.startsWith("SELECT 0 AS value"))return [[{value:0}],[]];
       if(sql.includes("FROM "+String.fromCharCode(96)+"wp_"))return [[{sourceId:"42",f0:"2026-12-06 12:30:00",f1:"open"}],[]];
@@ -72,7 +72,7 @@ describe("migration manifest exporter safety",()=>{
       {success:true,results:[{id:"0001_identity_core"},{id:"0002_auth_sessions"}]},
     ];
     const fetchImpl=vi.fn(async(_url,init)=>{
-      const body=JSON.parse(init.body);
+      const body=JSON.parse(String(init?.body));
       expect(body.batch).toHaveLength(ENTITY_KEYS.length+INVARIANT_KEYS.length+1);
       return new Response(JSON.stringify({success:true,result:responseRows}),{status:200});
     });
