@@ -54,8 +54,13 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
             sha256_hex AS sha256, content_type AS contentType, byte_size AS byteSize
        FROM support_attachments
       WHERE scan_status = 'pending' AND status IN ('staged', 'attached')
+        AND NOT EXISTS (
+          SELECT 1 FROM support_attachment_scan_leases lease
+           WHERE lease.attachment_id = support_attachments.attachment_id
+             AND lease.lease_expires_at > ?
+        )
       ORDER BY created_at ASC LIMIT ?`,
-  ).bind(Math.max(1, Math.min(25, limit))).all<{
+  ).bind(now.toISOString(), Math.max(1, Math.min(25, limit))).all<{
     attachmentId: string; objectKey: string; sha256: string; contentType: string; byteSize: number;
   }>();
   if (!rows.success) throw new Error("attachment_scan_queue_unavailable");
