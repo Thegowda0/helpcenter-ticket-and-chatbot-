@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,liveChat:null,liveMessages:[],liveSending:false};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -41,6 +41,47 @@
       $("replyForm").hidden=["closed","archived","converted"].includes(ticket.status);await refreshMessages();
     }catch(error){toast(error.message);}
   }
+
+  function renderLiveChat(){
+    const chat=state.liveChat;
+    $("liveChatBadge").textContent=chat?statusLabel(chat.status):"Not started";
+    $("liveChatBadge").className="status-pill "+(chat&&chat.status==="accepted"?"status-active":"");
+    $("liveChatStatus").textContent=!chat?"Connect with a support agent in real time.":chat.status==="waiting"?"Your request is in the queue. We are finding an available agent.":chat.status==="accepted"?"Connected with "+(chat.assignedAgentName||"a support agent")+". Send a message below.":"This chat has ended. You can review the conversation here.";
+    $("startLiveChat").hidden=!!chat&&chat.status!=="ended";
+    $("liveChatForm").hidden=!chat||chat.status!=="accepted";
+    $("endLiveChat").hidden=!chat||!["waiting","accepted"].includes(chat.status);
+    const list=$("liveChatMessages");
+    if(!state.liveMessages.length){list.innerHTML='<div class="chat-empty">Your conversation will appear here.</div>';return;}
+    list.innerHTML=state.liveMessages.map(m=>{const mine=m.senderPrincipalId===bootstrap.principalId;return '<article class="chat-message '+(mine?'mine':'')+'"><span class="message-author">'+(mine?'You':'Support team')+'</span><div class="message-bubble">'+esc(m.content)+'</div><span class="message-time">'+esc(dateLabel(m.createdAt))+'</span></article>';}).join("");
+    list.scrollTop=list.scrollHeight;
+  }
+  async function refreshLiveChat(){
+    const current=await api("/v1/live-chats/current");
+    state.liveChat=current||null;
+    if(state.liveChat){const page=await api("/v1/conversations/"+encodeURIComponent(state.liveChat.conversationId)+"/messages?after=0&limit=100");state.liveMessages=page.messages||[];}
+    else state.liveMessages=[];
+    renderLiveChat();
+  }
+  async function startLiveChat(){
+    const created=await api("/v1/live-chats",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({subject:"Live chat"})});
+    state.liveChat=created;state.liveMessages=[];await refreshLiveChat();
+    toast(state.liveChat.status==="accepted"?"You are connected to support":"Your chat request is in the queue");
+  }
+  $("startLiveChat").addEventListener("click",()=>startLiveChat().catch(e=>toast(e.message)));
+  $("liveChatForm").addEventListener("submit",async event=>{
+    event.preventDefault();if(state.liveSending||state.liveChat?.status!=="accepted")return;
+    const input=$("liveChatInput"),content=input.value.trim();if(!content)return;
+    state.liveSending=true;$("liveChatSend").disabled=true;
+    try{await api("/v1/conversations/"+encodeURIComponent(state.liveChat.conversationId)+"/messages",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({content})});input.value="";await refreshLiveChat();}
+    catch(error){toast(error.message);}finally{state.liveSending=false;$("liveChatSend").disabled=false;}
+  });
+  $("endLiveChat").addEventListener("click",async()=>{
+    if(!state.liveChat||!["waiting","accepted"].includes(state.liveChat.status))return;
+    $("endLiveChat").disabled=true;
+    try{await api("/v1/live-chats/"+encodeURIComponent(state.liveChat.liveChatId)+"/end",{method:"POST"});await refreshLiveChat();toast("Live chat ended");}
+    catch(error){toast(error.message);}finally{$("endLiveChat").disabled=false;}
+  });
+
   async function loadTickets(append=false){
     const query=new URLSearchParams({limit:"25"});if(append&&state.cursor){query.set("before",state.cursor.before);query.set("beforeId",state.cursor.beforeId);}
     const page=await api(`/v1/tickets?${query.toString()}`);state.tickets=append?state.tickets.concat(page.items||[]):page.items||[];state.cursor=page.nextCursor||null;renderTickets();
@@ -59,7 +100,8 @@
   });
   if(!token){$("authNotice").hidden=false;return;}
   $("authNotice").hidden=true;$("portal").hidden=false;
-  loadTickets().then(()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);}).catch(error=>{
+  $("liveChatPanel").hidden=false;
+  loadTickets().then(async()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);}).catch(error=>{
     $("portal").hidden=true;$("authNotice").hidden=false;$("authNotice").querySelector("strong").textContent="Unable to load support history";$("authNotice").querySelector("p").textContent=error.message;
   });
 })();

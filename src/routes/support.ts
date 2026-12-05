@@ -8,7 +8,7 @@ import { appendSupportMessage } from "../support/messages";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { readAgentPresence, updateAgentPresence } from "../support/agent-presence";
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
-import { endLiveChat } from "../support/live-chat-lifecycle";
+import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
 import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
 
@@ -249,6 +249,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   if (liveChatActionMatch && request.method === "POST") {
     const [, liveChatId, action] = liveChatActionMatch;
+    if (action === "end" && context.principalType === "customer") {
+      requireAnyRole(context as never, ["customer"]);
+      return jsonResponse({ data: await endCustomerLiveChat(database, { liveChatId, customerPrincipalId: context.principalId }) });
+    }
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const now = new Date().toISOString();
     if (action === "accept") {

@@ -31,6 +31,12 @@
       <div><strong>Sign-in connection is being prepared</strong><p>Your support history will appear here after your store account is securely connected. No sample tickets or placeholder conversations are shown.</p></div>
     </section>
 
+    <section id="liveChatPanel" class="live-chat-panel" hidden aria-label="Live chat with support">
+      <div class="live-chat-heading"><div><p class="eyebrow">LIVE SUPPORT</p><h2>Chat with our team</h2><p id="liveChatStatus" class="live-chat-status">Connect with a support agent in real time.</p></div><span id="liveChatBadge" class="status-pill">Not started</span></div>
+      <div id="liveChatMessages" class="live-chat-messages" aria-live="polite"><div class="chat-empty">Need help now? Start a live chat and we will connect you with an available agent.</div></div>
+      <div class="live-chat-actions"><button id="startLiveChat" class="send-button" type="button">Start live chat</button><form id="liveChatForm" class="live-chat-form" hidden><label class="sr-only" for="liveChatInput">Write a live-chat message</label><textarea id="liveChatInput" rows="2" maxlength="12000" placeholder="Write a message…" required></textarea><button id="liveChatSend" class="send-button" type="submit">Send message ↗</button></form><button id="endLiveChat" class="end-chat-button" type="button" hidden>End chat</button></div>
+    </section>
+
     <section id="portal" class="portal" hidden>
       <div class="section-heading">
         <div><p class="eyebrow">YOUR SUPPORT</p><h2>Recent requests</h2></div>
