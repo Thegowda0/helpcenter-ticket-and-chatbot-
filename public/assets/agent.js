@@ -14,16 +14,20 @@ const date=v=>{if(!v)return "—";const d=new Date(v);return isNaN(d.getTime())?
 let timer;
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");clearTimeout(timer);timer=setTimeout(()=>$("toast").classList.remove("show"),2500);}
 async function api(path,opts){if(sessionExpired)throw Error("Your support session has expired. Please sign in again.");opts=opts||{};const r=await fetch(path,Object.assign({},opts,{headers:Object.assign({"Authorization":"Bearer "+token,"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(r.status===401){window.dispatchEvent(new Event("hc:session-expired"));throw Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
-let notificationItems=[];
-async function loadNotifications(){
- if(!token||sessionExpired)return;
- const data=await api("/v1/notifications?limit=30");
- notificationItems=data.items||[];
+let notificationItems=[],notificationCursor=null,notificationLoading=false;
+async function loadNotifications(append=false){
+ if(!token||sessionExpired||notificationLoading)return;
+ notificationLoading=true;
+ try{
+ const query=new URLSearchParams({limit:"30"});if(append&&notificationCursor)query.set("cursor",notificationCursor);
+ const data=await api("/v1/notifications?"+query.toString());
+ notificationItems=append?notificationItems.concat(data.items||[]):(data.items||[]);notificationCursor=data.nextCursor||null;
  const badge=document.querySelector("[data-notification-count]");
  if(badge)badge.textContent=data.unreadCount?("("+data.unreadCount+")"):"";
  const list=document.querySelector("[data-notification-list]");
  if(!list)return;
- list.innerHTML=notificationItems.length?notificationItems.map(item=>'<button type="button" class="staff-notification-item '+(item.isRead?"":"unread")+'" data-notification-event="'+esc(item.eventId)+'" data-notification-url="'+esc(item.url)+'"><strong>'+esc(item.title)+'</strong><p>'+esc(item.body)+(item.ticketNumber?" · #"+esc(item.ticketNumber):"")+'</p><time>'+esc(date(item.createdAt))+'</time></button>').join(""):'<p class="staff-notification-empty">You are all caught up.</p>';
+ list.innerHTML=(notificationItems.length?notificationItems.map(item=>'<button type="button" class="staff-notification-item '+(item.isRead?"":"unread")+'" data-notification-event="'+esc(item.eventId)+'" data-notification-url="'+esc(item.url)+'"><strong>'+esc(item.title)+'</strong><p>'+esc(item.body)+(item.ticketNumber?" · #"+esc(item.ticketNumber):"")+'</p><time>'+esc(date(item.createdAt))+'</time></button>').join(""):'<p class="staff-notification-empty">You are all caught up.</p>')+(notificationCursor?'<button type="button" class="staff-notification-load-more" data-load-older-notifications>Load older notifications</button>':'');
+ }finally{notificationLoading=false;}
 }
 async function markAllNotificationsRead(){
  try{await api("/v1/notifications",{method:"POST",body:"{}"});await loadNotifications();}
@@ -39,6 +43,7 @@ notificationToggle?.addEventListener("click",()=>{
 });
 document.querySelector("[data-mark-all-notifications]")?.addEventListener("click",markAllNotificationsRead);
 document.querySelector("[data-notification-list]")?.addEventListener("click",async event=>{
+ if(event.target.closest("[data-load-older-notifications]")){loadNotifications(true).catch(error=>toast(error.message));return;}
  const item=event.target.closest("[data-notification-event]");
  if(!item)return;
  const eventId=item.dataset.notificationEvent,url=item.dataset.notificationUrl||"/agent.html";

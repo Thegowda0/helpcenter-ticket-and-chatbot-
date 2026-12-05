@@ -19,10 +19,15 @@
     if(!response.ok)throw new Error(body.message||body.error||`Request failed (${response.status})`);
     return body.data;
   }
-  async function refreshNotifications(){
-    const data=await api("/v1/notifications?limit=30");state.notifications=data.items||[];
+  let notificationCursor=null,notificationLoading=false;
+  async function refreshNotifications(append=false){
+    if(notificationLoading)return;notificationLoading=true;
+    try{
+    const query=new URLSearchParams({limit:"30"});if(append&&notificationCursor)query.set("cursor",notificationCursor);
+    const data=await api("/v1/notifications?"+query.toString());state.notifications=append?state.notifications.concat(data.items||[]):(data.items||[]);notificationCursor=data.nextCursor||null;
     $("notificationUnread").textContent=String(data.unreadCount||0)+" unread";
-    $("notificationList").innerHTML=state.notifications.length?state.notifications.map(item=>'<button type="button" class="ticket-item '+(item.isRead?'':'selected')+'" data-notification="'+esc(item.eventId)+'" data-ticket="'+esc(item.ticketId)+'"><div class="ticket-top"><span class="ticket-number">#'+esc(item.ticketNumber)+'</span><span class="status-pill">'+(item.isRead?'Read':'New')+'</span></div><div class="ticket-title">'+esc(item.title)+'</div><div class="ticket-preview">'+esc(item.body)+'</div><div class="ticket-date">'+esc(dateLabel(item.createdAt))+'</div></button>').join(""):'<div class="empty-conversation"><p>You’re all caught up. Ticket updates will appear here.</p></div>';
+    $("notificationList").innerHTML=(state.notifications.length?state.notifications.map(item=>'<button type="button" class="ticket-item '+(item.isRead?'':'selected')+'" data-notification="'+esc(item.eventId)+'" data-ticket="'+esc(item.ticketId)+'"><div class="ticket-top"><span class="ticket-number">#'+esc(item.ticketNumber)+'</span><span class="status-pill">'+(item.isRead?'Read':'New')+'</span></div><div class="ticket-title">'+esc(item.title)+'</div><div class="ticket-preview">'+esc(item.body)+'</div><div class="ticket-date">'+esc(dateLabel(item.createdAt))+'</div></button>').join(""):'<div class="empty-conversation"><p>You’re all caught up. Ticket updates will appear here.</p></div>')+(notificationCursor?'<button type="button" class="secondary-button" data-load-older-notifications>Load older notifications</button>':'');
+    }finally{notificationLoading=false;}
   }
   function renderTickets(){
     $("ticketCount").textContent=`${state.tickets.length}${state.cursor?"+":""} request${state.tickets.length===1?"":"s"}`;
@@ -303,7 +308,7 @@
     }catch(error){toast(error.message||"Unable to create your ticket. Please try again.");}
     finally{state.creatingTicket=false;button.disabled=false;button.innerHTML='Submit ticket <span>↗</span>';}
   });
-  $("notificationList").addEventListener("click",async event=>{const button=event.target.closest("[data-notification]");if(!button)return;try{await api("/v1/notifications/"+encodeURIComponent(button.dataset.notification)+"/read",{method:"POST",body:"{}"});await refreshNotifications();await openTicket(button.dataset.ticket);}catch(error){toast(error.message);}});
+  $("notificationList").addEventListener("click",async event=>{if(event.target.closest("[data-load-older-notifications]")){refreshNotifications(true).catch(error=>toast(error.message));return;}const button=event.target.closest("[data-notification]");if(!button)return;try{await api("/v1/notifications/"+encodeURIComponent(button.dataset.notification)+"/read",{method:"POST",body:"{}"});await refreshNotifications();await openTicket(button.dataset.ticket);}catch(error){toast(error.message);}});
   $("markNotificationsRead").addEventListener("click",async()=>{try{await api("/v1/notifications",{method:"POST",body:"{}"});await refreshNotifications();}catch(error){toast(error.message);}});
   $("ticketList").addEventListener("click",event=>{const button=event.target.closest("[data-ticket]");if(button)openTicket(button.dataset.ticket);});
   $("refreshButton").addEventListener("click",()=>loadTickets().then(()=>toast("Requests refreshed")).catch(e=>toast(e.message)));
