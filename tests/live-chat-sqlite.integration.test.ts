@@ -251,7 +251,9 @@ describe("live-chat decline and rerouting against SQLite", () => {
     ).first<{ total: number }>();
     expect(Number(customerEndOutbox?.total)).toBe(1);
 
-    const restoredCustomerChat = await getCustomerCurrentLiveChat(d1, "customer-1");
+    await database.prepare("INSERT INTO support_principals (principal_id, principal_type, status, display_name, created_at, updated_at) VALUES ('customer-cancelled', 'customer', 'active', 'Cancelled Customer', ?, ?)").bind(at, at).run();
+    await database.prepare("UPDATE support_live_chat_requests SET customer_principal_id='customer-cancelled' WHERE live_chat_id='chat-capacity-wait'").run();
+    const restoredCustomerChat = await getCustomerCurrentLiveChat(d1, "customer-cancelled");
     expect(restoredCustomerChat).toMatchObject({
       liveChatId: "chat-capacity-wait",
       status: "ended",
