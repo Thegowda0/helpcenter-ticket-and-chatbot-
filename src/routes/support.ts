@@ -19,6 +19,7 @@ import { archiveSupportTicket } from "../support/ticket-archive";
 import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSupportTicketRetentionHistory, getSupportRetentionPolicy, updateSupportRetentionPolicy, previewSupportTicketRetention } from "../support/ticket-retention";
 import { createTicketQualityReview, updateTicketQualityReview, listTicketQualityReviews } from "../support/ticket-quality";
 import { listSupportTicketSlaBreaches } from "../support/ticket-sla";
+import { getSupportSlaEscalationPolicy, updateSupportSlaEscalationPolicy, listSupportTicketSlaEscalations } from "../support/ticket-sla-escalations";
 import { setSupportTicketSlaPause } from "../support/ticket-sla-pause";
 import { getSupportSlaPolicy, updateSupportSlaPolicy, readTicketSlaDeadlineSnapshot, SUPPORT_SLA_PRIORITIES } from "../support/ticket-sla-policy";
 import { getSupportBusinessHours, updateSupportBusinessHours } from "../support/ticket-sla-calendar-policy";
@@ -238,6 +239,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const slaPolicyRoute = url.pathname === "/v1/admin/tickets/sla-policy";
   const slaBusinessHoursRoute = url.pathname === "/v1/admin/tickets/sla-business-hours";
   const slaPreviewRoute = url.pathname === "/v1/admin/tickets/sla-preview";
+  const slaEscalationPolicyRoute = url.pathname === "/v1/admin/tickets/sla-escalation-policy";
+  const slaEscalationHistoryRoute = url.pathname === "/v1/admin/tickets/sla-escalations";
   const qualityReviewCollection = url.pathname === "/v1/admin/ticket-quality-reviews";
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
@@ -268,7 +271,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -321,6 +324,20 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     if(body.enabled===undefined||!body.timezone||!body.weekdays||!body.startTime||!body.endTime||!body.holidays)throw new HttpError(400,"business_hours_required","Complete business-hours settings are required.");
     const hours=await updateSupportBusinessHours(database,{hours:{enabled:body.enabled,timezone:body.timezone,weekdays:body.weekdays,startTime:body.startTime,endTime:body.endTime,holidays:body.holidays},actorPrincipalId:context.principalId});
     return jsonResponse({data:hours},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (slaEscalationPolicyRoute && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({data:await getSupportSlaEscalationPolicy(database)},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (slaEscalationPolicyRoute && request.method === "PUT") {
+    requireAnyRole(context as never, ["admin"]);
+    const body=await readJson<{enabled?:boolean;warningMinutes?:number;notifyOnBreach?:boolean}>(request,2048);
+    if(body.enabled===undefined||body.warningMinutes===undefined||body.notifyOnBreach===undefined)throw new HttpError(400,"sla_escalation_policy_required","Complete SLA escalation settings are required.");
+    return jsonResponse({data:await updateSupportSlaEscalationPolicy(database,{enabled:body.enabled,warningMinutes:body.warningMinutes,notifyOnBreach:body.notifyOnBreach,actorPrincipalId:context.principalId})},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (slaEscalationHistoryRoute && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({data:await listSupportTicketSlaEscalations(database,{search:url.searchParams.get("search")??"",limit:Number(url.searchParams.get("limit")??"50")})},{headers:{"Cache-Control":"no-store"}});
   }
   if (slaBreachesRoute && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);

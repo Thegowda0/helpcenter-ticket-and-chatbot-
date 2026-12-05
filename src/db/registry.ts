@@ -593,4 +593,14 @@ export const migrations: readonly Migration[] = [
       "INSERT INTO support_sla_business_hours (singleton_id,enabled,timezone,weekdays_json,start_time,end_time,holidays_json,version,created_at,updated_at) VALUES (1,0,'UTC','[1,2,3,4,5]','09:00','17:00','[]',1,'2026-12-05T00:00:00.000Z','2026-12-05T00:00:00.000Z')",
     ],
   },
+  {
+    id: "0021_ticket_sla_escalations",
+    statements: [
+      `CREATE TABLE support_ticket_sla_escalation_policy (singleton_id INTEGER PRIMARY KEY NOT NULL CHECK (singleton_id=1),enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),warning_minutes INTEGER NOT NULL DEFAULT 30 CHECK (warning_minutes BETWEEN 1 AND 10080),notify_on_breach INTEGER NOT NULL DEFAULT 1 CHECK (notify_on_breach IN (0,1)),version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),updated_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)`,
+      "INSERT INTO support_ticket_sla_escalation_policy (singleton_id,enabled,warning_minutes,notify_on_breach,version,created_at,updated_at) VALUES (1,1,30,1,1,'2026-12-05T00:00:00.000Z','2026-12-05T00:00:00.000Z')",
+      `CREATE TABLE support_ticket_sla_escalations (escalation_id TEXT PRIMARY KEY NOT NULL,ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,metric TEXT NOT NULL CHECK (metric IN ('first_response','resolution')),stage TEXT NOT NULL CHECK (stage IN ('due_soon','breached')),due_at TEXT NOT NULL,triggered_at TEXT NOT NULL,assigned_agent_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,outbox_event_id TEXT NOT NULL UNIQUE REFERENCES support_outbox(event_id) ON DELETE RESTRICT,created_at TEXT NOT NULL,UNIQUE(ticket_id,metric,stage))`,
+      "CREATE INDEX idx_ticket_sla_escalations_time ON support_ticket_sla_escalations (triggered_at DESC)",
+      "CREATE INDEX idx_ticket_sla_escalations_ticket ON support_ticket_sla_escalations (ticket_id,triggered_at DESC)"
+    ]
+  },
 ];

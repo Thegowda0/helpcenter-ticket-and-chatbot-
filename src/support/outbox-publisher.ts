@@ -86,16 +86,17 @@ async function resolveRecipients(
   let list = recipients.results;
   if (visibility !== "public") list = list.filter((recipient) => recipient.principal_type !== "customer");
 
-  if (row.event_type === "live_chat.requested" || row.event_type === "ticket.created") {
+  if (row.event_type === "live_chat.requested" || row.event_type === "ticket.created" || row.event_type === "ticket.sla_escalated") {
     const staff = await database.prepare(
       `SELECT DISTINCT p.principal_id, p.principal_type
          FROM support_principals p
          JOIN principal_roles pr ON pr.principal_id = p.principal_id
         WHERE p.status = 'active'
           AND p.principal_type IN ('agent', 'admin')
+          AND (? = 0 OR pr.role IN ('supervisor', 'admin'))
           AND pr.revoked_at IS NULL
           AND pr.role IN ('agent', 'supervisor', 'admin')`,
-    ).all<RecipientRow>();
+    ).bind(row.event_type === 'ticket.sla_escalated' ? 1 : 0).all<RecipientRow>();
     if (!staff.success) throw new Error("Could not resolve live-chat inbox recipients");
     for (const recipient of staff.results) {
       if (!list.some((item) => item.principal_id === recipient.principal_id)) list.push(recipient);

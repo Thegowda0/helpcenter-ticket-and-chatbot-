@@ -4,6 +4,7 @@ import { flushSupportOutbox } from "./support/outbox-publisher";
 import { drainAiResponseJobs } from "./support/ai-response-worker";
 import { expireStaleWaitingLiveChats, liveChatQueueTimeoutFromEnv } from "./support/live-chat-queue-timeout";
 import { detectSupportTicketSlaBreaches } from "./support/ticket-sla";
+import { processSupportTicketSlaEscalations } from "./support/ticket-sla-escalations";
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -46,6 +47,8 @@ export default {
         if (env.DB) {
           const slaResult = await detectSupportTicketSlaBreaches(env.DB, new Date(), 500);
           if (slaResult.breachesRecorded > 0) console.info("support_ticket.sla_breaches_recorded", slaResult);
+          const escalationResult = await processSupportTicketSlaEscalations(env.DB, new Date(), 500);
+          if (escalationResult.escalationsCreated > 0) console.info("support_ticket.sla_escalations_created", escalationResult);
         }
       } catch (error) {
         console.error("support_ticket.sla_scan_failed", error instanceof Error ? error.message : "unknown_error");
