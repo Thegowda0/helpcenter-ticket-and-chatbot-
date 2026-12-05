@@ -117,6 +117,32 @@ export async function revokeSupportSession(
   if (!result.success) throw new HttpError(503, "session_revocation_failed", "The support session could not be revoked.");
 }
 
+export async function revokeSupportSessionAndDevicePush(
+  database: D1Database,
+  session: Pick<AuthenticatedSession, "session_id" | "principal_id">,
+  endpoint?: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<{ pushRevoked: boolean }> {
+  if (endpoint !== undefined && (typeof endpoint !== "string" || endpoint.length > 2048)) {
+    throw new HttpError(400, "invalid_push_endpoint", "The browser push endpoint is invalid.");
+  }
+  const revokedAt = new Date(nowSeconds * 1000).toISOString();
+  const statements = [];
+  if (endpoint) {
+    statements.push(database.prepare(
+      "UPDATE support_push_subscriptions SET revoked_at = ?, updated_at = ? WHERE principal_id = ? AND endpoint = ? AND revoked_at IS NULL",
+    ).bind(revokedAt, revokedAt, session.principal_id, endpoint));
+  }
+  statements.push(database.prepare(
+    "UPDATE support_sessions SET revoked_at = ? WHERE session_id = ? AND revoked_at IS NULL",
+  ).bind(nowSeconds, session.session_id));
+  const results = await database.batch(statements);
+  if (results.some(result => !result.success)) {
+    throw new HttpError(503, "session_revocation_failed", "The support session and device could not be securely signed out.");
+  }
+  return { pushRevoked: Boolean(endpoint && (results[0]?.meta?.changes ?? 0) > 0) };
+}
+
 export async function normalizeAssertionProfile(assertion: WordPressAssertion): Promise<{
   email: string | null;
   displayName: string | null;

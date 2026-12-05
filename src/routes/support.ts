@@ -1,6 +1,6 @@
 import type { Env } from "../env";
 import { ABLY_SUPPORT_TOKEN_TTL_MS } from "../realtime/ably";
-import { authenticateSupportSession, revokeSupportSession } from "../auth/sessions";
+import { authenticateSupportSession, revokeSupportSessionAndDevicePush } from "../auth/sessions";
 import { verifyWordPressAssertion, type SignedWordPressAssertion } from "../auth/assertion";
 import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
 import { HttpError } from "../http/errors";
@@ -307,8 +307,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (sessionLogout && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
     const session = await authenticateSupportSession(env.DB, bearer(request));
-    await revokeSupportSession(env.DB, session.session_id);
-    return jsonResponse({ data: { signedOut: true } }, { headers: { "Cache-Control": "no-store" } });
+    const body = await readJson<{ endpoint?: unknown }>(request, 4096);
+    if (body.endpoint !== undefined && typeof body.endpoint !== "string") {
+      throw new HttpError(400, "invalid_push_endpoint", "The browser push endpoint is invalid.");
+    }
+    const result = await revokeSupportSessionAndDevicePush(env.DB, session, body.endpoint);
+    return jsonResponse({ data: { signedOut: true, pushRevoked: result.pushRevoked } }, { headers: { "Cache-Control": "no-store" } });
   }
 
   const { database, context } = await auth(request, env);
