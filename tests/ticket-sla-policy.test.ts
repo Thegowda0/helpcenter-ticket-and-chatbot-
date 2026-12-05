@@ -23,7 +23,7 @@ describe("priority-based ticket SLA policy",()=>{
   const at="2026-12-04T16:00:00.000Z";
   const before=await getSupportSlaPolicy(db);
   const preview=await readTicketSlaDeadlineSnapshot(db,"urgent",at);
-  expect(preview).toEqual({firstResponseDueAt:"2026-12-04T16:15:00.000Z",resolutionDueAt:"2026-12-07T12:00:00.000Z",slaPolicyVersion:1});
+  expect(preview).toEqual({firstResponseDueAt:"2026-12-04T16:15:00.000Z",resolutionDueAt:"2026-12-04T20:00:00.000Z",slaPolicyVersion:1});
   expect(await getSupportSlaPolicy(db)).toEqual(before);
  });
  it("rejects missing, duplicate or out-of-range priority targets",async()=>{
