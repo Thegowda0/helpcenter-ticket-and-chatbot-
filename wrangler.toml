@@ -3,6 +3,9 @@ main = "src/index.ts"
 compatibility_date = "2026-12-04"
 workers_dev = false
 
+[triggers]
+crons = ["* * * * *"]
+
 # Bindings are intentionally not configured in this foundation commit.
 # Add separate staging and production resources only after the resource
 # inventory and environment strategy are approved.
