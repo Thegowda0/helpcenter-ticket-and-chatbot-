@@ -71,3 +71,7 @@ Adds up to five delayed follow-up levels with role-based recipients (agent, supe
 
 ## 0023_customer_notification_reads
 Adds per-customer read state for notification items derived from delivered support outbox events. The event/outbox remains the source of truth; this migration stores only read timestamps and does not duplicate message content.
+
+
+### 0024_web_push_subscriptions
+Adds per-principal browser push subscriptions and a durable per-event/per-device Web Push delivery ledger. Subscription endpoints and encryption keys are private data. VAPID keys are Worker secrets/configuration; no public endpoint or client-supplied principal association is trusted.

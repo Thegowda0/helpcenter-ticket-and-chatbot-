@@ -12,6 +12,12 @@ export interface Env {
   LIVE_CHAT_QUEUE_TIMEOUT_SECONDS?: string;
   /** Ably REST API key (name:secret), stored as a Worker secret. */
   ABLY_API_KEY?: string;
+  /** VAPID public key (base64url uncompressed P-256 point) for browser push. */
+  WEB_PUSH_VAPID_PUBLIC_KEY?: string;
+  /** VAPID private key (base64url 32-byte P-256 scalar), stored as a Worker secret. */
+  WEB_PUSH_VAPID_PRIVATE_KEY?: string;
+  /** Contact URI included in VAPID JWTs. */
+  WEB_PUSH_SUBJECT?: string;
   /** HTTPS OpenAI-compatible endpoint; configure explicitly, never expose to browser. */
   AI_API_BASE_URL?: string;
   /** Provider credential stored only as a Worker secret. */

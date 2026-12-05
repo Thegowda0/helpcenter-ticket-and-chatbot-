@@ -32,6 +32,7 @@ import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
 import { acceptStaffInvitation, createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
 import { getAiResponseJobSummary, retryAiResponseJobManually } from "../support/ai-response-jobs";
 import { listCustomerNotifications, markCustomerNotificationRead, markAllCustomerNotificationsRead } from "../support/customer-notifications";
+import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -249,6 +250,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
   const customerNotifications = url.pathname === "/v1/notifications";
+  const pushConfig = url.pathname === "/v1/push/config";
+  const pushSubscriptions = url.pathname === "/v1/push/subscriptions";
   const customerNotificationRead = /^\/v1\/notifications\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
@@ -276,7 +279,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !pushConfig && !pushSubscriptions) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -764,6 +767,20 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data });
   }
 
+  if (pushConfig && request.method === "GET") {
+    return jsonResponse({ data: { enabled: Boolean(env.WEB_PUSH_VAPID_PUBLIC_KEY), publicKey: env.WEB_PUSH_VAPID_PUBLIC_KEY ?? null } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (pushSubscriptions && request.method === "POST") {
+    const body = await readJson<{ endpoint?: string; keys?: { p256dh?: string; auth?: string }; expirationTime?: number | null }>(request, 8192);
+    const data = await upsertPushSubscription(database, context.principalId, { endpoint: body.endpoint, p256dh: body.keys?.p256dh, auth: body.keys?.auth, expirationTime: body.expirationTime, userAgent: request.headers.get("user-agent") });
+    return jsonResponse({ data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (pushSubscriptions && request.method === "DELETE") {
+    const body = await readJson<{ endpoint?: string }>(request, 4096);
+    if (!body.endpoint) throw new HttpError(400, "push_endpoint_required", "A push subscription endpoint is required.");
+    const data = await revokePushSubscription(database, context.principalId, body.endpoint);
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (customerNotifications && request.method === "GET") {
     requireAnyRole(context as never, ["customer"]);
     const data = await listCustomerNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30));

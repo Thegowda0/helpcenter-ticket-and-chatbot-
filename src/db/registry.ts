@@ -617,5 +617,37 @@ export const migrations: readonly Migration[] = [
       `CREATE TABLE support_notification_reads (event_id TEXT NOT NULL REFERENCES support_outbox(event_id) ON DELETE RESTRICT, principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT, read_at TEXT NOT NULL, PRIMARY KEY(event_id,principal_id))`,
       "CREATE INDEX idx_support_notification_reads_principal ON support_notification_reads (principal_id,read_at DESC)"
     ]
-  },
+  },,
+  {
+    id: "0024_web_push_subscriptions",
+    statements: [
+      `CREATE TABLE support_push_subscriptions (
+        subscription_id TEXT PRIMARY KEY NOT NULL,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        endpoint TEXT NOT NULL UNIQUE,
+        p256dh TEXT NOT NULL,
+        auth_secret TEXT NOT NULL,
+        expiration_time INTEGER,
+        user_agent TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_success_at TEXT,
+        failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count >= 0),
+        revoked_at TEXT
+      )`,
+      "CREATE INDEX idx_support_push_subscriptions_principal_active ON support_push_subscriptions (principal_id, revoked_at, updated_at DESC)",
+      `CREATE TABLE support_web_push_deliveries (
+        event_id TEXT NOT NULL REFERENCES support_outbox(event_id) ON DELETE RESTRICT,
+        subscription_id TEXT NOT NULL REFERENCES support_push_subscriptions(subscription_id) ON DELETE RESTRICT,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','delivered','dead')),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        available_at TEXT NOT NULL,
+        delivered_at TEXT,
+        last_error TEXT,
+        PRIMARY KEY (event_id, subscription_id)
+      )`,
+      "CREATE INDEX idx_support_web_push_due ON support_web_push_deliveries (status, available_at, event_id)"
+    ],
+  }
 ];
