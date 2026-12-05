@@ -76,7 +76,7 @@
         <div><p class="eyebrow">YOUR SUPPORT</p><h2>Recent requests</h2></div>
         <span id="ticketCount" class="count-pill">0 requests</span>
       </div>
-      <section class="ticket-panel" style="margin-bottom:18px;padding:16px" aria-labelledby="notificationHeading"><div class="panel-toolbar"><strong id="notificationHeading">Notifications</strong><div><span id="notificationUnread" class="count-pill">0 unread</span> <button id="markNotificationsRead" class="icon-button" type="button">Mark all read</button></div></div><div id="notificationList" class="ticket-list" aria-live="polite"><p class="empty-conversation">Loading notifications…</p></div></section>
+      <section class="ticket-panel" style="margin-bottom:18px;padding:16px" aria-labelledby="notificationHeading"><div data-notification-controls class="notification-controls" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0"><button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status role="status" aria-live="polite"></span></div><div class="panel-toolbar"><strong id="notificationHeading">Notifications</strong><div><span id="notificationUnread" class="count-pill">0 unread</span> <button id="markNotificationsRead" class="icon-button" type="button">Mark all read</button></div></div><div id="notificationList" class="ticket-list" aria-live="polite"><p class="empty-conversation">Loading notifications…</p></div></section>
       <div class="portal-grid">
         <aside class="ticket-panel">
           <div class="panel-toolbar"><span>All requests</span><button id="refreshButton" class="icon-button" type="button" aria-label="Refresh requests" title="Refresh">↻</button></div>
@@ -107,7 +107,7 @@
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="https://cdn.ably.com/lib/ably.min-2.js" defer></script>
-  <script src="/assets/realtime.js" defer></script>
+  <script src="/assets/realtime.js" defer></script><script src="/assets/notifications.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </body>
 </html>

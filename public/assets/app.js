@@ -315,7 +315,8 @@
   const realtime = window.HCRealtime?.connect({
     sessionToken: token,
     principalId: bootstrap.principalId,
-    onEvent: () => {
+    onEvent: (event) => {
+      window.HCNotifications?.notify(event);
       if (!document.hidden) refreshNotifications().catch(() => {});
       if (!document.hidden) {
         refreshLiveChat().catch(() => {});

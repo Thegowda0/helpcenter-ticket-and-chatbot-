@@ -410,7 +410,7 @@ const realtime = window.HCRealtime?.connect({
   sessionToken: token,
   principalId: boot.principalId,
   onEvent: (event) => {
-    if (document.hidden) return;
+    window.HCNotifications?.notify(event);
     const eventId = typeof event.eventId === "string" ? event.eventId : "";
     if (eventId && recentRealtimeEvents.has(eventId)) return;
     if (eventId) {
