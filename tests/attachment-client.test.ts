@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { runInThisContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("browser attachment upload retry", () => {
@@ -17,7 +19,8 @@ describe("browser attachment upload retry", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { attachmentId: "attachment-two" } }), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    await import("../public/assets/attachments.js");
+    const assetSource = readFileSync(new URL("../public/assets/attachments.js", import.meta.url), "utf8");
+    runInThisContext(assetSource);
     const files = [
       new File(["one"], "one.txt", { type: "text/plain" }),
       new File(["two"], "two.txt", { type: "text/plain" }),
