@@ -65,4 +65,47 @@ describe("private support attachments",()=>{
   expect(row?.status).toBe("deleted");
   sqlite.close();
  });
+ it("keeps rejected attachments quarantined and blocks downloads",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  const bytes=Uint8Array.from([137,80,78,71,13,10,26,10,0]);const objects=new Map<string,Uint8Array>();
+  const bucket={put:vi.fn(async(key:string,value:Uint8Array)=>{objects.set(key,value);}),get:vi.fn(async(key:string)=>{const value=objects.get(key);return value?{arrayBuffer:async()=>value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength)}:null;})};
+  const scanner={fetch:vi.fn(async()=>new Response(JSON.stringify({verdict:"rejected",sha256:"invalid"}),{status:503}))};
+  const env={DB:db,SUPPORT_ATTACHMENTS:bucket,ATTACHMENT_SCANNER:scanner} as unknown as Env;
+  const uploaded=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([bytes],"unsafe.png",{type:"image/png"})},new Date(at));
+  await sqlite.prepare("UPDATE support_attachments SET status='attached' WHERE attachment_id=?").bind(uploaded.attachmentId).run();
+  scanner.fetch.mockImplementationOnce(async(_url:string,init?:RequestInit)=>new Response(JSON.stringify({verdict:"rejected",sha256:new Headers(init?.headers).get("X-Content-SHA256")}),{status:200}));
+  const result=await scanPendingSupportAttachments(env);
+  expect(result.rejected).toBe(1);
+  const row=await sqlite.prepare("SELECT scan_status FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{scan_status:string}>();
+  expect(row?.scan_status).toBe("rejected");
+  await expect(readSupportAttachment(env,db,uploaded.attachmentId)).rejects.toMatchObject({status:423,code:"attachment_scan_pending"});
+  sqlite.close();
+ });
+
+ it("leaves attachments pending when the scanner fails or returns a mismatched digest",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  const bytes=Uint8Array.from([137,80,78,71,13,10,26,10,0]);const objects=new Map<string,Uint8Array>();
+  const bucket={put:vi.fn(async(key:string,value:Uint8Array)=>{objects.set(key,value);}),get:vi.fn(async(key:string)=>{const value=objects.get(key);return value?{arrayBuffer:async()=>value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength)}:null;})};
+  const scanner={fetch:vi.fn(async()=>new Response(JSON.stringify({verdict:"clean",sha256:"0".repeat(64)}),{status:200}))};
+  const env={DB:db,SUPPORT_ATTACHMENTS:bucket,ATTACHMENT_SCANNER:scanner} as unknown as Env;
+  const uploaded=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([bytes],"pending.png",{type:"image/png"})},new Date(at));
+  const first=await scanPendingSupportAttachments(env);
+  expect(first.failed).toBe(1);
+  const row=await sqlite.prepare("SELECT scan_status FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{scan_status:string}>();
+  expect(row?.scan_status).toBe("pending");
+  scanner.fetch.mockImplementationOnce(async()=>{throw new Error("gateway_timeout");});
+  const second=await scanPendingSupportAttachments(env);
+  expect(second.failed).toBe(1);
+  const unchanged=await sqlite.prepare("SELECT scan_status FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{scan_status:string}>();
+  expect(unchanged?.scan_status).toBe("pending");
+  await expect(readSupportAttachment(env,db,uploaded.attachmentId)).rejects.toMatchObject({status:423,code:"attachment_scan_pending"});
+  sqlite.close();
+ });
+
 });
