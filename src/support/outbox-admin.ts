@@ -102,7 +102,9 @@ export async function retryDeadWebPushDelivery(
       WHERE event_id=? AND subscription_id=? AND status='dead'
         AND EXISTS (
           SELECT 1 FROM support_push_subscriptions s
+          JOIN support_principals p ON p.principal_id=s.principal_id AND p.status='active'
           WHERE s.subscription_id=support_web_push_deliveries.subscription_id
+            AND s.principal_id=support_web_push_deliveries.principal_id
             AND s.revoked_at IS NULL AND (s.expiration_time IS NULL OR s.expiration_time>?)
         )`).bind(now,input.eventId,input.subscriptionId,String(Date.parse(now))),
     database.prepare(`INSERT INTO support_audit_events
@@ -116,10 +118,11 @@ export async function retryDeadWebPushDelivery(
   ]);
   if (results.some((item) => !item.success)) throw new HttpError(503,"web_push_retry_failed","The Web Push delivery could not be queued for retry.");
   if (results[0].meta.changes !== 1) {
-    const row = await database.prepare(`SELECT d.status,s.revoked_at,s.expiration_time
+    const row = await database.prepare(`SELECT d.status,s.revoked_at,s.expiration_time,s.principal_id AS subscriptionPrincipalId,p.status AS principalStatus
       FROM support_web_push_deliveries d LEFT JOIN support_push_subscriptions s ON s.subscription_id=d.subscription_id
+      LEFT JOIN support_principals p ON p.principal_id=s.principal_id
       WHERE d.event_id=? AND d.subscription_id=? LIMIT 1`)
-      .bind(input.eventId,input.subscriptionId).first<{status:string;revoked_at:string|null;expiration_time:number|null}>();
+      .bind(input.eventId,input.subscriptionId).first<{status:string;revoked_at:string|null;expiration_time:number|null;subscriptionPrincipalId:string|null;principalStatus:string|null}>();
     if (!row) throw new HttpError(404,"web_push_delivery_not_found","The Web Push delivery was not found.");
     if (row.status !== "dead") throw new HttpError(409,"web_push_delivery_not_dead","Only permanently failed deliveries can be retried.");
     throw new HttpError(409,"web_push_subscription_inactive","The push subscription is revoked or expired; ask the user to enable notifications again.");
