@@ -6,6 +6,7 @@ import { expireStaleWaitingLiveChats, liveChatQueueTimeoutFromEnv } from "./supp
 import { detectSupportTicketSlaBreaches } from "./support/ticket-sla";
 import { processSupportTicketSlaEscalations } from "./support/ticket-sla-escalations";
 import { flushWebPushDeliveries } from "./support/web-push-delivery";
+import { purgeExpiredStagedAttachments } from "./support/attachments";
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -66,6 +67,9 @@ export default {
       });
       await flushWebPushDeliveries(env, { limit: 50 }).catch((error) => {
         console.error("support_web_push.flush_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await purgeExpiredStagedAttachments(env, new Date(), 100).catch((error) => {
+        console.error("support_attachments.cleanup_failed", error instanceof Error ? error.message : "unknown_error");
       });
     })());
   },

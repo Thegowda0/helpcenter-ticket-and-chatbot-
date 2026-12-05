@@ -56,3 +56,19 @@ export async function readSupportAttachment(env:Env,database:D1Database,attachme
   "X-Content-Type-Options":"nosniff"
  }});
 }
+
+export async function purgeExpiredStagedAttachments(env:Env,now=new Date(),limit=100){
+ if(!env.DB||!env.SUPPORT_ATTACHMENTS)return {examined:0,deleted:0,failed:0};
+ const iso=now.toISOString();
+ const rows=await env.DB.prepare("SELECT attachment_id AS attachmentId,object_key AS objectKey FROM support_attachments WHERE status='staged' AND expires_at IS NOT NULL AND expires_at<=? ORDER BY expires_at LIMIT ?").bind(iso,Math.max(1,Math.min(500,limit))).all<{attachmentId:string;objectKey:string}>();
+ if(!rows.success)throw new HttpError(503,"attachment_cleanup_unavailable","Expired attachments could not be listed.");
+ const result={examined:rows.results.length,deleted:0,failed:0};
+ for(const row of rows.results){
+  try{
+   await env.SUPPORT_ATTACHMENTS.delete(row.objectKey);
+   const updated=await env.DB.prepare("UPDATE support_attachments SET status='deleted',deleted_at=? WHERE attachment_id=? AND status='staged' AND expires_at<=?").bind(iso,row.attachmentId,iso).run();
+   if(updated.success&&updated.meta.changes>0)result.deleted++;
+  }catch{result.failed++;}
+ }
+ return result;
+}
