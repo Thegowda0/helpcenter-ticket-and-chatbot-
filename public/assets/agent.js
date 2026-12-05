@@ -3,7 +3,7 @@
 let activationBootstrap=null;try{activationBootstrap=JSON.parse(sessionStorage.getItem("hc_agent_activation")||"null");sessionStorage.removeItem("hc_agent_activation");}catch{}
 const boot=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||activationBootstrap||{};
 const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
-const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[]};
+const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],listRequestId:0,detailRequestId:0};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -12,7 +12,17 @@ let timer;
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");clearTimeout(timer);timer=setTimeout(()=>$("toast").classList.remove("show"),2500);}
 async function api(path,opts){opts=opts||{};const r=await fetch(path,Object.assign({},opts,{headers:Object.assign({"Authorization":"Bearer "+token,"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
 function draw(){ $("count").textContent=state.items.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=state.items.length?state.items.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+'</span></div><strong>'+esc(t.subject)+'</strong><p>'+esc(t.latestMessage||"No public reply yet")+'</p><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets in this queue.</p>';$("more").hidden=!state.cursor;}
-async function load(append){const q=new URLSearchParams({limit:"50",queue:state.queue});if(state.search)q.set("q",state.search);if(append&&state.cursor){q.set("before",state.cursor.before);q.set("beforeId",state.cursor.beforeId);}const p=await api("/v1/tickets?"+q.toString());state.items=append?state.items.concat(p.items||[]):p.items||[];state.cursor=p.nextCursor||null;draw();}
+async function load(append){
+  const requestId=++state.listRequestId;
+  const queue=state.queue,search=state.search,cursor=append?state.cursor:null;
+  const q=new URLSearchParams({limit:"50",queue});
+  if(search)q.set("q",search);
+  if(cursor){q.set("before",cursor.before);q.set("beforeId",cursor.beforeId);}
+  const p=await api("/v1/tickets?"+q.toString());
+  if(requestId!==state.listRequestId||queue!==state.queue||search!==state.search)return;
+  state.items=append?state.items.concat(p.items||[]):p.items||[];
+  state.cursor=p.nextCursor||null;draw();
+}
 
 function drawChats(){
   $("count").textContent=state.chats.length+" "+(state.chatQueue==="waiting"?"waiting":"active")+" live chats";
