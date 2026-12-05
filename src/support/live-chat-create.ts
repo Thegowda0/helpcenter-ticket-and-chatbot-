@@ -20,7 +20,7 @@ async function requestHash(subject: string): Promise<string> {
 
 export async function createLiveChatRequest(
   database: D1Database,
-  input: { customerPrincipalId: string; subject: string; idempotencyKey: string },
+  input: { customerPrincipalId: string; subject: string; idempotencyKey: string; originAiConversationId?: string | null },
   now = new Date(),
 ): Promise<LiveChatRow & { created: boolean }> {
   if (!isValidIdempotencyKey(input.idempotencyKey)) {
@@ -30,6 +30,22 @@ export async function createLiveChatRequest(
   const scope = "live_chat_create:" + input.customerPrincipalId;
   const createdAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+  const prior = await database.prepare("SELECT request_hash AS requestHash, resource_id AS resourceId FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND expires_at>? LIMIT 1")
+    .bind(scope,input.idempotencyKey,createdAt).first<{requestHash:string;resourceId:string|null}>();
+  if (prior) {
+    if (prior.requestHash !== hash || !prior.resourceId) throw new HttpError(409,"idempotency_key_conflict","This Idempotency-Key was already used for a different live-chat request.");
+    const existing = await database.prepare("SELECT live_chat_id AS liveChatId,conversation_id AS conversationId,status,assigned_agent_principal_id AS assignedAgentPrincipalId,requested_at AS requestedAt FROM support_live_chat_requests WHERE live_chat_id=? AND customer_principal_id=? LIMIT 1")
+      .bind(prior.resourceId,input.customerPrincipalId).first<LiveChatRow>();
+    if (!existing) throw new HttpError(503,"live_chat_create_incomplete","The saved live-chat request could not be loaded.");
+    return {...existing,created:false};
+  }
+  if (input.originAiConversationId) {
+    const source = await database.prepare("SELECT principal_id AS principalId,conversation_type AS conversationType,status FROM support_conversations WHERE conversation_id=? LIMIT 1")
+      .bind(input.originAiConversationId).first<{principalId:string|null;conversationType:string;status:string}>();
+    if (!source || source.principalId !== input.customerPrincipalId || source.conversationType !== "ai" || !["active","paused"].includes(source.status)) {
+      throw new HttpError(409,"ai_escalation_unavailable","This AI conversation is not available for live-agent escalation.");
+    }
+  }
   const conversationId = crypto.randomUUID();
   const liveChatId = crypto.randomUUID();
   const eventId = crypto.randomUUID();
@@ -65,17 +81,29 @@ export async function createLiveChatRequest(
         AND EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id = ?)`)
       .bind(conversationId, input.customerPrincipalId, createdAt, conversationId),
     database.prepare(`INSERT INTO support_live_chat_requests
-      (live_chat_id, conversation_id, customer_principal_id, status, requested_at, updated_at)
-      SELECT ?, ?, ?, 'waiting', ?, ? WHERE changes() = 1
-        AND EXISTS (SELECT 1 FROM support_conversation_participants WHERE conversation_id = ? AND principal_id = ?)`)
-      .bind(liveChatId, conversationId, input.customerPrincipalId, createdAt, createdAt, conversationId, input.customerPrincipalId),
+      (live_chat_id, conversation_id, customer_principal_id, origin_ai_conversation_id, status, requested_at, updated_at)
+      SELECT ?, ?, ?, ?, 'waiting', ?, ? WHERE changes() = 1
+        AND EXISTS (SELECT 1 FROM support_conversation_participants WHERE conversation_id = ? AND principal_id = ?)
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=? AND principal_id=? AND conversation_type='ai' AND status IN ('active','paused')))`)
+      .bind(liveChatId, conversationId, input.customerPrincipalId, input.originAiConversationId ?? null, createdAt, createdAt, conversationId, input.customerPrincipalId, input.originAiConversationId ?? null, input.originAiConversationId ?? null, input.customerPrincipalId),
     database.prepare(`INSERT INTO support_outbox
       (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at)
       SELECT ?, 'conversation', ?, 'live_chat.requested', ?, ?, 'pending', 0, ?, ?
       WHERE changes() = 1 AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id = ?)`)
       .bind(eventId, conversationId, "live_chat.requested:" + liveChatId, payload, createdAt, createdAt, liveChatId),
+    ...(input.originAiConversationId ? [
+      database.prepare("UPDATE support_conversations SET status='converted',updated_at=? WHERE conversation_id=? AND principal_id=? AND conversation_type='ai' AND status IN ('active','paused') AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE origin_ai_conversation_id=? AND live_chat_id=?)")
+        .bind(createdAt,input.originAiConversationId,input.customerPrincipalId,input.originAiConversationId,liveChatId),
+      database.prepare("UPDATE support_ai_response_jobs SET status='blocked',lease_token=NULL,lease_expires_at=NULL,last_error_code='conversation_escalated',updated_at=? WHERE conversation_id=? AND status IN ('pending','processing') AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE origin_ai_conversation_id=? AND live_chat_id=?)")
+        .bind(createdAt,input.originAiConversationId,input.originAiConversationId,liveChatId),
+    ] : []),
   ]);
   if (results.some((result) => !result.success)) {
+    if (input.originAiConversationId) {
+      const existingHandoff = await database.prepare("SELECT live_chat_id FROM support_live_chat_requests WHERE origin_ai_conversation_id=? LIMIT 1")
+        .bind(input.originAiConversationId).first<{live_chat_id:string}>();
+      if (existingHandoff) throw new HttpError(409,"ai_escalation_unavailable","This AI conversation has already been escalated to live support.");
+    }
     throw new HttpError(503, "live_chat_create_failed", "Your live-chat request could not be saved.");
   }
 

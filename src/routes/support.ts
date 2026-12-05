@@ -215,6 +215,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const customerAiConversationList = url.pathname === "/v1/ai-conversations";
   const customerAiConversationCurrent = url.pathname === "/v1/ai-conversations/current";
   const customerAiConversationMessages = /^\/v1\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  const customerAiEscalation = /^\/v1\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/escalate$/.exec(url.pathname);
   const customerAiConversationDetail = /^\/v1\/ai-conversations\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
@@ -233,7 +234,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -359,6 +360,23 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       content, clientMessageId,
     });
     return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (customerAiEscalation && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    const body = await readJson<{ subject?: string }>(request, 4096);
+    const subject = typeof body.subject === "string" ? body.subject.trim().slice(0,160) : "Help from AI chat";
+    const created = await createLiveChatRequest(database, {
+      customerPrincipalId: context.principalId,
+      subject: subject || "Help from AI chat",
+      idempotencyKey: request.headers.get("idempotency-key") ?? "",
+      originAiConversationId: customerAiEscalation[1],
+    });
+    const routed = created.status === "waiting"
+      ? await routeWaitingLiveChat(database, created.liveChatId)
+      : { status: created.status, assignedAgentPrincipalId: created.assignedAgentPrincipalId };
+    return jsonResponse({ data: { ...created, status: routed.status, assignedAgentPrincipalId: routed.assignedAgentPrincipalId } },
+      { status: created.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
   }
 
   if (customerAiConversationCurrent && request.method === "POST") {

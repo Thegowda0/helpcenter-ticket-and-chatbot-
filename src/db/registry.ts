@@ -472,4 +472,11 @@ export const migrations: readonly Migration[] = [
         WHERE origin_ai_conversation_id IS NOT NULL`,
     ],
   },
+  {
+    id: "0013_ai_live_chat_escalation",
+    statements: [
+      "ALTER TABLE support_live_chat_requests ADD COLUMN origin_ai_conversation_id TEXT REFERENCES support_conversations(conversation_id) ON DELETE RESTRICT",
+      "CREATE UNIQUE INDEX idx_live_chat_one_per_ai_conversation ON support_live_chat_requests (origin_ai_conversation_id) WHERE origin_ai_conversation_id IS NOT NULL",
+    ],
+  },
 ];

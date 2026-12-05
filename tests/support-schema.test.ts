@@ -19,6 +19,7 @@ describe("support domain migration", () => {
       "0010_active_ai_conversation",
       "0011_ai_response_jobs",
       "0012_one_ticket_per_ai_handoff",
+      "0013_ai_live_chat_escalation",
     ]);
     expect(support).toBeDefined();
   });
@@ -51,6 +52,13 @@ describe("support domain migration", () => {
     const migrationSql = migration?.statements.join("\\n") ?? "";
     expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_support_ticket_one_handoff_per_ai_conversation");
     expect(migrationSql).toContain("WHERE origin_ai_conversation_id IS NOT NULL");
+  });
+
+  it("links an AI source to at most one live-agent chat", () => {
+    const migration = migrations.find((item) => item.id === "0013_ai_live_chat_escalation");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migrationSql).toContain("origin_ai_conversation_id");
+    expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_live_chat_one_per_ai_conversation");
   });
 
   it("creates the complete first-pass support domain", () => {
