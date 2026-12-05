@@ -30,4 +30,21 @@ describe("private attachment scanner Worker",()=>{
   const digest=await hash(bytes);const response=await handleScannerRequest(req(bytes,digest),{CLAMAV_GATEWAY_URL:"http://scanner.example.test",SCANNER_GATEWAY_TOKEN:"secret"});
   expect(response.status).toBe(503);
  });
+ it("preserves a rejected malware verdict from the gateway",async()=>{
+  const digest=await hash(bytes);const spy=vi.spyOn(globalThis,"fetch").mockResolvedValue(Response.json({verdict:"rejected",sha256:digest}));
+  const response=await handleScannerRequest(req(bytes,digest),{CLAMAV_GATEWAY_URL:"https://scanner.example.test",SCANNER_GATEWAY_TOKEN:"secret"});
+  expect(response.status).toBe(200);expect(await response.json()).toEqual({verdict:"rejected",sha256:digest});spy.mockRestore();
+ });
+ it("fails closed when the gateway is unavailable or returns non-JSON",async()=>{
+  const digest=await hash(bytes);const spy=vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response("upstream unavailable",{status:502}));
+  const response=await handleScannerRequest(req(bytes,digest),{CLAMAV_GATEWAY_URL:"https://scanner.example.test",SCANNER_GATEWAY_TOKEN:"secret"});
+  expect(response.status).toBe(503);spy.mockRestore();
+ });
+ it("rejects unsupported MIME types and invalid request paths",async()=>{
+  const digest=await hash(bytes);const unsupported=new Request("https://internal/v1/scan",{method:"POST",headers:{"Content-Type":"application/x-msdownload","X-Attachment-Id":"att_test_01","X-Content-Length":String(bytes.byteLength),"X-Content-SHA256":digest},body:bytes});
+  expect((await handleScannerRequest(unsupported,{CLAMAV_GATEWAY_URL:"https://scanner.example.test",SCANNER_GATEWAY_TOKEN:"secret"})).status).toBe(400);
+  const wrongPath=new Request("https://internal/v1/scan/extra",{method:"POST",body:bytes});
+  expect((await handleScannerRequest(wrongPath,{CLAMAV_GATEWAY_URL:"https://scanner.example.test",SCANNER_GATEWAY_TOKEN:"secret"})).status).toBe(404);
+ });
+
 });
