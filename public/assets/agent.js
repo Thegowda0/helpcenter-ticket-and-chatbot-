@@ -264,6 +264,7 @@ $("confirmRetention").addEventListener("click",confirmRetentionHold);
 
 async function open(id){
   const requestId=++state.detailRequestId;
+  $("waitCustomer").hidden=true;
   $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
   $("archiveTicket").hidden=true;
   $("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];
@@ -281,7 +282,8 @@ async function open(id){
     $("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);
     $("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("assignee").textContent=t.assignedAgentName||"Unassigned";
     $("firstDue").textContent=date(t.firstResponseDueAt);$("resolveDue").textContent=date(t.resolutionDueAt);
-    if(t.retentionHoldAt){$("status").textContent=label(t.status)+" · RETENTION HOLD";$("status").title="Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded");}else{$("status").title="";}
+    if(t.slaPausedAt){$("status").textContent=label(t.status)+" · SLA PAUSED";}
+    if(t.retentionHoldAt){$("status").textContent=label(t.status)+(t.slaPausedAt?" · SLA PAUSED":"")+" · RETENTION HOLD";$("status").title="Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded");}else{$("status").title="";}
     $("concern").hidden=!t.initialConcern;$("concern").textContent=t.initialConcern||"";
     if(!t.humanConversationId){state.messages=[];$("messages").textContent="No human conversation is linked to this ticket.";$("composer").hidden=true;return;}
     const p=await api("/v1/conversations/"+encodeURIComponent(t.humanConversationId)+"/messages?after=0&limit=100");
@@ -496,11 +498,26 @@ const realtime = window.HCRealtime?.connect({
 });
 window.addEventListener("pagehide", () => realtime?.close(), { once: true });
 load(false).then(()=>{if(state.items.length)open(state.items[0].ticketId);loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
+async function refreshSelectedTicketState(){
+  if(state.mode!=="tickets"||!state.selected||!state.ticket)return;
+  try{
+    const latest=await api("/v1/tickets/"+encodeURIComponent(state.selected));
+    if(!state.ticket||latest.ticketId!==state.selected)return;
+    state.ticket=latest;$("status").textContent=label(latest.status);
+    if(latest.slaPausedAt)$("status").textContent+=" · SLA PAUSED";
+    if(latest.retentionHoldAt)$("status").textContent+=" · RETENTION HOLD";
+    $("resolveDue").textContent=date(latest.resolutionDueAt);
+    const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
+    $("waitCustomer").hidden=!["active","waiting_customer"].includes(latest.status)||(!elevated&&latest.assignedAgentPrincipalId!==boot.principalId);
+    $("waitCustomer").textContent=latest.status==="waiting_customer"?"Resume SLA":"Wait for customer";
+  }catch{}
+}
 function refreshVisibleWorkspace(){
   if (document.hidden) return;
   if (state.mode === "chats") loadChats().catch(() => {});
   else load(false).catch(() => {});
   refreshSelectedMessages();
+  refreshSelectedTicketState();
 }
 setInterval(refreshVisibleWorkspace, 15000);
 document.addEventListener("visibilitychange", () => {

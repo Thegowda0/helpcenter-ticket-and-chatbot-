@@ -19,6 +19,7 @@ import { archiveSupportTicket } from "../support/ticket-archive";
 import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSupportTicketRetentionHistory, getSupportRetentionPolicy, updateSupportRetentionPolicy, previewSupportTicketRetention } from "../support/ticket-retention";
 import { createTicketQualityReview, updateTicketQualityReview, listTicketQualityReviews } from "../support/ticket-quality";
 import { listSupportTicketSlaBreaches } from "../support/ticket-sla";
+import { setSupportTicketSlaPause } from "../support/ticket-sla-pause";
 import { getSupportSlaPolicy, updateSupportSlaPolicy } from "../support/ticket-sla-policy";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
@@ -191,6 +192,7 @@ async function ticketDetail(
             t.first_response_due_at AS firstResponseDueAt,
             t.resolution_due_at AS resolutionDueAt,
             t.first_response_at AS firstResponseAt,
+            t.sla_paused_at AS slaPausedAt, t.sla_paused_total_seconds AS slaPausedTotalSeconds,
             t.resolved_at AS resolvedAt, t.closed_at AS closedAt,
             t.retention_hold_at AS retentionHoldAt, t.retention_hold_reason AS retentionHoldReason,
             t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
@@ -203,7 +205,7 @@ async function ticketDetail(
     assignedAgentPrincipalId: string | null; assignedAgentName: string | null;
     humanConversationId: string | null; originAiConversationId: string | null;
     firstResponseDueAt: string | null; resolutionDueAt: string | null;
-    firstResponseAt: string | null; resolvedAt: string | null; closedAt: string | null;
+    firstResponseAt: string | null; slaPausedAt: string | null; slaPausedTotalSeconds: number; resolvedAt: string | null; closedAt: string | null;
     lastActivityAt: string; createdAt: string; unreadCustomerCount: number; unreadAgentCount: number;
   }>();
   if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
@@ -226,6 +228,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketReopenMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.exec(url.pathname);
   const ticketArchiveMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.exec(url.pathname);
   const ticketRetentionMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/retention-hold$/.exec(url.pathname);
+  const ticketSlaPauseMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/sla-pause$/.exec(url.pathname);
   const retentionHoldList = url.pathname === "/v1/admin/tickets/retention-holds";
   const retentionHoldHistory = url.pathname === "/v1/admin/tickets/retention-hold-history";
   const retentionPolicyRoute = url.pathname === "/v1/admin/tickets/retention-policy";
@@ -262,7 +265,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -814,6 +817,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       content: body.content,
       clientMessageId,
     });
+    if(senderType==="customer"&&target.ticketId){
+      const waiting=await database.prepare("SELECT status,sla_paused_at AS pausedAt FROM support_tickets WHERE ticket_id=?").bind(target.ticketId).first<{status:string;pausedAt:string|null}>();
+      if(waiting?.status==="waiting_customer"&&waiting.pausedAt){
+        await setSupportTicketSlaPause(database,{ticketId:target.ticketId,actorPrincipalId:context.principalId,paused:false});
+      }
+    }
     return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201 });
   }
 
@@ -828,6 +837,19 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       database, conversationId, context.principalId, body.throughSequence as number,
     );
     return jsonResponse({ data: result });
+  }
+
+  if (ticketSlaPauseMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const elevated=context.roles.some(role=>role==="supervisor"||role==="admin");
+    if(!elevated){
+      const assigned=await database.prepare("SELECT ticket_id FROM support_tickets WHERE ticket_id=? AND assigned_agent_principal_id=? LIMIT 1").bind(ticketSlaPauseMatch[1],context.principalId).first();
+      if(!assigned)throw new HttpError(403,"ticket_assignment_required","Only the assigned agent or an elevated support user can change the ticket SLA state.");
+    }
+    const body=await readJson<{paused?:boolean}>(request,4096);
+    if(typeof body.paused!=="boolean")throw new HttpError(400,"sla_pause_state_required","Specify whether the SLA should be paused.");
+    const result=await setSupportTicketSlaPause(database,{ticketId:ticketSlaPauseMatch[1],actorPrincipalId:context.principalId,paused:body.paused});
+    return jsonResponse({data:result},{headers:{"Cache-Control":"no-store"}});
   }
 
   if (ticketRetentionMatch && request.method === "POST") {

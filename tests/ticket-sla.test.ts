@@ -29,4 +29,12 @@ describe("ticket SLA breach tracking", () => {
   await database.prepare("INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,first_response_due_at,resolution_due_at,first_response_at,resolved_at,last_activity_at,created_at,updated_at) VALUES ('t1','HC-1','customer-1','Responded','active','2026-12-02T00:00:00.000Z','2026-12-03T00:00:00.000Z',?,?,?, ?,? ),('t2','HC-2','customer-1','Closed','closed','2026-12-02T00:00:00.000Z','2026-12-03T00:00:00.000Z',NULL,NULL,?,?,?)").bind("2026-12-01T01:00:00.000Z","2026-12-01T02:00:00.000Z",at,at,at,at,at,at).run();
   expect((await detectSupportTicketSlaBreaches(db,new Date("2026-12-05T00:00:00.000Z"))).breachesRecorded).toBe(0);
  });
+ it("does not record resolution breaches while a ticket is paused for the customer",async()=>{
+  database=new SQLiteD1();const db=database as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-01T00:00:00.000Z";
+  await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?)").bind(at,at).run();
+  await database.prepare("INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,priority,first_response_at,resolution_due_at,sla_paused_at,last_activity_at,created_at,updated_at) VALUES ('paused','HC-PAUSED','customer-1','Waiting for customer','waiting_customer','normal',?,'2026-12-02T00:00:00.000Z','2026-12-02T01:00:00.000Z',?,?,?)").bind(at,at,at,at).run();
+  expect((await detectSupportTicketSlaBreaches(db,new Date("2026-12-05T00:00:00.000Z"))).breachesRecorded).toBe(0);
+ });
+
 });

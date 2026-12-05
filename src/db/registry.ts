@@ -566,4 +566,12 @@ export const migrations: readonly Migration[] = [
         END`,
     ],
   },
+  {
+    id: "0019_ticket_sla_pause",
+    statements: [
+      "ALTER TABLE support_tickets ADD COLUMN sla_paused_at TEXT",
+      "ALTER TABLE support_tickets ADD COLUMN sla_paused_total_seconds INTEGER NOT NULL DEFAULT 0 CHECK (sla_paused_total_seconds >= 0)",
+      "CREATE INDEX idx_support_tickets_sla_paused ON support_tickets (sla_paused_at) WHERE sla_paused_at IS NOT NULL",
+    ],
+  },
 ];
