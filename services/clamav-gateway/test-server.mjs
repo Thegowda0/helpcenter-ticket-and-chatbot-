@@ -52,3 +52,19 @@ test("keeps files quarantined when clamd is unavailable", async () => {
   assert.equal(response.status, 503);
   await new Promise((resolve) => unavailable.close(resolve));
 });
+
+test("readiness endpoint reports unavailable ClamAV", async () => {
+  const notReady = createGateway({ token, scan: async () => "clean", ready: async () => { throw new Error("clamd down"); } });
+  await new Promise((resolve) => notReady.listen(0, "127.0.0.1", resolve));
+  const response = await fetch(`http://127.0.0.1:${notReady.address().port}/readyz`);
+  assert.equal(response.status, 503);
+  await new Promise((resolve) => notReady.close(resolve));
+});
+
+test("readiness endpoint reports a healthy ClamAV connection", async () => {
+  const ready = createGateway({ token, scan: async () => "clean", ready: async () => true });
+  await new Promise((resolve) => ready.listen(0, "127.0.0.1", resolve));
+  const response = await fetch(`http://127.0.0.1:${ready.address().port}/readyz`);
+  assert.equal(response.status, 200);
+  await new Promise((resolve) => ready.close(resolve));
+});

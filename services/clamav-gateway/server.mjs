@@ -48,7 +48,28 @@ export function scanWithClamd(bytes, { host = process.env.CLAMD_HOST ?? "clamav"
   });
 }
 
-export function createGateway({ token = process.env.SCANNER_GATEWAY_TOKEN, scan = scanWithClamd } = {}) {
+export function pingClamd({ host = process.env.CLAMD_HOST ?? "clamav", port = Number(process.env.CLAMD_PORT ?? 3310), timeoutMs = 3000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host, port });
+    let response = "";
+    let settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      error ? reject(error) : resolve(value);
+    };
+    socket.setTimeout(timeoutMs, () => finish(new Error("clamd_ping_timeout")));
+    socket.on("error", (error) => finish(error));
+    socket.on("data", (chunk) => {
+      response += chunk.toString("utf8");
+      if (response.includes("\\0")) finish(response.trim() === "PONG" ? null : new Error("clamd_ping_failed"), response.trim() === "PONG");
+    });
+    socket.on("connect", () => socket.write("zPING\\0"));
+  });
+}
+
+export function createGateway({ token = process.env.SCANNER_GATEWAY_TOKEN, scan = scanWithClamd, ready = pingClamd } = {}) {
   if (!token) throw new Error("SCANNER_GATEWAY_TOKEN_required");
   return createServer(async (req, res) => {
     const send = (status, body) => {
@@ -56,6 +77,14 @@ export function createGateway({ token = process.env.SCANNER_GATEWAY_TOKEN, scan 
       res.end(JSON.stringify(body));
     };
     if (req.method === "GET" && req.url === "/healthz") return send(200, { status: "ok" });
+    if (req.method === "GET" && req.url === "/readyz") {
+      try {
+        await ready();
+        return send(200, { status: "ready" });
+      } catch {
+        return send(503, { status: "not_ready" });
+      }
+    }
     if (req.method !== "POST" || req.url !== "/v1/scan") return send(404, { error: "not_found" });
     const authorization = req.headers.authorization ?? "";
     if (!equalToken(authorization.startsWith("Bearer ") ? authorization.slice(7) : "", token)) return send(401, { error: "unauthorized" });
