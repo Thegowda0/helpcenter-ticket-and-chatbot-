@@ -15,7 +15,8 @@ function mayCreateOutboxEvent(request: Request): boolean {
     /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end)$/.test(path) ||
     /^\/v1\/agent\/live-chats\/[A-Za-z0-9._:-]{1,128}\/handoff$/.test(path) ||
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.test(path) ||
-    /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.test(path)
+    /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.test(path) ||
+    /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.test(path)
 }
 
 export default {

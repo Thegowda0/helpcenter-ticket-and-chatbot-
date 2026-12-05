@@ -43,7 +43,7 @@ async function loadChats(){
 }
 async function openChat(id){
   const requestId=++state.chatDetailRequestId;
-  $("assignTicket").hidden=true;$("closeTicket").hidden=true;
+  $("assignTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}
@@ -229,6 +229,7 @@ function drawTransferHistory(items){
 async function open(id){
   const requestId=++state.detailRequestId;
   $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
+  $("archiveTicket").hidden=true;
   $("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];
   draw();$("empty").hidden=true;$("detail").hidden=false;$("subject").textContent="Loading…";
   try{
@@ -237,6 +238,7 @@ async function open(id){
     state.ticket=t;state.conversationId=t.humanConversationId||null;loadTicketAssignmentHistory(id);
     $("detailType").textContent="SUPPORT TICKET";$("transferChat").hidden=true;
     $("closeTicket").hidden=["closed","archived","converted"].includes(t.status);
+    $("archiveTicket").hidden=t.status!=="closed"||!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
     $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
     $("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;
     $("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);
@@ -266,7 +268,21 @@ $("closeTicket").addEventListener("click",async()=>{
   }catch(e){toast(e.message);}
   finally{$("closeTicket").disabled=false;}
 });
+$("archiveTicket").addEventListener("click",async()=>{
+  if(!state.selected||!state.ticket||state.ticket.status!=="closed")return;
+  const ticketId=state.selected;
+  $("archiveTicket").disabled=true;
+  try{
+    await api("/v1/tickets/"+encodeURIComponent(ticketId)+"/archive",{method:"POST",body:"{}"});
+    toast("Ticket archived");
+    state.selected=null;state.ticket=null;state.conversationId=null;
+    $("detail").hidden=true;$("empty").hidden=false;
+    await load(false);
+  }catch(e){toast(e.message);}
+  finally{$("archiveTicket").disabled=false;}
+});
 $("endChat").addEventListener("click",async()=>{if(!state.selectedChat)return;try{await api("/v1/live-chats/"+encodeURIComponent(state.selectedChat)+"/end",{method:"POST",body:"{}"});$("composer").hidden=true;$("endChat").hidden=true;$("status").textContent="Ended";toast("Live chat ended");await loadChats();}catch(e){toast(e.message);}});
+$("archivedQueue").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
 document.querySelectorAll("[data-queue]").forEach(b=>b.addEventListener("click",()=>{
   state.mode="tickets";state.queue=b.dataset.queue;state.cursor=null;state.selected=null;state.ticket=null;
   state.selectedChat=null;state.conversationId=null;state.messages=[];state.detailRequestId++;state.chatDetailRequestId++;
@@ -364,7 +380,7 @@ const realtime = window.HCRealtime?.connect({
 
     const eventType = typeof event.eventType === "string" ? event.eventType : "";
     const data = event.data || {};
-    const isTicketInboxEvent = eventType === "ticket.created" || eventType === "ticket.assigned" || eventType === "ticket.closed" || eventType === "ticket.reopened";
+    const isTicketInboxEvent = eventType === "ticket.created" || eventType === "ticket.assigned" || eventType === "ticket.closed" || eventType === "ticket.reopened" || eventType === "ticket.archived";
     const isLiveChatEvent = eventType.startsWith("live_chat.");
 
     if (eventType === "ticket.created") {

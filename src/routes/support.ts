@@ -15,6 +15,7 @@ import { createLiveChatRequest } from "../support/live-chat-create";
 import { createSupportTicket } from "../support/tickets";
 import { closeSupportTicket } from "../support/ticket-lifecycle";
 import { reopenSupportTicket } from "../support/ticket-reopen";
+import { archiveSupportTicket } from "../support/ticket-archive";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
 import { transferLiveChat } from "../support/live-chat-transfer";
@@ -96,8 +97,11 @@ async function listTickets(
   const search = (url.searchParams.get("q") ?? "").trim();
   if (search.length > 100) throw new HttpError(400, "invalid_ticket_search", "Ticket search must be 100 characters or fewer.");
   const queue = url.searchParams.get("queue") ?? "all";
-  if (!["all", "assigned", "unassigned", "closed_by_me"].includes(queue)) {
+  if (!["all", "assigned", "unassigned", "closed_by_me", "archived"].includes(queue)) {
     throw new HttpError(400, "invalid_ticket_queue", "The ticket queue filter is invalid.");
+  }
+  if (queue === "archived" && !context.roles.some(role => ["supervisor", "admin"].includes(role))) {
+    throw new HttpError(403, "archived_ticket_queue_forbidden", "Only supervisors and administrators can view archived tickets.");
   }
   if (customer && queue !== "all") {
     throw new HttpError(403, "staff_queue_only", "Ticket queue filters are available to support staff only.");
@@ -130,6 +134,7 @@ async function listTickets(
           OR (? = 'assigned' AND t.assigned_agent_principal_id = ? AND t.status NOT IN ('closed', 'archived', 'converted'))
           OR (? = 'unassigned' AND t.assigned_agent_principal_id IS NULL AND t.status NOT IN ('closed', 'archived', 'converted'))
           OR (? = 'closed_by_me' AND t.closed_by_principal_id = ? AND t.status IN ('closed', 'archived'))
+          OR (? = 'archived' AND t.status = 'archived' AND ? = 1)
         )
         AND (? IS NULL OR t.last_activity_at < ? OR (t.last_activity_at = ? AND t.ticket_id < ?))
       ORDER BY t.last_activity_at DESC, t.ticket_id DESC
@@ -140,6 +145,7 @@ async function listTickets(
     customer ? 'all' : queue,
     customer ? '' : queue, context.principalId,
     customer ? '' : queue, customer ? '' : queue, context.principalId,
+    customer ? '' : queue, context.roles.some(role => ["supervisor", "admin"].includes(role)) ? 1 : 0,
     before, before, before, beforeId, limit + 1,
   ).all<{
     ticketId: string; ticketNumber: string; subject: string; status: string; priority: string;
@@ -211,6 +217,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketCloseMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.exec(url.pathname);
   const ticketReopenMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.exec(url.pathname);
+  const ticketArchiveMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
   const presenceMatch = url.pathname === "/v1/agent/presence";
@@ -239,7 +246,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -735,6 +742,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const result = await markSupportConversationRead(
       database, conversationId, context.principalId, body.throughSequence as number,
     );
+    return jsonResponse({ data: result });
+  }
+
+  if (ticketArchiveMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const result = await archiveSupportTicket(database, { ticketId: ticketArchiveMatch[1], actorPrincipalId: context.principalId });
     return jsonResponse({ data: result });
   }
 

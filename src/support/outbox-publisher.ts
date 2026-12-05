@@ -105,7 +105,9 @@ async function resolveRecipients(
   // A transfer changes the active participant set before this outbox event is
   // published. Explicitly retain both sides of the handover (and its actor),
   // otherwise the former agent and a non-participant supervisor miss the event.
-  const transferPrincipals = row.event_type === "ticket.reopened"
+  const transferPrincipals = row.event_type === "ticket.archived"
+    ? [payload.assigned_agent_principal_id, payload.archived_by_principal_id].filter((value): value is string => typeof value === "string" && value.length > 0)
+    : row.event_type === "ticket.reopened"
     ? [payload.assigned_agent_principal_id, payload.reopened_by_principal_id].filter((value): value is string => typeof value === "string" && value.length > 0)
     : row.event_type === "ticket.closed"
     ? [payload.assigned_agent_principal_id, payload.closed_by_principal_id].filter((value): value is string => typeof value === "string" && value.length > 0)
@@ -240,6 +242,11 @@ export async function flushSupportOutbox(
       }
       if (row.event_type === "ticket.assigned" && typeof payload.agent_principal_id === "string") {
         data.assignedAgentPrincipalId = payload.agent_principal_id;
+      }
+      if (row.event_type === "ticket.archived") {
+        data.ticketId = row.aggregate_id;
+        if (typeof payload.assigned_agent_principal_id === "string") data.assignedAgentPrincipalId = payload.assigned_agent_principal_id;
+        if (typeof payload.archived_by_principal_id === "string") data.archivedByPrincipalId = payload.archived_by_principal_id;
       }
       if (row.event_type === "ticket.reopened") {
         data.ticketId = row.aggregate_id;
