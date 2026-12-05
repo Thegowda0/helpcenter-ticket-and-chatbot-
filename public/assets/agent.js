@@ -4,7 +4,7 @@ let activationBootstrap=null;try{activationBootstrap=JSON.parse(sessionStorage.g
 const boot=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||activationBootstrap||{};
 const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
 const recentRealtimeEvents=new Set();
-const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0};
+const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0,messageRequestId:0};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -47,7 +47,7 @@ async function openChat(id){
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}
-  state.selectedChat=id;state.selected=id;state.ticket=null;state.conversationId=c.conversationId;
+  state.selectedChat=id;state.selected=id;state.ticket=null;state.conversationId=c.conversationId;state.messageRequestId++;
   $("empty").hidden=true;$("detail").hidden=false;$("composer").hidden=false;
   $("detailType").textContent="LIVE CUSTOMER CHAT";$("endChat").hidden=c.status!=="accepted";$("transferChat").hidden=c.status!=="accepted";
   $("factsHeading").textContent="Live chat details";
@@ -103,7 +103,7 @@ async function confirmChatTransfer(){
   try{
     await api("/v1/live-chats/"+encodeURIComponent(state.selectedChat)+"/transfer",{method:"POST",body:JSON.stringify({agentPrincipalId:target})});
     closeTransferDialog();
-    state.selectedChat=null;state.conversationId=null;state.messages=[];
+    state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];
     $("detail").hidden=true;$("empty").hidden=false;
     $("empty").querySelector("h2").textContent="Chat transferred";
     $("empty").querySelector("p").textContent="The conversation has been handed over to the selected agent.";
@@ -145,6 +145,22 @@ async function acceptChat(id){
 }
 
 function drawMessages(){const el=$("messages");el.innerHTML=state.messages.map(m=>'<article class="message '+(m.senderPrincipalId===boot.principalId?"mine":"")+' '+(m.visibility==="internal"?"internal":"")+'"><small>'+esc(m.visibility==="internal"?"Internal note":m.senderPrincipalId===boot.principalId?"You":m.senderType==="customer"?"Customer":"Support team")+'</small><div>'+esc(m.content)+'</div><time>'+esc(date(m.createdAt))+'</time></article>').join("")||'<p class="empty">No messages yet.</p>';el.scrollTop=el.scrollHeight;}
+async function refreshSelectedMessages(){
+  const conversationId=state.conversationId;
+  if(!conversationId)return;
+  const requestId=++state.messageRequestId;
+  const selected=state.selected;
+  const selectedChat=state.selectedChat;
+  const mode=state.mode;
+  try{
+    const page=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after=0&limit=100");
+    if(requestId!==state.messageRequestId||state.conversationId!==conversationId||
+       state.selected!==selected||state.selectedChat!==selectedChat||state.mode!==mode)return;
+    state.messages=page.messages||[];
+    drawMessages();
+  }catch{}
+}
+
 function drawTicketAssignmentHistory(items){
   const el=$("ticketAssignmentHistory");if(!el)return;
   el.hidden=!items.length;
@@ -201,7 +217,7 @@ function drawTransferHistory(items){
 async function open(id){
   const requestId=++state.detailRequestId;
   $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
-  $("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;state.messages=[];
+  $("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];
   draw();$("empty").hidden=true;$("detail").hidden=false;$("subject").textContent="Loading…";
   try{
     const t=await api("/v1/tickets/"+encodeURIComponent(id));
@@ -240,11 +256,11 @@ document.querySelectorAll("[data-workspace]").forEach(b=>b.addEventListener("cli
   $("inboxHeading").textContent=state.mode==="tickets"?"Ticket inbox":"Live chat inbox";
   $("search").hidden=state.mode==="chats";$("more").hidden=true;
   $("detail").hidden=true;$("empty").hidden=false;
-  state.selected=null;state.ticket=null;state.selectedChat=null;state.conversationId=null;state.messages=[];state.detailRequestId++;state.chatDetailRequestId++;
+  state.selected=null;state.ticket=null;state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];state.detailRequestId++;state.chatDetailRequestId++;
   if(state.mode==="chats")loadChats().catch(e=>toast(e.message));else load(false).catch(e=>toast(e.message));
 }));
 document.querySelectorAll("[data-chat-queue]").forEach(b=>b.addEventListener("click",()=>{
-  state.chatQueue=b.dataset.chatQueue;state.selectedChat=null;state.selected=null;state.ticket=null;state.conversationId=null;state.messages=[];state.detailRequestId++;state.chatDetailRequestId++;
+  state.chatQueue=b.dataset.chatQueue;state.selectedChat=null;state.selected=null;state.ticket=null;state.conversationId=null;state.messageRequestId++;state.messages=[];state.detailRequestId++;state.chatDetailRequestId++;
   document.querySelectorAll("[data-chat-queue]").forEach(x=>x.classList.toggle("active",x===b));
   $("detail").hidden=true;$("empty").hidden=false;loadChats().catch(e=>toast(e.message));
 }));
@@ -292,67 +308,53 @@ const realtime = window.HCRealtime?.connect({
       recentRealtimeEvents.add(eventId);
       if (recentRealtimeEvents.size > 150) recentRealtimeEvents.delete(recentRealtimeEvents.values().next().value);
     }
-    if (event.eventType === "ticket.created") {
+
+    const eventType = typeof event.eventType === "string" ? event.eventType : "";
+    const data = event.data || {};
+    const isTicketInboxEvent = eventType === "ticket.created" || eventType === "ticket.assigned";
+    const isLiveChatEvent = eventType.startsWith("live_chat.");
+
+    if (eventType === "ticket.created") {
       toast("A new support ticket has arrived");
-      if (state.mode === "tickets") load(false).catch(() => {});
-    } else if (event.eventType === "ticket.assigned") {
-      if (event.data?.assignedAgentPrincipalId === boot.principalId) {
+    } else if (eventType === "ticket.assigned") {
+      if (data.assignedAgentPrincipalId === boot.principalId) {
         toast("A support ticket has been assigned to you");
-        if (state.mode === "tickets") load(false).catch(() => {});
-      } else if (event.data?.previousAgentPrincipalId === boot.principalId) {
+      } else if (data.previousAgentPrincipalId === boot.principalId) {
         toast("A support ticket has been reassigned");
-        if (state.mode === "tickets") load(false).catch(() => {});
       }
     }
-    if (event.eventType === "live_chat.transferred") {
-      // Refresh the chat queue even while the agent is viewing tickets. The
-      // recipient can switch to Live chats without a manual page refresh.
-      if (event.data?.assignedAgentPrincipalId === boot.principalId) {
-        // A transferred chat belongs in the active queue, even if this agent
-        // currently has the waiting queue selected.
+
+    if (isLiveChatEvent && eventType === "live_chat.transferred") {
+      if (data.assignedAgentPrincipalId === boot.principalId) {
         state.chatQueue = "active";
         document.querySelectorAll("[data-chat-queue]").forEach(button => {
           button.classList.toggle("active", button.dataset.chatQueue === "active");
         });
-        loadChats().catch(() => {});
         toast("A live chat has been transferred to you");
-      } else if (event.data?.previousAgentPrincipalId === boot.principalId) {
-        loadChats().catch(() => {});
+      } else if (data.previousAgentPrincipalId === boot.principalId) {
         toast("A live chat was transferred to another agent");
-      } else {
-        loadChats().catch(() => {});
       }
-    } else if (state.mode === "chats") {
-      loadChats().catch(() => {});
     }
-    if (state.conversationId && (!event.data?.conversationId || event.data.conversationId === state.conversationId)) {
-      api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100")
-        .then(page => { state.messages = page.messages || []; drawMessages(); })
-        .catch(() => {});
+    if (isLiveChatEvent) loadChats().catch(() => {});
+    if (state.mode === "tickets" && isTicketInboxEvent) load(false).catch(() => {});
+
+    // Only a matching conversation event may refresh the open transcript.
+    // Unrelated ticket/chat events must never redraw the selected conversation.
+    if (state.conversationId && data.conversationId === state.conversationId) {
+      refreshSelectedMessages();
     }
-    if (state.mode === "tickets") load(false).catch(() => {});
   }
 });
 window.addEventListener("pagehide", () => realtime?.close(), { once: true });
 load(false).then(()=>{if(state.items.length)open(state.items[0].ticketId);loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
-setInterval(() => {
+function refreshVisibleWorkspace(){
   if (document.hidden) return;
   if (state.mode === "chats") loadChats().catch(() => {});
   else load(false).catch(() => {});
-  if (state.conversationId) {
-    api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100")
-      .then(page => { state.messages = page.messages || []; drawMessages(); })
-      .catch(() => {});
-  }
-}, 15000);
+  refreshSelectedMessages();
+}
+setInterval(refreshVisibleWorkspace, 15000);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
-  if (state.mode === "chats") loadChats().catch(() => {});
-  else load(false).catch(() => {});
-  if (state.conversationId) {
-    api("/v1/conversations/"+encodeURIComponent(state.conversationId)+"/messages?after=0&limit=100")
-      .then(page => { state.messages = page.messages || []; drawMessages(); })
-      .catch(() => {});
-  }
+  if (!document.hidden) refreshVisibleWorkspace();
 });
 })();
