@@ -11,6 +11,8 @@
     }
 
     let closed = false;
+    let channelSubscribed = false;
+    const seenEventIds = new Set();
     const client = new window.Ably.Realtime({
       authCallback: async (_tokenParams, callback) => {
         try {
@@ -36,22 +38,36 @@
       suspendedRetryTimeout: 30000
     });
 
+    function subscribeWhenConnected() {
+      if (closed || channelSubscribed) return;
+      const channel = client.channels.get("support:principal:" + principalId);
+      channelSubscribed = true;
+      channel.subscribe((message) => {
+        if (closed || !message || !message.data) return;
+        const eventId = typeof message.data.eventId === "string" ? message.data.eventId : "";
+        if (eventId && seenEventIds.has(eventId)) return;
+        if (eventId) {
+          seenEventIds.add(eventId);
+          if (seenEventIds.size > 500) {
+            const oldest = seenEventIds.values().next().value;
+            if (oldest) seenEventIds.delete(oldest);
+          }
+        }
+        settings.onEvent?.(message.data);
+      }, (error) => {
+        if (!closed && error) {
+          channelSubscribed = false;
+          settings.onStatus?.("polling");
+        }
+      });
+    }
+
     client.connection.on((change) => {
       if (closed) return;
       const state = change && change.current;
       settings.onStatus?.(state === "connected" ? "connected" :
         state === "failed" || state === "suspended" ? "polling" : "connecting");
-    });
-
-    client.connection.once("connected", () => {
-      if (closed) return;
-      const channel = client.channels.get("support:principal:" + principalId);
-      channel.subscribe((message) => {
-        if (closed || !message || !message.data) return;
-        settings.onEvent?.(message.data);
-      }, (error) => {
-        if (!closed && error) settings.onStatus?.("polling");
-      });
+      if (state === "connected") subscribeWhenConnected();
     });
 
     return {
