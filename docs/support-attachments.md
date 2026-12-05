@@ -34,3 +34,7 @@ The container image versions and scanner topology must be reviewed and pinned to
 ## Operational readiness
 
 The D1 migration registry includes `0027_attachment_scan_leases`; apply it to staging before enabling the lease-aware scan worker. The API Worker must also have the private `ATTACHMENT_SCANNER` service binding configured. When the binding is absent, the scheduled worker emits `support_attachments.scanner_not_configured` and leaves every file quarantined. This is a fail-closed state, not a functioning malware-scanning deployment.
+
+## Scanner retry control
+
+Transient storage, scanner and gateway failures keep the attachment quarantined and record a sanitized error code. The API Worker schedules retries with exponential backoff starting at 30 seconds, doubling per failed attempt and capped at 30 minutes. Successful scans clear the retry timestamp and last error. The scan-attempt count is retained for operational diagnostics; retry scheduling does not make a pending or rejected attachment downloadable.

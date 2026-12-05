@@ -51,17 +51,19 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
   }
   const rows = await env.DB.prepare(
     `SELECT attachment_id AS attachmentId, object_key AS objectKey,
-            sha256_hex AS sha256, content_type AS contentType, byte_size AS byteSize
+            sha256_hex AS sha256, content_type AS contentType, byte_size AS byteSize,
+            scan_attempts AS scanAttempts
        FROM support_attachments
       WHERE scan_status = 'pending' AND status IN ('staged', 'attached')
+        AND (scan_next_attempt_at IS NULL OR scan_next_attempt_at <= ?)
         AND NOT EXISTS (
           SELECT 1 FROM support_attachment_scan_leases lease
            WHERE lease.attachment_id = support_attachments.attachment_id
              AND lease.lease_expires_at > ?
         )
       ORDER BY created_at ASC LIMIT ?`,
-  ).bind(now.toISOString(), Math.max(1, Math.min(25, limit))).all<{
-    attachmentId: string; objectKey: string; sha256: string; contentType: string; byteSize: number;
+  ).bind(now.toISOString(), now.toISOString(), Math.max(1, Math.min(25, limit))).all<{
+    attachmentId: string; objectKey: string; sha256: string; contentType: string; byteSize: number; scanAttempts: number;
   }>();
   if (!rows.success) throw new Error("attachment_scan_queue_unavailable");
   const result = { examined: 0, clean: 0, rejected: 0, failed: 0, scannerConfigured: true };
@@ -106,7 +108,8 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
       // The result update and lease release are committed together in D1.
       const finalized = await env.DB.batch([
         env.DB.prepare(
-          `UPDATE support_attachments SET scan_status = ?
+          `UPDATE support_attachments SET scan_status = ?, scan_attempts = scan_attempts + 1,
+                    scan_next_attempt_at = NULL, scan_last_error = NULL
             WHERE attachment_id = ? AND scan_status = 'pending' AND status IN ('staged', 'attached')
               AND EXISTS (
                 SELECT 1 FROM support_attachment_scan_leases
@@ -125,11 +128,36 @@ export async function scanPendingSupportAttachments(env: Env, limit = 10, now = 
         result.failed++;
       }
       leaseToken = null;
-    } catch {
-      // Keep pending so transient scanner/storage failures are retried. Releasing
-      // our own token cannot remove a lease acquired by another Worker isolate.
+    } catch (error) {
+      // Keep pending, persist bounded exponential backoff, and release only our
+      // own lease. A scanner outage must not cause a one-minute retry storm.
       result.failed++;
-      if (leaseToken) await releaseScanLease(env, row.attachmentId, leaseToken);
+      if (leaseToken) {
+        const attempt = row.scanAttempts + 1;
+        const delayMs = Math.min(30 * 60 * 1000, 30_000 * (2 ** Math.min(6, attempt - 1)));
+        const retryAt = new Date(now.getTime() + delayMs).toISOString();
+        const rawError = error instanceof Error ? error.message : "";
+        const errorCode = /^[a-z0-9_]{1,80}$/i.test(rawError) ? rawError : "attachment_scan_failed";
+        try {
+          const persisted = await env.DB!.batch([
+            env.DB!.prepare(
+              `UPDATE support_attachments
+                  SET scan_attempts = scan_attempts + 1, scan_next_attempt_at = ?, scan_last_error = ?
+                WHERE attachment_id = ? AND scan_status = 'pending'
+                  AND EXISTS (
+                    SELECT 1 FROM support_attachment_scan_leases
+                     WHERE attachment_id = ? AND lease_token = ? AND lease_expires_at > ?
+                  )`,
+            ).bind(retryAt, errorCode, row.attachmentId, row.attachmentId, leaseToken, new Date().toISOString()),
+            env.DB!.prepare(
+              "DELETE FROM support_attachment_scan_leases WHERE attachment_id = ? AND lease_token = ?",
+            ).bind(row.attachmentId, leaseToken),
+          ]);
+          if (!persisted[0]?.success) throw new Error("attachment_scan_retry_state_failed");
+        } catch {
+          await releaseScanLease(env, row.attachmentId, leaseToken);
+        }
+      }
     }
   }
   return result;

@@ -677,5 +677,14 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_attachment_scan_lease_expiry ON support_attachment_scan_leases (lease_expires_at)"
     ]
+  },
+  {
+    id: "0028_attachment_scan_retry_control",
+    statements: [
+      "ALTER TABLE support_attachments ADD COLUMN scan_attempts INTEGER NOT NULL DEFAULT 0 CHECK (scan_attempts >= 0)",
+      "ALTER TABLE support_attachments ADD COLUMN scan_next_attempt_at TEXT",
+      "ALTER TABLE support_attachments ADD COLUMN scan_last_error TEXT",
+      "CREATE INDEX idx_support_attachments_scan_due ON support_attachments (scan_status, scan_next_attempt_at, created_at)"
+    ]
   }
 ];

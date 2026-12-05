@@ -34,6 +34,7 @@ describe("support domain migration", () => {
       "0025_web_push_delivery_leases",
       "0026_notification_inbox_indexes",
       "0027_attachment_scan_leases",
+      "0028_attachment_scan_retry_control",
     ]);
     expect(support).toBeDefined();
   });
@@ -174,6 +175,18 @@ describe("attachment scan lease migration", () => {
     expect(migrationSql).toContain("lease_token TEXT NOT NULL");
     expect(migrationSql).toContain("lease_expires_at TEXT NOT NULL");
     expect(migrationSql).toContain("idx_support_attachment_scan_lease_expiry");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+describe("attachment scan retry migration", () => {
+  it("adds indexed retry scheduling and bounded diagnostic fields without dropping quarantined files", () => {
+    const migration = migrations.find((item) => item.id === "0028_attachment_scan_retry_control");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migrationSql).toContain("scan_attempts INTEGER NOT NULL DEFAULT 0");
+    expect(migrationSql).toContain("scan_next_attempt_at TEXT");
+    expect(migrationSql).toContain("scan_last_error TEXT");
+    expect(migrationSql).toContain("idx_support_attachments_scan_due");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
