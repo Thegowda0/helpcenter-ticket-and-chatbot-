@@ -55,3 +55,8 @@ The first additive support-domain migration introduces principals-linked convers
 The legacy mapping table preserves source system/entity IDs and import checksums. Initial migration must not delete source rows. AI and human transcripts are separate conversation types; a ticket can retain its originating AI conversation and a distinct human conversation. Internal notes and handoff summaries are message kinds with internal visibility.
 
 The sequence counters are schema primitives only at this stage. The message-write repository must increment the relevant parent counter and insert the message and outbox event in one D1 batch. Auto-increment IDs and timestamps are not synchronization cursors. The migration is additive and does not provision or connect a live D1 database.
+
+
+## Outbox-to-Ably delivery
+
+A scheduled Worker dispatcher leases due support_outbox rows and publishes minimal event envelopes to each active conversation participant's private principal channel. It resolves the conversation and recipient set from D1; message visibility is checked against the persisted message row, and internal events exclude customer principals. Realtime payloads contain identifiers and committed sequence metadata only, never message bodies or internal-note content. Failed sends are retried with bounded exponential backoff and a maximum of twelve attempts before the event is marked dead. A 45-second lease permits recovery after worker interruption. D1 remains the source of truth; clients must fetch message pages after receiving an event, and polling remains the recovery path. The current dispatcher is scheduled once per minute as a safety-net delivery mechanism; this is not yet immediate post-commit publication or browser subscription/reconnect integration.
