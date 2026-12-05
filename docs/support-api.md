@@ -91,7 +91,7 @@ The static agent ticket workspace is available at `/agent.html`. It consumes the
 - An available agent accepts with `POST /v1/live-chats/{liveChatId}/accept`. D1 conditional update ensures only one agent can accept a waiting request. The accepted agent becomes a conversation participant and audit/outbox records are written.
 - The assigned agent or supervisor/admin can end a chat with `POST /v1/live-chats/{liveChatId}/end`.
 - Messages use the shared conversation message API. A live chat is not a ticket; conversion to a ticket must be explicit.
-- New requests are automatically offered to an effectively available agent, preferring the lowest active-chat workload and then the longest time since their previous assignment. The initial concurrency cap is three active chats per agent; if no eligible agent is available or all are at capacity, the request remains waiting for manual acceptance. The assignment is conditional and writes the participant, audit event and outbox notification in the same D1 batch. Per-agent decline, queue timeouts, customer-side live-chat UI, and Ably/push delivery remain pending.
+- New requests are automatically offered to an effectively available agent, preferring the lowest active-chat workload and then the longest time since their previous assignment. The initial concurrency cap is three active chats per agent; if no eligible agent is available or all are at capacity, the request remains waiting for manual acceptance. The assignment is conditional and writes the participant, audit event and outbox notification in the same D1 batch. Per-agent decline is supported. The customer portal provides a separate live-chat panel with waiting/connected/ended states, message history and replies, customer-side cancellation, and restoration after refresh. It polls for updates every four seconds while the page is visible and fetches messages incrementally by committed conversation sequence. Ably/push delivery, queue timeouts and browser-level end-to-end verification remain pending.
 
 
 ## Live-chat lifecycle
@@ -107,3 +107,8 @@ The assigned agent can decline an accepted live chat; supervisors/admins can rel
 ## Customer live-chat restoration
 
 `GET /v1/live-chats/current` returns the authenticated customer's most recent waiting, accepted, or ended live chat, including its conversation ID and assignment metadata. It returns `data: null` when no live chat exists. The endpoint is customer-scoped by the authenticated principal; clients cannot request another customer's chat. Customers use the shared conversation message endpoints for history and replies. A waiting chat is restored as a queue state, an accepted chat as a connected conversation, and an ended chat as read-only history.
+
+
+## Customer live-chat frontend behavior
+
+The HelpCenter customer page keeps live chat separate from ticket creation and ticket replies. It restores the customer's current chat from `GET /v1/live-chats/current`, then reads public messages from the shared conversation endpoint using the last committed `conversationSequence` as the `after` cursor. The browser deduplicates by stable `messageId`, serializes refreshes to prevent overlapping polls, and polls every four seconds only while the document is visible; returning to a visible tab triggers an immediate refresh. New messages auto-scroll only when the customer was already near the bottom. Otherwise, the current reading position is preserved. This is polling-based delivery, not instant Ably delivery.

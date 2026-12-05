@@ -20,6 +20,8 @@ jobs:
           node-version: 22
       - name: Install
         run: npm install
+      - name: Check browser JavaScript syntax
+        run: node --check public/assets/app.js && node --check public/assets/agent.js
       - name: Typecheck
         run: npm run typecheck
       - name: Tests
