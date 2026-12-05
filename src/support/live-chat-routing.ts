@@ -1,0 +1,24 @@
+import { readAgentPresence } from "./agent-presence";
+
+export async function routeWaitingLiveChat(database: D1Database, liveChatId: string, now = new Date()) {
+  const candidates = await database.prepare("SELECT p.principal_id AS principalId, COUNT(r.live_chat_id) AS activeChats, COALESCE(MAX(r.accepted_at), '') AS lastAssignedAt FROM support_principals p JOIN principal_roles pr ON pr.principal_id = p.principal_id AND pr.revoked_at IS NULL LEFT JOIN support_live_chat_requests r ON r.assigned_agent_principal_id = p.principal_id AND r.status = 'accepted' WHERE NOT EXISTS (SELECT 1 FROM support_live_chat_declines d WHERE d.live_chat_id = ? AND d.agent_principal_id = p.principal_id) AND p.status = 'active' AND p.principal_type IN ('agent', 'admin') AND pr.role IN ('agent', 'supervisor', 'admin') GROUP BY p.principal_id HAVING COUNT(r.live_chat_id) < 3 ORDER BY COUNT(r.live_chat_id) ASC, COALESCE(MAX(r.accepted_at), '') ASC, p.principal_id ASC LIMIT 30").bind(liveChatId).all();
+  if (!candidates.success) return { status: "waiting", assignedAgentPrincipalId: null };
+  for (const candidate of candidates.results as Array<{principalId:string}>) {
+    const presence = await readAgentPresence(database, candidate.principalId, now);
+    if (!presence.effectiveAvailable) continue;
+    const at = now.toISOString();
+    const payload = JSON.stringify({live_chat_id:liveChatId,agent_principal_id:candidate.principalId,assignment_type:"automatic"});
+    const id = crypto.randomUUID();
+    const audit = crypto.randomUUID();
+    const result = await database.batch([
+      database.prepare("UPDATE support_live_chat_requests SET status='accepted',assigned_agent_principal_id=?,accepted_at=?,updated_at=? WHERE live_chat_id=? AND status='waiting' AND assigned_agent_principal_id IS NULL").bind(candidate.principalId,at,at,liveChatId),
+      database.prepare("INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at,left_at) SELECT conversation_id,?,'agent',?,NULL FROM support_live_chat_requests WHERE live_chat_id=? AND status='accepted' AND assigned_agent_principal_id=? ON CONFLICT(conversation_id,principal_id) DO UPDATE SET participant_role='agent',joined_at=excluded.joined_at,left_at=NULL").bind(candidate.principalId,at,liveChatId,candidate.principalId),
+      database.prepare("INSERT INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) SELECT ?,NULL,'live_chat',?,'live_chat.auto_assigned',?,? WHERE EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id=? AND assigned_agent_principal_id=? AND status='accepted')").bind(audit,liveChatId,payload,at,liveChatId,candidate.principalId),
+      database.prepare("INSERT INTO support_outbox (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) SELECT ?,'conversation',conversation_id,'live_chat.accepted',?,?,'pending',0,?,? FROM support_live_chat_requests WHERE live_chat_id=? AND assigned_agent_principal_id=? AND status='accepted'").bind(id,"live_chat.accepted:"+liveChatId,payload,at,at,liveChatId,candidate.principalId)
+    ]);
+    if (result.some(x=>!x.success)) throw new Error("Automatic live-chat assignment failed");
+    if ((result[0].meta.changes ?? 0) === 1) return {status:"accepted",assignedAgentPrincipalId:candidate.principalId};
+    return {status:"waiting",assignedAgentPrincipalId:null};
+  }
+  return {status:"waiting",assignedAgentPrincipalId:null};
+}

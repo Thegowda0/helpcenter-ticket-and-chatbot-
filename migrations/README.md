@@ -1,0 +1,38 @@
+# Database migrations
+
+The repository includes an operator-invoked D1 migration runner at `src/db/migrations.ts` and a checked-in registry at `src/db/registry.ts`.
+
+Registered migrations create:
+- **0001**: principals, external identities and role assignments.
+- **0002**: WordPress assertion nonce replay protection and support sessions.
+- **0003**: core support domain — AI/human conversations, tickets, messages, assignments, participants, read cursors, idempotency keys, transactional outbox, attachments, audit events, legacy mappings and agent presence.
+- **0004**: agent presence timezone.
+- **0005**: live-chat request queue.
+- **0006**: per-agent live-chat declines.
+- **0007**: per-recipient realtime outbox delivery ledger.
+
+Migration 0007 is additive. It records delivery state independently for each event/principal pair, so a transient failure for one recipient does not require replaying successful deliveries to other recipients. Delivery remains at-least-once across the narrow failure window where Ably accepts a publish but the Worker cannot persist its acknowledgement; clients deduplicate using the stable event ID.
+
+## Operating constraints
+
+- The runner is not exposed through an HTTP endpoint and is not part of deployment automation.
+- Run exactly one migration process per D1 database at a time. This initial runner does not implement a distributed migration lock.
+- Migration IDs are ordered and immutable after release.
+- Each migration's statements and ledger insert execute in one D1 batch.
+- Test every migration against a fresh local D1-compatible database and an upgrade from the immediately previous schema.
+- Apply migration 0007 to a staging D1 database before deploying code that expects `support_outbox_deliveries`.
+- Keep staging and production databases separate.
+- Back up and validate before any production migration.
+- Never run destructive schema changes as an automatic deployment side effect.
+
+## Authentication bridge gate
+
+- Configure WP_ASSERTION_HMAC_SECRET as a Worker secret, not a checked-in variable.
+- Use the exact same high-entropy key only on the WordPress server; never emit it to browser JavaScript or logs.
+- Issuer and audience must be fixed deployment configuration, not client-controlled values.
+- The WordPress server must generate a fresh unpredictable nonce for every assertion and use a lifetime no longer than 90 seconds.
+- The session repository only issues sessions for an already-linked active principal. Identity provisioning and browser cookie transport are separate steps not yet enabled.
+
+## Source reconciliation gate
+
+The old WordPress/MySQL schema contains runtime-added columns and indexes. Draft SQL must not be promoted until table definitions, indexes, defaults, data types and live row invariants have been reconciled. MySQL remains authoritative until parity, concurrency and load gates pass.

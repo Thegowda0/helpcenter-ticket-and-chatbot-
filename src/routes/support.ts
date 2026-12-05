@@ -1,0 +1,472 @@
+import type { Env } from "../env";
+import { authenticateSupportSession } from "../auth/sessions";
+import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
+import { HttpError } from "../http/errors";
+import { jsonResponse } from "../http/json";
+import { readJson } from "../http/body";
+import { appendSupportMessage } from "../support/messages";
+import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
+import { readAgentPresence, updateAgentPresence } from "../support/agent-presence";
+import { routeWaitingLiveChat } from "../support/live-chat-routing";
+import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
+import { declineLiveChat } from "../support/live-chat-decline";
+import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
+import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/outbox-admin";
+
+const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
+
+function bearer(request: Request): string {
+  const value = request.headers.get("authorization") ?? "";
+  const match = /^Bearer ([A-Za-z0-9_-]{40,64})$/.exec(value);
+  if (!match) throw new HttpError(401, "authentication_required", "A valid support session is required.");
+  return match[1];
+}
+
+async function auth(request: Request, env: Env) {
+  if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+  const session = await authenticateSupportSession(env.DB, bearer(request));
+  const context = await loadAuthorizationContext(env.DB, session);
+  return { database: env.DB, context };
+}
+
+async function canReadConversation(
+  database: D1Database,
+  conversationId: string,
+  principalId: string,
+  roles: string[],
+): Promise<{ internal: boolean; participant: boolean }> {
+  const conversation = await database.prepare(
+    `SELECT c.conversation_id,
+            EXISTS (SELECT 1 FROM support_conversation_participants p
+                     WHERE p.conversation_id = c.conversation_id
+                       AND p.principal_id = ? AND p.left_at IS NULL) AS is_participant,
+            EXISTS (SELECT 1 FROM support_tickets t
+                     WHERE t.human_conversation_id = c.conversation_id
+                       AND t.assigned_agent_principal_id = ?) AS is_assigned_agent,
+            EXISTS (SELECT 1 FROM support_tickets t
+                     WHERE t.human_conversation_id = c.conversation_id) AS is_human_ticket,
+            EXISTS (SELECT 1 FROM support_live_chat_requests r
+                     WHERE r.conversation_id = c.conversation_id
+                       AND r.assigned_agent_principal_id = ?
+                       AND r.status IN ('accepted', 'ended')) AS is_assigned_live_chat
+       FROM support_conversations c WHERE c.conversation_id = ? LIMIT 1`,
+  ).bind(principalId, principalId, principalId, conversationId)
+    .first<{ conversation_id: string; is_participant: number; is_assigned_agent: number; is_human_ticket: number; is_assigned_live_chat: number }>();
+  if (!conversation) throw new HttpError(404, "conversation_not_found", "The conversation was not found.");
+  const elevated = roles.some((role) => ["supervisor", "admin"].includes(role));
+  const agentCanViewHistory = roles.includes("agent") && conversation.is_human_ticket === 1;
+  if (!conversation.is_participant && !conversation.is_assigned_agent && !elevated && !agentCanViewHistory) {
+    throw new HttpError(403, "conversation_access_denied", "You cannot access this conversation.");
+  }
+  return {
+    participant: conversation.is_participant === 1,
+    internal: elevated || ((conversation.is_assigned_agent === 1 || conversation.is_assigned_live_chat === 1) && roles.includes("agent")),
+  };
+}
+
+async function listTickets(
+  database: D1Database,
+  context: { principalId: string; principalType: string; roles: string[] },
+  url: URL,
+): Promise<Response> {
+  const customer = context.principalType === "customer";
+  if (customer) requireAnyRole(context as never, ["customer"]);
+  else requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+
+  const rawLimit = url.searchParams.get("limit");
+  const limit = rawLimit === null ? 25 : Number(rawLimit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new HttpError(400, "invalid_ticket_page_size", "Ticket page size must be between 1 and 50.");
+  }
+  const status = url.searchParams.get("status");
+  if (status && !TICKET_STATUSES.includes(status as typeof TICKET_STATUSES[number])) {
+    throw new HttpError(400, "invalid_ticket_status_filter", "The ticket status filter is invalid.");
+  }
+  const search = (url.searchParams.get("q") ?? "").trim();
+  if (search.length > 100) throw new HttpError(400, "invalid_ticket_search", "Ticket search must be 100 characters or fewer.");
+  const queue = url.searchParams.get("queue") ?? "all";
+  if (!["all", "assigned", "unassigned", "closed_by_me"].includes(queue)) {
+    throw new HttpError(400, "invalid_ticket_queue", "The ticket queue filter is invalid.");
+  }
+  if (customer && queue !== "all") {
+    throw new HttpError(403, "staff_queue_only", "Ticket queue filters are available to support staff only.");
+  }
+  const before = url.searchParams.get("before");
+  const beforeId = url.searchParams.get("beforeId");
+  if ((before && !beforeId) || (!before && beforeId)) {
+    throw new HttpError(400, "invalid_ticket_cursor", "Both before and beforeId are required for pagination.");
+  }
+  if (before && (Number.isNaN(Date.parse(before)) || !/^[A-Za-z0-9._:-]{1,128}$/.test(beforeId ?? ""))) {
+    throw new HttpError(400, "invalid_ticket_cursor", "The ticket pagination cursor is invalid.");
+  }
+
+  const rows = await database.prepare(
+    `SELECT t.ticket_id AS ticketId, t.ticket_number AS ticketNumber,
+            t.subject, t.status, t.priority,
+            t.assigned_agent_name_snapshot AS assignedAgentName,
+            t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
+            t.unread_customer_count AS unreadCustomerCount,
+            t.unread_agent_count AS unreadAgentCount,
+            (SELECT m.content FROM support_messages m
+              WHERE m.ticket_id = t.ticket_id AND m.visibility = 'public' AND m.deleted_at IS NULL
+              ORDER BY m.ticket_sequence DESC LIMIT 1) AS latestMessage
+       FROM support_tickets t
+      WHERE (? IS NULL OR t.customer_principal_id = ?)
+        AND (? IS NULL OR t.status = ?)
+        AND (? = '' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%')
+        AND (
+          ? = 'all'
+          OR (? = 'assigned' AND t.assigned_agent_principal_id = ? AND t.status NOT IN ('closed', 'archived', 'converted'))
+          OR (? = 'unassigned' AND t.assigned_agent_principal_id IS NULL AND t.status NOT IN ('closed', 'archived', 'converted'))
+          OR (? = 'closed_by_me' AND t.closed_by_principal_id = ? AND t.status IN ('closed', 'archived'))
+        )
+        AND (? IS NULL OR t.last_activity_at < ? OR (t.last_activity_at = ? AND t.ticket_id < ?))
+      ORDER BY t.last_activity_at DESC, t.ticket_id DESC
+      LIMIT ?`,
+  ).bind(
+    customer ? context.principalId : null, customer ? context.principalId : null,
+    status, status, search, search, search,
+    customer ? 'all' : queue,
+    customer ? '' : queue, context.principalId,
+    customer ? '' : queue, customer ? '' : queue, context.principalId,
+    before, before, before, beforeId, limit + 1,
+  ).all<{
+    ticketId: string; ticketNumber: string; subject: string; status: string; priority: string;
+    assignedAgentName: string | null; lastActivityAt: string; createdAt: string;
+    unreadCustomerCount: number; unreadAgentCount: number; latestMessage: string | null;
+  }>();
+  if (!rows.success) throw new HttpError(503, "ticket_list_unavailable", "Tickets could not be loaded.");
+  const hasMore = rows.results.length > limit;
+  const items = rows.results.slice(0, limit);
+  const last = items.at(-1);
+  return jsonResponse({
+    data: {
+      items,
+      hasMore,
+      nextCursor: hasMore && last ? { before: last.lastActivityAt, beforeId: last.ticketId } : null,
+    },
+  });
+}
+
+async function ticketDetail(
+  database: D1Database,
+  context: { principalId: string; principalType: string; roles: string[] },
+  ticketId: string,
+): Promise<Response> {
+  if (context.principalType === "customer") requireAnyRole(context as never, ["customer"]);
+  else requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+
+  const ticket = await database.prepare(
+    `SELECT t.ticket_id AS ticketId, t.ticket_number AS ticketNumber,
+            t.customer_principal_id AS customerPrincipalId,
+            t.subject, t.initial_concern AS initialConcern,
+            t.status, t.priority,
+            t.assigned_agent_principal_id AS assignedAgentPrincipalId,
+            t.assigned_agent_name_snapshot AS assignedAgentName,
+            t.human_conversation_id AS humanConversationId,
+            t.origin_ai_conversation_id AS originAiConversationId,
+            t.first_response_due_at AS firstResponseDueAt,
+            t.resolution_due_at AS resolutionDueAt,
+            t.first_response_at AS firstResponseAt,
+            t.resolved_at AS resolvedAt, t.closed_at AS closedAt,
+            t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
+            t.unread_customer_count AS unreadCustomerCount,
+            t.unread_agent_count AS unreadAgentCount
+       FROM support_tickets t WHERE t.ticket_id = ? LIMIT 1`,
+  ).bind(ticketId).first<{
+    ticketId: string; ticketNumber: string; customerPrincipalId: string | null;
+    subject: string; initialConcern: string; status: string; priority: string;
+    assignedAgentPrincipalId: string | null; assignedAgentName: string | null;
+    humanConversationId: string | null; originAiConversationId: string | null;
+    firstResponseDueAt: string | null; resolutionDueAt: string | null;
+    firstResponseAt: string | null; resolvedAt: string | null; closedAt: string | null;
+    lastActivityAt: string; createdAt: string; unreadCustomerCount: number; unreadAgentCount: number;
+  }>();
+  if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+  if (context.principalType === "customer" && ticket.customerPrincipalId !== context.principalId) {
+    throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+  }
+  if (ticket.humanConversationId) {
+    await canReadConversation(database, ticket.humanConversationId, context.principalId, context.roles);
+  }
+  const { customerPrincipalId: _owner, ...safeTicket } = ticket;
+  return jsonResponse({ data: safeTicket });
+}
+
+export async function supportApiRoute(request: Request, env: Env): Promise<Response | null> {
+  const url = new URL(request.url);
+  const messageMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  const readMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
+  const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
+  const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const ticketListMatch = url.pathname === "/v1/tickets";
+  const presenceMatch = url.pathname === "/v1/agent/presence";
+  const liveChatCollection = url.pathname === "/v1/live-chats";
+  const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
+  const realtimeToken = url.pathname === "/v1/realtime/token";
+  const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
+  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);
+  const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
+  const outboxMetrics = url.pathname === "/v1/admin/outbox";
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch) return null;
+
+  const { database, context } = await auth(request, env);
+
+
+  if (outboxMetrics && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: await getOutboxOperationsSummary(database) });
+  }
+
+  if (outboxReplayMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: await replayDeadOutboxEvent(database, { eventId: outboxReplayMatch[1], actorPrincipalId: context.principalId }) });
+  }
+
+  if (realtimeToken && request.method === "POST") {
+    if (!["customer", "agent", "admin"].includes(context.principalType) || !context.roles.some(role => ["customer", "agent", "supervisor", "admin"].includes(role))) {
+      throw new HttpError(403, "realtime_access_denied", "This account cannot subscribe to support updates.");
+    }
+    if (!env.ABLY_API_KEY || !/^[^:]+:[^:]+$/.test(env.ABLY_API_KEY)) {
+      throw new HttpError(503, "realtime_not_configured", "Realtime delivery is not configured.");
+    }
+    const [keyName, keySecret] = env.ABLY_API_KEY.split(":", 2);
+    const capability = JSON.stringify({ ["support:principal:" + context.principalId]: ["subscribe"] });
+    let upstream: Response;
+    try {
+      upstream = await fetch("https://rest.ably.io/keys/" + encodeURIComponent(keyName) + "/requestToken", {
+        method: "POST",
+        headers: { "authorization": "Basic " + btoa(keyName + ":" + keySecret), "content-type": "application/json" },
+        body: JSON.stringify({ clientId: context.principalId, capability, ttl: 600000 }),
+      });
+    } catch {
+      throw new HttpError(503, "realtime_token_unavailable", "A realtime session could not be created.");
+    }
+    if (!upstream.ok) throw new HttpError(503, "realtime_token_unavailable", "A realtime session could not be created.");
+    const token = await upstream.json() as { token?: string; expires?: number; capability?: string; clientId?: string };
+    if (typeof token.token !== "string" || token.clientId !== context.principalId) {
+      throw new HttpError(503, "realtime_token_invalid", "The realtime provider returned an invalid session.");
+    }
+    return jsonResponse({ data: { token: token.token, expiresAt: token.expires ?? null, clientId: context.principalId, channel: "support:principal:" + context.principalId } }, { headers: { "cache-control": "no-store" } });
+  }
+
+  if (customerLiveChatCurrent && request.method === "GET") {
+    requireAnyRole(context as never, ["customer"]);
+    return jsonResponse({ data: await getCustomerCurrentLiveChat(database, context.principalId) });
+  }
+
+  if (liveChatCollection && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    const body = await readJson<{ subject?: string }>(request, 4096);
+    const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 160) : "Live chat";
+    const conversationId = crypto.randomUUID();
+    const liveChatId = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const eventId = crypto.randomUUID();
+    const eventKey = "live_chat.requested:" + liveChatId;
+    const payload = JSON.stringify({ live_chat_id: liveChatId, conversation_id: conversationId, customer_principal_id: context.principalId });
+    const result = await database.batch([
+      database.prepare("INSERT INTO support_conversations (conversation_id, principal_id, conversation_type, status, title, last_committed_sequence, message_count, created_at, updated_at) VALUES (?, ?, 'human', 'active', ?, 0, 0, ?, ?)").bind(conversationId, context.principalId, subject || "Live chat", now, now),
+      database.prepare("INSERT INTO support_conversation_participants (conversation_id, principal_id, participant_role, joined_at, left_at) VALUES (?, ?, 'customer', ?, NULL)").bind(conversationId, context.principalId, now),
+      database.prepare("INSERT INTO support_live_chat_requests (live_chat_id, conversation_id, customer_principal_id, status, requested_at, updated_at) VALUES (?, ?, ?, 'waiting', ?, ?)").bind(liveChatId, conversationId, context.principalId, now, now),
+      database.prepare("INSERT INTO support_outbox (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at) VALUES (?, 'conversation', ?, 'live_chat.requested', ?, ?, 'pending', 0, ?, ?)").bind(eventId, conversationId, eventKey, payload, now, now),
+    ]);
+    if (result.some(item => !item.success)) throw new HttpError(503, "live_chat_create_failed", "Your live-chat request could not be saved.");
+    const routed = await routeWaitingLiveChat(database, liveChatId, new Date(now));
+    return jsonResponse({ data: { liveChatId, conversationId, status: routed.status, assignedAgentPrincipalId: routed.assignedAgentPrincipalId, requestedAt: now } }, { status: 201 });
+  }
+
+  if (liveChatAgentCollection && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const queue = url.searchParams.get("queue") ?? "waiting";
+    if (!["waiting", "active"].includes(queue)) throw new HttpError(400, "invalid_live_chat_queue", "Choose waiting or active chats.");
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin") ? 1 : 0;
+    const rows = await database.prepare(
+      "SELECT r.live_chat_id AS liveChatId, r.conversation_id AS conversationId, r.customer_principal_id AS customerPrincipalId, p.display_name AS customerName, r.status, r.requested_at AS requestedAt, r.accepted_at AS acceptedAt, r.assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_live_chat_requests r JOIN support_principals p ON p.principal_id = r.customer_principal_id WHERE r.status = ? AND (? = 'waiting' OR r.assigned_agent_principal_id = ? OR ? = 1) ORDER BY r.requested_at ASC LIMIT 100"
+    ).bind(queue === "waiting" ? "waiting" : "accepted", queue, context.principalId, elevated).all();
+    if (!rows.success) throw new HttpError(503, "live_chat_queue_unavailable", "Live-chat queue could not be loaded.");
+    return jsonResponse({ data: { items: rows.results } });
+  }
+
+  if (liveChatActionMatch && request.method === "POST") {
+    const [, liveChatId, action] = liveChatActionMatch;
+    if (action === "end" && context.principalType === "customer") {
+      requireAnyRole(context as never, ["customer"]);
+      return jsonResponse({ data: await endCustomerLiveChat(database, { liveChatId, customerPrincipalId: context.principalId }) });
+    }
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const now = new Date().toISOString();
+    if (action === "accept") {
+      const presence = await readAgentPresence(database, context.principalId);
+      if (!presence.effectiveAvailable) throw new HttpError(409, "agent_not_available", "Turn on availability and check your daily schedule before accepting a live chat.");
+      const eventId = crypto.randomUUID();
+      const auditId = crypto.randomUUID();
+      const eventKey = "live_chat.accepted:" + liveChatId;
+      const payload = JSON.stringify({ live_chat_id: liveChatId, agent_principal_id: context.principalId });
+      const results = await database.batch([
+        database.prepare("UPDATE support_live_chat_requests SET status = 'accepted', assigned_agent_principal_id = ?, accepted_at = ?, updated_at = ? WHERE live_chat_id = ? AND status = 'waiting' AND assigned_agent_principal_id IS NULL").bind(context.principalId, now, now, liveChatId),
+        database.prepare("INSERT INTO support_conversation_participants (conversation_id, principal_id, participant_role, joined_at, left_at) SELECT conversation_id, ?, 'agent', ?, NULL FROM support_live_chat_requests WHERE live_chat_id = ? AND status = 'accepted' AND assigned_agent_principal_id = ? ON CONFLICT(conversation_id, principal_id) DO UPDATE SET participant_role = 'agent', joined_at = excluded.joined_at, left_at = NULL").bind(context.principalId, now, liveChatId, context.principalId),
+        database.prepare("INSERT INTO support_audit_events (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, created_at) SELECT ?, ?, 'live_chat', ?, 'live_chat.accepted', ?, ? WHERE EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id = ? AND assigned_agent_principal_id = ?)").bind(auditId, context.principalId, liveChatId, payload, now, liveChatId, context.principalId),
+        database.prepare("INSERT INTO support_outbox (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at) SELECT ?, 'conversation', conversation_id, 'live_chat.accepted', ?, ?, 'pending', 0, ?, ? FROM support_live_chat_requests WHERE live_chat_id = ? AND assigned_agent_principal_id = ? AND status = 'accepted'").bind(eventId, eventKey, payload, now, now, liveChatId, context.principalId),
+      ]);
+      if (results.some(item => !item.success)) throw new HttpError(503, "live_chat_accept_failed", "The live chat could not be accepted.");
+      const accepted = await database.prepare("SELECT live_chat_id AS liveChatId, conversation_id AS conversationId, status, accepted_at AS acceptedAt FROM support_live_chat_requests WHERE live_chat_id = ? AND assigned_agent_principal_id = ? AND status = 'accepted' LIMIT 1").bind(liveChatId, context.principalId).first();
+      if (!accepted) throw new HttpError(409, "live_chat_already_claimed", "Another agent has already accepted this live chat.");
+      return jsonResponse({ data: accepted });
+    }
+    if (action === "decline") {
+      const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+      const declined = await declineLiveChat(database, { liveChatId, agentPrincipalId: context.principalId, canDeclineAny: elevated }, new Date(now));
+      const rerouted = await routeWaitingLiveChat(database, liveChatId, new Date(now));
+      return jsonResponse({ data: { ...declined, status: rerouted.status, assignedAgentPrincipalId: rerouted.assignedAgentPrincipalId } });
+    }
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+    const result = await endLiveChat(database, { liveChatId, actorPrincipalId: context.principalId, canEndAny: elevated }, new Date(now));
+    return jsonResponse({ data: result });
+  }
+
+  if (presenceMatch && (request.method === "GET" || request.method === "PUT")) {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method === "GET") return jsonResponse({ data: await readAgentPresence(database, context.principalId) });
+    const body = await readJson<{ isAvailable?: boolean; dailyAvailableFrom?: string | null; dailyAvailableUntil?: string | null; timezone?: string }>(request, 4096);
+    if (typeof body.isAvailable !== "boolean") throw new HttpError(400, "availability_required", "Choose whether you are available.");
+    const data = await updateAgentPresence(database, context.principalId, { isAvailable: body.isAvailable, dailyAvailableFrom: body.dailyAvailableFrom, dailyAvailableUntil: body.dailyAvailableUntil, timezone: body.timezone });
+    return jsonResponse({ data });
+  }
+
+  if (ticketListMatch && request.method === "GET") return listTickets(database, context, url);
+  if (ticketDetailMatch && request.method === "GET") {
+    return ticketDetail(database, context, ticketDetailMatch[1]);
+  }
+
+  if (messageMatch && request.method === "GET") {
+    const conversationId = messageMatch[1];
+    const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+    const rawAfter = url.searchParams.get("after");
+    const rawLimit = url.searchParams.get("limit");
+    const afterSequence = rawAfter === null ? 0 : Number(rawAfter);
+    const limit = rawLimit === null ? 50 : Number(rawLimit);
+    const page = await listSupportMessages(database, {
+      conversationId, afterSequence, limit, includeInternal: access.internal,
+    });
+    return jsonResponse({ data: page });
+  }
+
+  if (messageMatch && request.method === "POST") {
+    const conversationId = messageMatch[1];
+    await canReadConversation(database, conversationId, context.principalId, context.roles);
+    const body = await readJson<{
+      content?: string;
+      clientMessageId?: string;
+      messageKind?: "message" | "internal_note";
+    }>(request, 24_000);
+    const clientMessageId = body.clientMessageId ?? request.headers.get("idempotency-key") ?? undefined;
+    if (typeof body.content !== "string" || !body.content.trim()) {
+      throw new HttpError(400, "message_content_required", "A message cannot be empty.");
+    }
+    if (body.messageKind !== undefined && !["message", "internal_note"].includes(body.messageKind)) {
+      throw new HttpError(400, "invalid_message_kind", "This message type is not supported.");
+    }
+
+    const target = await database.prepare(
+      `SELECT c.conversation_type AS conversationType,
+              c.principal_id AS ownerPrincipalId,
+              c.status AS conversationStatus,
+              t.ticket_id AS ticketId,
+              t.status AS ticketStatus,
+              r.status AS liveChatStatus,
+              r.assigned_agent_principal_id AS liveChatAgentId
+         FROM support_conversations c
+         LEFT JOIN support_tickets t ON t.human_conversation_id = c.conversation_id
+         LEFT JOIN support_live_chat_requests r ON r.conversation_id = c.conversation_id
+        WHERE c.conversation_id = ? LIMIT 1`,
+    ).bind(conversationId).first<{
+      conversationType: "ai" | "human";
+      ownerPrincipalId: string | null;
+      conversationStatus: string;
+      ticketId: string | null;
+      ticketStatus: string | null;
+      liveChatStatus: string | null;
+      liveChatAgentId: string | null;
+    }>();
+    if (!target) throw new HttpError(404, "conversation_not_found", "The conversation was not found.");
+    if (!["active", "paused"].includes(target.conversationStatus) ||
+        (target.ticketStatus !== null && ["closed", "archived", "converted"].includes(target.ticketStatus))) {
+      throw new HttpError(409, "conversation_not_writable", "This conversation is no longer accepting messages.");
+    }
+
+    let senderType: "customer" | "agent";
+    let visibility: "public" | "internal" = "public";
+    let messageKind: "message" | "internal_note" = "message";
+    if (context.principalType === "customer") {
+      requireAnyRole(context as never, ["customer"]);
+      if (target.ownerPrincipalId !== context.principalId) {
+        throw new HttpError(403, "conversation_access_denied", "You cannot send messages to this conversation.");
+      }
+      if (target.conversationType === "human" && !target.ticketId && target.liveChatStatus !== "accepted") {
+        throw new HttpError(409, "ticket_context_missing", "The support ticket or active live-chat context is unavailable.");
+      }
+      if (body.messageKind === "internal_note") {
+        throw new HttpError(403, "internal_note_forbidden", "Customers cannot create internal notes.");
+      }
+      senderType = "customer";
+    } else {
+      requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+      if (target.conversationType !== "human" || (!target.ticketId && !(target.liveChatStatus === "accepted" && target.liveChatAgentId === context.principalId))) {
+        throw new HttpError(403, "agent_conversation_write_denied", "Agents can only reply to assigned human tickets or live chats.");
+      }
+      const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+      if (!access.internal) {
+        throw new HttpError(403, "ticket_assignment_required", "Only the assigned agent or an elevated support user can reply.");
+      }
+      senderType = "agent";
+      if (body.messageKind === "internal_note") {
+        visibility = "internal";
+        messageKind = "internal_note";
+      }
+    }
+
+    const saved = await appendSupportMessage(database, {
+      conversationId,
+      ticketId: target.ticketId,
+      senderPrincipalId: context.principalId,
+      senderType,
+      messageKind,
+      visibility,
+      content: body.content,
+      clientMessageId,
+    });
+    return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201 });
+  }
+
+  if (readMatch && request.method === "POST") {
+    const conversationId = readMatch[1];
+    const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+    if (!access.participant) {
+      throw new HttpError(403, "read_receipt_participant_required", "Only active conversation participants can update a read receipt.");
+    }
+    const body = await readJson<{ throughSequence?: number }>(request, 4096);
+    const result = await markSupportConversationRead(
+      database, conversationId, context.principalId, body.throughSequence as number,
+    );
+    return jsonResponse({ data: result });
+  }
+
+  if (assignmentMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const body = await readJson<{
+      agentPrincipalId?: string;
+      assignmentType?: "manual" | "automatic" | "claim" | "transfer" | "restore";
+    }>(request, 4096);
+    if (!body.agentPrincipalId) throw new HttpError(400, "assignment_target_required", "An agent must be selected.");
+    const result = await assignSupportTicket(database, {
+      ticketId: assignmentMatch[1],
+      agentPrincipalId: body.agentPrincipalId,
+      actorPrincipalId: context.principalId,
+      assignmentType: body.assignmentType ?? "manual",
+    });
+    return jsonResponse({ data: result }, { status: 201 });
+  }
+
+  throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+}

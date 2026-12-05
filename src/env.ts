@@ -1,0 +1,26 @@
+export interface Env {
+  APP_ENV?: "local" | "staging" | "production";
+  LOG_LEVEL?: "debug" | "info" | "warn" | "error";
+  ALLOWED_ORIGINS?: string;
+  DB?: D1Database;
+  /** Server-only HMAC key; configure as a Worker secret, never in wrangler.toml. */
+  WP_ASSERTION_HMAC_SECRET?: string;
+  WP_ASSERTION_ISSUER?: string;
+  WP_ASSERTION_AUDIENCE?: string;
+  SUPPORT_SESSION_TTL_SECONDS?: string;
+  /** Ably REST API key (name:secret), stored as a Worker secret. */
+  ABLY_API_KEY?: string;
+}
+
+export function getAppEnvironment(env: Env): "local" | "staging" | "production" {
+  return env.APP_ENV ?? "local";
+}
+
+export function getAllowedOrigins(env: Env): Set<string> {
+  return new Set(
+    (env.ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
+}
