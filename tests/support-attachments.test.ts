@@ -193,8 +193,9 @@ describe("private support attachments",()=>{
   const newer=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([bytes],"newer.png",{type:"image/png"})},new Date(at));
   await sqlite.prepare("UPDATE support_attachments SET created_at=? WHERE attachment_id=?").bind("2026-12-05T11:58:00.000Z",oldest.attachmentId).run();
   await sqlite.prepare("UPDATE support_attachments SET created_at=? WHERE attachment_id=?").bind("2026-12-05T11:59:00.000Z",newer.attachmentId).run();
-  await sqlite.prepare("INSERT INTO support_attachment_scan_leases(attachment_id,lease_token,lease_expires_at,created_at) VALUES (?,?,?,?)").bind(oldest.attachmentId,"worker-owning-oldest","2026-12-05T12:02:00.000Z","2026-12-05T11:59:00.000Z").run();
-  const result=await scanPendingSupportAttachments(env,1,new Date(at));
+  const scanNow=new Date();
+  await sqlite.prepare("INSERT INTO support_attachment_scan_leases(attachment_id,lease_token,lease_expires_at,created_at) VALUES (?,?,?,?)").bind(oldest.attachmentId,"worker-owning-oldest",new Date(scanNow.getTime()+2*60*1000).toISOString(),new Date(scanNow.getTime()-60*1000).toISOString()).run();
+  const result=await scanPendingSupportAttachments(env,1,scanNow);
   expect(result).toMatchObject({examined:1,clean:1,rejected:0,failed:0,scannerConfigured:true});
   expect(scanner.fetch).toHaveBeenCalledOnce();
   expect(new Headers(scanner.fetch.mock.calls[0]?.[1]?.headers).get("X-Attachment-Id")).toBe(newer.attachmentId);
