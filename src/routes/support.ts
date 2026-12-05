@@ -13,6 +13,7 @@ import { declineLiveChat } from "../support/live-chat-decline";
 import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
 import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/outbox-admin";
 import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
+import { createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -212,10 +213,29 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminAgentPresence = url.pathname === "/v1/admin/agents/presence";
   const adminAgentList = url.pathname === "/v1/admin/agents";
   const adminAgentMatch = /^\/v1\/admin\/agents\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch) return null;
+  const adminInvitations = url.pathname === "/v1/admin/invitations";
+  const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch) return null;
 
   const { database, context } = await auth(request, env);
 
+
+  if (adminInvitations && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    return jsonResponse({ data: { items: await listStaffInvitations(database) } });
+  }
+  if (adminInvitations && request.method === "POST") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ email?: string; displayName?: string; role?: "agent"|"supervisor"|"admin" }>(request, 4096);
+    if (!body.email || !body.displayName || !body.role) throw new HttpError(400, "staff_invitation_fields_required", "Email, display name and role are required.");
+    const invitation = await createStaffInvitation(database, { email: body.email, displayName: body.displayName, role: body.role, actorPrincipalId: context.principalId });
+    return jsonResponse({ data: { ...invitation, activationPath: "/staff/activate?token=" + encodeURIComponent(invitation.token) } }, { status: 201 });
+  }
+  if (adminInvitationMatch && request.method === "DELETE") {
+    requireAnyRole(context as never, ["admin"]);
+    await revokeStaffInvitation(database, adminInvitationMatch[1], context.principalId);
+    return jsonResponse({ data: { revoked: true } });
+  }
 
   if (adminAgentList && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);

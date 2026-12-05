@@ -14,6 +14,7 @@ describe("support domain migration", () => {
       "0005_live_chat_queue",
       "0006_live_chat_declines",
       "0007_outbox_recipient_delivery",
+      "0008_staff_invitations",
     ]);
     expect(support).toBeDefined();
   });
@@ -77,5 +78,19 @@ describe("support domain migration", () => {
   it("enforces ticket status and priority vocabularies", () => {
     expect(sql).toContain("status IN ('queued', 'pending_email', 'active', 'waiting_agent', 'waiting_customer', 'closed', 'archived', 'converted')");
     expect(sql).toContain("priority IN ('low', 'normal', 'high', 'urgent')");
+  });
+});
+
+describe("staff invitation migration", () => {
+  it("stores only token hashes and models one-time invitation lifecycle", () => {
+    const migration = migrations.find((item) => item.id === "0008_staff_invitations");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(sql).toContain("token_hash TEXT NOT NULL UNIQUE");
+    expect(sql).toContain("email_normalized TEXT NOT NULL");
+    expect(sql).toContain("role IN ('agent', 'supervisor', 'admin')");
+    expect(sql).toContain("expires_at INTEGER NOT NULL");
+    expect(sql).toContain("accepted_at INTEGER");
+    expect(sql).toContain("revoked_at INTEGER");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });

@@ -366,5 +366,27 @@ export const migrations: readonly Migration[] = [
       `CREATE INDEX idx_support_outbox_deliveries_principal
         ON support_outbox_deliveries (principal_id, status, available_at)`,
     ],
+  },,
+  {
+    id: "0008_staff_invitations",
+    statements: [
+      `CREATE TABLE support_staff_invitations (
+        invitation_id TEXT PRIMARY KEY NOT NULL,
+        email_normalized TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('agent', 'supervisor', 'admin')),
+        token_hash TEXT NOT NULL UNIQUE,
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        accepted_at INTEGER,
+        revoked_at INTEGER,
+        claim_id TEXT
+      )`,
+      `CREATE INDEX idx_staff_invitations_email_created
+        ON support_staff_invitations (email_normalized, created_at DESC)`,
+      `CREATE INDEX idx_staff_invitations_expiry
+        ON support_staff_invitations (expires_at, accepted_at, revoked_at)`,
+    ],
   },
 ];
