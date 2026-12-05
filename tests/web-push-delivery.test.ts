@@ -1,7 +1,7 @@
 import { describe,expect,it,vi } from "vitest";
 import { migrations } from "../src/db/registry";
 import { applyMigrations } from "../src/db/migrations";
-import { flushWebPushDeliveries } from "../src/support/web-push-delivery";
+import { enqueueWebPushDeliveries, flushWebPushDeliveries } from "../src/support/web-push-delivery";
 import { SQLiteD1 } from "./sqlite-d1";
 
 const b64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -86,7 +86,7 @@ describe("encrypted Web Push delivery",()=>{
  });
 
  it("does not queue lifecycle push alerts for the principal who performed the action",async()=>{
-  const db=await createDatabase();
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
   const at="2026-12-05T12:00:00.000Z",key="A".repeat(87),auth="B".repeat(22);
   await db.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?),('agent','agent','active',?,?),('supervisor','agent','active',?,?)").bind(at,at,at,at,at,at).run();
   await db.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('sub-c','customer','https://push.example.test/c',?,?,?,?),('sub-a','agent','https://push.example.test/a',?,?,?,?),('sub-s','supervisor','https://push.example.test/s',?,?,?,?)").bind(key,auth,at,at,key,auth,at,at,key,auth,at,at).run();
