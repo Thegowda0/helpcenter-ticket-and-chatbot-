@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -89,8 +89,8 @@
     if(state.liveStarting)return;
     state.liveStarting=true;$("startLiveChat").disabled=true;
     try{
-      const created=await api("/v1/live-chats",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({subject:"Live chat"})});
-      state.liveChat=created;state.liveMessages=[];state.liveAfterSequence=0;await refreshLiveChat();
+      const created=await api("/v1/live-chats",{method:"POST",headers:{"Idempotency-Key":(state.liveCreateKey||(state.liveCreateKey=crypto.randomUUID()))},body:JSON.stringify({subject:"Live chat"})});
+      state.liveCreateKey=null;state.liveChat=created;state.liveMessages=[];state.liveAfterSequence=0;await refreshLiveChat();
       toast(state.liveChat.status==="accepted"?"You are connected to support":"Your chat request is in the queue");
     }finally{state.liveStarting=false;$("startLiveChat").disabled=false;}
   }
