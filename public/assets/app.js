@@ -180,7 +180,7 @@
     const list=$("liveChatMessages");
     if(!state.liveMessages.length){list.innerHTML='<div class="chat-empty">Your conversation will appear here.</div>';return;}
     const oldHeight=list.scrollHeight, oldTop=list.scrollTop;
-    list.innerHTML=state.liveMessages.map(m=>{const mine=m.senderPrincipalId===bootstrap.principalId;return '<article class="chat-message '+(mine?'mine':'')+'"><span class="message-author">'+(mine?'You':'Support team')+'</span><div class="message-bubble">'+esc(m.content)+'</div><span class="message-time">'+esc(dateLabel(m.createdAt))+'</span></article>';}).join("");
+    list.innerHTML=state.liveMessages.map(m=>{const mine=m.senderPrincipalId===bootstrap.principalId;return '<article class="chat-message '+(mine?'mine':'')+'"><span class="message-author">'+(mine?'You':'Support team')+'</span><div class="message-bubble">'+esc(m.content)+'</div>'+window.HCAttachments.render(m.attachments)+'<span class="message-time">'+esc(dateLabel(m.createdAt))+'</span></article>';}).join("");
     if(shouldStickToBottom) list.scrollTop=list.scrollHeight;
     else list.scrollTop=oldTop + Math.max(0,list.scrollHeight-oldHeight);
   }
