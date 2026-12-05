@@ -2,6 +2,7 @@ import { describe,expect,it,vi } from "vitest";
 import { migrations } from "../src/db/registry";
 import { applyMigrations } from "../src/db/migrations";
 import { readSupportAttachment,uploadSupportAttachment,purgeExpiredStagedAttachments } from "../src/support/attachments";
+import { scanPendingSupportAttachments } from "../src/support/attachment-scanner";
 import type { Env } from "../src/env";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -27,6 +28,26 @@ describe("private support attachments",()=>{
   await expect(uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File(["<svg/>"],"bad.svg",{type:"image/svg+xml"})},new Date(at))).rejects.toMatchObject({status:415});
   sqlite.close();
  });
+
+ it("only clears quarantine after an explicit clean scanner verdict",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  const bytes=Uint8Array.from([137,80,78,71,13,10,26,10,0]);
+  const objects=new Map<string,Uint8Array>();
+  const bucket={put:vi.fn(async(key:string,value:Uint8Array)=>{objects.set(key,value);}),get:vi.fn(async(key:string)=>{const value=objects.get(key);return value?{arrayBuffer:async()=>value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength)}:null;})};
+  const scanner={fetch:vi.fn(async()=>new Response(JSON.stringify({verdict:"clean"}),{status:200,headers:{"Content-Type":"application/json"}}))};
+  const env={DB:db,SUPPORT_ATTACHMENTS:bucket,ATTACHMENT_SCANNER:scanner} as unknown as Env;
+  const uploaded=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([bytes],"proof.png",{type:"image/png"})},new Date(at));
+  const result=await scanPendingSupportAttachments(env);
+  expect(result.clean).toBe(1);
+  const row=await sqlite.prepare("SELECT scan_status FROM support_attachments WHERE attachment_id=?").bind(uploaded.attachmentId).first<{scan_status:string}>();
+  expect(row?.scan_status).toBe("clean");
+  expect(scanner.fetch).toHaveBeenCalledOnce();
+  sqlite.close();
+ });
+
  it("deletes expired staged R2 objects without touching attached records",async()=>{
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
   const at="2026-12-05T12:00:00.000Z";

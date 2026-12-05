@@ -5,6 +5,8 @@ export interface Env {
   DB?: D1Database;
   /** Private R2 bucket used for support attachments; never expose objects publicly. */
   SUPPORT_ATTACHMENTS?: R2Bucket;
+  /** Optional private Cloudflare service binding to an operator-controlled malware scanner. */
+  ATTACHMENT_SCANNER?: Fetcher;
   /** Server-only HMAC key; configure as a Worker secret, never in wrangler.toml. */
   WP_ASSERTION_HMAC_SECRET?: string;
   WP_ASSERTION_ISSUER?: string;

@@ -7,6 +7,7 @@ import { detectSupportTicketSlaBreaches } from "./support/ticket-sla";
 import { processSupportTicketSlaEscalations } from "./support/ticket-sla-escalations";
 import { flushWebPushDeliveries } from "./support/web-push-delivery";
 import { purgeExpiredStagedAttachments } from "./support/attachments";
+import { scanPendingSupportAttachments } from "./support/attachment-scanner";
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -73,6 +74,11 @@ export default {
       } catch (error) {
         console.error("support_web_push.flush_failed", error instanceof Error ? error.message : "unknown_error");
       }
+      await scanPendingSupportAttachments(env, 10).then((result) => {
+        if (result.examined || result.failed) console.info("support_attachments.scan_batch", result);
+      }).catch((error) => {
+        console.error("support_attachments.scan_failed", error instanceof Error ? error.message : "unknown_error");
+      });
       await purgeExpiredStagedAttachments(env, new Date(), 100).catch((error) => {
         console.error("support_attachments.cleanup_failed", error instanceof Error ? error.message : "unknown_error");
       });
