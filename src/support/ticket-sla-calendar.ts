@@ -12,7 +12,7 @@ export const DEFAULT_SUPPORT_BUSINESS_HOURS: SupportBusinessHours = {
   enabled: false, timezone: "UTC", weekdays: [1,2,3,4,5],
   startTime: "09:00", endTime: "17:00", holidays: [],
 };
-function validTime(value: string): boolean { return /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value); }
+function validTime(value: string): boolean { return /^([01]\d|2[0-3]):[0-5]\d$/.test(value); }
 function parseLocalParts(date: Date, timezone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone, year:"numeric", month:"2-digit", day:"2-digit",
