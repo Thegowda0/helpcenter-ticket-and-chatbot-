@@ -22,7 +22,7 @@ export function validateSupportBusinessHours(input: SupportBusinessHours): Suppo
      !validTime(input.startTime)||!validTime(input.endTime)||input.startTime>=input.endTime||
      !Array.isArray(input.weekdays)||input.weekdays.length<1||input.weekdays.length>7||
      input.weekdays.some(day=>!Number.isInteger(day)||day<0||day>6)||new Set(input.weekdays).size!==input.weekdays.length||
-     !Array.isArray(input.holidays)||input.holidays.length>366||input.holidays.some(day=>typeof day!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||new Date(day+"T00:00:00.000Z").toISOString().slice(0,10)!==day)){
+     !Array.isArray(input.holidays)||input.holidays.length>366||input.holidays.some(day=>typeof day!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(day)||new Date(day+"T00:00:00.000Z").toISOString().slice(0,10)!==day)){
     throw new HttpError(400,"invalid_business_hours","Business hours configuration is invalid.");
   }
   try { new Intl.DateTimeFormat("en-US",{timeZone:input.timezone}).format(new Date()); }
