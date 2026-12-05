@@ -86,7 +86,7 @@ async function resolveRecipients(
   let list = recipients.results;
   if (visibility !== "public") list = list.filter((recipient) => recipient.principal_type !== "customer");
 
-  if (row.event_type === "live_chat.requested") {
+  if (row.event_type === "live_chat.requested" || row.event_type === "ticket.created") {
     const staff = await database.prepare(
       `SELECT DISTINCT p.principal_id, p.principal_type
          FROM support_principals p

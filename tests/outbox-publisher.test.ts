@@ -8,15 +8,17 @@ interface Delivery {
   available_at: string;
 }
 
-function makeDatabase(now: Date, transfer = false) {
+function makeDatabase(now: Date, transfer = false, ticketCreated = false) {
   const outbox = {
     event_id: "event-1",
-    aggregate_type: "conversation" as const,
+    aggregate_type: ticketCreated ? "ticket" as const : "conversation" as const,
     aggregate_id: "conversation-1",
-    event_type: transfer ? "live_chat.transferred" : "message.created",
-    payload_json: JSON.stringify(transfer
-      ? { conversation_id: "conversation-1", live_chat_id: "chat-1", previous_agent_principal_id: "agent-a", agent_principal_id: "agent-b", transferred_by_principal_id: "supervisor-1" }
-      : { message_id: "message-1", conversation_id: "conversation-1" }),
+    event_type: ticketCreated ? "ticket.created" : transfer ? "live_chat.transferred" : "message.created",
+    payload_json: JSON.stringify(ticketCreated
+      ? { ticket_id: "ticket-1", human_conversation_id: "conversation-1" }
+      : transfer
+        ? { conversation_id: "conversation-1", live_chat_id: "chat-1", previous_agent_principal_id: "agent-a", agent_principal_id: "agent-b", transferred_by_principal_id: "supervisor-1" }
+        : { message_id: "message-1", conversation_id: "conversation-1" }),
     created_at: now.toISOString(),
     attempts: 0,
     status: "pending" as "pending" | "processing" | "delivered" | "dead",
@@ -50,6 +52,13 @@ function makeDatabase(now: Date, transfer = false) {
           return { success: true, results: [
             { principal_id: "principal-a", principal_type: "customer" },
             { principal_id: "principal-b", principal_type: "agent" },
+          ] as T[] };
+        }
+        if (sql.includes("FROM support_principals p") && sql.includes("principal_roles pr")) {
+          return { success: true, results: [
+            { principal_id: "agent-a", principal_type: "agent" },
+            { principal_id: "agent-b", principal_type: "agent" },
+            { principal_id: "supervisor-1", principal_type: "agent" },
           ] as T[] };
         }
         if (sql.includes("FROM support_principals") && sql.includes("principal_id IN")) {
@@ -178,4 +187,20 @@ describe("recipient-scoped realtime outbox delivery", () => {
     expect(deliveries.every(row => row.status === "delivered")).toBe(true);
     expect(outbox.status).toBe("delivered");
   });
+  it("notifies the staff inbox when a ticket is created without an assigned agent", async () => {
+    const now = new Date("2026-12-05T10:00:00.000Z");
+    const { database, deliveries, outbox } = makeDatabase(now, false, true);
+    const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
+    const result = await flushSupportOutbox(
+      { DB: database, ABLY_API_KEY: "app:secret" },
+      { now, fetcher },
+    );
+    expect(result).toMatchObject({ claimed: 1, delivered: 1, retried: 0, dead: 0 });
+    expect(deliveries.map(row => row.principal_id).sort()).toEqual([
+      "agent-a", "agent-b", "principal-a", "principal-b", "supervisor-1",
+    ]);
+    expect(deliveries.every(row => row.status === "delivered")).toBe(true);
+    expect(outbox.status).toBe("delivered");
+  });
+
 });
