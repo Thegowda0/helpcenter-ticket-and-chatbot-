@@ -27,6 +27,7 @@ describe("support domain migration", () => {
       "0018_ticket_sla_policy",
       "0019_ticket_sla_pause",
       "0020_sla_business_hours",
+      "0021_ticket_sla_escalations",
     ]);
     expect(support).toBeDefined();
   });
