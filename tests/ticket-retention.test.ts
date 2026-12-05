@@ -123,3 +123,23 @@ describe("retention hold audit history",()=>{
   expect(history.items[1].reason).toBe("Legal review required");
  });
 });
+
+
+describe("retention policy and eligibility preview",()=>{
+ let database:SQLiteD1|undefined;afterEach(()=>database?.close());
+ it("updates policy, audits the change and previews eligible archived tickets without deletion",async()=>{
+  database=new SQLiteD1();const d1=database as unknown as D1Database;await applyMigrations(d1,migrations);
+  const at="2026-12-01T00:00:00.000Z";
+  await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('admin-1','admin','active','Admin',?,?)").bind(at,at).run();
+  await database.prepare("INSERT INTO support_tickets (ticket_id,ticket_number,subject,status,last_activity_at,created_at,updated_at) VALUES ('old','HC-2026-000001','Old archived','archived',?,?,?),('new','HC-2026-000002','Recent archived','archived',?,?,?),('held','HC-2026-000003','Held archived','archived',?,?,?)").bind("2025-01-01T00:00:00.000Z","2025-01-01T00:00:00.000Z","2025-01-01T00:00:00.000Z",at,at,at,"2025-01-01T00:00:00.000Z","2025-01-01T00:00:00.000Z","2025-01-01T00:00:00.000Z").run();
+  await database.prepare("UPDATE support_tickets SET retention_hold_at=?,retention_hold_by_principal_id='admin-1',retention_hold_reason='Legal preservation' WHERE ticket_id='held'").bind("2025-01-02T00:00:00.000Z").run();
+  const {getSupportRetentionPolicy,updateSupportRetentionPolicy,previewSupportTicketRetention}=await import("../src/support/ticket-retention");
+  expect((await getSupportRetentionPolicy(d1)).retentionDays).toBe(365);
+  await updateSupportRetentionPolicy(d1,{retentionDays:180,actorPrincipalId:"admin-1",now:new Date("2026-12-02T00:00:00.000Z")});
+  const preview=await previewSupportTicketRetention(d1,{now:new Date("2026-12-05T00:00:00.000Z")});
+  expect(preview.totalEligible).toBe(1);expect(preview.items[0].ticketId).toBe("old");expect(preview.automaticDeletionEnabled).toBe(false);
+  await expect(updateSupportRetentionPolicy(d1,{retentionDays:2,actorPrincipalId:"admin-1"})).rejects.toMatchObject({status:400,code:"invalid_retention_days"});
+  const audit=await database.prepare("SELECT action FROM support_audit_events WHERE target_type='retention_policy'").all<{action:string}>();
+  expect(audit.results.map(x=>x.action)).toContain("retention_policy.updated");
+ });
+});

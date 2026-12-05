@@ -46,3 +46,7 @@ Adds administrator-issued staff invitations with SHA-256 token hashes, 72-hour e
 ### 0014_ticket_retention_hold
 
 Adds nullable retention-hold timestamp, actor, and reason fields to tickets, plus a partial index for held tickets. This is an additive preservation marker; it does not delete or modify messages, attachments, conversations, or audit events. Apply to staging before deploying code that reads these fields. No automated purge is provided.
+
+
+### 0015_ticket_retention_policy
+Adds a singleton retention policy (default 365 days; configurable from 30 to 3650 days) used only for supervisor/admin eligibility previews. The preview excludes tickets with active preservation holds. This migration does not enable deletion or a purge worker.

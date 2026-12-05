@@ -115,3 +115,32 @@ export async function listSupportTicketRetentionHistory(database: D1Database, in
   const hasMore=rows.results.length>limit;const items=rows.results.slice(0,limit);const last=items.at(-1);
   return {items,hasMore,nextCursor:hasMore&&last?{before:last.occurredAt,beforeId:last.auditEventId}:null};
 }
+
+
+export interface RetentionPolicy { retentionDays:number; updatedAt:string; updatedBy:string|null; }
+export async function getSupportRetentionPolicy(database:D1Database):Promise<RetentionPolicy>{
+ const row=await database.prepare(`SELECT retention_days AS retentionDays,updated_at AS updatedAt,updated_by_principal_id AS updatedBy FROM support_retention_policy WHERE singleton_id=1`).first<RetentionPolicy>();
+ if(!row)throw new HttpError(503,"retention_policy_unavailable","The retention policy is not configured.");
+ return row;
+}
+export async function updateSupportRetentionPolicy(database:D1Database,input:{retentionDays:number;actorPrincipalId:string;now?:Date}):Promise<RetentionPolicy>{
+ if(!Number.isInteger(input.retentionDays)||input.retentionDays<30||input.retentionDays>3650)throw new HttpError(400,"invalid_retention_days","Retention must be between 30 and 3650 days.");
+ const now=(input.now??new Date()).toISOString();
+ await database.batch([
+  database.prepare("UPDATE support_retention_policy SET retention_days=?,updated_by_principal_id=?,updated_at=? WHERE singleton_id=1").bind(input.retentionDays,input.actorPrincipalId,now),
+  database.prepare(`INSERT INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
+   VALUES (lower(hex(randomblob(16))),?,'retention_policy','1','retention_policy.updated',json_object('retention_days',?),?)`).bind(input.actorPrincipalId,input.retentionDays,now),
+ ]);
+ return getSupportRetentionPolicy(database);
+}
+export async function previewSupportTicketRetention(database:D1Database,input:{now?:Date;limit?:number}={}){
+ const policy=await getSupportRetentionPolicy(database);
+ const now=input.now??new Date();const cutoffDate=new Date(now.getTime()-policy.retentionDays*86400000);const cutoff=cutoffDate.toISOString();
+ const limit=Math.max(1,Math.min(100,Math.trunc(input.limit??50)));
+ const count=await database.prepare("SELECT COUNT(*) AS total FROM support_tickets WHERE status='archived' AND updated_at < ? AND retention_hold_at IS NULL").bind(cutoff).first<{total:number}>();
+ const rows=await database.prepare(`SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,subject,updated_at AS lastUpdated
+  FROM support_tickets WHERE status='archived' AND updated_at < ? AND retention_hold_at IS NULL
+  ORDER BY updated_at ASC,ticket_id ASC LIMIT ?`).bind(cutoff,limit).all<{ticketId:string;ticketNumber:string;subject:string;lastUpdated:string}>();
+ if(!rows.success||!count)throw new HttpError(503,"retention_preview_unavailable","Retention eligibility preview could not be loaded.");
+ return {retentionDays:policy.retentionDays,cutoff,totalEligible:Number(count.total),items:rows.results,hasMore:Number(count.total)>rows.results.length,automaticDeletionEnabled:false};
+}

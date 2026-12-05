@@ -60,6 +60,17 @@ async function refreshRetentionHolds(append){
  }catch(error){if(!append)$("retentionRows").innerHTML='<tr><td colspan="6" class="empty">'+esc(error.message)+'</td></tr>';$("retentionMore").hidden=true;$("retentionPage").textContent="Unable to load holds";}
  finally{retentionLoading=false;}
 }
+async function refreshRetentionPolicy(){
+ try{const data=await api("/v1/admin/tickets/retention-policy");$("retentionDays").value=String(data.retentionDays);$("retentionPolicyMeta").textContent="Last updated "+date(data.updatedAt)+(data.updatedBy?" · by "+data.updatedBy:"");}
+ catch(error){$("retentionPolicyMeta").textContent=error.message;}
+}
+async function refreshRetentionPreview(){
+ $("retentionPreviewRows").innerHTML='<tr><td colspan="3" class="empty">Loading preview…</td></tr>';
+ try{const data=await api("/v1/admin/tickets/retention-preview?limit=50");
+  $("retentionPreviewSummary").textContent=data.totalEligible+" archived tickets meet the "+data.retentionDays+"-day threshold (cutoff "+date(data.cutoff)+"). "+(data.automaticDeletionEnabled?"":"No automatic deletion is enabled.");
+  $("retentionPreviewRows").innerHTML=data.items.length?data.items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.ticketId)+'</small></td><td>'+esc(item.subject)+'</td><td>'+esc(date(item.lastUpdated))+'</td></tr>').join(""):'<tr><td colspan="3" class="empty">No archived tickets currently meet this policy.</td></tr>';
+ }catch(error){$("retentionPreviewSummary").textContent="Preview unavailable";$("retentionPreviewRows").innerHTML='<tr><td colspan="3" class="empty">'+esc(error.message)+'</td></tr>';}
+}
 async function refreshRetentionHistory(append){
  if(retentionHistoryLoading)return;retentionHistoryLoading=true;
  const params=new URLSearchParams({search:$("retentionHistorySearch").value.trim(),limit:"25"});
@@ -77,7 +88,7 @@ async function refreshRetentionHistory(append){
  }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
  finally{retentionHistoryLoading=false;}
 }
-async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refresh").addEventListener("click",()=>refresh(false));
 $("retentionFilter").addEventListener("click",()=>{retentionCursor=null;$("retentionCount").dataset.total="0";refreshRetentionHolds(false);});
 $("retentionSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){$("retentionFilter").click();}});
@@ -85,6 +96,8 @@ $("retentionMore").addEventListener("click",()=>refreshRetentionHolds(true));
 $("retentionHistoryFilter").addEventListener("click",()=>{retentionHistoryCursor=null;$("retentionHistoryCount").dataset.total="0";refreshRetentionHistory(false);});
 $("retentionHistorySearch").addEventListener("keydown",event=>{if(event.key==="Enter")$("retentionHistoryFilter").click();});
 $("retentionHistoryMore").addEventListener("click",()=>refreshRetentionHistory(true));
+$("retentionPolicyForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveRetentionPolicy");button.disabled=true;try{const days=Number($("retentionDays").value);await api("/v1/admin/tickets/retention-policy",{method:"PUT",body:JSON.stringify({retentionDays:days})});toast("Retention policy saved.");await refreshRetentionPolicy();await refreshRetentionPreview();}catch(error){toast(error.message);}finally{button.disabled=false;}});
+$("refreshRetentionPreview").addEventListener("click",refreshRetentionPreview);
 
 $("inviteForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("createInvite");button.disabled=true;$("inviteResult").hidden=true;try{const result=await api("/v1/admin/invitations",{method:"POST",body:JSON.stringify({email:$("inviteEmail").value,displayName:$("inviteName").value,role:$("inviteRole").value})});const link=new URL(result.activationPath,window.location.origin).toString();$("inviteLink").textContent=link;$("inviteResult").hidden=false;$("inviteEmail").value="";$("inviteName").value="";toast("Invitation created. Copy the link now.");await refreshInvitations();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("copyInvite").addEventListener("click",async()=>{const value=$("inviteLink").textContent;try{await navigator.clipboard.writeText(value);toast("Activation link copied.");}catch{toast("Copy is unavailable. Select and copy the link manually.");}});

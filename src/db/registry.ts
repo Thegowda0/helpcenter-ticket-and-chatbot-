@@ -488,4 +488,17 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_tickets_retention_hold ON support_tickets (retention_hold_at) WHERE retention_hold_at IS NOT NULL",
     ],
   },
+  {
+    id: "0015_ticket_retention_policy",
+    statements: [
+      `CREATE TABLE support_retention_policy (
+        singleton_id INTEGER PRIMARY KEY NOT NULL CHECK (singleton_id=1),
+        retention_days INTEGER NOT NULL CHECK (retention_days BETWEEN 30 AND 3650),
+        updated_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "INSERT INTO support_retention_policy (singleton_id,retention_days,created_at,updated_at) VALUES (1,365,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')",
+    ],
+  },
 ];
