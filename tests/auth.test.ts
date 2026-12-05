@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { signWordPressAssertion, verifyWordPressAssertion } from "../src/auth/assertion";
+import { revokeSupportSession } from "../src/auth/sessions";
 
 const secret = "test-only-shared-secret-with-at-least-32-characters";
 const config = { secret, issuer: "wordpress:hckimg.site", audience: "helpcenter-support-api", nowSeconds: 1_800_000_000 };
@@ -53,4 +54,20 @@ describe("WordPress signed identity assertion contract", () => {
     const envelope = await signWordPressAssertion(payload, secret);
     await expect(verifyWordPressAssertion(envelope, { ...config, secret: "short" })).rejects.toThrow();
   });
+});
+
+
+describe("support session revocation", () => {
+ it("revokes only the requested session id", async () => {
+  const calls: Array<{sql:string;values:unknown[]}> = [];
+  const database = {prepare(sql:string){return {bind(...values:unknown[]){return {async run(){calls.push({sql,values});return {success:true};}};}};}} as unknown as D1Database;
+  await revokeSupportSession(database,"session-current",1800000123);
+  expect(calls).toHaveLength(1);
+  expect(calls[0].sql).toContain("WHERE session_id = ? AND revoked_at IS NULL");
+  expect(calls[0].values).toEqual([1800000123,"session-current"]);
+ });
+ it("fails closed when D1 cannot persist revocation", async () => {
+  const database = {prepare(){return {bind(){return {async run(){return {success:false};}};}};}} as unknown as D1Database;
+  await expect(revokeSupportSession(database,"session-current",1800000123)).rejects.toMatchObject({code:"session_revocation_failed"});
+ });
 });
