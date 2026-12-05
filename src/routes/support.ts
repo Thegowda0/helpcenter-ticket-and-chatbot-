@@ -1,6 +1,6 @@
 import type { Env } from "../env";
 import { authenticateSupportSession } from "../auth/sessions";
-import { verifyWordPressAssertion } from "../auth/assertion";
+import { verifyWordPressAssertion, type SignedWordPressAssertion } from "../auth/assertion";
 import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
 import { HttpError } from "../http/errors";
 import { jsonResponse } from "../http/json";
@@ -225,7 +225,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     if (!body.token || !body.assertion?.payload || !body.assertion.signature) {
       throw new HttpError(400, "invitation_activation_fields_required", "The invitation token and signed identity assertion are required.");
     }
-    const assertion = await verifyWordPressAssertion(body.assertion, {
+    const assertion = await verifyWordPressAssertion(body.assertion as SignedWordPressAssertion, {
       secret: env.WP_ASSERTION_HMAC_SECRET ?? "",
       issuer: env.WP_ASSERTION_ISSUER ?? "",
       audience: env.WP_ASSERTION_AUDIENCE ?? "",
