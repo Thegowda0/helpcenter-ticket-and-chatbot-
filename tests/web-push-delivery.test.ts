@@ -48,6 +48,8 @@ describe("encrypted Web Push delivery",()=>{
   const init=fetcher.mock.calls[0]?.[1];
   expect(new Headers(init?.headers).get("authorization")).toMatch(/^vapid t=/);
   expect(init?.headers).toMatchObject({"Content-Encoding":"aes128gcm","TTL":"86400"});
+  expect(init?.signal).toBeInstanceOf(AbortSignal);
+  expect((init?.signal as AbortSignal).aborted).toBe(false);
   expect((init?.body as Uint8Array).length).toBeGreaterThan(100);
   sqlite.close();
  });
