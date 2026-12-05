@@ -28,10 +28,11 @@ describe("customer AI conversation history", () => {
     const {db,token}=await setup();
     const request=()=>handleRequest(new Request("https://support.test/v1/ai-conversations/current",{method:"POST",headers:{authorization:`Bearer ${token}`}}),{DB:db} as never);
     const first=await request();
-    expect(first?.status).toBe(201);
+    expect(first?.status).toBe(200);
     const firstBody=await first?.json() as {data:{conversationId:string;created:boolean;conversationType:string}};
-    expect(firstBody.data.created).toBe(true);
+    expect(firstBody.data.created).toBe(false);
     expect(firstBody.data.conversationType).toBe("ai");
+    expect(firstBody.data.conversationId).toBe("ai-own");
     const second=await request();
     expect(second?.status).toBe(200);
     const secondBody=await second?.json() as {data:{conversationId:string;created:boolean}};
