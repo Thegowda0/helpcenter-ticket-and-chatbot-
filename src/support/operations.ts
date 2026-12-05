@@ -206,6 +206,8 @@ export interface TicketMessageRecord {
   content: string;
   metadataJson: string | null;
   createdAt: string;
+  attachments: Array<{attachmentId:string;fileName:string;contentType:string;byteSize:number}>;
+  attachmentsJson?: string | null;
 }
 
 export interface TicketMessagePage {
@@ -233,7 +235,8 @@ export async function listSupportMessages(
             conversation_sequence AS conversationSequence, ticket_sequence AS ticketSequence,
             sender_principal_id AS senderPrincipalId, sender_type AS senderType,
             message_kind AS messageKind, visibility, content, metadata_json AS metadataJson,
-            created_at AS createdAt
+            created_at AS createdAt,
+            (SELECT json_group_array(json_object('attachmentId',a.attachment_id,'fileName',a.original_filename,'contentType',a.content_type,'byteSize',a.byte_size)) FROM support_attachments a WHERE a.message_id=support_messages.message_id AND a.status='attached') AS attachmentsJson
        FROM support_messages
       WHERE conversation_id = ? AND conversation_sequence > ?
         AND deleted_at IS NULL AND (? = 1 OR visibility = 'public')
@@ -242,7 +245,10 @@ export async function listSupportMessages(
     .all<TicketMessageRecord>();
   if (!result.success) throw new HttpError(503, "message_history_unavailable", "Conversation history could not be loaded.");
   const hasMore = result.results.length > limit;
-  const messages = result.results.slice(0, limit);
+  const messages = result.results.slice(0, limit).map((row) => {
+    const { attachmentsJson, ...message } = row;
+    return { ...message, attachments: attachmentsJson ? JSON.parse(attachmentsJson) : [] };
+  });
   return {
     messages,
     nextAfterSequence: messages.length ? messages[messages.length - 1].conversationSequence : null,
