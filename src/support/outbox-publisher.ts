@@ -241,6 +241,11 @@ export async function flushSupportOutbox(
       if (row.event_type === "ticket.assigned" && typeof payload.agent_principal_id === "string") {
         data.assignedAgentPrincipalId = payload.agent_principal_id;
       }
+      if (row.event_type === "ticket.reopened") {
+        data.ticketId = row.aggregate_id;
+        if (typeof payload.assigned_agent_principal_id === "string") data.assignedAgentPrincipalId = payload.assigned_agent_principal_id;
+        if (typeof payload.reopened_by_principal_id === "string") data.reopenedByPrincipalId = payload.reopened_by_principal_id;
+      }
       if (row.event_type === "ticket.closed") {
         data.ticketId = row.aggregate_id;
         if (typeof payload.assigned_agent_principal_id === "string") data.assignedAgentPrincipalId = payload.assigned_agent_principal_id;

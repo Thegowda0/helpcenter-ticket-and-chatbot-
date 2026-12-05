@@ -45,6 +45,7 @@ export async function reopenSupportTicket(
         (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at)
         SELECT ?,'ticket',ticket_id,'ticket.reopened',?,json_object(
           'ticket_id',ticket_id,'conversation_id',human_conversation_id,
+          'assigned_agent_principal_id',assigned_agent_principal_id,
           'reopened_by_principal_id',?
         ),'pending',0,?,?
         FROM support_tickets WHERE ticket_id=? AND status='active' AND updated_at=?

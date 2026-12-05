@@ -370,7 +370,7 @@ const realtime = window.HCRealtime?.connect({
     if (eventType === "ticket.created") {
       toast("A new support ticket has arrived");
     } else if (eventType === "ticket.reopened") {
-      if (data.reopenedByPrincipalId === boot.principalId || state.ticket?.assignedAgentPrincipalId === boot.principalId) {
+      if (data.reopenedByPrincipalId === boot.principalId || data.assignedAgentPrincipalId === boot.principalId) {
         toast(data.reopenedByPrincipalId === boot.principalId ? "You reopened a support ticket" : "A support ticket assigned to you was reopened");
       }
       if (state.selected === data.ticketId && state.mode === "tickets") {
