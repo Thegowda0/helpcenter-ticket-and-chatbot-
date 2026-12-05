@@ -617,7 +617,7 @@ export const migrations: readonly Migration[] = [
       `CREATE TABLE support_notification_reads (event_id TEXT NOT NULL REFERENCES support_outbox(event_id) ON DELETE RESTRICT, principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT, read_at TEXT NOT NULL, PRIMARY KEY(event_id,principal_id))`,
       "CREATE INDEX idx_support_notification_reads_principal ON support_notification_reads (principal_id,read_at DESC)"
     ]
-  },,
+  },
   {
     id: "0024_web_push_subscriptions",
     statements: [
