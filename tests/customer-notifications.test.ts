@@ -9,6 +9,7 @@ describe("customer notifications",()=>{
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
   const at="2026-12-05T12:00:00.000Z";
   await sqlite.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('cust','customer','active',?,?),('other','customer','active',?,?)").bind(at,at,at,at).run();
+  await sqlite.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('agent','agent','active',?,?)").bind(at,at).run();
   await sqlite.prepare("INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','cust','human','active','Ticket chat',?,?)").bind(at,at).run();
   await sqlite.prepare("INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,human_conversation_id,subject,status,priority,last_activity_at,created_at,updated_at) VALUES ('ticket','T-1','cust','conv','Order help','active','normal',?,?,?)").bind(at,at,at).run();
   await sqlite.prepare("INSERT INTO support_messages (message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('msg','conv','ticket','agent','agent','public','message','Update from support',1,1,?)").bind(at).run();
