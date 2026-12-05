@@ -69,6 +69,7 @@ export async function assignSupportTicket(
     ticket_id: input.ticketId,
     agent_principal_id: input.agentPrincipalId,
     previous_agent_principal_id: ticket.assignedAgentPrincipalId,
+    actor_principal_id: input.actorPrincipalId,
     assignment_id: assignmentId,
     assignment_type: input.assignmentType,
   });

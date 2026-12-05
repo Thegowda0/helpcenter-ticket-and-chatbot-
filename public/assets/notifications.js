@@ -17,6 +17,7 @@ function playSound(){if(!soundEnabled)return;const Audio=window.AudioContext||wi
 function deliver(event,id){
  const type=String(event.eventType||""),data=event.data||{};
  if(type==="message.created"&&data.senderPrincipalId===bootstrap.principalId)return false;
+ if(typeof data.actorPrincipalId==="string"&&data.actorPrincipalId===bootstrap.principalId)return false;
  if(type==="live_chat.accepted"&&(data.agentPrincipalId||data.agent_principal_id)===bootstrap.principalId)return false;
  const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
  if(!important)return false;

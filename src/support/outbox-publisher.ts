@@ -263,6 +263,19 @@ export async function flushSupportOutbox(
         occurredAt: row.created_at,
       };
       if (typeof payload.message_id === "string") data.messageId = payload.message_id;
+      const actorPrincipalId = row.event_type === "live_chat.accepted" ? payload.agent_principal_id
+        : row.event_type === "live_chat.declined" ? payload.declined_by_principal_id
+        : row.event_type === "live_chat.transferred" ? payload.transferred_by_principal_id
+        : row.event_type === "live_chat.ended" ? payload.ended_by_principal_id
+        : row.event_type === "ticket.assigned" ? payload.actor_principal_id
+        : row.event_type === "ticket.closed" ? payload.closed_by_principal_id
+        : row.event_type === "ticket.reopened" ? payload.reopened_by_principal_id
+        : row.event_type === "ticket.archived" ? payload.archived_by_principal_id
+        : null;
+      if (typeof actorPrincipalId === "string" && actorPrincipalId.length) data.actorPrincipalId = actorPrincipalId;
+      if (row.event_type === "live_chat.accepted" && typeof payload.agent_principal_id === "string") {
+        data.agentPrincipalId = payload.agent_principal_id;
+      }
       if (typeof payload.message_id === "string") {
         const message = await database.prepare("SELECT sender_principal_id AS senderPrincipalId,sender_type AS senderType,visibility,content FROM support_messages WHERE message_id=? LIMIT 1").bind(payload.message_id).first<{senderPrincipalId:string|null;senderType:string;visibility:string;content:string}>();
         if (message) { data.senderPrincipalId = message.senderPrincipalId; data.senderType = message.senderType; data.visibility = message.visibility; data.messagePreview = message.content.slice(0,180); }
