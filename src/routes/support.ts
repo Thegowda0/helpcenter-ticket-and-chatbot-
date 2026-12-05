@@ -21,7 +21,7 @@ import { createTicketQualityReview, updateTicketQualityReview, listTicketQuality
 import { listSupportTicketSlaBreaches, getSupportTicketSlaAnalytics } from "../support/ticket-sla";
 import { getSupportSlaEscalationPolicy, updateSupportSlaEscalationPolicy, listSupportTicketSlaEscalations } from "../support/ticket-sla-escalations";
 import { setSupportTicketSlaPause } from "../support/ticket-sla-pause";
-import { getSupportSlaPolicy, updateSupportSlaPolicy, readTicketSlaDeadlineSnapshot, SUPPORT_SLA_PRIORITIES } from "../support/ticket-sla-policy";
+import { getSupportSlaPolicy, updateSupportSlaPolicy, readTicketSlaDeadlineSnapshot, getSupportSlaPolicyHistory, SUPPORT_SLA_PRIORITIES } from "../support/ticket-sla-policy";
 import { getSupportBusinessHours, updateSupportBusinessHours } from "../support/ticket-sla-calendar-policy";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
@@ -238,6 +238,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const slaBreachesRoute = url.pathname === "/v1/admin/tickets/sla-breaches";
   const slaAnalyticsRoute = url.pathname === "/v1/admin/tickets/sla-analytics";
   const slaPolicyRoute = url.pathname === "/v1/admin/tickets/sla-policy";
+  const slaPolicyHistoryRoute = url.pathname === "/v1/admin/tickets/sla-policy-history";
   const slaBusinessHoursRoute = url.pathname === "/v1/admin/tickets/sla-business-hours";
   const slaPreviewRoute = url.pathname === "/v1/admin/tickets/sla-preview";
   const slaEscalationPolicyRoute = url.pathname === "/v1/admin/tickets/sla-escalation-policy";
@@ -272,7 +273,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -294,6 +295,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const { database, context } = await auth(request, env);
 
 
+  if (slaPolicyHistoryRoute && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const data=await getSupportSlaPolicyHistory(database,Number(url.searchParams.get("limit")??50));
+    return jsonResponse({data},{headers:{"Cache-Control":"no-store"}});
+  }
   if (slaPolicyRoute && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     return jsonResponse({data:{targets:await getSupportSlaPolicy(database)}},{headers:{"Cache-Control":"no-store"}});

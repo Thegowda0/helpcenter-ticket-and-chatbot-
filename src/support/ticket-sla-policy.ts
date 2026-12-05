@@ -42,3 +42,15 @@ export async function readTicketSlaDeadlineSnapshot(database:D1Database,priority
  const hours=await getSupportBusinessHours(database);
  return {firstResponseDueAt:addSupportBusinessMinutes(createdAt,policy.firstResponseMinutes,hours),resolutionDueAt:addSupportBusinessMinutes(createdAt,policy.resolutionMinutes,hours),slaPolicyVersion:policy.version};
 }
+
+
+export async function getSupportSlaPolicyHistory(database:D1Database,limit=50){
+ const bounded=Math.max(1,Math.min(100,Math.trunc(limit)||50));
+ const [events,impact]=await Promise.all([
+  database.prepare("SELECT e.audit_event_id AS eventId,e.actor_principal_id AS actorPrincipalId,COALESCE(p.display_name,e.actor_principal_id,'System') AS actorName,e.details_json AS detailsJson,e.created_at AS createdAt FROM support_audit_events e LEFT JOIN support_principals p ON p.principal_id=e.actor_principal_id WHERE e.target_type='sla_policy' AND e.action='sla_policy.updated' ORDER BY e.created_at DESC,e.audit_event_id DESC LIMIT ?").bind(bounded).all<{eventId:string;actorPrincipalId:string|null;actorName:string;detailsJson:string;createdAt:string}>(),
+  database.prepare("SELECT t.priority,COUNT(*) AS affectedTickets,MIN(t.sla_policy_version) AS oldestAppliedVersion,MAX(p.version) AS currentVersion FROM support_tickets t JOIN support_ticket_sla_policy p ON p.priority=t.priority WHERE t.status NOT IN ('closed','archived','converted') AND t.sla_policy_version<p.version GROUP BY t.priority ORDER BY CASE t.priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 ELSE 4 END").all<{priority:string;affectedTickets:number;oldestAppliedVersion:number;currentVersion:number}>()
+ ]);
+ if(!events.success||!impact.success)throw new HttpError(503,"sla_policy_history_unavailable","SLA policy history could not be loaded.");
+ const history=events.results.map(event=>{let details:{targets?:unknown}={};try{details=JSON.parse(event.detailsJson)||{};}catch{}return {eventId:event.eventId,actorPrincipalId:event.actorPrincipalId,actorName:event.actorName,targets:Array.isArray(details.targets)?details.targets:[],createdAt:event.createdAt};});
+ return {history,impact:{totalAffectedTickets:impact.results.reduce((sum,row)=>sum+Number(row.affectedTickets||0),0),byPriority:impact.results}};
+}
