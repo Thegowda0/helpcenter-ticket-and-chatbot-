@@ -77,6 +77,15 @@ async function refreshSlaPolicy(){
  $("slaPolicyMeta").textContent="Targets are elapsed minutes. Changes are versioned and apply only to newly created tickets.";
  }catch(error){$("slaPolicyMeta").textContent=error.message;$("slaPolicyRows").innerHTML='<tr><td colspan="4" class="empty">'+esc(error.message)+'</td></tr>';}
 }
+async function refreshSlaBusinessHours(){
+ try{const data=await api("/v1/admin/tickets/sla-business-hours");
+ $("slaBusinessHoursEnabled").checked=!!data.enabled;$("slaBusinessHoursTimezone").value=data.timezone||"UTC";
+ $("slaBusinessHoursStart").value=data.startTime||"09:00";$("slaBusinessHoursEnd").value=data.endTime||"17:00";
+ $("slaBusinessHoursHolidays").value=(data.holidays||[]).join(", ");
+ document.querySelectorAll('input[name="slaWeekday"]').forEach(input=>input.checked=(data.weekdays||[]).includes(Number(input.value)));
+ $("slaBusinessHoursMeta").textContent="Calendar v"+Number(data.version||1)+". Time zone: "+data.timezone+". Existing ticket deadlines are not recalculated.";
+ }catch(error){$("slaBusinessHoursMeta").textContent=error.message;}
+}
 async function refreshSlaBreaches(){
  const params=new URLSearchParams({metric:$("slaBreachMetric").value,search:$("slaBreachSearch").value.trim(),limit:"100"});
  try{const data=await api("/v1/admin/tickets/sla-breaches?"+params.toString());const items=Array.isArray(data.items)?data.items:[];
@@ -110,7 +119,7 @@ async function refreshRetentionHistory(append){
  }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
  finally{retentionHistoryLoading=false;}
 }
-async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();await refreshSlaBreaches();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refresh").addEventListener("click",()=>refresh(false));
 $("retentionFilter").addEventListener("click",()=>{retentionCursor=null;$("retentionCount").dataset.total="0";refreshRetentionHolds(false);});
 $("retentionSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){$("retentionFilter").click();}});
@@ -123,6 +132,7 @@ $("refreshRetentionPreview").addEventListener("click",refreshRetentionPreview);
 $("qualityReviewFilter").addEventListener("click",refreshQualityReviews);
 $("slaBreachFilter").addEventListener("click",refreshSlaBreaches);
 $("slaPolicyForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveSlaPolicy");button.disabled=true;try{const targets=Array.from($("slaPolicyRows").querySelectorAll("tr[data-sla-priority]")).map(row=>({priority:row.dataset.slaPriority,firstResponseMinutes:Number(row.querySelector("[data-sla-response]").value),resolutionMinutes:Number(row.querySelector("[data-sla-resolution]").value)}));await api("/v1/admin/tickets/sla-policy",{method:"PUT",body:JSON.stringify({targets})});toast("SLA policy saved. New tickets will use the updated targets.");await refreshSlaPolicy();}catch(error){toast(error.message);}finally{button.disabled=false;}});
+$("slaBusinessHoursForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveSlaBusinessHours");button.disabled=true;try{const holidays=$("slaBusinessHoursHolidays").value.split(",").map(value=>value.trim()).filter(Boolean);const weekdays=Array.from(document.querySelectorAll('input[name="slaWeekday"]:checked')).map(input=>Number(input.value));await api("/v1/admin/tickets/sla-business-hours",{method:"PUT",body:JSON.stringify({enabled:$("slaBusinessHoursEnabled").checked,timezone:$("slaBusinessHoursTimezone").value.trim(),startTime:$("slaBusinessHoursStart").value,endTime:$("slaBusinessHoursEnd").value,weekdays,holidays})});toast("Business-hours calendar saved. New tickets will use the updated schedule.");await refreshSlaBusinessHours();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("slaBreachRefresh").addEventListener("click",refreshSlaBreaches);
 $("slaBreachSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshSlaBreaches();});
 $("qualityReviewSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshQualityReviews();});
