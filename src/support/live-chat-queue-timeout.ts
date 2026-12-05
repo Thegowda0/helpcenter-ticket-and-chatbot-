@@ -11,10 +11,10 @@ export function getLiveChatQueueTimeoutSeconds(value?: string): number {
 }
 
 /**
- * Expire only requests that are still waiting beyond the configured queue
- * limit. A request that was accepted or otherwise changed concurrently is
- * never expired. The status transition is committed before its close/audit/
- * outbox side effects, and each side-effect batch is idempotent.
+ * Expire stale waiting requests in one D1 transaction per request. The status
+ * transition and its closure/audit/outbox effects commit together, so a worker
+ * crash cannot strand an expired request without its durable side effects.
+ * Stable audit/event IDs make retries safe.
  */
 export async function expireStaleWaitingLiveChats(
   database: D1Database,
@@ -22,27 +22,37 @@ export async function expireStaleWaitingLiveChats(
   now = new Date(),
 ): Promise<{ scanned: number; expired: number }> {
   const safeTimeout = Math.min(MAX_QUEUE_TIMEOUT_SECONDS, Math.max(MIN_QUEUE_TIMEOUT_SECONDS, Math.floor(timeoutSeconds)));
+  const timestamp = now.toISOString();
   const cutoff = new Date(now.getTime() - safeTimeout * 1000).toISOString();
   const rows = await database.prepare(
     "SELECT live_chat_id AS liveChatId, conversation_id AS conversationId, customer_principal_id AS customerPrincipalId FROM support_live_chat_requests WHERE status='waiting' AND requested_at<=? ORDER BY requested_at ASC LIMIT 100",
   ).bind(cutoff).all<{ liveChatId: string; conversationId: string; customerPrincipalId: string }>();
   if (!rows.success) throw new Error("Unable to inspect waiting live-chat requests");
+
   let expired = 0;
   for (const row of rows.results) {
-    const transition = await database.prepare(
-      "UPDATE support_live_chat_requests SET status='expired',ended_at=?,updated_at=? WHERE live_chat_id=? AND status='waiting' AND requested_at<=?",
-    ).bind(now.toISOString(), now.toISOString(), row.liveChatId, cutoff).run();
-    if (!transition.success) throw new Error("Unable to expire a stale live-chat request");
-    if ((transition.meta.changes ?? 0) !== 1) continue;
     const details = JSON.stringify({ live_chat_id: row.liveChatId, reason: "queue_timeout", timeout_seconds: safeTimeout });
+    const auditId = "live-chat-queue-expired:" + row.liveChatId;
+    const eventId = "live-chat-expired:" + row.liveChatId;
     const results = await database.batch([
-      database.prepare("UPDATE support_conversations SET status='closed',updated_at=? WHERE conversation_id=? AND status IN ('active','paused')").bind(now.toISOString(), row.conversationId),
-      database.prepare("UPDATE support_conversation_participants SET left_at=? WHERE conversation_id=? AND left_at IS NULL").bind(now.toISOString(), row.conversationId),
-      database.prepare("INSERT INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) VALUES (?,NULL,'live_chat',?,'live_chat.queue_expired',?,?)").bind(crypto.randomUUID(), row.liveChatId, details, now.toISOString()),
-      database.prepare("INSERT INTO support_outbox (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES (?,'conversation',?,'live_chat.expired',?,?,'pending',0,?,?) ON CONFLICT(event_key) DO NOTHING").bind(crypto.randomUUID(), row.conversationId, "live_chat.expired:" + row.liveChatId, details, now.toISOString(), now.toISOString()),
+      database.prepare(
+        "UPDATE support_live_chat_requests SET status='expired',ended_at=?,updated_at=? WHERE live_chat_id=? AND status='waiting' AND requested_at<=?",
+      ).bind(timestamp, timestamp, row.liveChatId, cutoff),
+      database.prepare(
+        "UPDATE support_conversations SET status='closed',updated_at=? WHERE conversation_id=? AND status IN ('active','paused') AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id=? AND status='expired' AND ended_at=?)",
+      ).bind(timestamp, row.conversationId, row.liveChatId, timestamp),
+      database.prepare(
+        "UPDATE support_conversation_participants SET left_at=? WHERE conversation_id=? AND left_at IS NULL AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id=? AND status='expired' AND ended_at=?)",
+      ).bind(timestamp, row.conversationId, row.liveChatId, timestamp),
+      database.prepare(
+        "INSERT OR IGNORE INTO support_audit_events (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at) SELECT ?,NULL,'live_chat',?,'live_chat.queue_expired',?,? WHERE EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id=? AND status='expired' AND ended_at=?)",
+      ).bind(auditId, row.liveChatId, details, timestamp, row.liveChatId, timestamp),
+      database.prepare(
+        "INSERT INTO support_outbox (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) SELECT ?,'conversation',?,'live_chat.expired',?,?,'pending',0,?,? WHERE EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id=? AND status='expired' AND ended_at=?) ON CONFLICT(event_key) DO NOTHING",
+      ).bind(eventId, row.conversationId, "live_chat.expired:" + row.liveChatId, details, timestamp, timestamp, row.liveChatId, timestamp),
     ]);
     if (results.some((result) => !result.success)) throw new Error("Unable to finalize an expired live-chat request");
-    expired++;
+    if ((results[0].meta.changes ?? 0) === 1) expired++;
   }
   return { scanned: rows.results.length, expired };
 }
