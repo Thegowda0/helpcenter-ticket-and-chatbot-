@@ -14,6 +14,38 @@ const date=v=>{if(!v)return "—";const d=new Date(v);return isNaN(d.getTime())?
 let timer;
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");clearTimeout(timer);timer=setTimeout(()=>$("toast").classList.remove("show"),2500);}
 async function api(path,opts){if(sessionExpired)throw Error("Your support session has expired. Please sign in again.");opts=opts||{};const r=await fetch(path,Object.assign({},opts,{headers:Object.assign({"Authorization":"Bearer "+token,"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(r.status===401){window.dispatchEvent(new Event("hc:session-expired"));throw Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
+let notificationItems=[];
+async function loadNotifications(){
+ if(!token||sessionExpired)return;
+ const data=await api("/v1/notifications?limit=30");
+ notificationItems=data.items||[];
+ const badge=document.querySelector("[data-notification-count]");
+ if(badge)badge.textContent=data.unreadCount?("("+data.unreadCount+")"):"";
+ const list=document.querySelector("[data-notification-list]");
+ if(!list)return;
+ list.innerHTML=notificationItems.length?notificationItems.map(item=>'<button type="button" class="staff-notification-item '+(item.isRead?"":"unread")+'" data-notification-event="'+esc(item.eventId)+'" data-notification-url="'+esc(item.url)+'"><strong>'+esc(item.title)+'</strong><p>'+esc(item.body)+(item.ticketNumber?" · #"+esc(item.ticketNumber):"")+'</p><time>'+esc(date(item.createdAt))+'</time></button>').join(""):'<p class="staff-notification-empty">You are all caught up.</p>';
+}
+async function markAllNotificationsRead(){
+ try{await api("/v1/notifications",{method:"POST",body:"{}"});await loadNotifications();}
+ catch(error){toast(error.message);}
+}
+const notificationToggle=document.querySelector("[data-open-notifications]");
+const notificationPanel=document.querySelector("[data-notification-panel]");
+notificationToggle?.addEventListener("click",()=>{
+ const opening=notificationPanel.hidden;
+ notificationPanel.hidden=!opening;
+ notificationToggle.setAttribute("aria-expanded",String(opening));
+ if(opening)loadNotifications().catch(error=>toast("Could not load notifications: "+error.message));
+});
+document.querySelector("[data-mark-all-notifications]")?.addEventListener("click",markAllNotificationsRead);
+document.querySelector("[data-notification-list]")?.addEventListener("click",async event=>{
+ const item=event.target.closest("[data-notification-event]");
+ if(!item)return;
+ const eventId=item.dataset.notificationEvent,url=item.dataset.notificationUrl||"/agent.html";
+ try{await api("/v1/notifications/"+encodeURIComponent(eventId)+"/read",{method:"POST",body:"{}"});}catch(error){toast(error.message);return;}
+ location.href=url;
+});
+
 function draw(){ $("count").textContent=state.items.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=state.items.length?state.items.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+(t.retentionHoldAt?' · RETENTION HOLD':'')+'</span></div><strong>'+esc(t.subject)+'</strong>'+(t.retentionHoldAt?'<small class="retention-list-note" title="'+esc(t.retentionHoldReason||"Preservation hold")+'">Preservation hold · '+esc(t.retentionHoldReason||"Reason not recorded")+'</small>':'')+'<p>'+esc(t.latestMessage||"No public reply yet")+'</p><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets in this queue.</p>';$("more").hidden=!state.cursor;}
 async function load(append){
   const requestId=++state.listRequestId;
@@ -410,11 +442,13 @@ $("availabilityEnabled").addEventListener("change",()=>{const on=$("availability
 if(!token){$("auth").hidden=false;return;}
 $("auth").hidden=true;$("workspace").hidden=false;$("availability").hidden=false;
 loadPresence().catch(error=>{toast("Could not load availability: "+error.message);$("availabilityHint").textContent="Availability settings could not be loaded.";});
+loadNotifications().catch(()=>{});
 const realtime = window.HCRealtime?.connect({
   sessionToken: token,
   principalId: boot.principalId,
   onEvent: (event) => {
     window.HCNotifications?.notify(event);
+    loadNotifications().catch(()=>{});
     const eventId = typeof event.eventId === "string" ? event.eventId : "";
     if (eventId && recentRealtimeEvents.has(eventId)) return;
     if (eventId) {
@@ -532,6 +566,7 @@ function refreshVisibleWorkspace(){
   else load(false).catch(() => {});
   refreshSelectedMessages();
   refreshSelectedTicketState();
+  loadNotifications().catch(()=>{});
 }
 setInterval(refreshVisibleWorkspace, 15000);
 document.addEventListener("visibilitychange", () => {

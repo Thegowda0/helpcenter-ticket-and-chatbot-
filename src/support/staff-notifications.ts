@@ -46,7 +46,7 @@ export async function listStaffNotifications(database:D1Database,principalId:str
  if(!unread)throw new HttpError(503,"notifications_unavailable","The unread notification count could not be loaded.");
  const items=rows.results.map(row=>{
   const copy=eventCopy(String(row.eventType));
-  const target=row.ticketId?"/agent.html?ticket="+encodeURIComponent(String(row.ticketId)):row.liveChatId?"/agent.html?chat="+encodeURIComponent(String(row.liveChatId)):"/agent.html";
+  const target=row.ticketId?"/agent.html?ticket="+encodeURIComponent(String(row.ticketId)):row.liveChatId?"/agent.html?chat="+encodeURIComponent(String(row.liveChatId))+((row.eventType==="live_chat.requested"||row.eventType==="live_chat.declined")?"&queue=waiting":""):"/agent.html";
   return {eventId:row.eventId,eventType:row.eventType,ticketId:row.ticketId??null,ticketNumber:row.ticketNumber??null,liveChatId:row.liveChatId??null,createdAt:row.createdAt,isRead:Number(row.isRead)===1,title:copy.title,body:copy.body,url:target};
  });
  return {items,unreadCount:Number(unread.unreadCount)||0};
