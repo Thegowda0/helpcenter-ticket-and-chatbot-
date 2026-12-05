@@ -13,6 +13,17 @@ describe("browser push subscriptions",()=>{
   await expect(upsertPushSubscription(db,"customer",{endpoint:"https://attacker.example/subscription",p256dh:"A".repeat(87),auth:"B".repeat(22)})).rejects.toMatchObject({status:400});
   sqlite.close();
  });
+ it("rebinds an existing device endpoint to the currently authenticated principal",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES (?,?,?,?,?),(?,?,?,?,?)").bind("customer","customer","active",at,at,"agent","agent","active",at,at).run();
+  const input={endpoint:"https://fcm.googleapis.com/subscription/shared-device",p256dh:"A".repeat(87),auth:"B".repeat(22),expirationTime:null,userAgent:"Test browser"};
+  await upsertPushSubscription(db,"customer",input);
+  await upsertPushSubscription(db,"agent",input);
+  const row=await sqlite.prepare("SELECT principal_id FROM support_push_subscriptions WHERE endpoint=?").bind(input.endpoint).first<{principal_id:string}>();
+  expect(row?.principal_id).toBe("agent");
+  sqlite.close();
+ });
  it("rejects an already expired browser subscription",async()=>{
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
   await expect(upsertPushSubscription(db,"customer",{endpoint:"https://fcm.googleapis.com/subscription/expired",p256dh:"A".repeat(87),auth:"B".repeat(22),expirationTime:Date.parse("2026-12-04T12:00:00.000Z")},new Date("2026-12-05T12:00:00.000Z"))).rejects.toMatchObject({status:400,code:"expired_push_subscription"});
