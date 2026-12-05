@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
-import { supportApiRoute } from "../src/routes/support";
+import { handleRequest } from "../src/app";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("customer ticket creation HTTP endpoint", () => {
@@ -24,7 +24,7 @@ describe("customer ticket creation HTTP endpoint", () => {
 
   it("requires the idempotency header after authenticating the customer", async () => {
     const { db, token } = await customerSession();
-    const response = await supportApiRoute(new Request("https://support.test/v1/tickets", {
+    const response = await handleRequest(new Request("https://support.test/v1/tickets", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ subject: "Order issue", initialConcern: "Package is late" }),
