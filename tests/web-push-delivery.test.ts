@@ -51,6 +51,29 @@ describe("encrypted Web Push delivery",()=>{
   expect((init?.body as Uint8Array).length).toBeGreaterThan(100);
   sqlite.close();
  });
+ it("moves a delivery to the dead-letter state after the final retryable provider failure",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer-final','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('final-event','ticket','ticket','ticket.closed','final-event','{}','delivered',0,?,?)").bind(at,at).run();
+  const browserKeys=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+  const p256dh=b64(new Uint8Array(await crypto.subtle.exportKey("raw",browserKeys.publicKey)));
+  const auth=b64(crypto.getRandomValues(new Uint8Array(16)));
+  await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('final-sub','customer-final','https://push.example.test/final',?,?,?,?)").bind(p256dh,auth,at,at).run();
+  await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at) VALUES ('final-event','final-sub','customer-final','pending',9,?)").bind(at).run();
+  const vapid=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
+  const jwk=await crypto.subtle.exportKey("jwk",vapid.privateKey);
+  const publicKey=b64(new Uint8Array(await crypto.subtle.exportKey("raw",vapid.publicKey)));
+  const fetcher=vi.fn(async()=>new Response("temporarily unavailable",{status:503}));
+  const result=await flushWebPushDeliveries({DB:db,WEB_PUSH_VAPID_PUBLIC_KEY:publicKey,WEB_PUSH_VAPID_PRIVATE_KEY:jwk.d!,WEB_PUSH_SUBJECT:"mailto:help@example.test"},{now:new Date(at),fetcher});
+  expect(result).toMatchObject({processed:1,delivered:0,retried:0,failed:1});
+  const delivery=await sqlite.prepare("SELECT status,attempts,last_error,lease_owner,lease_expires_at FROM support_web_push_deliveries WHERE event_id='final-event'").first<{status:string;attempts:number;last_error:string;lease_owner:string|null;lease_expires_at:string|null}>();
+  expect(delivery).toMatchObject({status:"dead",attempts:10,last_error:"Push service HTTP 503",lease_owner:null,lease_expires_at:null});
+  const subscription=await sqlite.prepare("SELECT failure_count FROM support_push_subscriptions WHERE subscription_id='final-sub'").first<{failure_count:number}>();
+  expect(subscription?.failure_count).toBe(1);
+  sqlite.close();
+ });
+
  it("retires queued deliveries when a browser endpoint is rebound to another principal",async()=>{
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
   const at="2026-12-05T12:00:00.000Z",key="A".repeat(87),auth="B".repeat(22);
