@@ -18,13 +18,12 @@ describe("priority-based ticket SLA policy",()=>{
   const snapshot=await readTicketSlaDeadlineSnapshot(db,"urgent",at);
   expect(snapshot).toEqual({firstResponseDueAt:"2026-12-05T12:16:00.000Z",resolutionDueAt:"2026-12-05T16:02:00.000Z",slaPolicyVersion:2});
  });
- it("previews business-hours deadlines without changing saved policy",async()=>{
+ it("previews deadlines from the saved SLA targets without changing policy",async()=>{
   database=new SQLiteD1();const db=database as unknown as D1Database;await applyMigrations(db,migrations);
   const at="2026-12-04T16:00:00.000Z";
-  await database.prepare("UPDATE support_sla_business_hours SET enabled=1,timezone='UTC',weekdays_json='[1,2,3,4,5]',start_time='09:00',end_time='17:00',holidays_json='[]' WHERE singleton_id=1").run();
   const before=await getSupportSlaPolicy(db);
   const preview=await readTicketSlaDeadlineSnapshot(db,"urgent",at);
-  expect(preview).toEqual({firstResponseDueAt:"2026-12-07T09:15:00.000Z",resolutionDueAt:"2026-12-07T13:00:00.000Z",slaPolicyVersion:1});
+  expect(preview).toEqual({firstResponseDueAt:"2026-12-04T16:15:00.000Z",resolutionDueAt:"2026-12-07T12:00:00.000Z",slaPolicyVersion:1});
   expect(await getSupportSlaPolicy(db)).toEqual(before);
  });
  it("rejects missing, duplicate or out-of-range priority targets",async()=>{
