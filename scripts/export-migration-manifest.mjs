@@ -134,14 +134,14 @@ function mapRows(rows, fields) {
   });
 }
 function sourceSql(entity) {
-  const fields = Object.values(entity.source.fields);
+  const fields = Object.keys(entity.source.fields).sort().map((name) => entity.source.fields[name]);
   const selected = fields.map((f,index) => quoteMysql(f.column) + " AS " + TICK + "f" + index + TICK);
   return "SELECT CAST(" + quoteMysql(entity.source.idColumn) + " AS CHAR) AS sourceId, " +
     selected.join(", ") + " FROM " + quoteMysql(entity.source.table) +
     " ORDER BY " + quoteMysql(entity.source.idColumn);
 }
 function targetSql(entity, sourceSystem) {
-  const fields = Object.values(entity.target.fields);
+  const fields = Object.keys(entity.target.fields).sort().map((name) => entity.target.fields[name]);
   const selected = fields.map((f,index) => "t." + quoteD1(f.column) + ' AS "f' + index + '"');
   return {
     sql: "SELECT m.source_entity_id AS sourceId, " + selected.join(", ") +
@@ -185,6 +185,7 @@ async function mysqlRows(connection, sql, params = []) {
 }
 export async function exportMysqlManifest({profile,connection,attachments,now=()=>new Date()}) {
   validateProfile(profile);
+  const safeAttachments = attachmentRows(attachments,false);
   const tables = [...new Set(ENTITY_KEYS.map((key)=>profile.entities[key].source.table))];
   for (const tableName of tables) {
     const parts = tableParts(tableName);
@@ -205,7 +206,7 @@ export async function exportMysqlManifest({profile,connection,attachments,now=()
     invariants[key] = invariantValue(rows,"source_mysql",key);
   }
   return {format:MANIFEST_FORMAT,system:"source_mysql",readOnly:true,consistentSnapshot:true,
-    snapshotWindowId:profile.snapshotWindowId,capturedAt,entities,attachments:attachmentRows(attachments,false),invariants};
+    snapshotWindowId:profile.snapshotWindowId,capturedAt,entities,attachments:safeAttachments,invariants};
 }
 async function d1Batch({accountId,databaseId,apiToken,queries,fetchImpl}) {
   const url = "https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(accountId) +
@@ -226,6 +227,7 @@ async function d1Batch({accountId,databaseId,apiToken,queries,fetchImpl}) {
 }
 export async function exportD1Manifest({profile,attachments,accountId,databaseId,apiToken,fetchImpl=fetch,now=()=>new Date()}) {
   validateProfile(profile);
+  const safeAttachments = attachmentRows(attachments,true);
   if (!/^[a-f0-9]{32}$/i.test(accountId || "")) throw new Error("CLOUDFLARE_ACCOUNT_ID must be 32 hexadecimal characters.");
   if (!/^[a-f0-9-]{36}$/i.test(databaseId || "")) throw new Error("CLOUDFLARE_D1_DATABASE_ID must be a UUID.");
   if (typeof apiToken !== "string" || apiToken.length < 20) throw new Error("CLOUDFLARE_API_TOKEN is required.");
@@ -243,7 +245,7 @@ export async function exportD1Manifest({profile,attachments,accountId,databaseId
   if (ids.some((id)=>!/^\\d{4}_[a-z0-9_]+$/.test(id)) || ids.some((id,index)=>index>0 && ids[index-1]>=id)) throw new Error("D1 migration ledger is missing, invalid or unordered.");
   return {format:MANIFEST_FORMAT,system:"target_d1",readOnly:true,consistentSnapshot:true,
     snapshotWindowId:profile.snapshotWindowId,capturedAt:now().toISOString(),entities,
-    attachments:attachmentRows(attachments,true),invariants,migrationIds:ids};
+    attachments:safeAttachments,invariants,migrationIds:ids};
 }
 function readJson(path,label) {
   try { return JSON.parse(readFileSync(path,"utf8")); }
