@@ -10,7 +10,7 @@ describe("business-hours SLA calendar",()=>{
   expect(addSupportBusinessMinutes("2026-12-04T16:00:00.000Z",120,hours)).toBe("2026-12-08T10:00:00.000Z");
  });
  it("skips configured holidays",()=>{
-  expect(addSupportBusinessMinutes("2026-12-04T16:00:00.000Z",60,hours)).toBe("2026-12-08T10:00:00.000Z");
+  expect(addSupportBusinessMinutes("2026-12-04T16:30:00.000Z",60,hours)).toBe("2026-12-08T09:30:00.000Z");
  });
  it("validates IANA timezone, weekday and time windows",()=>{
   expect(()=>validateSupportBusinessHours({...hours,timezone:"Mars/Olympus"})).toThrow();
