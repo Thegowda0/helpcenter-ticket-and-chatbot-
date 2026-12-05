@@ -1,0 +1,74 @@
+import type { Env } from "../env";
+interface Recipient { principal_id:string; }
+interface PushRow {event_id:string;subscription_id:string;principal_id:string;endpoint:string;p256dh:string;auth_secret:string;principal_type:string;event_type:string;payload_json:string;ticket_id:string|null;ticket_number:string|null;message_content:string|null;message_visibility:string|null;attempts:number;}
+const MAX_ATTEMPTS=10;
+const enc=new TextEncoder();
+const b64=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
+const join=(...parts:Uint8Array[])=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let i=0;for(const p of parts){out.set(p,i);i+=p.length;}return out;};
+async function mac(key:Uint8Array,data:Uint8Array){const k=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,data));}
+async function expand(prk:Uint8Array,info:Uint8Array,len:number){let prev=new Uint8Array(),out=new Uint8Array();for(let i=1;out.length<len;i++){prev=await mac(prk,join(prev,info,new Uint8Array([i])));out=join(out,prev);}return out.slice(0,len);}
+async function encrypt(row:PushRow,body:string){
+ const ua=unb64(row.p256dh),auth=unb64(row.auth_secret);if(ua.length!==65||ua[0]!==4||auth.length<16)throw Error("Invalid push encryption keys");
+ const user=await crypto.subtle.importKey("raw",ua,{name:"ECDH",namedCurve:"P-256"},false,[]);
+ const pair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+ const server=new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey));
+ const secret=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:user},pair.privateKey,256));
+ const ikm=await expand(await mac(auth,secret),join(enc.encode("WebPush: info\0"),ua,server),32);
+ const salt=crypto.getRandomValues(new Uint8Array(16)),prk=await mac(salt,ikm);
+ const cek=await expand(prk,enc.encode("Content-Encoding: aes128gcm\0"),16);
+ const nonce=await expand(prk,enc.encode("Content-Encoding: nonce\0"),12);
+ const key=await crypto.subtle.importKey("raw",cek,{name:"AES-GCM"},false,["encrypt"]);
+ const cipher=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,tagLength:128},key,join(enc.encode(body),new Uint8Array([2]))));
+ return join(salt,new Uint8Array([0,0,16,0,server.length]),server,cipher);
+}
+async function authorization(endpoint:string,env:Env){
+ const pub=unb64(env.WEB_PUSH_VAPID_PUBLIC_KEY??""),priv=unb64(env.WEB_PUSH_VAPID_PRIVATE_KEY??"");
+ if(pub.length!==65||pub[0]!==4||priv.length!==32)throw Error("VAPID key configuration is invalid");
+ const jwk={kty:"EC",crv:"P-256",x:b64(pub.slice(1,33)),y:b64(pub.slice(33)),d:b64(priv),ext:true,key_ops:["sign"]};
+ const key=await crypto.subtle.importKey("jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+ const json=(v:unknown)=>b64(enc.encode(JSON.stringify(v)));
+ const unsigned=json({typ:"JWT",alg:"ES256"})+"."+json({aud:new URL(endpoint).origin,exp:Math.floor(Date.now()/1000)+43200,sub:env.WEB_PUSH_SUBJECT??"mailto:support@example.invalid"});
+ const sig=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,enc.encode(unsigned)));
+ return "vapid t="+unsigned+"."+b64(sig)+", k="+env.WEB_PUSH_VAPID_PUBLIC_KEY;
+}
+async function send(env:Env,row:PushRow,fetcher:typeof fetch){
+ const message=row.event_type==="message.created",customer=row.principal_type==="customer";
+ const title=message?(customer?"New reply from support":"New customer message"):"HelpCenter support update";
+ const body=message?(row.message_content??"A new message has arrived.").slice(0,180):
+ row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":row.event_type==="live_chat.requested"?"A customer is waiting for live support.":row.event_type==="live_chat.transferred"?"A live chat has been transferred to you.":"You have a new support update.";
+ const url=(customer?"/":"/agent.html")+(row.ticket_id?"?ticket="+encodeURIComponent(row.ticket_id):"");
+ const payload=await encrypt(row,JSON.stringify({title,body,tag:row.event_id,url}));
+ const response=await fetcher(row.endpoint,{method:"POST",redirect:"manual",headers:{Authorization:await authorization(row.endpoint,env),"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"},body:payload});
+ if(response.status===404||response.status===410)return false;
+ if(response.status<200||response.status>=300)throw Error("Push service HTTP "+response.status);
+ return true;
+}
+export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,recipients:Recipient[],now:string){
+ const ids=[...new Set(recipients.map(r=>r.principal_id))];if(!ids.length)return;
+ const result=await db.prepare(`INSERT OR IGNORE INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at)
+ SELECT ?,subscription_id,principal_id,'pending',0,? FROM support_push_subscriptions
+ WHERE revoked_at IS NULL AND (expiration_time IS NULL OR expiration_time>?) AND principal_id IN (${ids.map(()=>"?").join(",")})`)
+ .bind(eventId,now,Date.now(),...ids).run();
+ if(!result.success)throw Error("Could not enqueue Web Push deliveries");
+}
+export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){
+ if(!env.DB||!env.WEB_PUSH_VAPID_PUBLIC_KEY||!env.WEB_PUSH_VAPID_PRIVATE_KEY)return {processed:0,delivered:0,retried:0,expired:0};
+ const now=options.now??new Date(),iso=now.toISOString(),limit=Math.max(1,Math.min(100,options.limit??30));
+ const rows=await env.DB.prepare(`SELECT d.event_id,d.subscription_id,d.principal_id,d.attempts,s.endpoint,s.p256dh,s.auth_secret,p.principal_type,o.event_type,o.payload_json,t.ticket_id,t.ticket_number,m.content AS message_content,m.visibility AS message_visibility
+ FROM support_web_push_deliveries d JOIN support_push_subscriptions s ON s.subscription_id=d.subscription_id
+ JOIN support_principals p ON p.principal_id=d.principal_id JOIN support_outbox o ON o.event_id=d.event_id
+ LEFT JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id'))
+ LEFT JOIN support_messages m ON m.message_id=json_extract(o.payload_json,'$.message_id')
+ WHERE d.status='pending' AND d.available_at<=? AND s.revoked_at IS NULL ORDER BY d.available_at LIMIT ?`).bind(iso,limit).all<PushRow>();
+ if(!rows.success)throw Error("Could not load Web Push deliveries");
+ const stats={processed:0,delivered:0,retried:0,expired:0};
+ for(const row of rows.results){stats.processed++;try{
+  if(row.message_visibility==="internal"&&row.principal_type==="customer")throw Error("Internal message is not customer-visible");
+  const ok=await send(env,row,options.fetcher??fetch);
+  if(!ok){await env.DB.prepare("UPDATE support_push_subscriptions SET revoked_at=?,updated_at=? WHERE subscription_id=?").bind(iso,iso,row.subscription_id).run();await env.DB.prepare("UPDATE support_web_push_deliveries SET status='dead',last_error='Push subscription expired' WHERE event_id=? AND subscription_id=?").bind(row.event_id,row.subscription_id).run();stats.expired++;continue;}
+  await env.DB.prepare("UPDATE support_web_push_deliveries SET status='delivered',delivered_at=?,last_error=NULL WHERE event_id=? AND subscription_id=? AND status='pending'").bind(iso,row.event_id,row.subscription_id).run();
+  await env.DB.prepare("UPDATE support_push_subscriptions SET last_success_at=?,failure_count=0 WHERE subscription_id=?").bind(iso,row.subscription_id).run();stats.delivered++;
+ }catch(error){const attempts=row.attempts+1,dead=attempts>=MAX_ATTEMPTS,delay=Math.min(3600,10*2**Math.min(attempts-1,8));await env.DB.prepare("UPDATE support_web_push_deliveries SET attempts=?,status=?,available_at=?,last_error=? WHERE event_id=? AND subscription_id=? AND status='pending'").bind(attempts,dead?"dead":"pending",new Date(now.getTime()+delay*1000).toISOString(),(error instanceof Error?error.message:"Push delivery failed").slice(0,300),row.event_id,row.subscription_id).run();await env.DB.prepare("UPDATE support_push_subscriptions SET failure_count=failure_count+1 WHERE subscription_id=?").bind(row.subscription_id).run();if(!dead)stats.retried++;}}
+ return stats;
+}

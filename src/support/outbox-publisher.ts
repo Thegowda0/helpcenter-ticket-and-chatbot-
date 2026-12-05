@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { publishAblyEvent, type RealtimeEnvelope } from "../realtime/ably";
+import { enqueueWebPushDeliveries } from "./web-push-delivery";
 
 interface OutboxRow {
   event_id: string;
@@ -250,6 +251,7 @@ export async function flushSupportOutbox(
         const inserted = await database.batch(inserts);
         if (inserted.some((result) => !result.success)) throw new Error("Could not register recipient deliveries");
       }
+      await enqueueWebPushDeliveries(database, row.event_id, resolved.recipients, nowIso);
 
       const data: Record<string, unknown> = {
         eventId: row.event_id,
@@ -259,6 +261,10 @@ export async function flushSupportOutbox(
         occurredAt: row.created_at,
       };
       if (typeof payload.message_id === "string") data.messageId = payload.message_id;
+      if (typeof payload.message_id === "string") {
+        const message = await database.prepare("SELECT sender_principal_id AS senderPrincipalId,sender_type AS senderType,visibility,content FROM support_messages WHERE message_id=? LIMIT 1").bind(payload.message_id).first<{senderPrincipalId:string|null;senderType:string;visibility:string;content:string}>();
+        if (message) { data.senderPrincipalId = message.senderPrincipalId; data.senderType = message.senderType; data.visibility = message.visibility; data.messagePreview = message.content.slice(0,180); }
+      }
       if (typeof payload.conversation_sequence === "number") data.conversationSequence = payload.conversation_sequence;
       if (typeof payload.ticket_id === "string") data.ticketId = payload.ticket_id;
       if (typeof payload.live_chat_id === "string") data.liveChatId = payload.live_chat_id;
