@@ -105,7 +105,9 @@ async function resolveRecipients(
   // A transfer changes the active participant set before this outbox event is
   // published. Explicitly retain both sides of the handover (and its actor),
   // otherwise the former agent and a non-participant supervisor miss the event.
-  const transferPrincipals = row.event_type === "ticket.closed"
+  const transferPrincipals = row.event_type === "ticket.reopened"
+    ? [payload.assigned_agent_principal_id, payload.reopened_by_principal_id].filter((value): value is string => typeof value === "string" && value.length > 0)
+    : row.event_type === "ticket.closed"
     ? [payload.assigned_agent_principal_id, payload.closed_by_principal_id].filter((value): value is string => typeof value === "string" && value.length > 0)
     : row.event_type === "live_chat.transferred"
     ? [payload.previous_agent_principal_id, payload.agent_principal_id, payload.transferred_by_principal_id]
