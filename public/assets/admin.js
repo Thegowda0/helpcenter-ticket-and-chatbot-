@@ -86,6 +86,12 @@ async function refreshSlaBusinessHours(){
  $("slaBusinessHoursMeta").textContent="Calendar v"+Number(data.version||1)+". Time zone: "+data.timezone+". Existing ticket deadlines are not recalculated.";
  }catch(error){$("slaBusinessHoursMeta").textContent=error.message;}
 }
+async function runSlaDeadlinePreview(event){
+ event.preventDefault();const button=$("runSlaPreview");const output=$("slaPreviewResult");button.disabled=true;output.textContent="Calculating…";
+ try{const raw=$("slaPreviewCreatedAt").value;if(!raw)throw new Error("Choose a ticket creation time.");const createdAt=new Date(raw).toISOString();const params=new URLSearchParams({priority:$("slaPreviewPriority").value,createdAt});const data=await api("/v1/admin/tickets/sla-preview?"+params.toString());
+ output.innerHTML='<div class="retention-summary"><strong>First response due:</strong> '+esc(date(data.firstResponseDueAt))+'<br><strong>Resolution due:</strong> '+esc(date(data.resolutionDueAt))+'<br><strong>Calendar:</strong> '+(data.businessHoursEnabled?'Business hours ('+esc(data.timezone)+')':'Elapsed time')+'<br><strong>Policy version:</strong> '+esc(data.slaPolicyVersion)+'</div>';
+ }catch(error){output.textContent=error.message;}finally{button.disabled=false;}
+}
 async function refreshSlaBreaches(){
  const params=new URLSearchParams({metric:$("slaBreachMetric").value,search:$("slaBreachSearch").value.trim(),limit:"100"});
  try{const data=await api("/v1/admin/tickets/sla-breaches?"+params.toString());const items=Array.isArray(data.items)?data.items:[];
@@ -133,7 +139,7 @@ $("qualityReviewFilter").addEventListener("click",refreshQualityReviews);
 $("slaBreachFilter").addEventListener("click",refreshSlaBreaches);
 $("slaPolicyForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveSlaPolicy");button.disabled=true;try{const targets=Array.from($("slaPolicyRows").querySelectorAll("tr[data-sla-priority]")).map(row=>({priority:row.dataset.slaPriority,firstResponseMinutes:Number(row.querySelector("[data-sla-response]").value),resolutionMinutes:Number(row.querySelector("[data-sla-resolution]").value)}));await api("/v1/admin/tickets/sla-policy",{method:"PUT",body:JSON.stringify({targets})});toast("SLA policy saved. New tickets will use the updated targets.");await refreshSlaPolicy();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("slaBusinessHoursForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveSlaBusinessHours");button.disabled=true;try{const holidays=$("slaBusinessHoursHolidays").value.split(",").map(value=>value.trim()).filter(Boolean);const weekdays=Array.from(document.querySelectorAll('input[name="slaWeekday"]:checked')).map(input=>Number(input.value));await api("/v1/admin/tickets/sla-business-hours",{method:"PUT",body:JSON.stringify({enabled:$("slaBusinessHoursEnabled").checked,timezone:$("slaBusinessHoursTimezone").value.trim(),startTime:$("slaBusinessHoursStart").value,endTime:$("slaBusinessHoursEnd").value,weekdays,holidays})});toast("Business-hours calendar saved. New tickets will use the updated schedule.");await refreshSlaBusinessHours();}catch(error){toast(error.message);}finally{button.disabled=false;}});
-$("slaBreachRefresh").addEventListener("click",refreshSlaBreaches);
+$("slaPreviewForm").addEventListener("submit",runSlaDeadlinePreview);\n$("slaBreachRefresh").addEventListener("click",refreshSlaBreaches);
 $("slaBreachSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshSlaBreaches();});
 $("qualityReviewSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshQualityReviews();});
 $("qualityReviewCreateForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("qualityReviewCreate");button.disabled=true;try{await api("/v1/admin/ticket-quality-reviews",{method:"POST",body:JSON.stringify({ticketId:$("qualityReviewTicketId").value.trim(),reviewerPrincipalId:$("qualityReviewReviewerId").value.trim()||null})});$("qualityReviewTicketId").value="";toast("Quality review created.");await refreshQualityReviews();}catch(error){toast(error.message);}finally{button.disabled=false;}});
