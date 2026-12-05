@@ -218,7 +218,12 @@ $("tickets").addEventListener("click",e=>{const a=e.target.closest("[data-chat-a
 $("more").addEventListener("click",()=>load(true).catch(e=>toast(e.message)));
 $("refresh").addEventListener("click",()=>{const task=state.mode==="chats"?loadChats():load(false);task.then(()=>toast("Inbox refreshed")).catch(e=>toast(e.message));});
 $("endChat").addEventListener("click",async()=>{if(!state.selectedChat)return;try{await api("/v1/live-chats/"+encodeURIComponent(state.selectedChat)+"/end",{method:"POST",body:"{}"});$("composer").hidden=true;$("endChat").hidden=true;$("status").textContent="Ended";toast("Live chat ended");await loadChats();}catch(e){toast(e.message);}});
-document.querySelectorAll("[data-queue]").forEach(b=>b.addEventListener("click",()=>{state.mode="tickets";state.queue=b.dataset.queue;state.cursor=null;state.selected=null;state.ticket=null;document.querySelectorAll("[data-queue]").forEach(x=>x.classList.toggle("active",x===b));$("detail").hidden=true;$("empty").hidden=false;load(false).catch(e=>toast(e.message));}));
+document.querySelectorAll("[data-queue]").forEach(b=>b.addEventListener("click",()=>{
+  state.mode="tickets";state.queue=b.dataset.queue;state.cursor=null;state.selected=null;state.ticket=null;
+  state.selectedChat=null;state.conversationId=null;state.messages=[];state.detailRequestId++;
+  document.querySelectorAll("[data-queue]").forEach(x=>x.classList.toggle("active",x===b));
+  $("detail").hidden=true;$("empty").hidden=false;load(false).catch(e=>toast(e.message));
+}));
 
 document.querySelectorAll("[data-workspace]").forEach(b=>b.addEventListener("click",()=>{
   state.mode=b.dataset.workspace;
@@ -227,10 +232,11 @@ document.querySelectorAll("[data-workspace]").forEach(b=>b.addEventListener("cli
   $("inboxHeading").textContent=state.mode==="tickets"?"Ticket inbox":"Live chat inbox";
   $("search").hidden=state.mode==="chats";$("more").hidden=true;
   $("detail").hidden=true;$("empty").hidden=false;
+  state.selected=null;state.ticket=null;state.selectedChat=null;state.conversationId=null;state.messages=[];state.detailRequestId++;
   if(state.mode==="chats")loadChats().catch(e=>toast(e.message));else load(false).catch(e=>toast(e.message));
 }));
 document.querySelectorAll("[data-chat-queue]").forEach(b=>b.addEventListener("click",()=>{
-  state.chatQueue=b.dataset.chatQueue;state.selectedChat=null;state.conversationId=null;
+  state.chatQueue=b.dataset.chatQueue;state.selectedChat=null;state.selected=null;state.ticket=null;state.conversationId=null;state.messages=[];state.detailRequestId++;
   document.querySelectorAll("[data-chat-queue]").forEach(x=>x.classList.toggle("active",x===b));
   $("detail").hidden=true;$("empty").hidden=false;loadChats().catch(e=>toast(e.message));
 }));
