@@ -517,6 +517,14 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
         LIMIT 1`,
     ).bind(conversationId, context.principalId).first<{ conversation_id: string }>();
     if (!conversation) throw new HttpError(404, "ai_conversation_not_found", "The active AI conversation was not found.");
+    if (attachmentIds.length) {
+      if (target.conversationType !== "human") throw new HttpError(400, "attachments_human_only", "Files can only be attached to human support conversations.");
+      const existingMessage = clientMessageId ? await database.prepare("SELECT message_id FROM support_messages WHERE conversation_id=? AND client_message_id=? LIMIT 1").bind(conversationId,clientMessageId).first<{message_id:string}>() : null;
+      const placeholders = attachmentIds.map(() => "?").join(",");
+      const sql = "SELECT attachment_id FROM support_attachments WHERE attachment_id IN ("+placeholders+") AND conversation_id=? AND uploaded_by_principal_id=? AND ((status='staged' AND expires_at>?) OR (status='attached' AND message_id=?))";
+      const valid = await database.prepare(sql).bind(...attachmentIds,conversationId,context.principalId,new Date().toISOString(),existingMessage?.message_id??"").all<{attachment_id:string}>();
+      if (!valid.success || valid.results.length !== attachmentIds.length) throw new HttpError(409, "attachment_not_available", "One or more attachments are expired, already used, or do not belong to you.");
+    }
     const saved = await appendSupportMessage(database, {
       conversationId, senderPrincipalId: context.principalId, senderType: "customer",
       content, clientMessageId,
@@ -810,11 +818,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (attachmentDownloadMatch && request.method === "GET") {
     const attachmentId = attachmentDownloadMatch[1];
     const attachment = await database.prepare(
-      "SELECT conversation_id AS conversationId,status FROM support_attachments WHERE attachment_id=? LIMIT 1",
-    ).bind(attachmentId).first<{conversationId:string;status:string}>();
+      "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? LIMIT 1",
+    ).bind(attachmentId).first<{conversationId:string;status:string;visibility:string|null}>();
     if (!attachment || attachment.status !== "attached") throw new HttpError(404, "attachment_not_found", "The attachment was not found.");
     const access = await canReadConversation(database, attachment.conversationId, context.principalId, context.roles);
-    if (!access.participant && !access.internal) throw new HttpError(403, "attachment_download_forbidden", "You cannot access this attachment.");
+    if ((!access.participant && !access.internal) || (attachment.visibility === "internal" && !access.internal)) throw new HttpError(403, "attachment_download_forbidden", "You cannot access this attachment.");
     return readSupportAttachment(env, database, attachmentId);
   }
 
@@ -866,11 +874,17 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       content?: string;
       clientMessageId?: string;
       messageKind?: "message" | "internal_note";
+      attachmentIds?: string[];
     }>(request, 24_000);
     const clientMessageId = body.clientMessageId ?? request.headers.get("idempotency-key") ?? undefined;
-    if (typeof body.content !== "string" || !body.content.trim()) {
-      throw new HttpError(400, "message_content_required", "A message cannot be empty.");
+    const attachmentIds = body.attachmentIds ?? [];
+    if (!Array.isArray(attachmentIds) || attachmentIds.length > 5 || new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(id))) {
+      throw new HttpError(400, "invalid_attachment_ids", "Choose up to five valid attachments.");
     }
+    if ((typeof body.content !== "string" || !body.content.trim()) && attachmentIds.length === 0) {
+      throw new HttpError(400, "message_content_required", "A message must contain text or an attachment.");
+    }
+    if (typeof body.content !== "string") body.content = "";
     if (body.messageKind !== undefined && !["message", "internal_note"].includes(body.messageKind)) {
       throw new HttpError(400, "invalid_message_kind", "This message type is not supported.");
     }
@@ -943,6 +957,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       content: body.content,
       clientMessageId,
     });
+    if (attachmentIds.length) {
+      const placeholders = attachmentIds.map(() => "?").join(",");
+      const sql = "UPDATE support_attachments SET message_id=?,ticket_id=?,status='attached',attached_at=?,expires_at=NULL WHERE attachment_id IN ("+placeholders+") AND conversation_id=? AND uploaded_by_principal_id=? AND status='staged'";
+      const linked = await database.prepare(sql).bind(saved.messageId,target.ticketId,new Date().toISOString(),...attachmentIds,conversationId,context.principalId).run();
+      if (!linked.success) throw new HttpError(503, "attachment_link_failed", "The message was saved, but its attachments could not be linked. Retry the same message.");
+    }
     if(senderType==="customer"&&target.ticketId){
       const waiting=await database.prepare("SELECT status,sla_paused_at AS pausedAt FROM support_tickets WHERE ticket_id=?").bind(target.ticketId).first<{status:string;pausedAt:string|null}>();
       if(waiting?.status==="waiting_customer"&&waiting.pausedAt){
