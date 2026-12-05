@@ -12,6 +12,7 @@ function fakeDatabase() {
         bind(...values: unknown[]) { this.values = values; return this; },
         async first() {
           calls.push({ sql, values: this.values });
+          if (sql.includes("MIN(available_at)") && sql.includes("available_at <= ?")) return { oldestPendingAt: "2026-12-05T08:30:00.000Z" };
           if (sql.includes("MIN(available_at)")) return { oldestPendingAt: "2026-12-05T09:00:00.000Z" };
           if (sql.includes("MIN(created_at)")) return { oldestPendingAt: "2026-12-05T10:00:00.000Z" };
           if (sql.includes("FROM support_web_push_deliveries")) return { pending: 4, delivered: 9, dead: 2, leased: 1, ready: 3, attempts: 17 };
@@ -48,6 +49,7 @@ describe("admin outbox operations", () => {
     expect(result.deadLetters).toHaveLength(1);
     expect(result.webPush.deliveries).toMatchObject({ pending: 4, delivered: 9, dead: 2, leased: 1, ready: 3 });
     expect(result.webPush.oldestPendingAt).toBe("2026-12-05T09:00:00.000Z");
+    expect(result.webPush.oldestReadyAt).toBe("2026-12-05T08:30:00.000Z");
     expect(result.webPush.subscriptions).toMatchObject({ active: 5, revoked: 2, repeatedFailures: 1 });
   });
 
