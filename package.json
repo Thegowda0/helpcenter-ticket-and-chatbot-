@@ -8,7 +8,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test && npm run test:gateway",
-    "test:gateway": "node --test services/clamav-gateway/test-server.mjs"
+    "test:gateway": "node --test services/clamav-gateway/test-server.mjs",
+    "discover:migration-schema": "node scripts/discover-migration-schema.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261202.1",

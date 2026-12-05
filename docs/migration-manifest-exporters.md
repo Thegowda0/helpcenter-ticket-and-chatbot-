@@ -14,7 +14,7 @@ Target export requires CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_D1_DATABASE_ID and CLOU
 
 ## Profile requirements
 
-Start with migration-export.profile.example.json. Replace every placeholder only after inspecting the deployed MySQL and D1 schemas. The six source entity descriptors are mandatory. Each canonical field maps to a verified source and target column and a normalizer type: text, timestamp, integer, decimal, boolean, json or sha256. Each target descriptor also specifies the exact target_entity_type value used by support_legacy_mappings.
+Run the read-only schema inventory first: `node scripts/discover-migration-schema.mjs source --output ./migration-source-schema.json` and `node scripts/discover-migration-schema.mjs target --output ./migration-target-schema.json`. See [migration schema discovery](./migration-schema-discovery.md). Then start with migration-export.profile.example.json and replace every placeholder only after inspecting the deployed MySQL and D1 schemas. The six source entity descriptors are mandatory. Each canonical field maps to a verified source and target column and a normalizer type: text, timestamp, integer, decimal, boolean, json or sha256. Each target descriptor also specifies the exact target_entity_type value used by support_legacy_mappings.
 
 The profile contains a shared snapshotWindowId, a sourceSystem mapping key, and eight SELECT-only integrity count queries per database. Each query must return exactly one row with a numeric value alias. Never leave the sample zero-query in place; zero counters must be demonstrated by actual integrity SQL.
 
