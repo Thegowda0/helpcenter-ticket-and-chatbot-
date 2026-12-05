@@ -236,6 +236,7 @@ async function open(id){
     if(requestId!==state.detailRequestId||state.selected!==id)return;
     state.ticket=t;state.conversationId=t.humanConversationId||null;loadTicketAssignmentHistory(id);
     $("detailType").textContent="SUPPORT TICKET";$("transferChat").hidden=true;
+    $("closeTicket").hidden=["closed","archived","converted"].includes(t.status);
     $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
     $("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;
     $("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);
@@ -253,6 +254,18 @@ async function open(id){
 $("tickets").addEventListener("click",e=>{const a=e.target.closest("[data-chat-accept]");if(a){acceptChat(a.dataset.chatAccept);return;}const c=e.target.closest("[data-chat-open]");if(c){openChat(c.dataset.chatOpen);return;}const b=e.target.closest("[data-id]");if(b)open(b.dataset.id).catch(e=>toast(e.message));});
 $("more").addEventListener("click",()=>load(true).catch(e=>toast(e.message)));
 $("refresh").addEventListener("click",()=>{const task=state.mode==="chats"?loadChats():load(false);task.then(()=>toast("Inbox refreshed")).catch(e=>toast(e.message));});
+$("closeTicket").addEventListener("click",async()=>{
+  if(!state.selected||!state.ticket)return;
+  const ticketId=state.selected;
+  $("closeTicket").disabled=true;
+  try{
+    await api("/v1/tickets/"+encodeURIComponent(ticketId)+"/close",{method:"POST",body:"{}"});
+    toast("Ticket closed");
+    await load(false);
+    if(state.selected===ticketId)await open(ticketId);
+  }catch(e){toast(e.message);}
+  finally{$("closeTicket").disabled=false;}
+});
 $("endChat").addEventListener("click",async()=>{if(!state.selectedChat)return;try{await api("/v1/live-chats/"+encodeURIComponent(state.selectedChat)+"/end",{method:"POST",body:"{}"});$("composer").hidden=true;$("endChat").hidden=true;$("status").textContent="Ended";toast("Live chat ended");await loadChats();}catch(e){toast(e.message);}});
 document.querySelectorAll("[data-queue]").forEach(b=>b.addEventListener("click",()=>{
   state.mode="tickets";state.queue=b.dataset.queue;state.cursor=null;state.selected=null;state.ticket=null;
