@@ -95,16 +95,26 @@ export async function retryDeadWebPushDelivery(
 ) {
   const now = (input.now ?? new Date()).toISOString();
   const auditId = crypto.randomUUID();
-  const result = await database.prepare(`UPDATE support_web_push_deliveries
-    SET status='pending',attempts=0,available_at=?,delivered_at=NULL,last_error=NULL,lease_owner=NULL,lease_expires_at=NULL
-    WHERE event_id=? AND subscription_id=? AND status='dead'
-      AND EXISTS (
-        SELECT 1 FROM support_push_subscriptions s
-        WHERE s.subscription_id=support_web_push_deliveries.subscription_id
-          AND s.revoked_at IS NULL AND (s.expiration_time IS NULL OR s.expiration_time>?)
-      )`).bind(now,input.eventId,input.subscriptionId,String(Date.parse(now))).run();
-  if (!result.success) throw new HttpError(503,"web_push_retry_failed","The Web Push delivery could not be queued for retry.");
-  if (result.meta.changes !== 1) {
+  const results = await database.batch([
+    database.prepare(`UPDATE support_web_push_deliveries
+      SET status='pending',attempts=0,available_at=?,delivered_at=NULL,last_error=NULL,lease_owner=NULL,lease_expires_at=NULL
+      WHERE event_id=? AND subscription_id=? AND status='dead'
+        AND EXISTS (
+          SELECT 1 FROM support_push_subscriptions s
+          WHERE s.subscription_id=support_web_push_deliveries.subscription_id
+            AND s.revoked_at IS NULL AND (s.expiration_time IS NULL OR s.expiration_time>?)
+        )`).bind(now,input.eventId,input.subscriptionId,String(Date.parse(now))),
+    database.prepare(`INSERT INTO support_audit_events
+      (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
+      SELECT ?,?,'web_push_delivery',?,'web_push.delivery_retried',?,?
+      WHERE EXISTS (SELECT 1 FROM support_web_push_deliveries
+        WHERE event_id=? AND subscription_id=? AND status='pending' AND available_at=?)`)
+      .bind(auditId,input.actorPrincipalId,input.eventId+":"+input.subscriptionId,
+        JSON.stringify({eventId:input.eventId,subscriptionId:input.subscriptionId,retriedAt:now}),now,
+        input.eventId,input.subscriptionId,now),
+  ]);
+  if (results.some((item) => !item.success)) throw new HttpError(503,"web_push_retry_failed","The Web Push delivery could not be queued for retry.");
+  if (results[0].meta.changes !== 1) {
     const row = await database.prepare(`SELECT d.status,s.revoked_at,s.expiration_time
       FROM support_web_push_deliveries d LEFT JOIN support_push_subscriptions s ON s.subscription_id=d.subscription_id
       WHERE d.event_id=? AND d.subscription_id=? LIMIT 1`)
@@ -113,11 +123,5 @@ export async function retryDeadWebPushDelivery(
     if (row.status !== "dead") throw new HttpError(409,"web_push_delivery_not_dead","Only permanently failed deliveries can be retried.");
     throw new HttpError(409,"web_push_subscription_inactive","The push subscription is revoked or expired; ask the user to enable notifications again.");
   }
-  const audit = await database.prepare(`INSERT INTO support_audit_events
-    (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
-    VALUES (?,?,'web_push_delivery',?,'web_push.delivery_retried',?,?)`)
-    .bind(auditId,input.actorPrincipalId,input.eventId+":"+input.subscriptionId,
-      JSON.stringify({eventId:input.eventId,subscriptionId:input.subscriptionId,retriedAt:now}),now).run();
-  if (!audit.success) throw new HttpError(503,"web_push_retry_audit_failed","The retry was queued but its audit record could not be written.");
   return {eventId:input.eventId,subscriptionId:input.subscriptionId,status:"pending",replayedAt:now};
 }

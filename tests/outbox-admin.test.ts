@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../src/support/outbox-admin";
+import { migrations } from "../src/db/registry";
+import { applyMigrations } from "../src/db/migrations";
 
 function fakeDatabase() {
   const calls: Array<{ sql: string; values: unknown[] }> = [];
