@@ -88,3 +88,8 @@ Adds principal/event lookup and event-type/time feed indexes for notification in
 ### 0027_attachment_scan_leases
 
 Adds a unique, expiring D1 lease for each attachment scan. A Worker isolate must atomically claim the attachment before reading R2 or calling the scanner, and only the holder of the current unexpired token may persist a verdict. Failed attempts release their own lease; crashed attempts become claimable after the two-minute lease expires. This migration does not change attachment content, scan verdicts, or download permissions. Apply it to staging before deploying the lease-aware scanner Worker code.
+
+
+## Read-only source parity preflight
+
+Before any cutover rehearsal, generate consistent source/target manifests and run `node scripts/migration-parity.mjs source-manifest.json target-manifest.json`. The checker compares stable legacy source IDs, canonical semantic hashes, attachment byte sizes and checksums, R2 read-back verification, integrity counters, snapshot windows, and the exact D1 migration ledger. It is a read-only gate only; it is not an importer and does not authorize production migration or traffic cutover. See `docs/migration-parity.md` for the manifest contract and remaining HCK source-schema prerequisite.
