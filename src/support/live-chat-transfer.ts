@@ -119,7 +119,7 @@ export async function transferLiveChat(
       `INSERT INTO support_live_chat_assignments
         (assignment_id,live_chat_id,agent_principal_id,assigned_by_principal_id,assignment_type,assigned_at,ended_at)
        SELECT ?,?,?,?,'transfer',?,NULL FROM support_live_chat_requests
-        WHERE live_chat_id=? AND status='accepted' AND assigned_agent_principal_id=? AND updated_at=?`,
+        WHERE live_chat_id=? AND status='accepted' AND assigned_agent_principal_id=? AND updated_at=? AND changes()=1`,
     ).bind(assignmentId, input.liveChatId, input.targetAgentPrincipalId, input.actorPrincipalId,
       assignedAt, input.liveChatId, input.targetAgentPrincipalId, assignedAt),
     database.prepare(
