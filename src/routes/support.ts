@@ -16,7 +16,7 @@ import { createSupportTicket } from "../support/tickets";
 import { closeSupportTicket } from "../support/ticket-lifecycle";
 import { reopenSupportTicket } from "../support/ticket-reopen";
 import { archiveSupportTicket } from "../support/ticket-archive";
-import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds } from "../support/ticket-retention";
+import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSupportTicketRetentionHistory } from "../support/ticket-retention";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
 import { transferLiveChat } from "../support/live-chat-transfer";
@@ -224,6 +224,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketArchiveMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.exec(url.pathname);
   const ticketRetentionMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/retention-hold$/.exec(url.pathname);
   const retentionHoldList = url.pathname === "/v1/admin/tickets/retention-holds";
+  const retentionHoldHistory = url.pathname === "/v1/admin/tickets/retention-hold-history";
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
   const presenceMatch = url.pathname === "/v1/agent/presence";
@@ -252,7 +253,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !retentionHoldList && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !retentionHoldList && !retentionHoldHistory && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -273,6 +274,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   const { database, context } = await auth(request, env);
 
+
+  if (retentionHoldHistory && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const result = await listSupportTicketRetentionHistory(database, {search:url.searchParams.get("search")??"",before:url.searchParams.get("before"),beforeId:url.searchParams.get("beforeId"),limit:Number(url.searchParams.get("limit")??"25")});
+    return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   if (retentionHoldList && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);

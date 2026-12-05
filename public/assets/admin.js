@@ -5,7 +5,7 @@ const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let refreshTimer=null,toastTimer=null,loading=false;
-let retentionCursor=null,retentionLoading=false;
+let retentionCursor=null,retentionLoading=false,retentionHistoryCursor=null,retentionHistoryLoading=false;
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2800);}
 function date(value){if(!value)return "—";const d=new Date(value);return Number.isNaN(d.getTime())?"—":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});}
 function age(value){if(!value)return "—";const ms=Date.now()-new Date(value).getTime();if(!Number.isFinite(ms)||ms<0)return date(value);const mins=Math.floor(ms/60000);if(mins<60)return mins+" min";const hours=Math.floor(mins/60);if(hours<48)return hours+" hr "+(mins%60)+" min";return Math.floor(hours/24)+" days";}
@@ -60,11 +60,31 @@ async function refreshRetentionHolds(append){
  }catch(error){if(!append)$("retentionRows").innerHTML='<tr><td colspan="6" class="empty">'+esc(error.message)+'</td></tr>';$("retentionMore").hidden=true;$("retentionPage").textContent="Unable to load holds";}
  finally{retentionLoading=false;}
 }
-async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refreshRetentionHistory(append){
+ if(retentionHistoryLoading)return;retentionHistoryLoading=true;
+ const params=new URLSearchParams({search:$("retentionHistorySearch").value.trim(),limit:"25"});
+ if(append&&retentionHistoryCursor){params.set("before",retentionHistoryCursor.before);params.set("beforeId",retentionHistoryCursor.beforeId);}
+ try{
+  const data=await api("/v1/admin/tickets/retention-hold-history?"+params.toString());
+  const items=Array.isArray(data.items)?data.items:[];
+  const current=append?Number($("retentionHistoryCount").dataset.total||0):0,total=current+items.length;
+  $("retentionHistoryCount").dataset.total=String(total);$("retentionHistoryCount").textContent=total+" audit events";
+  const rows=items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber||item.ticketId)+'<br><small>'+esc(item.subject||"Ticket record unavailable")+'</small></td><td><span class="retention-action '+(item.action==="ticket.retention_hold.placed"?"placed":"released")+'">'+(item.action==="ticket.retention_hold.placed"?"Hold placed":"Hold released")+'</span></td><td>'+esc(date(item.occurredAt))+'</td><td>'+esc(item.actorName||"Unknown actor")+'</td><td class="retention-reason">'+esc(item.reason||"No reason recorded")+'</td></tr>').join("");
+  if(!append)$("retentionHistoryRows").innerHTML=rows||'<tr><td colspan="5" class="empty">No retention hold history matches these filters.</td></tr>';
+  else if(rows)$("retentionHistoryRows").insertAdjacentHTML("beforeend",rows);
+  retentionHistoryCursor=data.nextCursor||null;$("retentionHistoryMore").hidden=!retentionHistoryCursor;
+  $("retentionHistoryPage").textContent=total+" shown"+(retentionHistoryCursor?" · more available":" · all results loaded");
+ }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
+ finally{retentionHistoryLoading=false;}
+}
+async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refresh").addEventListener("click",()=>refresh(false));
 $("retentionFilter").addEventListener("click",()=>{retentionCursor=null;$("retentionCount").dataset.total="0";refreshRetentionHolds(false);});
 $("retentionSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){$("retentionFilter").click();}});
 $("retentionMore").addEventListener("click",()=>refreshRetentionHolds(true));
+$("retentionHistoryFilter").addEventListener("click",()=>{retentionHistoryCursor=null;$("retentionHistoryCount").dataset.total="0";refreshRetentionHistory(false);});
+$("retentionHistorySearch").addEventListener("keydown",event=>{if(event.key==="Enter")$("retentionHistoryFilter").click();});
+$("retentionHistoryMore").addEventListener("click",()=>refreshRetentionHistory(true));
 
 $("inviteForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("createInvite");button.disabled=true;$("inviteResult").hidden=true;try{const result=await api("/v1/admin/invitations",{method:"POST",body:JSON.stringify({email:$("inviteEmail").value,displayName:$("inviteName").value,role:$("inviteRole").value})});const link=new URL(result.activationPath,window.location.origin).toString();$("inviteLink").textContent=link;$("inviteResult").hidden=false;$("inviteEmail").value="";$("inviteName").value="";toast("Invitation created. Copy the link now.");await refreshInvitations();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("copyInvite").addEventListener("click",async()=>{const value=$("inviteLink").textContent;try{await navigator.clipboard.writeText(value);toast("Activation link copied.");}catch{toast("Copy is unavailable. Select and copy the link manually.");}});

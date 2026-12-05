@@ -105,3 +105,21 @@ describe("retention hold review list", () => {
     expect(searched.items.map(x=>x.ticketId)).toEqual(["held-a"]);
   });
 });
+
+
+describe("retention hold audit history",()=>{
+ let database:SQLiteD1|undefined;afterEach(()=>database?.close());
+ it("preserves placement and release events with actor and reason",async()=>{
+  database=new SQLiteD1();const d1=database as unknown as D1Database;await applyMigrations(d1,migrations);
+  const at="2026-12-01T00:00:00.000Z";
+  await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?),('admin-1','admin','active','Admin User',?,?)").bind(at,at,at,at).run();
+  await database.prepare("INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,last_activity_at,created_at,updated_at) VALUES ('ticket-1','HC-2026-000001','customer-1','Refund dispute','archived',?,?,?)").bind(at,at,at).run();
+  const {setSupportTicketRetentionHold,listSupportTicketRetentionHistory}=await import("../src/support/ticket-retention");
+  await setSupportTicketRetentionHold(d1,{ticketId:"ticket-1",actorPrincipalId:"admin-1",onHold:true,reason:"Legal review required",now:new Date("2026-12-02T00:00:00.000Z")});
+  await setSupportTicketRetentionHold(d1,{ticketId:"ticket-1",actorPrincipalId:"admin-1",onHold:false,now:new Date("2026-12-03T00:00:00.000Z")});
+  const history=await listSupportTicketRetentionHistory(d1,{});
+  expect(history.items).toHaveLength(2);expect(history.items[0].action).toBe("ticket.retention_hold.released");
+  expect(history.items[1].action).toBe("ticket.retention_hold.placed");expect(history.items[0].actorName).toBe("Admin User");
+  expect(history.items[1].reason).toBe("Legal review required");
+ });
+});

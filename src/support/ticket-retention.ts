@@ -90,3 +90,28 @@ export async function listSupportTicketRetentionHolds(database: D1Database, inpu
   const last=items.at(-1);
   return {items,hasMore,nextCursor:hasMore&&last?{before:last.holdAt,beforeId:last.ticketId}:null};
 }
+
+
+export interface RetentionHoldHistoryInput { search?: string; before?: string | null; beforeId?: string | null; limit?: number; }
+
+/** Returns immutable placement/release audit events; current hold state is not inferred from history. */
+export async function listSupportTicketRetentionHistory(database: D1Database, input: RetentionHoldHistoryInput = {}) {
+  const search=(input.search??"").trim().slice(0,100);
+  const limit=Math.max(1,Math.min(100,Math.trunc(input.limit??25)));
+  const before=input.before??null;const beforeId=input.beforeId??null;
+  if((before&&!beforeId)||(!before&&beforeId)||(before&&!Number.isFinite(Date.parse(before)))) throw new HttpError(400,"invalid_retention_cursor","The retention history cursor is invalid.");
+  const rows=await database.prepare(
+    `SELECT a.audit_event_id AS auditEventId,a.target_id AS ticketId,t.ticket_number AS ticketNumber,t.subject,t.status,
+            a.action,a.created_at AS occurredAt,json_extract(a.details_json,'$.reason') AS reason,p.display_name AS actorName
+       FROM support_audit_events a LEFT JOIN support_tickets t ON t.ticket_id=a.target_id
+       LEFT JOIN support_principals p ON p.principal_id=a.actor_principal_id
+      WHERE a.target_type='ticket' AND a.action IN ('ticket.retention_hold.placed','ticket.retention_hold.released')
+        AND (?='' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%' OR json_extract(a.details_json,'$.reason') LIKE '%' || ? || '%')
+        AND (? IS NULL OR a.created_at < ? OR (a.created_at=? AND a.audit_event_id < ?))
+      ORDER BY a.created_at DESC,a.audit_event_id DESC LIMIT ?`,
+  ).bind(search,search,search,search,before,before,before,beforeId,limit+1)
+   .all<{auditEventId:string;ticketId:string;ticketNumber:string|null;subject:string|null;status:string|null;action:string;occurredAt:string;reason:string|null;actorName:string|null}>();
+  if(!rows.success)throw new HttpError(503,"retention_history_unavailable","Retention hold history could not be loaded.");
+  const hasMore=rows.results.length>limit;const items=rows.results.slice(0,limit);const last=items.at(-1);
+  return {items,hasMore,nextCursor:hasMore&&last?{before:last.occurredAt,beforeId:last.auditEventId}:null};
+}
