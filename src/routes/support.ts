@@ -947,6 +947,14 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       }
     }
 
+    if (attachmentIds.length) {
+      if (target.conversationType !== "human") throw new HttpError(400, "attachments_human_only", "Files can only be attached to human support conversations.");
+      const existingMessage = clientMessageId ? await database.prepare("SELECT message_id FROM support_messages WHERE conversation_id=? AND client_message_id=? LIMIT 1").bind(conversationId,clientMessageId).first<{message_id:string}>() : null;
+      const placeholders = attachmentIds.map(() => "?").join(",");
+      const sql = "SELECT attachment_id FROM support_attachments WHERE attachment_id IN ("+placeholders+") AND conversation_id=? AND uploaded_by_principal_id=? AND ((status='staged' AND expires_at>?) OR (status='attached' AND message_id=?))";
+      const valid = await database.prepare(sql).bind(...attachmentIds,conversationId,context.principalId,new Date().toISOString(),existingMessage?.message_id??"").all<{attachment_id:string}>();
+      if (!valid.success || valid.results.length !== attachmentIds.length) throw new HttpError(409, "attachment_not_available", "One or more attachments are expired, already used, or do not belong to you.");
+    }
     const saved = await appendSupportMessage(database, {
       conversationId,
       ticketId: target.ticketId,
@@ -961,7 +969,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       const placeholders = attachmentIds.map(() => "?").join(",");
       const sql = "UPDATE support_attachments SET message_id=?,ticket_id=?,status='attached',attached_at=?,expires_at=NULL WHERE attachment_id IN ("+placeholders+") AND conversation_id=? AND uploaded_by_principal_id=? AND status='staged'";
       const linked = await database.prepare(sql).bind(saved.messageId,target.ticketId,new Date().toISOString(),...attachmentIds,conversationId,context.principalId).run();
-      if (!linked.success) throw new HttpError(503, "attachment_link_failed", "The message was saved, but its attachments could not be linked. Retry the same message.");
+      if (!linked.success || (!saved.duplicate && (linked.meta.changes ?? 0) !== attachmentIds.length)) throw new HttpError(503, "attachment_link_failed", "The message was saved, but its attachments could not be linked. Retry the same message.");
     }
     if(senderType==="customer"&&target.ticketId){
       const waiting=await database.prepare("SELECT status,sla_paused_at AS pausedAt FROM support_tickets WHERE ticket_id=?").bind(target.ticketId).first<{status:string;pausedAt:string|null}>();
