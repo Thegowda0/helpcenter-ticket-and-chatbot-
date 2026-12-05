@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -113,6 +113,29 @@
     const query=new URLSearchParams({limit:"25"});if(append&&state.cursor){query.set("before",state.cursor.before);query.set("beforeId",state.cursor.beforeId);}
     const page=await api(`/v1/tickets?${query.toString()}`);state.tickets=append?state.tickets.concat(page.items||[]):page.items||[];state.cursor=page.nextCursor||null;renderTickets();
   }
+
+  $("createTicketForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(state.creatingTicket)return;
+    const subject=$("newTicketSubject").value.trim();
+    const initialConcern=$("newTicketConcern").value.trim();
+    if(!subject||!initialConcern){toast("Please enter a subject and describe your concern.");return;}
+    state.creatingTicket=true;
+    const button=$("createTicketButton");
+    button.disabled=true;
+    button.textContent="Submitting…";
+    try{
+      const idempotencyKey=crypto.randomUUID?crypto.randomUUID():("ticket-"+Date.now()+"-"+Math.random().toString(36).slice(2)+"-"+Math.random().toString(36).slice(2));
+      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":idempotencyKey},body:JSON.stringify({subject,initialConcern,priority:"normal"})});
+      $("createTicketForm").reset();
+      await loadTickets();
+      if(created?.ticketId) await openTicket(created.ticketId);
+      else if(state.tickets[0]) await openTicket(state.tickets[0].ticketId);
+      toast(created?.created===false?"This ticket was already submitted.":"Support ticket created.");
+      $("createTicketPanel").scrollIntoView({behavior:"smooth",block:"start"});
+    }catch(error){toast(error.message||"Unable to create your ticket. Please try again.");}
+    finally{state.creatingTicket=false;button.disabled=false;button.innerHTML='Submit ticket <span>↗</span>';}
+  });
   $("ticketList").addEventListener("click",event=>{const button=event.target.closest("[data-ticket]");if(button)openTicket(button.dataset.ticket);});
   $("refreshButton").addEventListener("click",()=>loadTickets().then(()=>toast("Requests refreshed")).catch(e=>toast(e.message)));
   $("loadMore").addEventListener("click",()=>loadTickets(true).catch(e=>toast(e.message)));

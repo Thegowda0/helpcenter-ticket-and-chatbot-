@@ -37,6 +37,21 @@
       <div class="live-chat-actions"><button id="startLiveChat" class="send-button" type="button">Start live chat</button><form id="liveChatForm" class="live-chat-form" hidden><label class="sr-only" for="liveChatInput">Write a live-chat message</label><textarea id="liveChatInput" rows="2" maxlength="12000" placeholder="Write a message…" required></textarea><button id="liveChatSend" class="send-button" type="submit">Send message ↗</button></form><button id="endLiveChat" class="end-chat-button" type="button" hidden>End chat</button></div>
     </section>
 
+    <section id="createTicketPanel" class="create-ticket-panel" aria-labelledby="createTicketTitle">
+      <div class="create-ticket-intro">
+        <p class="eyebrow">NEED MORE HELP?</p>
+        <h2 id="createTicketTitle">Create a support ticket</h2>
+        <p>Send us the details and our support team will follow up here. For an immediate conversation, use Live Support above.</p>
+      </div>
+      <form id="createTicketForm" class="create-ticket-form">
+        <label for="newTicketSubject">Subject</label>
+        <input id="newTicketSubject" name="subject" type="text" maxlength="180" autocomplete="off" placeholder="Briefly describe what you need help with" required>
+        <label for="newTicketConcern">How can we help?</label>
+        <textarea id="newTicketConcern" name="initialConcern" rows="4" maxlength="12000" placeholder="Include the details our support team should know…" required></textarea>
+        <div class="create-ticket-footer"><span>Your request will be added to Recent requests.</span><button id="createTicketButton" class="send-button" type="submit">Submit ticket <span>↗</span></button></div>
+      </form>
+    </section>
+
     <section id="portal" class="portal" hidden>
       <div class="section-heading">
         <div><p class="eyebrow">YOUR SUPPORT</p><h2>Recent requests</h2></div>
