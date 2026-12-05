@@ -1,0 +1,85 @@
+# Database migrations
+
+The repository includes an operator-invoked D1 migration runner at `src/db/migrations.ts` and a checked-in registry at `src/db/registry.ts`.
+
+Registered migrations create:
+- **0001**: principals, external identities and role assignments.
+- **0002**: WordPress assertion nonce replay protection and support sessions.
+- **0003**: core support domain — AI/human conversations, tickets, messages, assignments, participants, read cursors, idempotency keys, transactional outbox, attachments, audit events, legacy mappings and agent presence.
+- **0004**: agent presence timezone.
+- **0005**: live-chat request queue.
+- **0006**: per-agent live-chat declines.
+- **0007**: per-recipient realtime outbox delivery ledger.
+
+Migration 0007 is additive. It records delivery state independently for each event/principal pair, so a transient failure for one recipient does not require replaying successful deliveries to other recipients. Delivery remains at-least-once across the narrow failure window where Ably accepts a publish but the Worker cannot persist its acknowledgement; clients deduplicate using the stable event ID.
+
+## Operating constraints
+
+- The runner is not exposed through an HTTP endpoint and is not part of deployment automation.
+- Run exactly one migration process per D1 database at a time. This initial runner does not implement a distributed migration lock.
+- Migration IDs are ordered and immutable after release.
+- Each migration's statements and ledger insert execute in one D1 batch.
+- Test every migration against a fresh local D1-compatible database and an upgrade from the immediately previous schema.
+- Apply migration 0007 to a staging D1 database before deploying code that expects `support_outbox_deliveries`.
+- Keep staging and production databases separate.
+- Back up and validate before any production migration.
+- Never run destructive schema changes as an automatic deployment side effect.
+
+## Authentication bridge gate
+
+- Configure WP_ASSERTION_HMAC_SECRET as a Worker secret, not a checked-in variable.
+- Use the exact same high-entropy key only on the WordPress server; never emit it to browser JavaScript or logs.
+- Issuer and audience must be fixed deployment configuration, not client-controlled values.
+- The WordPress server must generate a fresh unpredictable nonce for every assertion and use a lifetime no longer than 90 seconds.
+- The session repository only issues sessions for an already-linked active principal. Identity provisioning and browser cookie transport are separate steps not yet enabled.
+
+## Source reconciliation gate
+
+The old WordPress/MySQL schema contains runtime-added columns and indexes. Draft SQL must not be promoted until table definitions, indexes, defaults, data types and live row invariants have been reconciled. MySQL remains authoritative until parity, concurrency and load gates pass.
+
+
+### 0008_staff_invitations
+
+Adds administrator-issued staff invitations with SHA-256 token hashes, 72-hour expiry, single-use acceptance, revocation, and a one-pending-invitation-per-email uniqueness constraint. Acceptance requires a short-lived signed WordPress assertion carrying an explicit `email_verified: true` claim. The activation batch creates the staff principal, external identity, role, nonce consumption, session and audit event atomically. This migration is registered in code and must be applied to a staging D1 database before runtime testing; it has not been applied to production.
+
+
+### 0014_ticket_retention_hold
+
+Adds nullable retention-hold timestamp, actor, and reason fields to tickets, plus a partial index for held tickets. This is an additive preservation marker; it does not delete or modify messages, attachments, conversations, or audit events. Apply to staging before deploying code that reads these fields. No automated purge is provided.
+
+
+### 0015_ticket_retention_policy
+Adds a singleton retention policy (default 365 days; configurable from 30 to 3650 days) used only for supervisor/admin eligibility previews. The preview excludes tickets with active preservation holds. This migration does not enable deletion or a purge worker.
+
+
+### 0017_ticket_sla_breaches
+Adds a durable, idempotent ledger of first-response and resolution SLA breaches. The scheduled worker records overdue active tickets once per metric; supervisor/admin reporting is read-only. This migration does not modify ticket deadlines or statuses.
+
+The 0018 migration backfills deadline snapshots for existing non-terminal tickets and adds a database trigger that stamps the first public agent reply atomically with message insertion. Policy changes never recalculate existing ticket deadlines.
+
+
+### 0019_ticket_sla_pause
+Adds pause timestamp and cumulative paused seconds to support tickets. A ticket can enter `waiting_customer` only after its first public agent response; resuming shifts the resolution deadline by the exact paused duration. Pause and resume actions are audited. The breach scanner ignores currently paused tickets. Customer replies automatically resume a paused ticket. First-response deadlines are never paused or rewritten.
+
+
+### 0021_ticket_sla_escalations
+Adds configurable warning/breach escalation policy and a durable escalation ledger with unique ticket/metric/stage protection. Scheduled processing creates supervisor/admin notification outbox events; it does not change ticket status or assignment.
+
+### 0022_ticket_sla_escalation_levels
+Adds up to five delayed follow-up levels with role-based recipients (agent, supervisor, admin), plus an idempotent delivery ledger and due-time index. Follow-ups are measured from each initial escalation record and delivered through the existing outbox. No ticket reassignment or status changes are performed.
+
+
+## 0023_customer_notification_reads
+Adds per-customer read state for notification items derived from delivered support outbox events. The event/outbox remains the source of truth; this migration stores only read timestamps and does not duplicate message content.
+
+
+### 0024_web_push_subscriptions
+Adds per-principal browser push subscriptions and a durable per-event/per-device Web Push delivery ledger. Subscription endpoints and encryption keys are private data. VAPID keys are Worker secrets/configuration; no public endpoint or client-supplied principal association is trusted.
+
+
+### 0025_web_push_delivery_leases
+Adds expiring worker leases to the Web Push delivery ledger. Concurrent request-triggered and scheduled dispatchers claim separate deliveries atomically; expired leases can be retried after a worker interruption.
+
+
+### 0026_notification_inbox_indexes
+Adds principal/event lookup and event-type/time feed indexes for notification inbox reads. Customer and staff unread totals count distinct outbox events, and customer ticket resolution uses a deterministic single-ticket match when a conversation-level event has multiple ticket associations.

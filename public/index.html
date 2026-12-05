@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102c63">
+  <meta name="description" content="Contact support and follow your HelpCenter requests.">
+  <title>HelpCenter · Customer Support</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <div class="page-glow" aria-hidden="true"></div>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="HelpCenter home">
+      <span class="brand-mark">H</span><span>HelpCenter</span>
+    </a>
+    <div class="topbar-right"><span class="secure-dot"></span><span>Support portal</span><button type="button" data-sign-out hidden>Sign out</button></div>
+  </header>
+  <main class="shell">
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">CUSTOMER CARE</p>
+        <h1>How can we help?</h1>
+        <p class="welcome-copy">Track your support requests and continue conversations with our team.</p>
+      </div>
+      <div class="welcome-art" aria-hidden="true"><span class="art-orbit orbit-one"></span><span class="art-orbit orbit-two"></span><span class="art-bubble">?</span></div>
+    </section>
+
+    <section id="authNotice" class="notice" role="status">
+      <span class="notice-icon">i</span>
+      <div><strong>Sign-in connection is being prepared</strong><p>Your support history will appear here after your store account is securely connected. No sample tickets or placeholder conversations are shown.</p></div>
+    </section>
+
+    <section id="aiSupportPanel" class="ai-support-panel" hidden aria-label="AI support assistant">
+      <div class="ai-support-heading">
+        <div><p class="eyebrow">HELP CENTER ASSISTANT</p><h2>Ask us anything</h2><p id="aiSupportStatus" class="ai-support-status">Get help with common questions and your support requests.</p></div>
+        <div class="ai-support-tools"><span id="aiSupportBadge" class="status-pill">AI assistant</span><button id="aiNewConversation" class="ai-new-button" type="button" hidden>New chat</button></div>
+      </div>
+      <div class="ai-support-layout">
+        <aside class="ai-history-panel"><div class="ai-history-title">Previous AI chats</div><div id="aiHistoryList" class="ai-history-list"><p class="ai-history-empty">Your previous AI chats will appear here.</p></div></aside>
+        <div class="ai-chat-column">
+          <div id="aiMessages" class="ai-messages" aria-live="polite"><div class="chat-empty">Ask a question to get started.</div></div>
+          <form id="aiMessageForm" class="ai-message-form">
+            <label class="sr-only" for="aiMessageInput">Ask the AI assistant</label>
+            <textarea id="aiMessageInput" rows="2" maxlength="12000" placeholder="Type your question…" required></textarea>
+            <div class="ai-message-footer"><span>For a person to help, use Live Support or create a ticket below.</span><button id="aiSendButton" class="send-button" type="submit">Send message ↗</button></div>
+          </form>
+          <div class="ai-handoff-row"><span>Need a person to follow up?</span><div class="ai-handoff-actions"><button id="aiEscalateLive" type="button" class="ai-handoff-button" hidden>Request a live agent</button><button id="aiCreateTicket" type="button" class="ai-handoff-button" hidden>Create a ticket from this chat</button></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="liveChatPanel" class="live-chat-panel" hidden aria-label="Live chat with support">
+      <div class="live-chat-heading"><div><p class="eyebrow">LIVE SUPPORT</p><h2>Chat with our team</h2><p id="liveChatStatus" class="live-chat-status">Connect with a support agent in real time.</p></div><span id="liveChatBadge" class="status-pill">Not started</span></div>
+      <div id="liveChatMessages" class="live-chat-messages" aria-live="polite"><div class="chat-empty">Need help now? Start a live chat and we will connect you with an available agent.</div></div>
+      <div class="live-chat-actions"><button id="startLiveChat" class="send-button" type="button">Start live chat</button><form id="liveChatForm" class="live-chat-form" hidden><label class="sr-only" for="liveChatInput">Write a live-chat message</label><textarea id="liveChatInput" rows="2" maxlength="12000" placeholder="Write a message…"></textarea><label for="liveChatFiles">Attach files</label><input id="liveChatFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain"><span id="liveAttachmentStatus" role="status"></span><button id="liveChatSend" class="send-button" type="submit">Send message ↗</button></form><button id="endLiveChat" class="end-chat-button" type="button" hidden>End chat</button></div>
+    </section>
+
+    <section id="createTicketPanel" class="create-ticket-panel" aria-labelledby="createTicketTitle">
+      <div class="create-ticket-intro">
+        <p class="eyebrow">NEED MORE HELP?</p>
+        <h2 id="createTicketTitle">Create a support ticket</h2>
+        <p>Send us the details and our support team will follow up here. For an immediate conversation, use Live Support above.</p>
+      </div>
+      <form id="createTicketForm" class="create-ticket-form">
+        <label for="newTicketSubject">Subject</label>
+        <input id="newTicketSubject" name="subject" type="text" maxlength="180" autocomplete="off" placeholder="Briefly describe what you need help with" required>
+        <label for="newTicketConcern">How can we help?</label>
+        <textarea id="newTicketConcern" name="initialConcern" rows="4" maxlength="12000" placeholder="Include the details our support team should know…" required></textarea>
+        <div class="create-ticket-footer"><span>Your request will be added to Recent requests.</span><button id="createTicketButton" class="send-button" type="submit">Submit ticket <span>↗</span></button></div>
+      </form>
+    </section>
+
+    <section id="portal" class="portal" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">YOUR SUPPORT</p><h2>Recent requests</h2></div>
+        <span id="ticketCount" class="count-pill">0 requests</span>
+      </div>
+      <section class="ticket-panel" style="margin-bottom:18px;padding:16px" aria-labelledby="notificationHeading"><div data-notification-controls class="notification-controls" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0"><button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status role="status" aria-live="polite"></span></div><div class="panel-toolbar"><strong id="notificationHeading">Notifications</strong><div><span id="notificationUnread" class="count-pill">0 unread</span> <button id="markNotificationsRead" class="icon-button" type="button">Mark all read</button></div></div><div id="notificationList" class="ticket-list" aria-live="polite"><p class="empty-conversation">Loading notifications…</p></div></section>
+      <div class="portal-grid">
+        <aside class="ticket-panel">
+          <div class="panel-toolbar"><span>All requests</span><button id="refreshButton" class="icon-button" type="button" aria-label="Refresh requests" title="Refresh">↻</button></div>
+          <div id="ticketList" class="ticket-list" aria-live="polite"></div>
+          <button id="loadMore" class="load-more" type="button" hidden>Load more</button>
+        </aside>
+        <section class="conversation-panel" aria-label="Support conversation">
+          <div id="emptyConversation" class="empty-conversation">
+            <div class="empty-icon">✦</div><h3>Select a request</h3><p>Choose a support request to see its updates and conversation.</p>
+          </div>
+          <div id="conversationView" hidden>
+            <div class="conversation-header">
+              <div><p class="eyebrow">SUPPORT REQUEST</p><h2 id="ticketSubject">—</h2><p id="ticketMeta" class="ticket-meta"></p></div>
+              <span id="ticketStatus" class="status-pill">—</span>
+            </div>
+            <div id="initialConcern" class="initial-concern" hidden></div>
+            <div id="messageList" class="message-list" aria-live="polite"></div>
+            <form id="replyForm" class="reply-form">
+              <label class="sr-only" for="replyInput">Write a message</label>
+              <textarea id="replyInput" rows="2" maxlength="12000" placeholder="Write a message…"></textarea><div class="attachment-picker"><label for="replyFiles">Attach files (PDF, JPG, PNG, GIF, WebP, TXT · max 5 files, 10 MB each)</label><input id="replyFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain"><span id="attachmentStatus" role="status"></span></div>
+              <div class="reply-footer"><span>Replies are visible to the support team.</span><button id="sendButton" class="send-button" type="submit">Send message <span>↗</span></button></div>
+            </form>
+          </div>
+        </section>
+      </div>
+    </section>
+    <footer><span>HelpCenter Support</span><span>Secure customer support</span></footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="https://cdn.ably.com/lib/ably.min-2.js" defer></script>
+  <script src="/assets/realtime.js" defer></script><script src="/assets/notifications.js" defer></script><script src="/assets/attachments.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

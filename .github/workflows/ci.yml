@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install
+      - name: Check browser JavaScript syntax
+        run: node --check public/sw.js && node --check public/assets/notifications.js && node --check public/assets/attachments.js && node --check public/assets/app.js && node --check public/assets/agent.js && node --check public/assets/realtime.js && node --check public/assets/admin.js && node --check public/assets/staff-activate.js
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+
+# Deliberately no Cloudflare deployment. Resource IDs, secrets, staging
+# integration and production approval gates are not configured yet.

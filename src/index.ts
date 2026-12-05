@@ -1,0 +1,76 @@
+import type { Env } from "./env";
+import { handleRequest } from "./app";
+import { flushSupportOutbox } from "./support/outbox-publisher";
+import { drainAiResponseJobs } from "./support/ai-response-worker";
+import { expireStaleWaitingLiveChats, liveChatQueueTimeoutFromEnv } from "./support/live-chat-queue-timeout";
+import { detectSupportTicketSlaBreaches } from "./support/ticket-sla";
+import { processSupportTicketSlaEscalations } from "./support/ticket-sla-escalations";
+import { flushWebPushDeliveries } from "./support/web-push-delivery";
+import { purgeExpiredStagedAttachments } from "./support/attachments";
+
+function mayCreateOutboxEvent(request: Request): boolean {
+  if (request.method !== "POST" && request.method !== "PUT") return false;
+  const path = new URL(request.url).pathname;
+  return path === "/v1/live-chats" || path === "/v1/tickets" ||
+    /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/escalate$/.test(path) ||
+    /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
+    /^\/v1\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
+    /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/assignment$/.test(path) ||
+    /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end)$/.test(path) ||
+    /^\/v1\/agent\/live-chats\/[A-Za-z0-9._:-]{1,128}\/handoff$/.test(path) ||
+    /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.test(path) ||
+    /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.test(path) ||
+    /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.test(path)
+}
+
+export default {
+  async fetch(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
+    const response = await handleRequest(request, env);
+    // handleRequest resolves only after the route's D1 batch/commit has completed.
+    // Dispatch in the background so the client response is not held open.
+    if (response.ok && mayCreateOutboxEvent(request)) {
+      context.waitUntil((async () => {
+        try { await flushSupportOutbox(env, { batchSize: 40 }); } catch (error) { console.error("support_outbox.request_dispatch_failed", error instanceof Error ? error.message : "unknown_error"); }
+        try { await flushWebPushDeliveries(env, { limit: 30 }); } catch (error) { console.error("support_web_push.request_dispatch_failed", error instanceof Error ? error.message : "unknown_error"); }
+      })());
+    }
+    return response;
+  },
+  scheduled(_controller: ScheduledController, env: Env, context: ExecutionContext): void {
+    context.waitUntil((async () => {
+      try {
+        if (env.DB) {
+          const queueResult = await expireStaleWaitingLiveChats(env.DB, liveChatQueueTimeoutFromEnv(env));
+          if (queueResult.expired > 0) console.info("live_chat.queue_expired", queueResult);
+        }
+      } catch (error) {
+        console.error("live_chat.queue_timeout_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      try {
+        if (env.DB) {
+          const slaResult = await detectSupportTicketSlaBreaches(env.DB, new Date(), 500);
+          if (slaResult.breachesRecorded > 0) console.info("support_ticket.sla_breaches_recorded", slaResult);
+          const escalationResult = await processSupportTicketSlaEscalations(env.DB, new Date(), 500);
+          if (escalationResult.escalationsCreated > 0) console.info("support_ticket.sla_escalations_created", escalationResult);
+        }
+      } catch (error) {
+        console.error("support_ticket.sla_scan_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      try {
+        const result = await drainAiResponseJobs(env, { batchSize: 5 });
+        if (result.processed > 0) await flushSupportOutbox(env);
+      } catch (error) {
+        console.error("ai_response_jobs.drain_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      await flushSupportOutbox(env).catch((error) => {
+        console.error("support_outbox.flush_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await flushWebPushDeliveries(env, { limit: 50 }).catch((error) => {
+        console.error("support_web_push.flush_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await purgeExpiredStagedAttachments(env, new Date(), 100).catch((error) => {
+        console.error("support_attachments.cleanup_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+    })());
+  },
+} satisfies ExportedHandler<Env>;
