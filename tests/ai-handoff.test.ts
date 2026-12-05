@@ -31,6 +31,30 @@ describe("AI conversation ticket handoff", () => {
     expect(retry.created).toBe(false);
     expect(retry.ticketId).toBe(created.ticketId);
   });
+  it("allows only one ticket when two different requests race to hand off the same AI conversation", async () => {
+    database = new SQLiteD1();
+    const d1 = database as unknown as D1Database;
+    await applyMigrations(d1,migrations);
+    const at = "2026-12-05T14:00:00.000Z";
+    await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('customer-1','customer','active',?,?)").bind(at,at).run();
+    const ai = await getOrCreateActiveAiConversation(d1,"customer-1");
+    const base = {customerPrincipalId:"customer-1",subject:"Order issue",initialConcern:"Please help",originAiConversationId:ai.conversationId,year:2026,createdAt:at};
+    const attempts = await Promise.allSettled([
+      createSupportTicket(d1,{...base,idempotencyKey:"ticket-handoff-race-0001"}),
+      createSupportTicket(d1,{...base,idempotencyKey:"ticket-handoff-race-0002"}),
+    ]);
+    const successes = attempts.filter((result) => result.status === "fulfilled");
+    const failures = attempts.filter((result) => result.status === "rejected");
+    expect(successes).toHaveLength(1);
+    expect(failures).toHaveLength(1);
+    expect((failures[0] as PromiseRejectedResult).reason).toMatchObject({status:409,code:"ai_handoff_unavailable"});
+    const ticketCount = await database.prepare("SELECT COUNT(*) AS total FROM support_tickets WHERE origin_ai_conversation_id=?").bind(ai.conversationId).first<{total:number}>();
+    const keyCount = await database.prepare("SELECT COUNT(*) AS total FROM support_idempotency_keys WHERE scope='ticket_create:customer-1' AND idempotency_key LIKE 'ticket-handoff-race-%'").first<{total:number}>();
+    const humanCount = await database.prepare("SELECT COUNT(*) AS total FROM support_conversations WHERE origin_ticket_id IN (SELECT ticket_id FROM support_tickets WHERE origin_ai_conversation_id=?)").bind(ai.conversationId).first<{total:number}>();
+    expect(ticketCount?.total).toBe(1);
+    expect(keyCount?.total).toBe(1);
+    expect(humanCount?.total).toBe(1);
+  });
   it("rejects a handoff from another owner or a converted conversation", async () => {
     database = new SQLiteD1();
     const d1 = database as unknown as D1Database;

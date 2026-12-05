@@ -148,6 +148,17 @@ export async function createSupportTicket(
     ]);
     if (results.some((result) => !result.success)) throw new Error("Ticket creation batch failed");
   } catch {
+    // The unique source-conversation constraint arbitrates concurrent handoffs.
+    // D1 batch rollback guarantees the losing request leaves no ticket,
+    // conversation, audit/outbox event, counter increment, or idempotency key.
+    if (input.originAiConversationId) {
+      const existingHandoff = await database.prepare(
+        "SELECT ticket_id FROM support_tickets WHERE origin_ai_conversation_id = ? LIMIT 1",
+      ).bind(input.originAiConversationId).first<{ ticket_id: string }>();
+      if (existingHandoff) {
+        throw new HttpError(409, "ai_handoff_unavailable", "This AI conversation has already been handed off.");
+      }
+    }
     throw new HttpError(503, "ticket_create_failed", "The support ticket could not be created.");
   }
 

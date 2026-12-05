@@ -18,6 +18,7 @@ describe("support domain migration", () => {
       "0009_live_chat_assignment_history",
       "0010_active_ai_conversation",
       "0011_ai_response_jobs",
+      "0012_one_ticket_per_ai_handoff",
     ]);
     expect(support).toBeDefined();
   });
@@ -43,6 +44,13 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("WHERE ended_at IS NULL");
     expect(migrationSql).toContain("INSERT INTO support_live_chat_assignments");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("enforces one ticket per source AI conversation", () => {
+    const migration = migrations.find((item) => item.id === "0012_one_ticket_per_ai_handoff");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_support_ticket_one_handoff_per_ai_conversation");
+    expect(migrationSql).toContain("WHERE origin_ai_conversation_id IS NOT NULL");
   });
 
   it("creates the complete first-pass support domain", () => {

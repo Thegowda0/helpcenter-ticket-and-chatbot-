@@ -464,4 +464,12 @@ export const migrations: readonly Migration[] = [
         END`,
     ],
   },
+  {
+    id: "0012_one_ticket_per_ai_handoff",
+    statements: [
+      `CREATE UNIQUE INDEX idx_support_ticket_one_handoff_per_ai_conversation
+        ON support_tickets (origin_ai_conversation_id)
+        WHERE origin_ai_conversation_id IS NOT NULL`,
+    ],
+  },
 ];
