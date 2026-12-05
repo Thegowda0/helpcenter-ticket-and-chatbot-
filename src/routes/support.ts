@@ -517,14 +517,6 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
         LIMIT 1`,
     ).bind(conversationId, context.principalId).first<{ conversation_id: string }>();
     if (!conversation) throw new HttpError(404, "ai_conversation_not_found", "The active AI conversation was not found.");
-    if (attachmentIds.length) {
-      if (target.conversationType !== "human") throw new HttpError(400, "attachments_human_only", "Files can only be attached to human support conversations.");
-      const existingMessage = clientMessageId ? await database.prepare("SELECT message_id FROM support_messages WHERE conversation_id=? AND client_message_id=? LIMIT 1").bind(conversationId,clientMessageId).first<{message_id:string}>() : null;
-      const placeholders = attachmentIds.map(() => "?").join(",");
-      const sql = "SELECT attachment_id FROM support_attachments WHERE attachment_id IN ("+placeholders+") AND conversation_id=? AND uploaded_by_principal_id=? AND ((status='staged' AND expires_at>?) OR (status='attached' AND message_id=?))";
-      const valid = await database.prepare(sql).bind(...attachmentIds,conversationId,context.principalId,new Date().toISOString(),existingMessage?.message_id??"").all<{attachment_id:string}>();
-      if (!valid.success || valid.results.length !== attachmentIds.length) throw new HttpError(409, "attachment_not_available", "One or more attachments are expired, already used, or do not belong to you.");
-    }
     const saved = await appendSupportMessage(database, {
       conversationId, senderPrincipalId: context.principalId, senderType: "customer",
       content, clientMessageId,
