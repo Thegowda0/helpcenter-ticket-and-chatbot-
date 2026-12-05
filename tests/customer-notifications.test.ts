@@ -22,6 +22,12 @@ describe("customer notifications",()=>{
   const limited=await listCustomerNotifications(db,"cust",1);expect(limited.items).toHaveLength(1);expect(limited.unreadCount).toBe(2);
   await markCustomerNotificationRead(db,"cust","evt",new Date(at));expect((await listCustomerNotifications(db,"cust")).unreadCount).toBe(1);
   await expect(markCustomerNotificationRead(db,"other","evt",new Date(at))).rejects.toMatchObject({status:404});
+  // Customer read actions must be limited to customer-visible notification events.
+  await sqlite.prepare("INSERT INTO support_outbox (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('staff-only','ticket','ticket','ticket.assigned','staff-only-key','{}','delivered',0,?,?),('internal-event','ticket','ticket','message.created','internal-key',?,'delivered',0,?,?)").bind(at,at,JSON.stringify({message_id:"internal-msg"}),at,at).run();
+  await sqlite.prepare("INSERT INTO support_messages (message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('internal-msg','conv','ticket','agent','agent','internal','internal_note','Private staff note',3,3,?)").bind(at).run();
+  await sqlite.prepare("INSERT INTO support_outbox_deliveries (event_id,principal_id,status,attempts,available_at,delivered_at) VALUES ('staff-only','cust','delivered',1,?,?),('internal-event','cust','delivered',1,?,?)").bind(at,at,at,at).run();
+  await expect(markCustomerNotificationRead(db,"cust","staff-only",new Date(at))).rejects.toMatchObject({status:404});
+  await expect(markCustomerNotificationRead(db,"cust","internal-event",new Date(at))).rejects.toMatchObject({status:404});
   sqlite.close();
  });
 });

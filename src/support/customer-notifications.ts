@@ -14,9 +14,18 @@ export async function listCustomerNotifications(database:D1Database,principalId:
 }
 
 export async function markCustomerNotificationRead(database:D1Database,principalId:string,eventId:string,now=new Date()){
- const owned=await database.prepare(`SELECT o.event_id FROM support_outbox_deliveries d JOIN support_outbox o ON o.event_id=d.event_id JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id')) WHERE d.event_id=? AND d.principal_id=? AND t.customer_principal_id=? LIMIT 1`).bind(eventId,principalId,principalId).first<{event_id:string}>();
+ const owned=await database.prepare(`SELECT o.event_id FROM support_outbox_deliveries d
+  JOIN support_outbox o ON o.event_id=d.event_id
+  JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id'))
+  LEFT JOIN support_messages m ON m.message_id=json_extract(o.payload_json,'$.message_id')
+  WHERE d.event_id=? AND d.principal_id=? AND t.customer_principal_id=?
+    AND (o.event_type IN ('ticket.closed','ticket.reopened','ticket.archived')
+      OR (o.event_type='message.created' AND m.message_id IS NOT NULL
+        AND m.visibility='public' AND m.sender_principal_id<>?))
+  LIMIT 1`).bind(eventId,principalId,principalId,principalId).first<{event_id:string}>();
  if(!owned)throw new HttpError(404,"notification_not_found","The notification was not found.");
- await database.prepare("INSERT INTO support_notification_reads (event_id,principal_id,read_at) VALUES (?,?,?) ON CONFLICT(event_id,principal_id) DO NOTHING").bind(eventId,principalId,now.toISOString()).run();
+ const result=await database.prepare("INSERT INTO support_notification_reads (event_id,principal_id,read_at) VALUES (?,?,?) ON CONFLICT(event_id,principal_id) DO NOTHING").bind(eventId,principalId,now.toISOString()).run();
+ if(!result.success)throw new HttpError(503,"notifications_update_failed","The notification could not be marked as read.");
  return {eventId,isRead:true};
 }
 
