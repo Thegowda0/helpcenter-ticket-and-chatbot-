@@ -497,7 +497,7 @@ const realtime = window.HCRealtime?.connect({
   }
 });
 window.addEventListener("pagehide", () => realtime?.close(), { once: true });
-load(false).then(()=>{if(state.items.length)open(state.items[0].ticketId);loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
+load(false).then(()=>{const requestedTicket=new URLSearchParams(location.search).get("ticket");const requested=state.items.find(t=>t.ticketId===requestedTicket);if(requested)open(requested.ticketId);else if(state.items.length)open(state.items[0].ticketId);loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
 async function refreshSelectedTicketState(){
   if(state.mode!=="tickets"||!state.selected||!state.ticket)return;
   try{

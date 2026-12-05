@@ -339,7 +339,7 @@
   $("authNotice").hidden=true;$("portal").hidden=false;
   $("liveChatPanel").hidden=false;
   initializeAiSupport();refreshNotifications().catch(()=>{});
-  loadTickets().then(async()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});}).catch(error=>{
+  loadTickets().then(async()=>{const requestedTicket=new URLSearchParams(location.search).get("ticket");const requested=state.tickets.find(t=>t.ticketId===requestedTicket);if(requested)openTicket(requested.ticketId);else if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});}).catch(error=>{
     $("portal").hidden=true;$("authNotice").hidden=false;$("authNotice").querySelector("strong").textContent="Unable to load support history";$("authNotice").querySelector("p").textContent=error.message;
   });
 })();
