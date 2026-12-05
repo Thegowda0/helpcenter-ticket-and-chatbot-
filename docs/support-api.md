@@ -102,3 +102,8 @@ POST /v1/live-chats/{liveChatId}/end ends an accepted chat for its assigned agen
 ## Declining and reassigning live chats
 
 The assigned agent can decline an accepted live chat; supervisors/admins can release it as well. The platform records the declining agent against that specific chat, releases the assignment, removes the agent as an active participant, and writes audit/outbox events in one D1 batch. Automatic routing then selects another effectively available agent while excluding every agent who has already declined that chat. Declining does not change global availability. If no other eligible agent exists, the request returns to the waiting queue.
+
+
+## Customer live-chat restoration
+
+`GET /v1/live-chats/current` returns the authenticated customer's most recent waiting, accepted, or ended live chat, including its conversation ID and assignment metadata. It returns `data: null` when no live chat exists. The endpoint is customer-scoped by the authenticated principal; clients cannot request another customer's chat. Customers use the shared conversation message endpoints for history and replies. A waiting chat is restored as a queue state, an accepted chat as a connected conversation, and an ended chat as read-only history.

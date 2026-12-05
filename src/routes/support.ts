@@ -10,6 +10,7 @@ import { readAgentPresence, updateAgentPresence } from "../support/agent-presenc
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
 import { endLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
+import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -200,12 +201,18 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketListMatch = url.pathname === "/v1/tickets";
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
+  const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !liveChatAgentCollection && !liveChatActionMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !liveChatAgentCollection && !liveChatActionMatch) return null;
 
   const { database, context } = await auth(request, env);
 
+
+  if (customerLiveChatCurrent && request.method === "GET") {
+    requireAnyRole(context as never, ["customer"]);
+    return jsonResponse({ data: await getCustomerCurrentLiveChat(database, context.principalId) });
+  }
 
   if (liveChatCollection && request.method === "POST") {
     requireAnyRole(context as never, ["customer"]);
