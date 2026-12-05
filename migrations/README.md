@@ -1,12 +1,17 @@
 # Database migrations
 
-The repository includes an operator-invoked D1 migration runner at src/db/migrations.ts and a checked-in registry at src/db/registry.ts.
+The repository includes an operator-invoked D1 migration runner at `src/db/migrations.ts` and a checked-in registry at `src/db/registry.ts`.
 
 Registered migrations create:
-- 0001: support_principals, external_identities, principal_roles.
-- 0002: wp_assertion_nonces and support_sessions.
+- **0001**: principals, external identities and role assignments.
+- **0002**: WordPress assertion nonce replay protection and support sessions.
+- **0003**: core support domain — AI/human conversations, tickets, messages, assignments, participants, read cursors, idempotency keys, transactional outbox, attachments, audit events, legacy mappings and agent presence.
+- **0004**: agent presence timezone.
+- **0005**: live-chat request queue.
+- **0006**: per-agent live-chat declines.
+- **0007**: per-recipient realtime outbox delivery ledger.
 
-No ticket, chat, message, attachment, AI, realtime, push or customer-order tables are created. Those schemas remain gated on reconciliation against the complete legacy MySQL DDL and live schema.
+Migration 0007 is additive. It records delivery state independently for each event/principal pair, so a transient failure for one recipient does not require replaying successful deliveries to other recipients. Delivery remains at-least-once across the narrow failure window where Ably accepts a publish but the Worker cannot persist its acknowledgement; clients deduplicate using the stable event ID.
 
 ## Operating constraints
 
@@ -15,6 +20,7 @@ No ticket, chat, message, attachment, AI, realtime, push or customer-order table
 - Migration IDs are ordered and immutable after release.
 - Each migration's statements and ledger insert execute in one D1 batch.
 - Test every migration against a fresh local D1-compatible database and an upgrade from the immediately previous schema.
+- Apply migration 0007 to a staging D1 database before deploying code that expects `support_outbox_deliveries`.
 - Keep staging and production databases separate.
 - Back up and validate before any production migration.
 - Never run destructive schema changes as an automatic deployment side effect.

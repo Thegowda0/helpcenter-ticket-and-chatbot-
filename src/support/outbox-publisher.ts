@@ -220,6 +220,14 @@ export async function flushSupportOutbox(
 
       for (const recipient of due.results) {
         try {
+          const renewedLease = await database.prepare(
+            `UPDATE support_outbox SET lease_expires_at = ?
+              WHERE event_id = ? AND status = 'processing' AND lease_owner = ?`,
+          ).bind(new Date(Date.now() + LEASE_SECONDS * 1000).toISOString(),
+            row.event_id, leaseOwner).run();
+          if (!renewedLease.success || renewedLease.meta.changes !== 1) {
+            throw new Error("Outbox event lease was lost before recipient publish");
+          }
           await publishAblyEvent(env, recipient.principal_id, envelope, options.fetcher);
           const acknowledged = await database.prepare(
             `UPDATE support_outbox_deliveries
