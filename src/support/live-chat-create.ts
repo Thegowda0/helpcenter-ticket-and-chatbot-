@@ -12,8 +12,9 @@ function isValidIdempotencyKey(value: string): boolean {
   return value.length >= 16 && value.length <= 128 && /^[A-Za-z0-9._:-]+$/.test(value);
 }
 
-async function requestHash(subject: string): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify({ subject }));
+async function requestHash(subject: string, originAiConversationId?: string | null): Promise<string> {
+  const payload = originAiConversationId ? { subject, originAiConversationId } : { subject };
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
@@ -26,7 +27,7 @@ export async function createLiveChatRequest(
   if (!isValidIdempotencyKey(input.idempotencyKey)) {
     throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to start a live chat.");
   }
-  const hash = await requestHash(input.subject);
+  const hash = await requestHash(input.subject,input.originAiConversationId);
   const scope = "live_chat_create:" + input.customerPrincipalId;
   const createdAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
@@ -55,7 +56,9 @@ export async function createLiveChatRequest(
     customer_principal_id: input.customerPrincipalId,
   });
 
-  const results = await database.batch([
+  let results: Awaited<ReturnType<D1Database["batch"]>>;
+  try {
+    results = await database.batch([
     database.prepare(`INSERT INTO support_idempotency_keys
       (scope, idempotency_key, request_hash, resource_id, response_json, created_at, expires_at)
       VALUES (?, ?, ?, ?, NULL, ?, ?)
@@ -97,7 +100,15 @@ export async function createLiveChatRequest(
       database.prepare("UPDATE support_ai_response_jobs SET status='blocked',lease_token=NULL,lease_expires_at=NULL,last_error_code='conversation_escalated',updated_at=? WHERE conversation_id=? AND status IN ('pending','processing') AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE origin_ai_conversation_id=? AND live_chat_id=?)")
         .bind(createdAt,input.originAiConversationId,input.originAiConversationId,liveChatId),
     ] : []),
-  ]);
+    ]);
+  } catch {
+    if (input.originAiConversationId) {
+      const existingHandoff = await database.prepare("SELECT live_chat_id FROM support_live_chat_requests WHERE origin_ai_conversation_id=? LIMIT 1")
+        .bind(input.originAiConversationId).first<{live_chat_id:string}>();
+      if (existingHandoff) throw new HttpError(409,"ai_escalation_unavailable","This AI conversation has already been escalated to live support.");
+    }
+    throw new HttpError(503,"live_chat_create_failed","Your live-chat request could not be saved.");
+  }
   if (results.some((result) => !result.success)) {
     if (input.originAiConversationId) {
       const existingHandoff = await database.prepare("SELECT live_chat_id FROM support_live_chat_requests WHERE origin_ai_conversation_id=? LIMIT 1")
