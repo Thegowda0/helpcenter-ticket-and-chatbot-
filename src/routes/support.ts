@@ -212,6 +212,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
   const liveChatTransferTargets = url.pathname === "/v1/agent/live-chat-transfer-targets";
+  const liveChatTransferHistoryMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/transfers$/.exec(url.pathname);
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
@@ -221,7 +222,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -344,6 +345,40 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     ).bind(queue === "waiting" ? "waiting" : "accepted", queue, context.principalId, elevated).all();
     if (!rows.success) throw new HttpError(503, "live_chat_queue_unavailable", "Live-chat queue could not be loaded.");
     return jsonResponse({ data: { items: rows.results } });
+  }
+
+  if (liveChatTransferHistoryMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const liveChatId = liveChatTransferHistoryMatch[1];
+    const chat = await database.prepare(
+      "SELECT conversation_id AS conversationId, assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_live_chat_requests WHERE live_chat_id=? LIMIT 1",
+    ).bind(liveChatId).first<{ conversationId: string; assignedAgentPrincipalId: string | null }>();
+    if (!chat) throw new HttpError(404, "live_chat_not_found", "The live chat was not found.");
+    const elevated = context.roles.some(role => ["supervisor", "admin"].includes(role));
+    if (!elevated && chat.assignedAgentPrincipalId !== context.principalId) {
+      throw new HttpError(403, "live_chat_history_forbidden", "Only the assigned agent or an elevated support user can view transfer history.");
+    }
+    const history = await database.prepare(
+      `SELECT a.audit_event_id AS eventId, a.actor_principal_id AS actorPrincipalId,
+              actor.display_name AS actorName,
+              json_extract(a.details_json, '$.previous_agent_principal_id') AS previousAgentPrincipalId,
+              previous.display_name AS previousAgentName,
+              json_extract(a.details_json, '$.agent_principal_id') AS assignedAgentPrincipalId,
+              assigned.display_name AS assignedAgentName,
+              a.created_at AS createdAt
+         FROM support_audit_events a
+         LEFT JOIN support_principals actor ON actor.principal_id=a.actor_principal_id
+         LEFT JOIN support_principals previous ON previous.principal_id=json_extract(a.details_json, '$.previous_agent_principal_id')
+         LEFT JOIN support_principals assigned ON assigned.principal_id=json_extract(a.details_json, '$.agent_principal_id')
+        WHERE a.target_type='live_chat' AND a.target_id=? AND a.action='live_chat.transferred'
+        ORDER BY a.created_at DESC LIMIT 50`,
+    ).bind(liveChatId).all<{
+      eventId: string; actorPrincipalId: string; actorName: string | null;
+      previousAgentPrincipalId: string | null; previousAgentName: string | null;
+      assignedAgentPrincipalId: string | null; assignedAgentName: string | null; createdAt: string;
+    }>();
+    if (!history.success) throw new HttpError(503, "live_chat_history_unavailable", "Transfer history could not be loaded.");
+    return jsonResponse({ data: { items: history.results } }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (liveChatTransferTargets && request.method === "GET") {
