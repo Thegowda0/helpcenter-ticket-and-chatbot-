@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { MigrationExportProfile } from "../scripts/export-migration-manifest.mjs";
+import type { InvariantKey, MigrationExportProfile } from "../scripts/export-migration-manifest.mjs";
 import {
   ENTITY_KEYS, INVARIANT_KEYS, PROFILE_FORMAT, exportD1Manifest,
   exportMysqlManifest, normalizeField, validateProfile, validateSelectQuery,
 } from "../scripts/export-migration-manifest.mjs";
 
-function invariantQueries(): Record<MigrationExportProfile["invariants"]["source_mysql"] extends infer T ? keyof T : never, string> {
+function invariantQueries(): Record<InvariantKey, string> {
   return {
     orphan_messages: "SELECT 0 AS value",
     unmapped_legacy_rows: "SELECT 0 AS value",
