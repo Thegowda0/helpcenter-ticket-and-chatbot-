@@ -53,6 +53,15 @@ describe("live-chat decline and rerouting against SQLite", () => {
     await database.prepare(
       "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conversation-1','agent-a','agent',?)",
     ).bind(at).run();
+    const restoredAcceptedChat = await getCustomerCurrentLiveChat(d1, "customer-1");
+    expect(restoredAcceptedChat).toMatchObject({
+      liveChatId: "chat-1",
+      conversationId: "conversation-1",
+      status: "accepted",
+      assignedAgentPrincipalId: "agent-a",
+      assignedAgentName: "Agent A",
+      acceptedAt: at,
+    });
 
     // Agent B has two genuinely active chats and two active roles. The role
     // join used by the old candidate query multiplied these rows to four,
