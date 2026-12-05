@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { SQLiteD1 } from "./sqlite-d1";
-import { getSupportSlaPolicy, updateSupportSlaPolicy, readTicketSlaDeadlineSnapshot } from "../src/support/ticket-sla-policy";
+import { getSupportSlaPolicy, updateSupportSlaPolicy, readTicketSlaDeadlineSnapshot, getSupportSlaPolicyHistory } from "../src/support/ticket-sla-policy";
 
 describe("priority-based ticket SLA policy",()=>{
  let database:SQLiteD1|undefined;afterEach(()=>database?.close());
