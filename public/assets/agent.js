@@ -329,6 +329,27 @@ const realtime = window.HCRealtime?.connect({
       }
     }
 
+    if (eventType === "live_chat.ended") {
+      const isAssignedAgent = data.assignedAgentPrincipalId === boot.principalId;
+      const isEndingActor = data.endedByPrincipalId === boot.principalId;
+      if (isAssignedAgent || isEndingActor) {
+        toast(isEndingActor ? "You ended the live chat" : "The live chat has ended");
+        if (state.selectedChat && state.selectedChat === data.liveChatId) {
+          state.chatDetailRequestId++;
+          state.messageRequestId++;
+          state.selectedChat = null;
+          state.selected = null;
+          state.conversationId = null;
+          state.messages = [];
+          $("detail").hidden = true;
+          $("empty").hidden = false;
+          $("composer").hidden = true;
+          $("endChat").hidden = true;
+          $("transferChat").hidden = true;
+        }
+      }
+    }
+
     if (isLiveChatEvent && eventType === "live_chat.transferred") {
       if (data.assignedAgentPrincipalId === boot.principalId) {
         state.chatQueue = "active";
