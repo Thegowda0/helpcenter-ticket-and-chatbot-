@@ -18,6 +18,14 @@ function render(data){
  $("oldest").textContent=data.oldestPendingAt?age(data.oldestPendingAt)+" · "+date(data.oldestPendingAt):"No pending events";
  $("deadCount").textContent=dead.length+" events";
  $("deadRows").innerHTML=dead.length?dead.map(item=>'<tr><td class="event">'+esc(item.eventId)+'</td><td>'+esc(item.eventType)+'</td><td>'+esc(item.aggregateType)+'<br><small>'+esc(item.aggregateId)+'</small></td><td>'+esc(item.attempts)+'</td><td>'+esc(item.deadRecipients||0)+'</td><td>'+esc(date(item.createdAt))+'</td><td class="error-cell">'+esc(item.lastError||"No error detail")+'</td><td><button class="replay" type="button" data-replay="'+esc(item.eventId)+'">Replay</button></td></tr>').join(""):'<tr><td colspan="8" class="empty">No dead-letter events. The queue is clear.</td></tr>';
+ const push=data.webPush||{},pd=push.deliveries||{},ps=push.subscriptions||{};
+ metric("pushPending",pd.pending);metric("pushReady",pd.ready);metric("pushLeased",pd.leased);metric("pushDelivered",pd.delivered);metric("pushDead",pd.dead);metric("pushActive",ps.active);
+ $("pushOldest").textContent=push.oldestPendingAt?"Oldest queued "+age(push.oldestPendingAt):"No pending deliveries";
+ $("pushReadyAge").textContent=push.oldestReadyAt?"Overdue since "+age(push.oldestReadyAt):"No overdue deliveries";
+ $("pushSubscriptionIssues").textContent=Number(ps.revoked||0)+" revoked · "+Number(ps.expired||0)+" expired · "+Number(ps.repeatedFailures||0)+" repeated failures";
+ const pushProblems=Number(pd.dead||0)+Number(pd.ready||0)+Number(ps.repeatedFailures||0)+Number(ps.expired||0);
+ $("pushHealth").textContent=pushProblems?"Attention required":"No queue issues detected";
+ $("pushHealth").className=pushProblems?"push-health warning-text":"push-health healthy-text";
  $("updated").textContent="Updated "+new Date().toLocaleTimeString();
 }
 
