@@ -2,6 +2,7 @@ import type { Env } from "../env";
 interface Recipient { principal_id:string; }
 interface PushRow {event_id:string;subscription_id:string;principal_id:string;endpoint:string;p256dh:string;auth_secret:string;principal_type:string;event_type:string;payload_json:string;ticket_id:string|null;ticket_number:string|null;message_content:string|null;message_visibility:string|null;live_chat_id:string|null;attempts:number;}
 const MAX_ATTEMPTS=10;
+class PushResponseError extends Error { constructor(readonly status:number){super("Push service HTTP "+status);} get retryable(){return this.status===408||this.status===425||this.status===429||this.status>=500;} }
 const enc=new TextEncoder();
 const buffer=(bytes:Uint8Array):ArrayBuffer=>Uint8Array.from(bytes).buffer;
 const b64=(b:Uint8Array)=>btoa(String.fromCharCode(...b)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -44,7 +45,7 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
  const payload=await encrypt(row,JSON.stringify({title,body,tag:row.event_id,url,eventType:row.event_type,recipientPrincipalId:row.principal_id}));
  const response=await fetcher(row.endpoint,{method:"POST",redirect:"manual",headers:{Authorization:await authorization(row.endpoint,env),"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"},body:payload});
  if(response.status===404||response.status===410)return false;
- if(response.status<200||response.status>=300)throw Error("Push service HTTP "+response.status);
+ if(response.status<200||response.status>=300)throw new PushResponseError(response.status);
  return true;
 }
 export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,recipients:Recipient[],now:string){
@@ -78,7 +79,7 @@ export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?
  LEFT JOIN support_live_chat_requests lc ON lc.conversation_id=COALESCE(t.human_conversation_id,json_extract(o.payload_json,'$.conversation_id'),CASE WHEN o.aggregate_type='conversation' THEN o.aggregate_id END)
  WHERE d.lease_owner=? AND d.status='pending' AND s.revoked_at IS NULL ORDER BY d.available_at`).bind(leaseOwner).all<PushRow>();
  if(!rows.success)throw Error("Could not load claimed Web Push deliveries");
- const stats={processed:0,delivered:0,retried:0,expired:0};
+ const stats={processed:0,delivered:0,retried:0,expired:0,failed:0};
  for(const row of rows.results){stats.processed++;try{
   if(row.message_visibility==="internal"&&row.principal_type==="customer")throw Error("Internal message is not customer-visible");
   const ok=await send(env,row,options.fetcher??fetch);
@@ -90,10 +91,10 @@ export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?
   await env.DB.prepare("UPDATE support_web_push_deliveries SET status='delivered',delivered_at=?,last_error=NULL,lease_owner=NULL,lease_expires_at=NULL WHERE event_id=? AND subscription_id=? AND status='pending' AND lease_owner=?").bind(iso,row.event_id,row.subscription_id,leaseOwner).run();
   await env.DB.prepare("UPDATE support_push_subscriptions SET last_success_at=?,failure_count=0 WHERE subscription_id=?").bind(iso,row.subscription_id).run();stats.delivered++;
  }catch(error){
-  const attempts=row.attempts+1,dead=attempts>=MAX_ATTEMPTS,delay=Math.min(3600,10*2**Math.min(attempts-1,8));
+  const attempts=row.attempts+1,permanent=error instanceof PushResponseError&&!error.retryable,dead=permanent||attempts>=MAX_ATTEMPTS,delay=Math.min(3600,10*2**Math.min(attempts-1,8));
   await env.DB.prepare("UPDATE support_web_push_deliveries SET attempts=?,status=?,available_at=?,last_error=?,lease_owner=NULL,lease_expires_at=NULL WHERE event_id=? AND subscription_id=? AND status='pending' AND lease_owner=?")
    .bind(attempts,dead?"dead":"pending",new Date(now.getTime()+delay*1000).toISOString(),(error instanceof Error?error.message:"Push delivery failed").slice(0,300),row.event_id,row.subscription_id,leaseOwner).run();
-  await env.DB.prepare("UPDATE support_push_subscriptions SET failure_count=failure_count+1 WHERE subscription_id=?").bind(row.subscription_id).run();if(!dead)stats.retried++;
+  await env.DB.prepare("UPDATE support_push_subscriptions SET failure_count=failure_count+1 WHERE subscription_id=?").bind(row.subscription_id).run();if(dead)stats.failed++;else stats.retried++;
  }}
  return stats;
 }
