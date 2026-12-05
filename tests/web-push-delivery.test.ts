@@ -80,4 +80,22 @@ describe("encrypted Web Push delivery",()=>{
   sqlite.close();
  });
 
+ it("fans out transfers to every active device for both agents and customer without duplicate deliveries",async()=>{
+  const { enqueueWebPushDeliveries } = await import("../src/support/web-push-delivery");
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z",key="A".repeat(87),auth="B".repeat(22);
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?),('old-agent','agent','active',?,?),('new-agent','agent','active',?,?)").bind(at,at,at,at,at,at).run();
+  await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('customer-1','customer','https://push.example.test/customer-1',?,?,?,?),('customer-2','customer','https://push.example.test/customer-2',?,?,?,?),('old-1','old-agent','https://push.example.test/old-1',?,?,?,?),('old-2','old-agent','https://push.example.test/old-2',?,?,?,?),('new-1','new-agent','https://push.example.test/new-1',?,?,?,?)").bind(key,auth,at,at,key,auth,at,at,key,auth,at,at,key,auth,at,at,key,auth,at,at).run();
+  await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('transfer-evt','conversation','conv','live_chat.transferred','transfer-1',?,'pending',0,?,?)").bind(JSON.stringify({previous_agent_principal_id:"old-agent",agent_principal_id:"new-agent",transferred_by_principal_id:"old-agent"}),at,at).run();
+  const recipients=[{principal_id:"customer"},{principal_id:"old-agent"},{principal_id:"new-agent"},{principal_id:"old-agent"}];
+  await enqueueWebPushDeliveries(db,"transfer-evt",recipients,at);
+  await enqueueWebPushDeliveries(db,"transfer-evt",recipients,at);
+  const queued=await sqlite.prepare("SELECT principal_id,COUNT(*) AS count FROM support_web_push_deliveries GROUP BY principal_id ORDER BY principal_id").all<{principal_id:string;count:number}>();
+  expect(queued.results).toEqual([{principal_id:"customer",count:2},{principal_id:"new-agent",count:1},{principal_id:"old-agent",count:2}]);
+  const total=await sqlite.prepare("SELECT COUNT(*) AS count FROM support_web_push_deliveries").first<{count:number}>();
+  expect(total?.count).toBe(5);
+  sqlite.close();
+ });
+
+
 });
