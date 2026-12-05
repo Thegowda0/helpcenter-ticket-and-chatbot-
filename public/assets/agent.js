@@ -4,6 +4,8 @@ let activationBootstrap=null;try{activationBootstrap=JSON.parse(sessionStorage.g
 const boot=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||activationBootstrap||{};
 const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
 const recentRealtimeEvents=new Set();
+let sessionExpired=false;
+window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const workspace=$("workspace"),auth=$("auth"),availability=$("availability");if(workspace)workspace.hidden=true;if(availability)availability.hidden=true;if(auth){auth.hidden=false;auth.querySelector("strong").textContent="Your support session has expired";auth.querySelector("p").textContent="Please sign in again to continue. No further ticket or live-chat updates will be loaded.";} });
 const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0,messageRequestId:0};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -11,7 +13,7 @@ const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCa
 const date=v=>{if(!v)return "—";const d=new Date(v);return isNaN(d.getTime())?"—":d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};
 let timer;
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");clearTimeout(timer);timer=setTimeout(()=>$("toast").classList.remove("show"),2500);}
-async function api(path,opts){opts=opts||{};const r=await fetch(path,Object.assign({},opts,{headers:Object.assign({"Authorization":"Bearer "+token,"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
+async function api(path,opts){if(sessionExpired)throw Error("Your support session has expired. Please sign in again.");opts=opts||{};const r=await fetch(path,Object.assign({},opts,{headers:Object.assign({"Authorization":"Bearer "+token,"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(r.status===401){window.dispatchEvent(new Event("hc:session-expired"));throw Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
 function draw(){ $("count").textContent=state.items.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=state.items.length?state.items.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+(t.retentionHoldAt?' · RETENTION HOLD':'')+'</span></div><strong>'+esc(t.subject)+'</strong>'+(t.retentionHoldAt?'<small class="retention-list-note" title="'+esc(t.retentionHoldReason||"Preservation hold")+'">Preservation hold · '+esc(t.retentionHoldReason||"Reason not recorded")+'</small>':'')+'<p>'+esc(t.latestMessage||"No public reply yet")+'</p><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets in this queue.</p>';$("more").hidden=!state.cursor;}
 async function load(append){
   const requestId=++state.listRequestId;

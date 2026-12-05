@@ -12,6 +12,8 @@
 
     let closed = false;
     let channelSubscribed = false;
+    const expireSession = () => { if (!closed) { closed = true; client.close(); settings.onAuthExpired?.(); } };
+    window.addEventListener("hc:session-expired", expireSession);
     const seenEventIds = new Set();
     const client = new window.Ably.Realtime({
       authCallback: async (_tokenParams, callback) => {
@@ -23,6 +25,7 @@
           });
           const body = await response.json().catch(() => ({}));
           const details = body && body.data;
+          if (response.status === 401) { window.dispatchEvent(new Event("hc:session-expired")); throw new Error("Support session expired"); }
           if (!response.ok || !details || typeof details.token !== "string" ||
               details.clientId !== principalId ||
               details.channel !== "support:principal:" + principalId) {
@@ -74,6 +77,7 @@
       close() {
         if (closed) return;
         closed = true;
+        window.removeEventListener("hc:session-expired", expireSession);
         client.close();
       }
     };
