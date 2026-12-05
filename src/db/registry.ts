@@ -657,7 +657,7 @@ export const migrations: readonly Migration[] = [
       "ALTER TABLE support_web_push_deliveries ADD COLUMN lease_expires_at TEXT",
       "CREATE INDEX idx_support_web_push_lease ON support_web_push_deliveries (status,available_at,lease_expires_at)"
     ],
-  }
+  },
   {
     id: "0026_notification_inbox_indexes",
     statements: [
