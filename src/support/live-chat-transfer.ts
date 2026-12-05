@@ -70,6 +70,14 @@ export async function transferLiveChat(
         WHERE live_chat_id=? AND status='accepted'
           AND assigned_agent_principal_id=?
           AND (?=1 OR assigned_agent_principal_id=?)
+          AND EXISTS (SELECT 1 FROM support_conversation_participants participant
+                       WHERE participant.conversation_id=support_live_chat_requests.conversation_id
+                         AND participant.principal_id=support_live_chat_requests.assigned_agent_principal_id
+                         AND participant.participant_role='agent' AND participant.left_at IS NULL)
+          AND EXISTS (SELECT 1 FROM support_live_chat_assignments history
+                       WHERE history.live_chat_id=support_live_chat_requests.live_chat_id
+                         AND history.agent_principal_id=support_live_chat_requests.assigned_agent_principal_id
+                         AND history.ended_at IS NULL)
           AND EXISTS (
             SELECT 1 FROM support_principals p
              WHERE p.principal_id=? AND p.status='active'
@@ -77,12 +85,14 @@ export async function transferLiveChat(
                AND EXISTS (SELECT 1 FROM principal_roles r WHERE r.principal_id=p.principal_id
                             AND r.revoked_at IS NULL AND r.role IN ('agent','supervisor','admin'))
           )
+          AND EXISTS (SELECT 1 FROM support_agent_presence presence
+                       WHERE presence.principal_id=? AND presence.is_available=1 AND presence.force_logged_out=0)
           AND (SELECT COUNT(*) FROM support_live_chat_requests active
                 WHERE active.assigned_agent_principal_id=? AND active.status='accepted'
                   AND active.live_chat_id<>?) < 3`,
     ).bind(input.targetAgentPrincipalId, assignedAt, input.liveChatId, current.assignedAgentPrincipalId,
       input.canTransferAny ? 1 : 0, input.actorPrincipalId, input.targetAgentPrincipalId,
-      input.targetAgentPrincipalId, input.liveChatId),
+      input.targetAgentPrincipalId, input.targetAgentPrincipalId, input.liveChatId),
     database.prepare(
       `UPDATE support_conversation_participants SET left_at=?
         WHERE conversation_id=? AND principal_id=? AND participant_role='agent'
@@ -116,7 +126,7 @@ export async function transferLiveChat(
       `INSERT INTO support_audit_events
         (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
        SELECT ?,?,'live_chat',?,'live_chat.transferred',?,?
-        WHERE EXISTS (SELECT 1 FROM support_live_chat_assignments WHERE assignment_id=?)`,
+        WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_live_chat_assignments WHERE assignment_id=?)`,
     ).bind(auditId, input.actorPrincipalId, input.liveChatId, payload, assignedAt, assignmentId),
     database.prepare(
       `INSERT INTO support_outbox
@@ -124,7 +134,7 @@ export async function transferLiveChat(
        SELECT ?,'conversation',conversation_id,'live_chat.transferred',?,?,'pending',0,?,?
          FROM support_live_chat_requests
         WHERE live_chat_id=? AND status='accepted' AND assigned_agent_principal_id=? AND updated_at=?
-          AND EXISTS (SELECT 1 FROM support_live_chat_assignments WHERE assignment_id=?)`,
+          AND changes()=1 AND EXISTS (SELECT 1 FROM support_live_chat_assignments WHERE assignment_id=?)`,
     ).bind(eventId, eventKey, payload, assignedAt, assignedAt, input.liveChatId,
       input.targetAgentPrincipalId, assignedAt, assignmentId),
   ]);

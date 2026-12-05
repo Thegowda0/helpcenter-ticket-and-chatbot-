@@ -63,4 +63,22 @@ describe("live-chat transfer integrity", () => {
     const {d1,at} = await fixture();
     await expect(transferLiveChat(d1,{liveChatId:"chat-1",targetAgentPrincipalId:"agent-b",actorPrincipalId:"agent-c",canTransferAny:false},new Date(at))).rejects.toMatchObject({status:403,code:"live_chat_transfer_forbidden"});
   });
+
+  it("allows only one winner when two agents attempt to take over the same chat", async () => {
+    const {d1,at} = await fixture();
+    const results = await Promise.allSettled([
+      transferLiveChat(d1,{liveChatId:"chat-1",targetAgentPrincipalId:"agent-b",actorPrincipalId:"supervisor-1",canTransferAny:true},new Date(at)),
+      transferLiveChat(d1,{liveChatId:"chat-1",targetAgentPrincipalId:"agent-c",actorPrincipalId:"supervisor-1",canTransferAny:true},new Date(at)),
+    ]);
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter(result => result.status === "rejected")).toHaveLength(1);
+    const current = await database!.prepare("SELECT assigned_agent_principal_id AS agent FROM support_live_chat_requests WHERE live_chat_id='chat-1'").first<{agent:string}>();
+    expect(["agent-b","agent-c"]).toContain(current?.agent);
+    const activeHistory = await database!.prepare("SELECT COUNT(*) AS total FROM support_live_chat_assignments WHERE live_chat_id='chat-1' AND ended_at IS NULL").first<{total:number}>();
+    expect(Number(activeHistory?.total)).toBe(1);
+    const activeParticipants = await database!.prepare("SELECT COUNT(*) AS total FROM support_conversation_participants WHERE conversation_id='conversation-1' AND participant_role='agent' AND left_at IS NULL").first<{total:number}>();
+    expect(Number(activeParticipants?.total)).toBe(1);
+    const outbox = await database!.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE event_type='live_chat.transferred'").first<{total:number}>();
+    expect(Number(outbox?.total)).toBe(1);
+  });
 });
