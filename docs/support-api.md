@@ -134,3 +134,8 @@ The Worker scheduled handler drains due support_outbox events and publishes opaq
 ## Supervisor agent presence
 
 `GET /v1/admin/agents/presence` is restricted to supervisors and administrators. It returns up to 200 active staff principals with current manual/effective availability, configured daily schedule and timezone, last presence update, active live-chat count and open-ticket count. The response excludes email addresses and customer data. Effective availability is calculated using the server clock, schedule, cooldown and forced-logout state; this endpoint is read-only.
+
+
+## Agent account administration
+
+`GET /v1/admin/agents` and `PUT /v1/admin/agents/{principalId}` are administrator-only. Updates set one support staff role (agent, supervisor or admin) and account status (active or suspended), write an audit event and revoke existing sessions when suspending. The last active administrator and the current administrator's own account are protected from suspension. These endpoints manage already-provisioned staff identities; invitation/provisioning is a separate workflow.

@@ -12,6 +12,7 @@ import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle
 import { declineLiveChat } from "../support/live-chat-decline";
 import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
 import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/outbox-admin";
+import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -209,11 +210,24 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
   const adminAgentPresence = url.pathname === "/v1/admin/agents/presence";
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence) return null;
+  const adminAgentList = url.pathname === "/v1/admin/agents";
+  const adminAgentMatch = /^\/v1\/admin\/agents\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch) return null;
 
   const { database, context } = await auth(request, env);
 
 
+  if (adminAgentList && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    return jsonResponse({ data: { items: await listAdminAgents(database) } });
+  }
+  if (adminAgentMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ role?: "agent"|"supervisor"|"admin"; status?: "active"|"suspended" }>(request, 4096);
+    if (!body.role || !body.status) throw new HttpError(400,"agent_update_required","Role and account status are required.");
+    await updateAdminAgent(database,{targetPrincipalId:adminAgentMatch[1],actorPrincipalId:context.principalId,role:body.role,status:body.status});
+    return jsonResponse({ data: { updated: true } });
+  }
   if (adminAgentPresence && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     return jsonResponse({ data: { items: await listSupervisorAgentPresence(database) } });
