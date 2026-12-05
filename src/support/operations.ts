@@ -237,7 +237,7 @@ export async function listSupportMessages(
             sender_principal_id AS senderPrincipalId, sender_type AS senderType,
             message_kind AS messageKind, visibility, content, metadata_json AS metadataJson,
             created_at AS createdAt,
-            (SELECT json_group_array(json_object('attachmentId',a.attachment_id,'fileName',a.original_filename,'contentType',a.content_type,'byteSize',a.byte_size)) FROM support_attachments a WHERE a.message_id=support_messages.message_id AND a.status='attached') AS attachmentsJson
+            (SELECT json_group_array(json_object('attachmentId',a.attachment_id,'fileName',a.original_filename,'contentType',a.content_type,'byteSize',a.byte_size,'scanStatus',a.scan_status)) FROM support_attachments a WHERE a.message_id=support_messages.message_id AND a.status='attached') AS attachmentsJson
        FROM support_messages
       WHERE conversation_id = ? AND conversation_sequence > ?
         AND deleted_at IS NULL AND (? = 1 OR visibility = 'public')

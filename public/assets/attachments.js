@@ -13,15 +13,16 @@ async function upload(conversationId,files,attemptKey,statusId){
  for(let i=ids.length;i<files.length;i++){
   if(status)status.textContent="Uploading "+(i+1)+" of "+files.length+"…";
   const file=files[i];if(file.size<1||file.size>10*1024*1024)throw new Error("Each attachment must be between 1 byte and 10 MB.");
+  if(!["application/pdf","image/jpeg","image/png","image/gif","image/webp","text/plain"].includes(file.type))throw new Error("Only PDF, JPG, PNG, GIF, WebP and TXT files are supported.");
   const form=new FormData();form.append("file",file);
   const response=await fetch("/v1/conversations/"+encodeURIComponent(conversationId)+"/attachments",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
   const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||"Attachment upload failed");
   ids.push(body.data.attachmentId);cache.set(attemptKey,ids.slice());
  }
- if(status)status.textContent=files.length?"Uploaded "+files.length+" file(s).":"";
+ if(status)status.textContent=files.length?"Uploaded "+files.length+" file(s). Security review is pending before downloads are enabled.":"";
  return ids;
 }
-function render(items){return (items||[]).map(item=>'<button type="button" class="attachment-download" data-attachment-id="'+esc(item.attachmentId)+'" data-file-name="'+esc(item.fileName)+'">Download '+esc(item.fileName)+'</button>').join("");}
+function render(items){return (items||[]).map(item=>item.scanStatus==="clean"?'<button type="button" class="attachment-download" data-attachment-id="'+esc(item.attachmentId)+'" data-file-name="'+esc(item.fileName)+'">Download '+esc(item.fileName)+'</button>':'<span class="attachment-pending" role="status">'+esc(item.fileName)+' · Security review pending</span>').join("");}
 async function download(id,name){
  const response=await fetch("/v1/attachments/"+encodeURIComponent(id),{headers:{Authorization:"Bearer "+token}});
  if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.message||"Attachment download failed");}
