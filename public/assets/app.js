@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -125,8 +125,13 @@
     button.disabled=true;
     button.textContent="Submitting…";
     try{
-      const idempotencyKey=crypto.randomUUID?crypto.randomUUID():("ticket-"+Date.now()+"-"+Math.random().toString(36).slice(2)+"-"+Math.random().toString(36).slice(2));
-      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":idempotencyKey},body:JSON.stringify({subject,initialConcern,priority:"normal"})});
+      const fingerprint=JSON.stringify({subject,initialConcern,priority:"normal"});
+      if(!state.ticketCreateKey||state.ticketCreateFingerprint!==fingerprint){
+        state.ticketCreateKey=crypto.randomUUID?crypto.randomUUID():("ticket-"+Date.now()+"-"+Math.random().toString(36).slice(2)+"-"+Math.random().toString(36).slice(2));
+        state.ticketCreateFingerprint=fingerprint;
+      }
+      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":state.ticketCreateKey},body:fingerprint});
+      state.ticketCreateKey=null;state.ticketCreateFingerprint=null;
       $("createTicketForm").reset();
       await loadTickets();
       if(created?.ticketId) await openTicket(created.ticketId);
