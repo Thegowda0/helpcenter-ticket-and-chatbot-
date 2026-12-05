@@ -3,7 +3,7 @@
 let activationBootstrap=null;try{activationBootstrap=JSON.parse(sessionStorage.getItem("hc_agent_activation")||"null");sessionStorage.removeItem("hc_agent_activation");}catch{}
 const boot=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||activationBootstrap||{};
 const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
-const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false};
+const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[]};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -31,7 +31,7 @@ async function openChat(id){
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}
   state.selectedChat=id;state.selected=id;state.ticket=null;state.conversationId=c.conversationId;
   $("empty").hidden=true;$("detail").hidden=false;$("composer").hidden=false;
-  $("detailType").textContent="LIVE CUSTOMER CHAT";$("endChat").hidden=c.status!=="accepted";
+  $("detailType").textContent="LIVE CUSTOMER CHAT";$("endChat").hidden=c.status!=="accepted";$("transferChat").hidden=c.status!=="accepted";
   $("factsHeading").textContent="Live chat details";
   $("subject").textContent="Live chat · "+(c.customerName||"Customer");
   $("meta").textContent="Requested "+date(c.requestedAt)+" · Accepted "+date(c.acceptedAt);
@@ -46,6 +46,66 @@ async function openChat(id){
   $("composer").hidden=c.status!=="accepted";
   $("internal").checked=false;$("mode").textContent="Public reply";
 }
+async function openTransferDialog(){
+  if(!state.selectedChat)return;
+  const dialog=$("transferDialog"),select=$("transferAgent"),confirm=$("confirmTransfer");
+  dialog.hidden=false;select.disabled=true;confirm.disabled=true;
+  select.innerHTML='<option value="">Loading eligible agents…</option>';
+  $("transferCapacity").textContent="Only available agents with fewer than three active chats are listed.";
+  try{
+    const page=await api("/v1/agent/live-chat-transfer-targets");
+    state.transferTargets=page.items||[];
+    if(!state.transferTargets.length){
+      select.innerHTML='<option value="">No eligible agents available</option>';
+      $("transferCapacity").textContent="There are currently no available agents with spare live-chat capacity.";
+      return;
+    }
+    select.innerHTML='<option value="">Select an agent…</option>'+state.transferTargets.map(agent=>'<option value="'+esc(agent.principalId)+'">'+esc(agent.displayName)+' · '+esc(agent.activeLiveChats)+' / 3 active chats · '+esc(agent.capacityRemaining)+' slots</option>').join("");
+    select.disabled=false;
+  }catch(error){
+    select.innerHTML='<option value="">Could not load agents</option>';
+    $("transferCapacity").textContent=error.message;
+  }
+}
+function closeTransferDialog(){
+  $("transferDialog").hidden=true;
+  $("transferAgent").value="";
+  $("confirmTransfer").disabled=true;
+}
+async function confirmChatTransfer(){
+  if(!state.selectedChat)return;
+  const target=$("transferAgent").value;
+  if(!target)return;
+  const confirm=$("confirmTransfer");
+  confirm.disabled=true;confirm.textContent="Transferring…";
+  try{
+    await api("/v1/live-chats/"+encodeURIComponent(state.selectedChat)+"/transfer",{method:"POST",body:JSON.stringify({agentPrincipalId:target})});
+    closeTransferDialog();
+    state.selectedChat=null;state.conversationId=null;state.messages=[];
+    $("detail").hidden=true;$("empty").hidden=false;
+    $("empty").querySelector("h2").textContent="Chat transferred";
+    $("empty").querySelector("p").textContent="The conversation has been handed over to the selected agent.";
+    await loadChats();
+    toast("Live chat transferred successfully");
+  }catch(error){
+    toast(error.message);
+    await openTransferDialog();
+  }finally{
+    confirm.textContent="Confirm transfer";
+    confirm.disabled=!$("transferAgent").value;
+  }
+}
+$("transferChat").addEventListener("click",openTransferDialog);
+$("closeTransfer").addEventListener("click",closeTransferDialog);
+$("cancelTransfer").addEventListener("click",closeTransferDialog);
+$("transferDialog").addEventListener("click",event=>{if(event.target===$("transferDialog"))closeTransferDialog();});
+$("transferAgent").addEventListener("change",()=>{
+  const agent=state.transferTargets.find(item=>item.principalId===$("transferAgent").value);
+  $("confirmTransfer").disabled=!agent;
+  $("transferCapacity").textContent=agent?agent.activeLiveChats+" of 3 active chats · "+agent.capacityRemaining+" available slot(s).":"Only available agents with fewer than three active chats are listed.";
+});
+$("confirmTransfer").addEventListener("click",confirmChatTransfer);
+
 async function acceptChat(id){
   try{
     await api("/v1/live-chats/"+encodeURIComponent(id)+"/accept",{method:"POST",body:"{}"});
@@ -57,7 +117,7 @@ async function acceptChat(id){
 }
 
 function drawMessages(){const el=$("messages");el.innerHTML=state.messages.map(m=>'<article class="message '+(m.senderPrincipalId===boot.principalId?"mine":"")+' '+(m.visibility==="internal"?"internal":"")+'"><small>'+esc(m.visibility==="internal"?"Internal note":m.senderPrincipalId===boot.principalId?"You":m.senderType==="customer"?"Customer":"Support team")+'</small><div>'+esc(m.content)+'</div><time>'+esc(date(m.createdAt))+'</time></article>').join("")||'<p class="empty">No messages yet.</p>';el.scrollTop=el.scrollHeight;}
-async function open(id){$("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;draw();$("empty").hidden=true;$("detail").hidden=false;$("subject").textContent="Loading…";try{const t=await api("/v1/tickets/"+encodeURIComponent(id));state.ticket=t;state.conversationId=t.humanConversationId||null;$("detailType").textContent="SUPPORT TICKET";$("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;$("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);$("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("assignee").textContent=t.assignedAgentName||"Unassigned";$("firstDue").textContent=date(t.firstResponseDueAt);$("resolveDue").textContent=date(t.resolutionDueAt);$("concern").hidden=!t.initialConcern;$("concern").textContent=t.initialConcern||"";if(!t.humanConversationId){state.messages=[];$("messages").textContent="No human conversation is linked to this ticket.";$("composer").hidden=true;return;}const p=await api("/v1/conversations/"+encodeURIComponent(t.humanConversationId)+"/messages?after=0&limit=100");state.messages=p.messages||[];drawMessages();$("composer").hidden=(state.queue!=="assigned"&&!((boot.roles||[]).some(r=>r==="supervisor"||r==="admin")))||["closed","archived","converted"].includes(t.status);$("internal").checked=false;$("mode").textContent="Public reply";}catch(e){toast(e.message);}}
+async function open(id){$("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;draw();$("empty").hidden=true;$("detail").hidden=false;$("subject").textContent="Loading…";try{const t=await api("/v1/tickets/"+encodeURIComponent(id));state.ticket=t;state.conversationId=t.humanConversationId||null;$("detailType").textContent="SUPPORT TICKET";$("transferChat").hidden=true;$("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;$("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);$("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("assignee").textContent=t.assignedAgentName||"Unassigned";$("firstDue").textContent=date(t.firstResponseDueAt);$("resolveDue").textContent=date(t.resolutionDueAt);$("concern").hidden=!t.initialConcern;$("concern").textContent=t.initialConcern||"";if(!t.humanConversationId){state.messages=[];$("messages").textContent="No human conversation is linked to this ticket.";$("composer").hidden=true;return;}const p=await api("/v1/conversations/"+encodeURIComponent(t.humanConversationId)+"/messages?after=0&limit=100");state.messages=p.messages||[];drawMessages();$("composer").hidden=(state.queue!=="assigned"&&!((boot.roles||[]).some(r=>r==="supervisor"||r==="admin")))||["closed","archived","converted"].includes(t.status);$("internal").checked=false;$("mode").textContent="Public reply";}catch(e){toast(e.message);}}
 $("tickets").addEventListener("click",e=>{const a=e.target.closest("[data-chat-accept]");if(a){acceptChat(a.dataset.chatAccept);return;}const c=e.target.closest("[data-chat-open]");if(c){openChat(c.dataset.chatOpen);return;}const b=e.target.closest("[data-id]");if(b)open(b.dataset.id);});
 $("more").addEventListener("click",()=>load(true).catch(e=>toast(e.message)));
 $("refresh").addEventListener("click",()=>{const task=state.mode==="chats"?loadChats():load(false);task.then(()=>toast("Inbox refreshed")).catch(e=>toast(e.message));});

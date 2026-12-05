@@ -211,6 +211,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
+  const liveChatTransferTargets = url.pathname === "/v1/agent/live-chat-transfer-targets";
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
@@ -220,7 +221,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -343,6 +344,21 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     ).bind(queue === "waiting" ? "waiting" : "accepted", queue, context.principalId, elevated).all();
     if (!rows.success) throw new HttpError(503, "live_chat_queue_unavailable", "Live-chat queue could not be loaded.");
     return jsonResponse({ data: { items: rows.results } });
+  }
+
+  if (liveChatTransferTargets && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const agents = await listSupervisorAgentPresence(database);
+    const items = agents
+      .filter(agent => agent.principalId !== context.principalId && agent.effectiveAvailable && agent.activeLiveChats < 3)
+      .map(agent => ({
+        principalId: agent.principalId,
+        displayName: agent.displayName,
+        roles: agent.roles,
+        activeLiveChats: agent.activeLiveChats,
+        capacityRemaining: 3 - agent.activeLiveChats,
+      }));
+    return jsonResponse({ data: { items } });
   }
 
   if (liveChatActionMatch && request.method === "POST") {
