@@ -33,6 +33,7 @@ import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
 import { acceptStaffInvitation, createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
 import { getAiResponseJobSummary, retryAiResponseJobManually } from "../support/ai-response-jobs";
 import { listCustomerNotifications, markCustomerNotificationRead, markAllCustomerNotificationsRead } from "../support/customer-notifications";
+import { listStaffNotifications, markStaffNotificationRead, markAllStaffNotificationsRead } from "../support/staff-notifications";
 import { uploadSupportAttachment, readSupportAttachment } from "../support/attachments";
 import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
 
@@ -840,18 +841,33 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   if (customerNotifications && request.method === "GET") {
-    requireAnyRole(context as never, ["customer"]);
-    const data = await listCustomerNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30));
+    if (context.principalType === "customer") {
+      requireAnyRole(context as never, ["customer"]);
+      const data = await listCustomerNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30));
+      return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+    }
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await listStaffNotifications(database, context.principalId, Number(url.searchParams.get("limit") ?? 30));
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
   if (customerNotifications && request.method === "POST") {
-    requireAnyRole(context as never, ["customer"]);
-    const data = await markAllCustomerNotificationsRead(database, context.principalId);
+    if (context.principalType === "customer") {
+      requireAnyRole(context as never, ["customer"]);
+      const data = await markAllCustomerNotificationsRead(database, context.principalId);
+      return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+    }
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await markAllStaffNotificationsRead(database, context.principalId);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
   if (customerNotificationRead && request.method === "POST") {
-    requireAnyRole(context as never, ["customer"]);
-    const data = await markCustomerNotificationRead(database, context.principalId, customerNotificationRead[1]);
+    if (context.principalType === "customer") {
+      requireAnyRole(context as never, ["customer"]);
+      const data = await markCustomerNotificationRead(database, context.principalId, customerNotificationRead[1]);
+      return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+    }
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await markStaffNotificationRead(database, context.principalId, customerNotificationRead[1]);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
 
