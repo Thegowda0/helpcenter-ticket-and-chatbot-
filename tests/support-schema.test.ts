@@ -32,6 +32,7 @@ describe("support domain migration", () => {
       "0023_customer_notification_reads",
       "0024_web_push_subscriptions",
       "0025_web_push_delivery_leases",
+      "0026_notification_inbox_indexes",
     ]);
     expect(support).toBeDefined();
   });
@@ -43,6 +44,14 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("retention_days BETWEEN 30 AND 3650");
     expect(migrationSql).toContain("VALUES (1,365");
     expect(migrationSql).not.toMatch(/\\b(DROP TABLE|DELETE FROM)\\b/i);
+  });
+
+  it("adds notification inbox indexes without changing notification records", () => {
+    const migration = migrations.find((item) => item.id === "0026_notification_inbox_indexes");
+    const migrationSql = migration?.statements.join("\n") ?? "";
+    expect(migrationSql).toContain("idx_support_outbox_deliveries_principal_event");
+    expect(migrationSql).toContain("idx_support_outbox_notification_feed");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("adds an idempotent per-recipient outbox delivery ledger", () => {
