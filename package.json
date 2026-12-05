@@ -8,7 +8,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test && npm run test:gateway",
-    "test:gateway": "node --test services/clamav-gateway/server.test.mjs"
+    "test:gateway": "node --test services/clamav-gateway/test-server.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261202.1",
