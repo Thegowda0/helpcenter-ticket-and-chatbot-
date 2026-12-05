@@ -20,14 +20,14 @@ describe("support domain migration", () => {
 
   it("adds an idempotent per-recipient outbox delivery ledger", () => {
     const delivery = migrations.find((migration) => migration.id === "0007_outbox_recipient_delivery");
-    const deliverySql = delivery?.statements.join("\\n") ?? "";
+    const deliverySql = delivery?.statements.join("\n") ?? "";
     expect(delivery).toBeDefined();
     expect(deliverySql).toContain("PRIMARY KEY (event_id, principal_id)");
     expect(deliverySql).toContain("status IN ('pending', 'delivered', 'dead')");
     expect(deliverySql).toContain("available_at TEXT NOT NULL");
     expect(deliverySql).toContain("delivered_at TEXT");
     expect(deliverySql).toContain("last_error TEXT");
-    expect(deliverySql).not.toMatch(/\\b(DROP TABLE|DELETE FROM)\\b/i);
+    expect(deliverySql).not.toMatch(/\b(DROP TABLE|DELETE FROM)\b/i);
   });
 
   it("creates the complete first-pass support domain", () => {
