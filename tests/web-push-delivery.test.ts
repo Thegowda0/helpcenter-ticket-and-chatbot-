@@ -85,6 +85,16 @@ describe("encrypted Web Push delivery",()=>{
   sqlite.close();
  });
 
+ it("does not queue lifecycle push alerts for the principal who performed the action",async()=>{
+  const db=await createDatabase();
+  const at="2026-12-05T12:00:00.000Z",key="A".repeat(87),auth="B".repeat(22);
+  await db.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?),('agent','agent','active',?,?),('supervisor','agent','active',?,?)").bind(at,at,at,at,at,at).run();
+  await db.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('sub-c','customer','https://push.example.test/c',?,?,?,?),('sub-a','agent','https://push.example.test/a',?,?,?,?),('sub-s','supervisor','https://push.example.test/s',?,?,?,?)").bind(key,auth,at,at,key,auth,at,at,key,auth,at,at).run();
+  await db.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('closed-evt','ticket','ticket','ticket.closed','closed-1',?,'pending',0,?,?)").bind(JSON.stringify({closed_by_principal_id:"supervisor"}),at,at).run();
+  await enqueueWebPushDeliveries(db,"closed-evt",[{principal_id:"customer"},{principal_id:"agent"},{principal_id:"supervisor"}],at);
+  const queued=await db.prepare("SELECT principal_id FROM support_web_push_deliveries WHERE event_id='closed-evt' ORDER BY principal_id").all();
+  expect(queued.results.map(row=>row.principal_id)).toEqual(["agent","customer"]);
+ });
  it("queues live-chat-connected push only for the customer, not the accepting agent",async()=>{
   const { enqueueWebPushDeliveries } = await import("../src/support/web-push-delivery");
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);

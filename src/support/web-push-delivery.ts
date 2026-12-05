@@ -57,6 +57,15 @@ export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,reci
  AND principal_id <> COALESCE((SELECT sender_principal_id FROM support_messages WHERE message_id=(SELECT json_extract(payload_json,'$.message_id') FROM support_outbox WHERE event_id=?)), '')
  AND NOT (principal_id IN (SELECT principal_id FROM support_principals WHERE principal_type='customer') AND (SELECT event_type FROM support_outbox WHERE event_id=?)='ticket.created')
  AND principal_id <> COALESCE((SELECT json_extract(payload_json,'$.agent_principal_id') FROM support_outbox WHERE event_id=? AND event_type='live_chat.accepted'),'')
+ AND principal_id <> COALESCE((SELECT CASE event_type
+   WHEN 'live_chat.declined' THEN json_extract(payload_json,'$.declined_by_principal_id')
+   WHEN 'live_chat.transferred' THEN json_extract(payload_json,'$.transferred_by_principal_id')
+   WHEN 'live_chat.ended' THEN json_extract(payload_json,'$.ended_by_principal_id')
+   WHEN 'ticket.assigned' THEN json_extract(payload_json,'$.actor_principal_id')
+   WHEN 'ticket.closed' THEN json_extract(payload_json,'$.closed_by_principal_id')
+   WHEN 'ticket.reopened' THEN json_extract(payload_json,'$.reopened_by_principal_id')
+   WHEN 'ticket.archived' THEN json_extract(payload_json,'$.archived_by_principal_id')
+   ELSE NULL END FROM support_outbox WHERE event_id=?),'')
  AND NOT EXISTS (
    SELECT 1 FROM support_outbox o
    JOIN support_messages m ON m.message_id=json_extract(o.payload_json,'$.message_id')
@@ -64,7 +73,7 @@ export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,reci
      AND support_push_subscriptions.principal_id IN (SELECT customer_principal.principal_id FROM support_principals AS customer_principal WHERE customer_principal.principal_type='customer')
  )
  AND (SELECT event_type FROM support_outbox WHERE event_id=?) IN (${eventTypes.map(()=>'?').join(',')})`)
- .bind(eventId,now,Date.parse(now),...ids,eventId,eventId,eventId,eventId,eventId,...eventTypes).run();
+ .bind(eventId,now,Date.parse(now),...ids,eventId,eventId,eventId,eventId,eventId,eventId,...eventTypes).run();
  if(!result.success)throw Error("Could not enqueue Web Push deliveries");
 }
 export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){
