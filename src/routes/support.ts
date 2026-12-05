@@ -223,6 +223,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketAssignmentTargets = url.pathname === "/v1/agent/ticket-assignment-targets";
   const ticketAssignmentHistoryMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignments$/.exec(url.pathname);
   const liveChatTransferHistoryMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/transfers$/.exec(url.pathname);
+  const liveChatHandoffMatch = /^\/v1\/agent\/live-chats\/([A-Za-z0-9._:-]{1,128})\/handoff$/.exec(url.pathname);
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
@@ -234,7 +235,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -468,6 +469,23 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     ).bind(queue === "waiting" ? "waiting" : "accepted", queue, context.principalId, elevated).all();
     if (!rows.success) throw new HttpError(503, "live_chat_queue_unavailable", "Live-chat queue could not be loaded.");
     return jsonResponse({ data: { items: rows.results } });
+  }
+
+  if (liveChatHandoffMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent","supervisor","admin"]);
+    const liveChatId = liveChatHandoffMatch[1];
+    const chat = await database.prepare("SELECT conversation_id AS conversationId,origin_ai_conversation_id AS originAiConversationId,assigned_agent_principal_id AS assignedAgentPrincipalId,customer_principal_id AS customerPrincipalId FROM support_live_chat_requests WHERE live_chat_id=? LIMIT 1")
+      .bind(liveChatId).first<{conversationId:string;originAiConversationId:string|null;assignedAgentPrincipalId:string|null;customerPrincipalId:string}>();
+    if (!chat) throw new HttpError(404,"live_chat_not_found","The live chat was not found.");
+    const elevated = context.roles.some(role => ["supervisor","admin"].includes(role));
+    if (!elevated && chat.assignedAgentPrincipalId !== context.principalId) throw new HttpError(403,"live_chat_handoff_forbidden","Only the assigned agent or an elevated support user can view this handoff.");
+    if (!chat.originAiConversationId) return jsonResponse({data:{sourceConversationId:null,firstCustomerConcern:null,messages:[]}},{headers:{"Cache-Control":"no-store"}});
+    const source = await database.prepare("SELECT title,created_at AS createdAt,updated_at AS updatedAt FROM support_conversations WHERE conversation_id=? AND principal_id=? AND conversation_type='ai' LIMIT 1")
+      .bind(chat.originAiConversationId,chat.customerPrincipalId).first<{title:string;createdAt:string;updatedAt:string}>();
+    if (!source) throw new HttpError(404,"ai_handoff_source_not_found","The source AI conversation was not found.");
+    const page = await listSupportMessages(database,{conversationId:chat.originAiConversationId,afterSequence:0,limit:100,includeInternal:false});
+    const firstCustomerConcern = page.messages.find(message => message.senderType==="customer")?.content ?? null;
+    return jsonResponse({data:{sourceConversationId:chat.originAiConversationId,title:source.title,createdAt:source.createdAt,updatedAt:source.updatedAt,firstCustomerConcern,messages:page.messages,nextAfterSequence:page.nextAfterSequence}},{headers:{"Cache-Control":"no-store"}});
   }
 
   if (liveChatTransferHistoryMatch && request.method === "GET") {
