@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
-import { createSupportConversation } from "../src/support/conversations";
+import { getOrCreateActiveAiConversation } from "../src/support/conversations";
 import { createSupportTicket } from "../src/support/tickets";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -14,7 +14,7 @@ describe("AI conversation ticket handoff", () => {
     await applyMigrations(d1,migrations);
     const at = "2026-12-05T13:00:00.000Z";
     await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('customer-1','customer','active',?,?)").bind(at,at).run();
-    const ai = await createSupportConversation(d1,{principalId:"customer-1",conversationType:"ai",title:"Order help",createdAt:at});
+    const ai = await getOrCreateActiveAiConversation(d1,"customer-1");
     await database.prepare("INSERT INTO support_messages (message_id,conversation_id,conversation_sequence,sender_principal_id,sender_type,message_kind,visibility,content,client_message_id,created_at) VALUES ('ai-trigger-1',?,1,'customer-1','customer','message','public','Please help','customer-msg-1',?)").bind(ai.conversationId,at).run();
     const job = await database.prepare("SELECT job_id FROM support_ai_response_jobs WHERE conversation_id=?").bind(ai.conversationId).first<{job_id:string}>();
     expect(job?.job_id).toBeTruthy();
@@ -35,8 +35,8 @@ describe("AI conversation ticket handoff", () => {
     await applyMigrations(d1,migrations);
     const at = "2026-12-05T13:30:00.000Z";
     await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('customer-1','customer','active',?,?),('customer-2','customer','active',?,?)").bind(at,at,at,at).run();
-    const privateAi = await createSupportConversation(d1,{principalId:"customer-2",conversationType:"ai",title:"Private",createdAt:at});
-    const convertedAi = await createSupportConversation(d1,{principalId:"customer-1",conversationType:"ai",title:"Converted",createdAt:at});
+    const privateAi = await getOrCreateActiveAiConversation(d1,"customer-2");
+    const convertedAi = await getOrCreateActiveAiConversation(d1,"customer-1");
     await database.prepare("UPDATE support_conversations SET status='converted' WHERE conversation_id=?").bind(convertedAi.conversationId).run();
     const base = {customerPrincipalId:"customer-1",subject:"Help",initialConcern:"Concern",year:2026,createdAt:at};
     await expect(createSupportTicket(d1,{...base,idempotencyKey:"ticket-handoff-invalid-0001",originAiConversationId:privateAi.conversationId})).rejects.toMatchObject({status:409,code:"ai_handoff_unavailable"});
