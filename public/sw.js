@@ -10,6 +10,12 @@ self.addEventListener("push",event=>{
   try{await self.registration.showNotification(title,options);}catch(error){console.warn("HelpCenter push notification could not be displayed",error);}
  })());
 });
+self.addEventListener("pushsubscriptionchange",event=>{
+ event.waitUntil((async()=>{
+  const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
+  for(const client of windows)client.postMessage({type:"hc-push-subscription-changed"});
+ })());
+});
 self.addEventListener("notificationclick",event=>{
  event.notification.close();
  const target=new URL(event.notification.data?.url||"/",self.location.origin).href;
