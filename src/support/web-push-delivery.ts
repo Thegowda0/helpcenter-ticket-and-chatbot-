@@ -40,7 +40,7 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
  row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":row.event_type==="live_chat.requested"?"A customer is waiting for live support.":row.event_type==="live_chat.transferred"?"A live chat has been transferred to you.":"You have a new support update.";
  const liveChatId=row.live_chat_id||String((JSON.parse(row.payload_json||"{}") as Record<string,unknown>).live_chat_id||"");
  const url=row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId):(customer?"/":"/agent.html");
- const payload=await encrypt(row,JSON.stringify({title,body,tag:row.event_id,url,eventType:row.event_type}));
+ const payload=await encrypt(row,JSON.stringify({title,body,tag:row.event_id,url,eventType:row.event_type,recipientPrincipalId:row.principal_id}));
  const response=await fetcher(row.endpoint,{method:"POST",redirect:"manual",headers:{Authorization:await authorization(row.endpoint,env),"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"},body:payload});
  if(response.status===404||response.status===410)return false;
  if(response.status<200||response.status>=300)throw Error("Push service HTTP "+response.status);

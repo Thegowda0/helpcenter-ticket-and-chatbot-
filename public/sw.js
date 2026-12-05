@@ -4,7 +4,7 @@ self.addEventListener("push",event=>{
  event.waitUntil((async()=>{
   const windows=await self.clients.matchAll({type:"window",includeUncontrolled:true});
   const focused=windows.filter(client=>client.focused&&client.visibilityState==="visible");
-  if(focused.length){for(const client of focused)client.postMessage({type:"hc-push-active",payload});return;}
+  if(focused.length){const acknowledgements=await Promise.all(focused.map(client=>new Promise(resolve=>{const channel=new MessageChannel();let settled=false;const finish=value=>{if(settled)return;settled=true;resolve(value);};channel.port1.onmessage=message=>finish(message.data?.handled===true);client.postMessage({type:"hc-push-active",payload},[channel.port2]);setTimeout(()=>finish(false),250);})));if(acknowledgements.some(Boolean))return;}
   const title=typeof payload.title==="string"?payload.title:"HelpCenter";
   const options={body:typeof payload.body==="string"?payload.body:"You have a new support update.",tag:typeof payload.tag==="string"?payload.tag:"helpcenter-update",renotify:false,data:{url:typeof payload.url==="string"&&payload.url.startsWith("/")?payload.url:"/"}};
   await self.registration.showNotification(title,options);
