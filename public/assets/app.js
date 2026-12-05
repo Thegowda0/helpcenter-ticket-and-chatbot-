@@ -2,7 +2,7 @@
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
   const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiCreateTicketOrigin:null};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -40,6 +40,106 @@
       if(!ticket.humanConversationId){state.messages=[];$("messageList").innerHTML='<div class="empty-conversation"><h3>Conversation not available</h3><p>This request does not currently have an active support conversation.</p></div>';$("replyForm").hidden=true;return;}
       $("replyForm").hidden=["closed","archived","converted"].includes(ticket.status);await refreshMessages();
     }catch(error){toast(error.message);}
+  }
+
+  function renderAiMessages(shouldStickToBottom=false){
+    const list=$("aiMessages");
+    if(!state.aiMessages.length){list.innerHTML='<div class="chat-empty">Ask a question to get started.</div>';return;}
+    const oldHeight=list.scrollHeight,oldTop=list.scrollTop,nearBottom=oldHeight-oldTop-list.clientHeight<80;
+    list.innerHTML=state.aiMessages.map(m=>{
+      const mine=m.senderType==="customer"||m.senderPrincipalId===bootstrap.principalId;
+      const author=mine?"You":m.senderType==="assistant"?"AI assistant":"Support";
+      return '<article class="ai-message '+(mine?"mine":"")+'"><span class="message-author">'+esc(author)+'</span><div class="message-bubble">'+esc(m.content)+'</div><span class="message-time">'+esc(dateLabel(m.createdAt))+'</span></article>';
+    }).join("");
+    if(shouldStickToBottom||nearBottom)list.scrollTop=list.scrollHeight;else list.scrollTop=oldTop+(list.scrollHeight-oldHeight);
+  }
+  function renderAiHistory(){
+    const list=$("aiHistoryList");
+    if(!state.aiHistory.length){list.innerHTML='<p class="ai-history-empty">No previous AI chats yet.</p>';return;}
+    list.innerHTML=state.aiHistory.map(item=>'<button type="button" class="ai-history-item '+(state.aiConversation?.conversationId===item.conversationId?"selected":"")+'" data-ai-conversation="'+esc(item.conversationId)+'"><strong>'+esc(item.title||"AI conversation")+'</strong><span>'+esc(item.lastMessagePreview||"No messages yet")+'</span><small>'+esc(dateLabel(item.updatedAt))+'</small></button>').join("");
+  }
+  async function loadAiHistory(){
+    const page=await api("/v1/ai-conversations?limit=30");
+    state.aiHistory=page.items||[];renderAiHistory();
+  }
+  async function loadAiConversation(conversationId,stick=false){
+    const page=await api("/v1/ai-conversations/"+encodeURIComponent(conversationId)+"?after=0&limit=100");
+    state.aiConversation=page.conversation;state.aiMessages=page.messages||[];
+    state.aiAfterSequence=Number(page.nextAfterSequence||page.conversation?.lastCommittedSequence||0);
+    renderAiMessages(stick);renderAiHistory();renderAiState();
+  }
+  function renderAiState(){
+    const active=state.aiConversation?.status==="active";
+    $("aiSupportBadge").textContent=state.aiConversation?statusLabel(state.aiConversation.status):"AI assistant";
+    $("aiSupportStatus").textContent=!state.aiConversation?"Ask a question and the assistant will help you get started.":active?"Ask a question below. Your AI chat is saved and can be reopened later.":"This AI conversation is read-only. Start a new chat or open a previous conversation.";
+    $("aiMessageForm").hidden=!active;
+    $("aiNewConversation").hidden=active||!state.aiConversation;
+    $("aiCreateTicket").hidden=!active||!state.aiMessages.some(m=>m.senderType==="customer");
+  }
+  async function refreshAiConversation(){
+    if(state.aiRefreshing||!state.aiConversation||state.aiConversation.status!=="active")return;
+    state.aiRefreshing=true;
+    try{
+      const list=$("aiMessages"),wasNearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<80;
+      const page=await api("/v1/ai-conversations/"+encodeURIComponent(state.aiConversation.conversationId)+"?after="+state.aiAfterSequence+"&limit=100");
+      const known=new Set(state.aiMessages.map(m=>m.messageId));
+      const incoming=(page.messages||[]).filter(m=>!known.has(m.messageId));
+      if(incoming.length){state.aiMessages.push(...incoming);renderAiMessages(wasNearBottom);}
+      state.aiAfterSequence=Math.max(state.aiAfterSequence,Number(page.nextAfterSequence||0));
+      if(page.conversation){state.aiConversation=page.conversation;renderAiState();}
+      if(incoming.length)loadAiHistory().catch(()=>{});
+    }finally{state.aiRefreshing=false;}
+  }
+  async function startAiConversation(){
+    if(state.aiStarting)return;
+    state.aiStarting=true;$("aiNewConversation").disabled=true;
+    try{
+      const result=await api("/v1/ai-conversations/current",{method:"POST",body:"{}"});
+      await loadAiConversation(result.conversationId,true);await loadAiHistory();
+      $("aiMessageInput").focus();
+    }finally{state.aiStarting=false;$("aiNewConversation").disabled=false;}
+  }
+  $("aiHistoryList").addEventListener("click",event=>{
+    const button=event.target.closest("[data-ai-conversation]");
+    if(button)loadAiConversation(button.dataset.aiConversation,true).catch(error=>toast(error.message));
+  });
+  $("aiNewConversation").addEventListener("click",()=>startAiConversation().catch(error=>toast(error.message)));
+  let pendingAiMessageAttempt=null;
+  $("aiMessageForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(state.aiSending||state.aiConversation?.status!=="active")return;
+    const input=$("aiMessageInput"),content=input.value.trim();if(!content)return;
+    const conversationId=state.aiConversation.conversationId;
+    const same=pendingAiMessageAttempt&&pendingAiMessageAttempt.conversationId===conversationId&&pendingAiMessageAttempt.content===content;
+    if(!same)pendingAiMessageAttempt={conversationId,content,key:crypto.randomUUID()};
+    const attempt=pendingAiMessageAttempt;
+    state.aiSending=true;$("aiSendButton").disabled=true;
+    try{
+      await api("/v1/ai-conversations/"+encodeURIComponent(conversationId)+"/messages",{method:"POST",headers:{"Idempotency-Key":attempt.key},body:JSON.stringify({content})});
+      if(pendingAiMessageAttempt===attempt)pendingAiMessageAttempt=null;
+      if(state.aiConversation?.conversationId!==conversationId)return;
+      input.value="";await refreshAiConversation();await loadAiHistory();
+    }catch(error){toast(error.message);}
+    finally{state.aiSending=false;$("aiSendButton").disabled=false;}
+  });
+  $("aiCreateTicket").addEventListener("click",()=>{
+    const first=state.aiMessages.find(m=>m.senderType==="customer");
+    if(!first||!state.aiConversation)return;
+    state.aiCreateTicketOrigin=state.aiConversation.conversationId;
+    $("newTicketSubject").value=(state.aiConversation.title&&state.aiConversation.title!=="New conversation"?state.aiConversation.title:"Help needed from AI chat").slice(0,180);
+    $("newTicketConcern").value=first.content;
+    $("createTicketPanel").scrollIntoView({behavior:"smooth",block:"center"});
+    $("newTicketSubject").focus();
+    toast("Review the ticket details and submit when ready.");
+  });
+  async function initializeAiSupport(){
+    $("aiSupportPanel").hidden=false;
+    try{
+      const current=await api("/v1/ai-conversations/current",{method:"POST",body:"{}"});
+      await loadAiConversation(current.conversationId,true);
+      await loadAiHistory();
+      setInterval(()=>{if(!document.hidden&&state.aiConversation?.status==="active")refreshAiConversation().catch(()=>{});},3000);
+    }catch(error){$("aiSupportStatus").textContent="AI chat is temporarily unavailable. You can still use Live Support or create a ticket.";toast(error.message);}
   }
 
   function renderLiveChat(shouldStickToBottom=false){
@@ -142,13 +242,13 @@
     button.disabled=true;
     button.textContent="Submitting…";
     try{
-      const fingerprint=JSON.stringify({subject,initialConcern,priority:"normal"});
+      const originAiConversationId=state.aiCreateTicketOrigin;const fingerprint=JSON.stringify({subject,initialConcern,priority:"normal",originAiConversationId:originAiConversationId||null});
       if(!state.ticketCreateKey||state.ticketCreateFingerprint!==fingerprint){
         state.ticketCreateKey=crypto.randomUUID?crypto.randomUUID():("ticket-"+Date.now()+"-"+Math.random().toString(36).slice(2)+"-"+Math.random().toString(36).slice(2));
         state.ticketCreateFingerprint=fingerprint;
       }
-      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":state.ticketCreateKey},body:fingerprint});
-      state.ticketCreateKey=null;state.ticketCreateFingerprint=null;
+      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":state.ticketCreateKey},body:JSON.stringify({subject,initialConcern,priority:"normal",...(originAiConversationId?{originAiConversationId}:{})})});
+      state.ticketCreateKey=null;state.ticketCreateFingerprint=null;state.aiCreateTicketOrigin=null;
       $("createTicketForm").reset();
       await loadTickets();
       if(created?.ticketId) await openTicket(created.ticketId);
@@ -184,7 +284,8 @@
   window.addEventListener("pagehide", () => realtime?.close(), { once: true });
   $("authNotice").hidden=true;$("portal").hidden=false;
   $("liveChatPanel").hidden=false;
-  loadTickets().then(async()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});});}).catch(error=>{
+  initializeAiSupport();
+  loadTickets().then(async()=>{if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});}).catch(error=>{
     $("portal").hidden=true;$("authNotice").hidden=false;$("authNotice").querySelector("strong").textContent="Unable to load support history";$("authNotice").querySelector("p").textContent=error.message;
   });
 })();

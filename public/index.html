@@ -31,6 +31,25 @@
       <div><strong>Sign-in connection is being prepared</strong><p>Your support history will appear here after your store account is securely connected. No sample tickets or placeholder conversations are shown.</p></div>
     </section>
 
+    <section id="aiSupportPanel" class="ai-support-panel" hidden aria-label="AI support assistant">
+      <div class="ai-support-heading">
+        <div><p class="eyebrow">HELP CENTER ASSISTANT</p><h2>Ask us anything</h2><p id="aiSupportStatus" class="ai-support-status">Get help with common questions and your support requests.</p></div>
+        <div class="ai-support-tools"><span id="aiSupportBadge" class="status-pill">AI assistant</span><button id="aiNewConversation" class="ai-new-button" type="button" hidden>New chat</button></div>
+      </div>
+      <div class="ai-support-layout">
+        <aside class="ai-history-panel"><div class="ai-history-title">Previous AI chats</div><div id="aiHistoryList" class="ai-history-list"><p class="ai-history-empty">Your previous AI chats will appear here.</p></div></aside>
+        <div class="ai-chat-column">
+          <div id="aiMessages" class="ai-messages" aria-live="polite"><div class="chat-empty">Ask a question to get started.</div></div>
+          <form id="aiMessageForm" class="ai-message-form">
+            <label class="sr-only" for="aiMessageInput">Ask the AI assistant</label>
+            <textarea id="aiMessageInput" rows="2" maxlength="12000" placeholder="Type your question…" required></textarea>
+            <div class="ai-message-footer"><span>For a person to help, use Live Support or create a ticket below.</span><button id="aiSendButton" class="send-button" type="submit">Send message ↗</button></div>
+          </form>
+          <div class="ai-handoff-row"><span>Need a person to follow up?</span><button id="aiCreateTicket" type="button" class="ai-handoff-button" hidden>Create a ticket from this chat</button></div>
+        </div>
+      </div>
+    </section>
+
     <section id="liveChatPanel" class="live-chat-panel" hidden aria-label="Live chat with support">
       <div class="live-chat-heading"><div><p class="eyebrow">LIVE SUPPORT</p><h2>Chat with our team</h2><p id="liveChatStatus" class="live-chat-status">Connect with a support agent in real time.</p></div><span id="liveChatBadge" class="status-pill">Not started</span></div>
       <div id="liveChatMessages" class="live-chat-messages" aria-live="polite"><div class="chat-empty">Need help now? Start a live chat and we will connect you with an available agent.</div></div>
