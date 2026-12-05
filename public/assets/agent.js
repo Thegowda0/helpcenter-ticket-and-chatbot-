@@ -421,8 +421,10 @@ const realtime = window.HCRealtime?.connect({
     }
 
     const eventType = typeof event.eventType === "string" ? event.eventType : "";
-    if (eventType === "message.created" && data.senderPrincipalId !== boot.principalId) toast(data.senderType === "customer" ? "New customer message received" : "New support message received");
-    const data = event.data || {};
+    const data = event.data && typeof event.data === "object" ? event.data : {};
+    if (eventType === "message.created" && data.senderPrincipalId !== boot.principalId) {
+      toast(data.senderType === "customer" ? "New customer message received" : "New support message received");
+    }
     const isTicketInboxEvent = eventType === "ticket.created" || eventType === "ticket.assigned" || eventType === "ticket.closed" || eventType === "ticket.reopened" || eventType === "ticket.archived";
     const isLiveChatEvent = eventType.startsWith("live_chat.");
 
@@ -497,6 +499,13 @@ const realtime = window.HCRealtime?.connect({
     if (state.conversationId && data.conversationId === state.conversationId) {
       refreshSelectedMessages();
     }
+    if (eventType === "message.created") {
+      if (state.mode === "tickets") load(false).catch(() => {});
+      else loadChats().catch(() => {});
+    }
+  },
+  onStatus: (status) => {
+    if (status === "connected") refreshVisibleWorkspace();
   }
 });
 window.addEventListener("pagehide", () => realtime?.close(), { once: true });

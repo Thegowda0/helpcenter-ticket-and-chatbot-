@@ -147,3 +147,12 @@ The Worker scheduled handler drains due support_outbox events and publishes opaq
 - `DELETE /v1/admin/invitations/{invitationId}` revokes an unused invitation.
 - Invitations expire after 72 hours. Acceptance is `POST /v1/invitations/accept` with `token` and a short-lived signed WordPress assertion. The assertion email must match the invited email. Acceptance creates the principal, verified WordPress identity, role, audit event, assertion nonce record, and first support session in one D1 batch.
 - Email delivery is not configured. Administrators must share the activation link securely. The activation endpoint depends on the existing WordPress assertion bridge; no WordPress plugin or live-site integration is installed by this repository workflow.
+
+
+## Browser realtime delivery
+
+Both customer and agent portals load the shared Ably browser client and request a short-lived subscribe-only token from `POST /v1/realtime/token`. Each client subscribes only to its authenticated `support:principal:{principalId}` channel. Ably event envelopes are wake-up signals containing identifiers and sequence metadata, not message bodies. The browser then reads authoritative state through the authenticated conversation, ticket, notification, or live-chat APIs.
+
+The browser client deduplicates event IDs, reconnects through the Ably SDK, and triggers reconciliation when the connection returns. Customer and agent pages also reconcile when a hidden tab becomes visible; agent workspace reconciliation refreshes the active queue, selected transcript, and selected ticket state. Polling remains a recovery path if Ably is unavailable. Customer live-chat state currently retains its four-second visible-page polling fallback, while the agent workspace performs a 15-second visible-page reconciliation.
+
+Notification sound and desktop push are separate from transcript delivery. A realtime event may trigger an alert, but the message is rendered only after it is fetched from the authorized API. Browser audio requires a user gesture, and background/closed-tab push requires permission, a registered service worker, and configured VAPID delivery.
