@@ -48,8 +48,10 @@ export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,reci
  const ids=[...new Set(recipients.map(r=>r.principal_id))];if(!ids.length)return;
  const result=await db.prepare(`INSERT OR IGNORE INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at)
  SELECT ?,subscription_id,principal_id,'pending',0,? FROM support_push_subscriptions
- WHERE revoked_at IS NULL AND (expiration_time IS NULL OR expiration_time>?) AND principal_id IN (${ids.map(()=>"?").join(",")})`)
- .bind(eventId,now,Date.now(),...ids).run();
+ WHERE revoked_at IS NULL AND (expiration_time IS NULL OR expiration_time>?) AND principal_id IN (${ids.map(()=>"?").join(",")})
+ AND principal_id <> COALESCE((SELECT sender_principal_id FROM support_messages WHERE message_id=(SELECT json_extract(payload_json,'$.message_id') FROM support_outbox WHERE event_id=?)), '')
+ AND NOT (principal_type='customer' AND (SELECT event_type FROM support_outbox WHERE event_id=?)='ticket.created')`)
+ .bind(eventId,now,Date.now(),...ids,eventId,eventId).run();
  if(!result.success)throw Error("Could not enqueue Web Push deliveries");
 }
 export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){
