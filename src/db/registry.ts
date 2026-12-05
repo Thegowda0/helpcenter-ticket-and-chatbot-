@@ -391,4 +391,29 @@ export const migrations: readonly Migration[] = [
         ON support_staff_invitations (expires_at, accepted_at, revoked_at)`,
     ],
   },
+
+  {
+    id: "0009_live_chat_assignment_history",
+    statements: [
+      `CREATE TABLE support_live_chat_assignments (
+        assignment_id TEXT PRIMARY KEY NOT NULL,
+        live_chat_id TEXT NOT NULL REFERENCES support_live_chat_requests(live_chat_id) ON DELETE RESTRICT,
+        agent_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        assigned_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        assignment_type TEXT NOT NULL CHECK (assignment_type IN ('automatic', 'manual', 'transfer', 'restore')),
+        assigned_at TEXT NOT NULL,
+        ended_at TEXT
+      )`,
+      `CREATE UNIQUE INDEX idx_live_chat_assignment_active
+        ON support_live_chat_assignments (live_chat_id) WHERE ended_at IS NULL`,
+      `CREATE INDEX idx_live_chat_assignments_agent
+        ON support_live_chat_assignments (agent_principal_id, ended_at, assigned_at DESC)`,
+      `INSERT INTO support_live_chat_assignments
+        (assignment_id, live_chat_id, agent_principal_id, assigned_by_principal_id, assignment_type, assigned_at, ended_at)
+       SELECT 'legacy-' || live_chat_id, live_chat_id, assigned_agent_principal_id, NULL, 'restore',
+              COALESCE(accepted_at, requested_at), CASE WHEN status = 'ended' THEN ended_at ELSE NULL END
+         FROM support_live_chat_requests
+        WHERE assigned_agent_principal_id IS NOT NULL AND status IN ('accepted', 'ended')`,
+    ],
+  },
 ];

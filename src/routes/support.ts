@@ -13,6 +13,7 @@ import { acceptLiveChat } from "../support/live-chat-accept";
 import { createLiveChatRequest } from "../support/live-chat-create";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
+import { transferLiveChat } from "../support/live-chat-transfer";
 import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
 import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/outbox-admin";
 import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
@@ -210,7 +211,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
-  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);
+  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
   const adminAgentPresence = url.pathname === "/v1/admin/agents/presence";
@@ -356,6 +357,15 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       const presence = await readAgentPresence(database, context.principalId);
       if (!presence.effectiveAvailable) throw new HttpError(409, "agent_not_available", "Turn on availability and check your daily schedule before accepting a live chat.");
       return jsonResponse({ data: await acceptLiveChat(database, { liveChatId, agentPrincipalId: context.principalId }, new Date(now)) });
+    }
+    if (action === "transfer") {
+      const body = await readJson<{ agentPrincipalId?: string }>(request, 4096);
+      if (!body.agentPrincipalId) throw new HttpError(400, "transfer_target_required", "Choose an agent to receive this live chat.");
+      const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+      return jsonResponse({ data: await transferLiveChat(database, {
+        liveChatId, targetAgentPrincipalId: body.agentPrincipalId,
+        actorPrincipalId: context.principalId, canTransferAny: elevated,
+      }) });
     }
     if (action === "decline") {
       const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
