@@ -30,7 +30,7 @@ describe("SLA escalation policy and worker",()=>{
   expect((await processSupportTicketSlaEscalations(db,new Date(at))).escalationsCreated).toBe(0);
   await updateSupportSlaEscalationPolicy(db,{enabled:false,warningMinutes:30,notifyOnBreach:true,levels:[],actorPrincipalId:"admin-1",now:new Date(at)});
   expect((await processSupportTicketSlaEscalations(db,new Date(at))).disabled).toBe(true);
-  await updateSupportSlaEscalationPolicy(db,{enabled:true,warningMinutes:30,notifyOnBreach:true,actorPrincipalId:"admin-1",now:new Date(at)});
+  await updateSupportSlaEscalationPolicy(db,{enabled:true,warningMinutes:30,notifyOnBreach:true,levels:[],actorPrincipalId:"admin-1",now:new Date(at)});
   expect((await processSupportTicketSlaEscalations(db,new Date(at))).escalationsCreated).toBe(1);
   expect((await processSupportTicketSlaEscalations(db,new Date(at))).escalationsCreated).toBe(0);
   expect((await getSupportSlaEscalationPolicy(db)).version).toBe(4);
