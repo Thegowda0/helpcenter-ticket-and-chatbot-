@@ -111,7 +111,7 @@ async function resolveRecipients(
       for (const recipient of staff.results) if (!list.some((item) => item.principal_id===recipient.principal_id)) list.push(recipient);
     }
   }
-  if (row.event_type === "live_chat.requested" || row.event_type === "live_chat.declined" || row.event_type === "ticket.created" || row.event_type === "ticket.sla_escalated") {
+  if (row.event_type === "live_chat.requested" || row.event_type === "live_chat.declined" || row.event_type === "live_chat.expired" || row.event_type === "ticket.created" || row.event_type === "ticket.sla_escalated") {
     const staff = await database.prepare(
       `SELECT DISTINCT p.principal_id, p.principal_type
          FROM support_principals p
