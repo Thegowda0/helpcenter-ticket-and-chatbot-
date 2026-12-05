@@ -108,7 +108,10 @@ async function resolveRecipients(
   const transferPrincipals = row.event_type === "live_chat.transferred"
     ? [payload.previous_agent_principal_id, payload.agent_principal_id, payload.transferred_by_principal_id]
         .filter((value): value is string => typeof value === "string" && value.length > 0)
-    : [payload.agent_principal_id].filter((value): value is string => typeof value === "string" && value.length > 0);
+    : row.event_type === "ticket.assigned"
+      ? [payload.previous_agent_principal_id, payload.agent_principal_id]
+          .filter((value): value is string => typeof value === "string" && value.length > 0)
+      : [payload.agent_principal_id].filter((value): value is string => typeof value === "string" && value.length > 0);
   const uniqueTransferPrincipals = [...new Set(transferPrincipals)];
   if (uniqueTransferPrincipals.length) {
     const placeholders = uniqueTransferPrincipals.map(() => "?").join(", ");
@@ -231,6 +234,9 @@ export async function flushSupportOutbox(
       }
       if (row.event_type === "ticket.assigned" && typeof payload.agent_principal_id === "string") {
         data.assignedAgentPrincipalId = payload.agent_principal_id;
+      }
+      if (row.event_type === "ticket.assigned" && typeof payload.previous_agent_principal_id === "string") {
+        data.previousAgentPrincipalId = payload.previous_agent_principal_id;
       }
       if (row.event_type === "live_chat.transferred") {
         if (typeof payload.previous_agent_principal_id === "string") data.previousAgentPrincipalId = payload.previous_agent_principal_id;

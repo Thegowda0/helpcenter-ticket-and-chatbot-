@@ -295,10 +295,14 @@ const realtime = window.HCRealtime?.connect({
     if (event.eventType === "ticket.created") {
       toast("A new support ticket has arrived");
       if (state.mode === "tickets") load(false).catch(() => {});
-    } else if (event.eventType === "ticket.assigned" &&
-               event.data?.assignedAgentPrincipalId === boot.principalId) {
-      toast("A support ticket has been assigned to you");
-      if (state.mode === "tickets") load(false).catch(() => {});
+    } else if (event.eventType === "ticket.assigned") {
+      if (event.data?.assignedAgentPrincipalId === boot.principalId) {
+        toast("A support ticket has been assigned to you");
+        if (state.mode === "tickets") load(false).catch(() => {});
+      } else if (event.data?.previousAgentPrincipalId === boot.principalId) {
+        toast("A support ticket has been reassigned");
+        if (state.mode === "tickets") load(false).catch(() => {});
+      }
     }
     if (event.eventType === "live_chat.transferred") {
       // Refresh the chat queue even while the agent is viewing tickets. The

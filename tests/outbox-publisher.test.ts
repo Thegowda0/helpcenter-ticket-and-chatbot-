@@ -8,17 +8,19 @@ interface Delivery {
   available_at: string;
 }
 
-function makeDatabase(now: Date, transfer = false, ticketCreated = false) {
+function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticketAssigned = false) {
   const outbox = {
     event_id: "event-1",
-    aggregate_type: ticketCreated ? "ticket" as const : "conversation" as const,
-    aggregate_id: "conversation-1",
-    event_type: ticketCreated ? "ticket.created" : transfer ? "live_chat.transferred" : "message.created",
+    aggregate_type: ticketCreated || ticketAssigned ? "ticket" as const : "conversation" as const,
+    aggregate_id: ticketCreated || ticketAssigned ? "ticket-1" : "conversation-1",
+    event_type: ticketCreated ? "ticket.created" : ticketAssigned ? "ticket.assigned" : transfer ? "live_chat.transferred" : "message.created",
     payload_json: JSON.stringify(ticketCreated
       ? { ticket_id: "ticket-1", human_conversation_id: "conversation-1" }
-      : transfer
-        ? { conversation_id: "conversation-1", live_chat_id: "chat-1", previous_agent_principal_id: "agent-a", agent_principal_id: "agent-b", transferred_by_principal_id: "supervisor-1" }
-        : { message_id: "message-1", conversation_id: "conversation-1" }),
+      : ticketAssigned
+        ? { ticket_id: "ticket-1", previous_agent_principal_id: "agent-a", agent_principal_id: "agent-b" }
+        : transfer
+          ? { conversation_id: "conversation-1", live_chat_id: "chat-1", previous_agent_principal_id: "agent-a", agent_principal_id: "agent-b", transferred_by_principal_id: "supervisor-1" }
+          : { message_id: "message-1", conversation_id: "conversation-1" }),
     created_at: now.toISOString(),
     attempts: 0,
     status: "pending" as "pending" | "processing" | "delivered" | "dead",
@@ -198,6 +200,22 @@ describe("recipient-scoped realtime outbox delivery", () => {
     expect(result).toMatchObject({ claimed: 1, delivered: 1, retried: 0, dead: 0 });
     expect(deliveries.map(row => row.principal_id).sort()).toEqual([
       "agent-a", "agent-b", "principal-a", "principal-b", "supervisor-1",
+    ]);
+    expect(deliveries.every(row => row.status === "delivered")).toBe(true);
+    expect(outbox.status).toBe("delivered");
+  });
+
+  it("notifies both the former and receiving agents after ticket reassignment", async () => {
+    const now = new Date("2026-12-05T10:00:00.000Z");
+    const { database, deliveries, outbox } = makeDatabase(now, false, false, true);
+    const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
+    const result = await flushSupportOutbox(
+      { DB: database, ABLY_API_KEY: "app:secret" },
+      { now, fetcher },
+    );
+    expect(result).toMatchObject({ claimed: 1, delivered: 1, retried: 0, dead: 0 });
+    expect(deliveries.map(row => row.principal_id).sort()).toEqual([
+      "agent-a", "agent-b", "principal-a", "principal-b",
     ]);
     expect(deliveries.every(row => row.status === "delivered")).toBe(true);
     expect(outbox.status).toBe("delivered");

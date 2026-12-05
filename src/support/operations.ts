@@ -68,6 +68,7 @@ export async function assignSupportTicket(
   const payload = JSON.stringify({
     ticket_id: input.ticketId,
     agent_principal_id: input.agentPrincipalId,
+    previous_agent_principal_id: ticket.assignedAgentPrincipalId,
     assignment_id: assignmentId,
     assignment_type: input.assignmentType,
   });
