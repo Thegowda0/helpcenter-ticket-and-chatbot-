@@ -274,7 +274,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
-  const webPushRetryMatch = /^\\/v1\\/admin\\/web-push-deliveries\\/([A-Za-z0-9._:-]{1,128})\\/([A-Za-z0-9._:-]{1,128})\\/retry$/.exec(url.pathname);
+  const webPushRetryMatch = /^\/v1\/admin\/web-push-deliveries\/([A-Za-z0-9._:-]{1,128})\/([A-Za-z0-9._:-]{1,128})\/retry$/.exec(url.pathname);
   const aiJobRetryMatch = /^\/v1\/admin\/ai-response-jobs\/([A-Za-z0-9._:-]{1,128})\/retry$/.exec(url.pathname);
   const aiJobMetrics = url.pathname === "/v1/admin/ai-response-jobs";
   const adminAgentPresence = url.pathname === "/v1/admin/agents/presence";
