@@ -17,6 +17,7 @@ describe("support domain migration", () => {
       "0008_staff_invitations",
       "0009_live_chat_assignment_history",
       "0010_active_ai_conversation",
+      "0011_ai_response_jobs",
     ]);
     expect(support).toBeDefined();
   });
