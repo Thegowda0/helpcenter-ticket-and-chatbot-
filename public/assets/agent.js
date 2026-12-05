@@ -179,11 +179,20 @@ const realtime = window.HCRealtime?.connect({
     if (event.eventType === "live_chat.transferred") {
       // Refresh the chat queue even while the agent is viewing tickets. The
       // recipient can switch to Live chats without a manual page refresh.
-      loadChats().catch(() => {});
       if (event.data?.assignedAgentPrincipalId === boot.principalId) {
+        // A transferred chat belongs in the active queue, even if this agent
+        // currently has the waiting queue selected.
+        state.chatQueue = "active";
+        document.querySelectorAll("[data-chat-queue]").forEach(button => {
+          button.classList.toggle("active", button.dataset.chatQueue === "active");
+        });
+        loadChats().catch(() => {});
         toast("A live chat has been transferred to you");
       } else if (event.data?.previousAgentPrincipalId === boot.principalId) {
+        loadChats().catch(() => {});
         toast("A live chat was transferred to another agent");
+      } else {
+        loadChats().catch(() => {});
       }
     } else if (state.mode === "chats") {
       loadChats().catch(() => {});
