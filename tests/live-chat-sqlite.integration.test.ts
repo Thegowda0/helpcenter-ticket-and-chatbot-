@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { declineLiveChat } from "../src/support/live-chat-decline";
+import { acceptLiveChat } from "../src/support/live-chat-accept";
 import { routeWaitingLiveChat } from "../src/support/live-chat-routing";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -89,5 +90,45 @@ describe("live-chat decline and rerouting against SQLite", () => {
       { principalId: "agent-a", leftAt: at },
       { principalId: "agent-b", leftAt: null },
     ]);
+
+    // Verify the manual accept path against the same migrated SQLite schema.
+    // Agent A is now free; Agent B is at the three-chat limit.
+    await database.prepare(
+      "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conversation-accept','customer-1','human','active','Accept test',?,?)",
+    ).bind(at, at).run();
+    await database.prepare(
+      "INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,updated_at) VALUES ('chat-accept','conversation-accept','customer-1','waiting',NULL,?,NULL,?)",
+    ).bind(at, at).run();
+
+    const accepted = await acceptLiveChat(d1, {
+      liveChatId: "chat-accept",
+      agentPrincipalId: "agent-a",
+    }, now);
+    expect(accepted).toMatchObject({
+      liveChatId: "chat-accept",
+      conversationId: "conversation-accept",
+      status: "accepted",
+      acceptedAt: at,
+    });
+
+    const acceptedParticipants = await database.prepare(
+      "SELECT principal_id AS principalId,left_at AS leftAt FROM support_conversation_participants WHERE conversation_id='conversation-accept'",
+    ).all<{ principalId: string; leftAt: string | null }>();
+    expect(acceptedParticipants.results).toEqual([
+      { principalId: "agent-a", leftAt: null },
+    ]);
+
+    await expect(acceptLiveChat(d1, {
+      liveChatId: "chat-accept",
+      agentPrincipalId: "agent-b",
+    }, now)).rejects.toMatchObject({
+      status: 409,
+      code: "agent_live_chat_capacity_reached",
+    });
+
+    const acceptedOutbox = await database.prepare(
+      "SELECT COUNT(*) AS total FROM support_outbox WHERE event_key='live_chat.accepted:chat-accept'",
+    ).first<{ total: number }>();
+    expect(Number(acceptedOutbox?.total)).toBe(1);
   });
 });
