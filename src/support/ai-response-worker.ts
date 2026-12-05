@@ -3,6 +3,7 @@ import type { Env } from "../env";
 import { appendSupportMessage } from "./messages";
 import {
   AiProviderError,
+  type AiPromptMessage,
   type AiResponseGenerator,
   createOpenAiCompatibleGenerator,
   isAiProviderConfigured,
