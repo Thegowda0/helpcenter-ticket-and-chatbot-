@@ -8,13 +8,13 @@ interface Delivery {
   available_at: string;
 }
 
-function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticketAssigned = false, declined = false, expired = false) {
+function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticketAssigned = false, declined = false, expired = false, lifecycle?: { type: string; payload: Record<string, unknown>; aggregateType?: "ticket" | "conversation" }) {
   const outbox = {
     event_id: "event-1",
-    aggregate_type: ticketCreated || ticketAssigned ? "ticket" as const : "conversation" as const,
+    aggregate_type: lifecycle?.aggregateType ?? (ticketCreated || ticketAssigned ? "ticket" as const : "conversation" as const),
     aggregate_id: ticketCreated || ticketAssigned ? "ticket-1" : "conversation-1",
-    event_type: ticketCreated ? "ticket.created" : ticketAssigned ? "ticket.assigned" : transfer ? "live_chat.transferred" : declined ? "live_chat.declined" : expired ? "live_chat.expired" : "message.created",
-    payload_json: JSON.stringify(ticketCreated
+    event_type: lifecycle?.type ?? (ticketCreated ? "ticket.created" : ticketAssigned ? "ticket.assigned" : transfer ? "live_chat.transferred" : declined ? "live_chat.declined" : expired ? "live_chat.expired" : "message.created"),
+    payload_json: JSON.stringify(lifecycle?.payload ?? (ticketCreated
       ? { ticket_id: "ticket-1", human_conversation_id: "conversation-1" }
       : ticketAssigned
         ? { ticket_id: "ticket-1", previous_agent_principal_id: "agent-a", agent_principal_id: "agent-b" }
@@ -24,7 +24,7 @@ function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticket
             ? { conversation_id: "conversation-1", live_chat_id: "chat-1", declined_by_principal_id: "agent-a" }
             : expired
               ? { conversation_id: "conversation-1", live_chat_id: "chat-1", reason: "queue_timeout" }
-              : { message_id: "message-1", conversation_id: "conversation-1" }),
+              : { message_id: "message-1", conversation_id: "conversation-1" })),
     created_at: now.toISOString(),
     attempts: 0,
     status: "pending" as "pending" | "processing" | "delivered" | "dead",
@@ -228,6 +228,31 @@ describe("recipient-scoped realtime outbox delivery", () => {
   it("notifies the staff inbox when a waiting live chat expires", async () => {
     const now = new Date("2026-12-05T10:00:00.000Z");
     const { database, deliveries, outbox } = makeDatabase(now, false, false, false, false, true);
+    const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
+    const result = await flushSupportOutbox(
+      { DB: database, ABLY_API_KEY: "app:secret" },
+      { now, fetcher },
+    );
+    expect(result).toMatchObject({ claimed: 1, delivered: 1, retried: 0, dead: 0 });
+    expect(deliveries.map(row => row.principal_id).sort()).toEqual([
+      "agent-a", "agent-b", "principal-a", "principal-b", "supervisor-1",
+    ]);
+    expect(deliveries.every(row => row.status === "delivered")).toBe(true);
+    expect(outbox.status).toBe("delivered");
+  });
+
+  it.each([
+    ["ticket.closed", "ticket", { ticket_id: "ticket-1", conversation_id: "conversation-1", assigned_agent_principal_id: "agent-a", closed_by_principal_id: "supervisor-1" }],
+    ["ticket.reopened", "ticket", { ticket_id: "ticket-1", conversation_id: "conversation-1", assigned_agent_principal_id: "agent-a", reopened_by_principal_id: "supervisor-1" }],
+    ["ticket.archived", "ticket", { ticket_id: "ticket-1", conversation_id: "conversation-1", assigned_agent_principal_id: "agent-a", archived_by_principal_id: "supervisor-1" }],
+    ["live_chat.ended", "conversation", { conversation_id: "conversation-1", assigned_agent_principal_id: "agent-a", ended_by_principal_id: "supervisor-1" }],
+  ] as const)("notifies the customer and relevant staff for %s", async (eventType, aggregateType, payload) => {
+    const now = new Date("2026-12-05T10:00:00.000Z");
+    const { database, deliveries, outbox } = makeDatabase(now, false, false, false, false, false, {
+      type: eventType,
+      aggregateType,
+      payload,
+    });
     const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
     const result = await flushSupportOutbox(
       { DB: database, ABLY_API_KEY: "app:secret" },
