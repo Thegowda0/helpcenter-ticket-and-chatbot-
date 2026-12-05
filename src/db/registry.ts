@@ -430,4 +430,38 @@ export const migrations: readonly Migration[] = [
         WHERE conversation_type = 'ai' AND status = 'active' AND principal_id IS NOT NULL`,
     ],
   },
+  {
+    id: "0011_ai_response_jobs",
+    statements: [
+      `CREATE TABLE support_ai_response_jobs (
+        job_id TEXT PRIMARY KEY NOT NULL,
+        conversation_id TEXT NOT NULL REFERENCES support_conversations(conversation_id) ON DELETE RESTRICT,
+        trigger_message_id TEXT NOT NULL UNIQUE REFERENCES support_messages(message_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'completed', 'failed', 'blocked')),
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        available_at TEXT NOT NULL,
+        lease_token TEXT,
+        lease_expires_at TEXT,
+        response_message_id TEXT UNIQUE REFERENCES support_messages(message_id) ON DELETE RESTRICT,
+        last_error_code TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT,
+        CHECK ((status = 'processing' AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)
+          OR (status <> 'processing' AND lease_token IS NULL AND lease_expires_at IS NULL))
+      )`,
+      `CREATE INDEX idx_ai_response_jobs_due ON support_ai_response_jobs (status, available_at, created_at)`,
+      `CREATE INDEX idx_ai_response_jobs_lease ON support_ai_response_jobs (status, lease_expires_at)`,
+      `CREATE TRIGGER trg_support_ai_response_job_enqueue AFTER INSERT ON support_messages
+        WHEN NEW.sender_type = 'customer' AND NEW.visibility = 'public' AND NEW.message_kind = 'message'
+          AND EXISTS (SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id = NEW.conversation_id AND c.conversation_type = 'ai')
+        BEGIN
+          INSERT OR IGNORE INTO support_ai_response_jobs
+            (job_id, conversation_id, trigger_message_id, status, attempts, available_at, created_at, updated_at)
+          VALUES (lower(hex(randomblob(16))), NEW.conversation_id, NEW.message_id,
+            'pending', 0, NEW.created_at, NEW.created_at, NEW.created_at);
+        END`,
+    ],
+  },
 ];
