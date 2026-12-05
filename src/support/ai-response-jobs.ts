@@ -107,3 +107,52 @@ export async function blockAiResponseJob(
   `).bind(now, jobId, leaseToken).run();
   return (result.meta.changes ?? 0) === 1;
 }
+
+
+export async function getAiResponseJobSummary(database: D1Database) {
+  const [counts, recent] = await Promise.all([
+    database.prepare(`SELECT
+      SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) AS processing,
+      SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+      SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
+      SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END) AS blocked,
+      COUNT(*) AS total FROM support_ai_response_jobs`).first<Record<string, number>>(),
+    database.prepare(`SELECT job_id AS jobId, conversation_id AS conversationId,
+      status, attempts, available_at AS availableAt, last_error_code AS lastErrorCode,
+      created_at AS createdAt, updated_at AS updatedAt
+      FROM support_ai_response_jobs
+      WHERE status IN ('failed', 'blocked', 'processing')
+      ORDER BY updated_at DESC LIMIT 50`).all(),
+  ]);
+  if (!counts || !recent.success) throw new HttpError(503, "ai_job_metrics_unavailable", "AI response job metrics could not be loaded.");
+  return { counts, attentionRequired: recent.results };
+}
+
+export async function retryAiResponseJobManually(
+  database: D1Database,
+  input: { jobId: string; actorPrincipalId: string; now?: string },
+): Promise<{ jobId: string; status: "pending"; retriedAt: string }> {
+  const now = input.now ?? new Date().toISOString();
+  const auditId = crypto.randomUUID();
+  const results = await database.batch([
+    database.prepare(`UPDATE support_ai_response_jobs
+      SET status = 'pending', attempts = 0, available_at = ?,
+          lease_token = NULL, lease_expires_at = NULL,
+          last_error_code = NULL, completed_at = NULL, updated_at = ?
+      WHERE job_id = ? AND status IN ('failed', 'blocked')`).bind(now, now, input.jobId),
+    database.prepare(`INSERT INTO support_audit_events
+      (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, created_at)
+      SELECT ?, ?, 'ai_response_job', ?, 'ai_response_job.manually_retried', ?, ?
+      WHERE EXISTS (SELECT 1 FROM support_ai_response_jobs WHERE job_id = ? AND status = 'pending')`)
+      .bind(auditId, input.actorPrincipalId, input.jobId, JSON.stringify({ retriedAt: now }), now, input.jobId),
+  ]);
+  if (results.some((result) => !result.success)) throw new HttpError(503, "ai_job_retry_failed", "The AI response job could not be retried.");
+  if ((results[0].meta.changes ?? 0) !== 1) {
+    const row = await database.prepare("SELECT status FROM support_ai_response_jobs WHERE job_id = ? LIMIT 1")
+      .bind(input.jobId).first<{ status: string }>();
+    if (!row) throw new HttpError(404, "ai_job_not_found", "The AI response job was not found.");
+    throw new HttpError(409, "ai_job_not_retryable", "Only failed or blocked AI response jobs can be retried.");
+  }
+  return { jobId: input.jobId, status: "pending", retriedAt: now };
+}

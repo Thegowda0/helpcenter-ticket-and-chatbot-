@@ -20,6 +20,7 @@ import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
 import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/outbox-admin";
 import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
 import { acceptStaffInvitation, createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
+import { getAiResponseJobSummary, retryAiResponseJobManually } from "../support/ai-response-jobs";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -224,13 +225,15 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
   const outboxMetrics = url.pathname === "/v1/admin/outbox";
+  const aiJobRetryMatch = /^\/v1\/admin\/ai-response-jobs\/([A-Za-z0-9._:-]{1,128})\/retry$/.exec(url.pathname);
+  const aiJobMetrics = url.pathname === "/v1/admin/ai-response-jobs";
   const adminAgentPresence = url.pathname === "/v1/admin/agents/presence";
   const adminAgentList = url.pathname === "/v1/admin/agents";
   const adminAgentMatch = /^\/v1\/admin\/agents\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -288,6 +291,17 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (outboxMetrics && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     return jsonResponse({ data: await getOutboxOperationsSummary(database) });
+  }
+
+  if (aiJobMetrics && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: await getAiResponseJobSummary(database) }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (aiJobRetryMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: await retryAiResponseJobManually(database, {
+      jobId: aiJobRetryMatch[1], actorPrincipalId: context.principalId,
+    }) });
   }
 
   if (outboxReplayMatch && request.method === "POST") {

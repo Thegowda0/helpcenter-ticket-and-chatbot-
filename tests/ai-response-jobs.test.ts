@@ -61,4 +61,25 @@ describe("AI response job leases and retry lifecycle", () => {
     const blocked = await database!.prepare("SELECT status, last_error_code FROM support_ai_response_jobs WHERE job_id=?").bind(jobId).first<{status:string;last_error_code:string}>();
     expect(blocked).toEqual({ status: "blocked", last_error_code: "provider_not_configured" });
   });
+
+  it("reports operational states without exposing message content and audits manual retries", async () => {
+    const { db, at, jobId } = await setup();
+    const claim = await claimAiResponseJob(db, { now: at, maxAttempts: 1 });
+    await retryAiResponseJob(db, jobId, claim!.leaseToken, "provider_unavailable", { now: at, maxAttempts: 1 });
+    const { getAiResponseJobSummary, retryAiResponseJobManually } = await import("../src/support/ai-response-jobs");
+    const summary = await getAiResponseJobSummary(db);
+    expect(summary.counts.failed).toBe(1);
+    expect(summary.attentionRequired[0]).toMatchObject({ jobId, status: "failed", lastErrorCode: "provider_unavailable" });
+    expect(JSON.stringify(summary)).not.toContain("Where is my order?");
+    await expect(retryAiResponseJobManually(db, { jobId: "missing-job", actorPrincipalId: "customer-1", now: at }))
+      .rejects.toMatchObject({ status: 404, code: "ai_job_not_found" });
+    await expect(retryAiResponseJobManually(db, { jobId, actorPrincipalId: "customer-1", now: at }))
+      .resolves.toEqual({ jobId, status: "pending", retriedAt: at });
+    const audit = await database!.prepare("SELECT action, target_id FROM support_audit_events WHERE target_type='ai_response_job'")
+      .first<{action:string;target_id:string}>();
+    expect(audit).toEqual({ action: "ai_response_job.manually_retried", target_id: jobId });
+    await expect(retryAiResponseJobManually(db, { jobId, actorPrincipalId: "customer-1", now: at }))
+      .rejects.toMatchObject({ status: 409, code: "ai_job_not_retryable" });
+  });
+
 });
