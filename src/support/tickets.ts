@@ -1,5 +1,6 @@
 import { HttpError } from "../http/errors";
 import { routeWaitingSupportTicket } from "./ticket-routing";
+import { readTicketSlaDeadlineSnapshot } from "./ticket-sla-policy";
 
 export interface CreateSupportTicketInput {
   customerPrincipalId?: string | null;
@@ -63,6 +64,7 @@ export async function createSupportTicket(
   const auditEventId = crypto.randomUUID();
   const outboxEventId = crypto.randomUUID();
   const createdAt = input.createdAt ?? new Date().toISOString();
+  const slaSnapshot = await readTicketSlaDeadlineSnapshot(database, priority, createdAt);
 
   // Resolve an unexpired idempotent retry before validating the source AI
   // conversation: the first successful handoff has already marked it converted.
@@ -105,14 +107,15 @@ export async function createSupportTicket(
         `INSERT INTO support_tickets (
           ticket_id, ticket_number, customer_principal_id, guest_key_hash,
           origin_ai_conversation_id, subject, initial_concern, status, priority,
+          first_response_due_at, resolution_due_at, sla_policy_version,
           last_activity_at, last_committed_sequence, unread_customer_count,
           unread_agent_count, created_at, updated_at
         ) SELECT ?, 'HC-' || CAST(? AS INTEGER) || '-' || printf('%06d', last_sequence),
-               ?, ?, ?, ?, ?, 'queued', ?, ?, 0, 0, 0, ?, ?
+               ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, 0, 0, 0, ?, ?
           FROM support_ticket_counters WHERE ticket_year = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND resource_id=?)`,
       ).bind(
         ticketId, year, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
-        input.originAiConversationId ?? null, subject, initialConcern, priority, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
+        input.originAiConversationId ?? null, subject, initialConcern, priority, slaSnapshot.firstResponseDueAt, slaSnapshot.resolutionDueAt, slaSnapshot.slaPolicyVersion, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
       ),
       database.prepare(
         `INSERT INTO support_conversations (

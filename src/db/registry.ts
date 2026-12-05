@@ -540,4 +540,30 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_ticket_sla_breaches_metric_time ON support_ticket_sla_breaches (metric, breached_at DESC)",
     ],
   },
+  {
+    id: "0018_ticket_sla_policy",
+    statements: [
+      `CREATE TABLE support_ticket_sla_policy (
+        priority TEXT PRIMARY KEY NOT NULL CHECK (priority IN ('low','normal','high','urgent')),
+        first_response_minutes INTEGER NOT NULL CHECK (first_response_minutes BETWEEN 1 AND 10080),
+        resolution_minutes INTEGER NOT NULL CHECK (resolution_minutes BETWEEN 1 AND 43200),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        updated_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_at TEXT NOT NULL
+      )`,
+      "INSERT INTO support_ticket_sla_policy (priority,first_response_minutes,resolution_minutes,version,updated_at) VALUES ('low',480,4320,1,'2026-12-05T00:00:00.000Z'),('normal',240,1440,1,'2026-12-05T00:00:00.000Z'),('high',60,480,1,'2026-12-05T00:00:00.000Z'),('urgent',15,240,1,'2026-12-05T00:00:00.000Z')",
+      "ALTER TABLE support_tickets ADD COLUMN sla_policy_version INTEGER NOT NULL DEFAULT 1 CHECK (sla_policy_version >= 1)",
+      `UPDATE support_tickets SET
+        first_response_due_at = COALESCE(first_response_due_at, strftime('%Y-%m-%dT%H:%M:%fZ', julianday(created_at) + (SELECT first_response_minutes / 1440.0 FROM support_ticket_sla_policy WHERE priority=support_tickets.priority))),
+        resolution_due_at = COALESCE(resolution_due_at, strftime('%Y-%m-%dT%H:%M:%fZ', julianday(created_at) + (SELECT resolution_minutes / 1440.0 FROM support_ticket_sla_policy WHERE priority=support_tickets.priority)))
+        WHERE status NOT IN ('closed','archived','converted')`,
+      `CREATE TRIGGER trg_support_ticket_first_response_sla AFTER INSERT ON support_messages
+        WHEN NEW.ticket_id IS NOT NULL AND NEW.sender_type='agent'
+          AND NEW.visibility='public' AND NEW.message_kind='message'
+        BEGIN
+          UPDATE support_tickets SET first_response_at=COALESCE(first_response_at,NEW.created_at)
+            WHERE ticket_id=NEW.ticket_id;
+        END`,
+    ],
+  },
 ];

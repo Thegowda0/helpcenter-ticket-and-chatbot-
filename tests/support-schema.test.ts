@@ -24,6 +24,7 @@ describe("support domain migration", () => {
       "0015_ticket_retention_policy",
       "0016_ticket_quality_reviews",
       "0017_ticket_sla_breaches",
+      "0018_ticket_sla_policy",
     ]);
     expect(support).toBeDefined();
   });

@@ -71,6 +71,12 @@ async function refreshRetentionPreview(){
   $("retentionPreviewRows").innerHTML=data.items.length?data.items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.ticketId)+'</small></td><td>'+esc(item.subject)+'</td><td>'+esc(date(item.lastUpdated))+'</td></tr>').join(""):'<tr><td colspan="3" class="empty">No archived tickets currently meet this policy.</td></tr>';
  }catch(error){$("retentionPreviewSummary").textContent="Preview unavailable";$("retentionPreviewRows").innerHTML='<tr><td colspan="3" class="empty">'+esc(error.message)+'</td></tr>';}
 }
+async function refreshSlaPolicy(){
+ try{const data=await api("/v1/admin/tickets/sla-policy");const targets=Array.isArray(data.targets)?data.targets:[];
+ $("slaPolicyRows").innerHTML=targets.map(item=>'<tr data-sla-priority="'+esc(item.priority)+'"><td><strong>'+esc(item.priority.toUpperCase())+'</strong></td><td><input type="number" min="1" max="10080" step="1" required data-sla-response value="'+Number(item.firstResponseMinutes)+'"></td><td><input type="number" min="1" max="43200" step="1" required data-sla-resolution value="'+Number(item.resolutionMinutes)+'"></td><td>v'+Number(item.version)+'</td></tr>').join("");
+ $("slaPolicyMeta").textContent="Targets are elapsed minutes. Changes are versioned and apply only to newly created tickets.";
+ }catch(error){$("slaPolicyMeta").textContent=error.message;$("slaPolicyRows").innerHTML='<tr><td colspan="4" class="empty">'+esc(error.message)+'</td></tr>';}
+}
 async function refreshSlaBreaches(){
  const params=new URLSearchParams({metric:$("slaBreachMetric").value,search:$("slaBreachSearch").value.trim(),limit:"100"});
  try{const data=await api("/v1/admin/tickets/sla-breaches?"+params.toString());const items=Array.isArray(data.items)?data.items:[];
@@ -104,7 +110,7 @@ async function refreshRetentionHistory(append){
  }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
  finally{retentionHistoryLoading=false;}
 }
-async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaBreaches();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();await refreshSlaBreaches();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refresh").addEventListener("click",()=>refresh(false));
 $("retentionFilter").addEventListener("click",()=>{retentionCursor=null;$("retentionCount").dataset.total="0";refreshRetentionHolds(false);});
 $("retentionSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){$("retentionFilter").click();}});
@@ -116,6 +122,7 @@ $("retentionPolicyForm").addEventListener("submit",async event=>{event.preventDe
 $("refreshRetentionPreview").addEventListener("click",refreshRetentionPreview);
 $("qualityReviewFilter").addEventListener("click",refreshQualityReviews);
 $("slaBreachFilter").addEventListener("click",refreshSlaBreaches);
+$("slaPolicyForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveSlaPolicy");button.disabled=true;try{const targets=Array.from($("slaPolicyRows").querySelectorAll("tr[data-sla-priority]")).map(row=>({priority:row.dataset.slaPriority,firstResponseMinutes:Number(row.querySelector("[data-sla-response]").value),resolutionMinutes:Number(row.querySelector("[data-sla-resolution]").value)}));await api("/v1/admin/tickets/sla-policy",{method:"PUT",body:JSON.stringify({targets})});toast("SLA policy saved. New tickets will use the updated targets.");await refreshSlaPolicy();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("slaBreachRefresh").addEventListener("click",refreshSlaBreaches);
 $("slaBreachSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshSlaBreaches();});
 $("qualityReviewSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshQualityReviews();});

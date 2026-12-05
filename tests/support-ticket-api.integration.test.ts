@@ -41,7 +41,7 @@ describe("customer ticket creation HTTP endpoint", () => {
       body: JSON.stringify({ subject, initialConcern: "Package is late" }),
     }), { DB: db } as never);
     const first = await send("Order issue");
-    const firstBody = await first?.json() as { data: { ticketId: string; created: boolean } };
+    const firstBody = await first?.json() as { data: { ticketId: string; humanConversationId: string; created: boolean } };
     expect(first?.status).toBe(201);
     expect(firstBody.data.created).toBe(true);
     const retry = await send("Order issue");

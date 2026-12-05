@@ -54,3 +54,5 @@ Adds a singleton retention policy (default 365 days; configurable from 30 to 365
 
 ### 0017_ticket_sla_breaches
 Adds a durable, idempotent ledger of first-response and resolution SLA breaches. The scheduled worker records overdue active tickets once per metric; supervisor/admin reporting is read-only. This migration does not modify ticket deadlines or statuses.
+
+The 0018 migration backfills deadline snapshots for existing non-terminal tickets and adds a database trigger that stamps the first public agent reply atomically with message insertion. Policy changes never recalculate existing ticket deadlines.
