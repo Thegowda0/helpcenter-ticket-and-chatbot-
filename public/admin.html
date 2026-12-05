@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102c63"><title>Support administration · HelpCenter</title><link rel="stylesheet" href="/assets/admin.css"></head>
+<body><header><a class="brand" href="/"><b>H</b> HelpCenter <small>ADMINISTRATION</small></a><nav><a href="/agent.html">Agent workspace</a><a href="/">Customer portal</a></nav></header>
+<main><section class="hero"><div><p>PLATFORM OPERATIONS</p><h1>Administration</h1><span>Operational health, delivery queues and recovery controls.</span></div><button id="refresh" type="button">↻ Refresh</button></section>
+<section id="auth" class="notice"><strong>Administrator sign-in required</strong><p>This page requires an authenticated supervisor or admin session. No operational data is shown without server authorization.</p></section>
+<section id="dashboard" hidden><div class="section-head"><div><h2>Realtime outbox</h2><p>Transactional events waiting to reach support participants.</p></div><span id="updated">Not yet refreshed</span></div>
+<div id="error" class="error" hidden role="alert"></div>
+<div class="metrics">
+<article><span>Pending events</span><strong id="pending">—</strong><small>Waiting to publish</small></article>
+<article><span>Processing</span><strong id="processing">—</strong><small>Currently leased</small></article>
+<article><span>Delivered</span><strong id="delivered">—</strong><small>Completed events</small></article>
+<article class="warning"><span>Dead letters</span><strong id="dead">—</strong><small>Require investigation</small></article>
+</div>
+<div class="split">
+<section class="panel"><div class="panel-head"><div><h3>Delivery ledger</h3><p>Recipient-level delivery state</p></div></div><div class="ledger"><div><span>Pending recipients</span><strong id="rPending">—</strong></div><div><span>Delivered recipients</span><strong id="rDelivered">—</strong></div><div><span>Dead recipients</span><strong id="rDead">—</strong></div><div><span>Total attempts</span><strong id="rAttempts">—</strong></div></div><div class="oldest"><span>Oldest pending event</span><strong id="oldest">—</strong></div></section>
+<section class="panel guidance"><h3>Operational notes</h3><ul><li>D1 remains the source of truth; realtime delivery is an asynchronous notification path.</li><li>Recipient delivery is retried independently. Previously delivered recipients are preserved during replay.</li><li>Replay resets dead recipients and the parent event; inspect the underlying failure before retrying.</li><li>Message bodies and private payloads are intentionally not exposed on this screen.</li></ul></section>
+</div>
+<section class="panel dead-panel"><div class="panel-head"><div><h3>Recent dead-letter events</h3><p>Most recent 50 events marked dead by the publisher.</p></div><span id="deadCount">0 events</span></div>
+<div class="table-wrap"><table><thead><tr><th>Event</th><th>Type</th><th>Aggregate</th><th>Attempts</th><th>Dead recipients</th><th>Created</th><th>Last error</th><th></th></tr></thead><tbody id="deadRows"><tr><td colspan="8" class="empty">No dead-letter events.</td></tr></tbody></table></div></section>
+</section><footer>HelpCenter · Restricted operational console</footer></main><div id="toast" role="status" aria-live="polite"></div><script src="/assets/admin.js" defer></script></body></html>
