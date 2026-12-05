@@ -12,7 +12,7 @@ function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticket
   const outbox = {
     event_id: "event-1",
     aggregate_type: lifecycle?.aggregateType ?? (ticketCreated || ticketAssigned ? "ticket" as const : "conversation" as const),
-    aggregate_id: ticketCreated || ticketAssigned ? "ticket-1" : "conversation-1",
+    aggregate_id: lifecycle?.aggregateType === "ticket" || ticketCreated || ticketAssigned ? "ticket-1" : "conversation-1",
     event_type: lifecycle?.type ?? (ticketCreated ? "ticket.created" : ticketAssigned ? "ticket.assigned" : transfer ? "live_chat.transferred" : declined ? "live_chat.declined" : expired ? "live_chat.expired" : "message.created"),
     payload_json: JSON.stringify(lifecycle?.payload ?? (ticketCreated
       ? { ticket_id: "ticket-1", human_conversation_id: "conversation-1" }
