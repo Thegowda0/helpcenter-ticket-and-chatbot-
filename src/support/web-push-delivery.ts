@@ -59,7 +59,7 @@ export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,reci
  if(!result.success)throw Error("Could not enqueue Web Push deliveries");
 }
 export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){
- if(!env.DB||!env.WEB_PUSH_VAPID_PUBLIC_KEY||!env.WEB_PUSH_VAPID_PRIVATE_KEY)return {processed:0,delivered:0,retried:0,expired:0};
+ if(!env.DB||!env.WEB_PUSH_VAPID_PUBLIC_KEY||!env.WEB_PUSH_VAPID_PRIVATE_KEY||!env.WEB_PUSH_SUBJECT)return {processed:0,delivered:0,retried:0,expired:0};
  const now=options.now??new Date(),iso=now.toISOString(),limit=Math.max(1,Math.min(100,options.limit??30));
  const leaseOwner=crypto.randomUUID(),leaseUntil=new Date(now.getTime()+120000).toISOString();
  const claimed=await env.DB.prepare(`UPDATE support_web_push_deliveries SET lease_owner=?,lease_expires_at=?

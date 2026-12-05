@@ -251,7 +251,9 @@ export async function flushSupportOutbox(
         const inserted = await database.batch(inserts);
         if (inserted.some((result) => !result.success)) throw new Error("Could not register recipient deliveries");
       }
-      await enqueueWebPushDeliveries(database, row.event_id, resolved.recipients, nowIso);
+      if (env.WEB_PUSH_VAPID_PUBLIC_KEY && env.WEB_PUSH_VAPID_PRIVATE_KEY && env.WEB_PUSH_SUBJECT) {
+        await enqueueWebPushDeliveries(database, row.event_id, resolved.recipients, nowIso);
+      }
 
       const data: Record<string, unknown> = {
         eventId: row.event_id,

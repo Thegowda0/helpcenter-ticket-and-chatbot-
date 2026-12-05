@@ -768,7 +768,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   if (pushConfig && request.method === "GET") {
-    return jsonResponse({ data: { enabled: Boolean(env.WEB_PUSH_VAPID_PUBLIC_KEY), publicKey: env.WEB_PUSH_VAPID_PUBLIC_KEY ?? null } }, { headers: { "Cache-Control": "no-store" } });
+    return jsonResponse({ data: { enabled: Boolean(env.WEB_PUSH_VAPID_PUBLIC_KEY && env.WEB_PUSH_VAPID_PRIVATE_KEY && env.WEB_PUSH_SUBJECT), publicKey: env.WEB_PUSH_VAPID_PUBLIC_KEY ?? null } }, { headers: { "Cache-Control": "no-store" } });
   }
   if (pushSubscriptions && request.method === "POST") {
     requireAnyRole(context as never, ["customer", "agent", "supervisor", "admin"]);

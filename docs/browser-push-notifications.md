@@ -10,9 +10,9 @@ Generate a P-256 VAPID key pair locally:
 node scripts/generate-vapid-keys.mjs
 ```
 
-Set `WEB_PUSH_VAPID_PUBLIC_KEY` to the printed public key as a Worker variable. Store `WEB_PUSH_VAPID_PRIVATE_KEY` using `wrangler secret put WEB_PUSH_VAPID_PRIVATE_KEY`. Set `WEB_PUSH_SUBJECT` to a real support contact such as `mailto:help@example.com`. Never commit the private key or paste it into browser code.
+Set `WEB_PUSH_VAPID_PUBLIC_KEY` to the printed public key as a Worker variable (or secret). Store `WEB_PUSH_VAPID_PRIVATE_KEY` using `wrangler secret put WEB_PUSH_VAPID_PRIVATE_KEY`. Set `WEB_PUSH_SUBJECT` to a real support contact such as `mailto:help@example.com`. All three values must be configured before delivery is enabled. Never commit the private key or paste it into browser code.
 
-Apply migration `0024_web_push_subscriptions` to the intended staging D1 database before testing subscriptions. Production migration and Worker deployment remain explicit operator actions.
+Apply migrations `0024_web_push_subscriptions` and `0025_web_push_delivery_leases` to the intended staging D1 database before testing subscriptions. Production migration and Worker deployment remain explicit operator actions.
 
 ## Browser behavior
 
