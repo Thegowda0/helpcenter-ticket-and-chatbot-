@@ -92,11 +92,12 @@ export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?
   SELECT 1 FROM support_push_subscriptions s WHERE s.subscription_id=support_web_push_deliveries.subscription_id
    AND s.principal_id=support_web_push_deliveries.principal_id
    AND s.revoked_at IS NULL AND (s.expiration_time IS NULL OR s.expiration_time>?)
+   AND EXISTS (SELECT 1 FROM support_principals p WHERE p.principal_id=support_web_push_deliveries.principal_id AND p.status='active')
  )`).bind(leaseOwner,Date.parse(iso)).run();
  if(!orphaned.success)throw Error("Could not close deliveries with unavailable subscriptions");
  const rows=await env.DB.prepare(`SELECT d.event_id,d.subscription_id,d.principal_id,d.attempts,s.endpoint,s.p256dh,s.auth_secret,p.principal_type,o.event_type,o.payload_json,t.ticket_id,t.ticket_number,m.content AS message_content,m.visibility AS message_visibility,lc.live_chat_id AS live_chat_id
  FROM support_web_push_deliveries d JOIN support_push_subscriptions s ON s.subscription_id=d.subscription_id AND s.principal_id=d.principal_id
- JOIN support_principals p ON p.principal_id=d.principal_id JOIN support_outbox o ON o.event_id=d.event_id
+ JOIN support_principals p ON p.principal_id=d.principal_id AND p.status='active' JOIN support_outbox o ON o.event_id=d.event_id
  LEFT JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id'))
  LEFT JOIN support_messages m ON m.message_id=json_extract(o.payload_json,'$.message_id')
  LEFT JOIN support_live_chat_requests lc ON lc.conversation_id=COALESCE(t.human_conversation_id,json_extract(o.payload_json,'$.conversation_id'),CASE WHEN o.aggregate_type='conversation' THEN o.aggregate_id END)
