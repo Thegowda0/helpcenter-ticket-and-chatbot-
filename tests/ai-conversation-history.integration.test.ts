@@ -53,6 +53,31 @@ describe("customer AI conversation history", () => {
     expect(secondBody.data.conversationId).not.toBe(firstBody.data.conversationId);
     expect(secondBody.data.created).toBe(true);
   });
+
+  it("persists AI customer messages with stable idempotency and an outbox event", async () => {
+    const {db,token}=await setup();
+    const headers={authorization:`Bearer ${token}`,"content-type":"application/json","idempotency-key":"ai-message-0001"};
+    const request=()=>handleRequest(new Request("https://support.test/v1/ai-conversations/ai-own/messages",{method:"POST",headers,body:JSON.stringify({content:"How can I update my account?"})}),{DB:db} as never);
+    const first=await request();
+    expect(first?.status).toBe(201);
+    const firstBody=await first?.json() as {data:{messageId:string;conversationSequence:number;duplicate:boolean}};
+    expect(firstBody.data.conversationSequence).toBe(1);
+    expect(firstBody.data.duplicate).toBe(false);
+    const retry=await request();
+    expect(retry?.status).toBe(200);
+    const retryBody=await retry?.json() as {data:{messageId:string;duplicate:boolean}};
+    expect(retryBody.data.messageId).toBe(firstBody.data.messageId);
+    expect(retryBody.data.duplicate).toBe(true);
+    const messages=await database?.prepare("SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id='ai-own'").first<{total:number}>();
+    const events=await database?.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE event_type='message.created' AND aggregate_id='ai-own'").first<{total:number}>();
+    expect(messages?.total).toBe(1);
+    expect(events?.total).toBe(1);
+  });
+  it("prevents customers from writing to another customer's AI conversation", async () => {
+    const {db,token}=await setup();
+    const response=await handleRequest(new Request("https://support.test/v1/ai-conversations/ai-other/messages",{method:"POST",headers:{authorization:`Bearer ${token}`,"content-type":"application/json","idempotency-key":"ai-message-0002"},body:JSON.stringify({content:"Hello"})}),{DB:db} as never);
+    expect(response?.status).toBe(404);
+  });
   it("returns only the authenticated customer's AI conversations", async () => {
     const {db,token}=await setup();
     const response=await handleRequest(new Request("https://support.test/v1/ai-conversations",{headers:{authorization:`Bearer ${token}`}}),{DB:db} as never);

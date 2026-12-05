@@ -6,6 +6,7 @@ function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
   const path = new URL(request.url).pathname;
   return path === "/v1/live-chats" || path === "/v1/tickets" ||
+    /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/assignment$/.test(path) ||
     /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end)$/.test(path);

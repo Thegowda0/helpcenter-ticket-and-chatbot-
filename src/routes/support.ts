@@ -213,6 +213,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
   const customerAiConversationList = url.pathname === "/v1/ai-conversations";
   const customerAiConversationCurrent = url.pathname === "/v1/ai-conversations/current";
+  const customerAiConversationMessages = /^\/v1\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const customerAiConversationDetail = /^\/v1\/ai-conversations\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
@@ -229,7 +230,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -324,6 +325,26 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (customerLiveChatCurrent && request.method === "GET") {
     requireAnyRole(context as never, ["customer"]);
     return jsonResponse({ data: await getCustomerCurrentLiveChat(database, context.principalId) });
+  }
+
+  if (customerAiConversationMessages && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    const conversationId = customerAiConversationMessages[1];
+    const body = await readJson<{ content?: string; clientMessageId?: string }>(request, 24_000);
+    const content = typeof body.content === "string" ? body.content.trim() : "";
+    if (!content) throw new HttpError(400, "message_content_required", "A message cannot be empty.");
+    const clientMessageId = body.clientMessageId ?? request.headers.get("idempotency-key") ?? undefined;
+    const conversation = await database.prepare(
+      `SELECT conversation_id FROM support_conversations
+        WHERE conversation_id = ? AND principal_id = ? AND conversation_type = 'ai' AND status = 'active'
+        LIMIT 1`,
+    ).bind(conversationId, context.principalId).first<{ conversation_id: string }>();
+    if (!conversation) throw new HttpError(404, "ai_conversation_not_found", "The active AI conversation was not found.");
+    const saved = await appendSupportMessage(database, {
+      conversationId, senderPrincipalId: context.principalId, senderType: "customer",
+      content, clientMessageId,
+    });
+    return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
   }
 
   if (customerAiConversationCurrent && request.method === "POST") {
