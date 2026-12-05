@@ -11,6 +11,16 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      clamav:
+        image: clamav/clamav:1.4.3
+        ports:
+          - 3310:3310
+        options: >-
+          --health-cmd "clamdscan --ping 3"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 18
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,7 +36,13 @@ jobs:
         run: npm run typecheck
       - name: Tests
         run: npm test
-      - name: ClamAV gateway tests
+      - name: ClamAV gateway unit tests
+        run: npm run test:gateway
+      - name: ClamAV live daemon integration tests
+        env:
+          CLAMD_INTEGRATION: "1"
+          CLAMD_HOST: 127.0.0.1
+          CLAMD_PORT: "3310"
         run: npm run test:gateway
 
 # Deliberately no Cloudflare deployment. Resource IDs, secrets, staging

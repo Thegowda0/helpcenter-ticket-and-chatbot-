@@ -2,7 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import net from "node:net";
-import { createGateway, pingClamd } from "./server.mjs";
+import { createGateway, pingClamd, scanWithClamd } from "./server.mjs";
 
 const token = "test-only-secret";
 let server;
@@ -86,3 +86,18 @@ test("ClamAV ping uses the null-terminated zPING protocol", async () => {
     await new Promise((resolve) => fakeClamd.close(resolve));
   }
 });
+
+
+if (process.env.CLAMD_INTEGRATION === "1") {
+  test("real clamd accepts a benign INSTREAM payload and readiness ping", async () => {
+    const options = { host: process.env.CLAMD_HOST ?? "127.0.0.1", port: Number(process.env.CLAMD_PORT ?? 3310), timeoutMs: 15000 };
+    assert.equal(await pingClamd(options), true);
+    assert.equal(await scanWithClamd(Buffer.from("HelpCenter ClamAV integration benign fixture"), options), "clean");
+  });
+
+  test("real clamd rejects the standard EICAR antivirus test signature", async () => {
+    const options = { host: process.env.CLAMD_HOST ?? "127.0.0.1", port: Number(process.env.CLAMD_PORT ?? 3310), timeoutMs: 30000 };
+    const eicar = Buffer.from("X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*");
+    assert.equal(await scanWithClamd(eicar, options), "rejected");
+  });
+}
