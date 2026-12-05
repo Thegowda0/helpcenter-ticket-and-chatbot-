@@ -87,3 +87,70 @@ export async function revokeStaffInvitation(
     (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
     VALUES (?,?,?,?,?,?,?)`).bind(crypto.randomUUID(),actorPrincipalId,"staff_invitation",invitationId,"admin.staff_invitation_revoked","{}",new Date(nowSeconds*1000).toISOString()).run();
 }
+
+export async function acceptStaffInvitation(
+  database: D1Database,
+  input: { token: string; assertion: { iss: string; sub: string; nonce: string; exp: number; email?: string | null; name?: string | null } },
+  nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<{ principalId: string; sessionToken: string; expiresAt: number; role: StaffRole }> {
+  let email: string | null;
+  try { email = normalizeEmail(input.assertion.email); } catch { email = null; }
+  if (!email || !/^[A-Za-z0-9_-]{40,64}$/.test(input.token)) {
+    throw new HttpError(401, "invalid_staff_invitation", "The invitation is invalid, expired or does not match this verified account.");
+  }
+  const tokenHash = await sha256(input.token);
+  const claimId = crypto.randomUUID();
+  const principalId = crypto.randomUUID();
+  const sessionId = crypto.randomUUID();
+  const sessionToken = makeToken();
+  const sessionHash = await sha256(sessionToken);
+  const createdAt = new Date(nowSeconds * 1000).toISOString();
+  const sessionExpiresAt = nowSeconds + 3600;
+  try {
+    const results = await database.batch([
+      database.prepare(`UPDATE support_staff_invitations SET accepted_at=?,claim_id=?
+        WHERE token_hash=? AND email_normalized=? AND accepted_at IS NULL
+          AND revoked_at IS NULL AND expires_at>?`)
+        .bind(nowSeconds,claimId,tokenHash,email,nowSeconds),
+      database.prepare(`INSERT INTO support_principals
+        (principal_id,principal_type,status,display_name,email_normalized,created_at,updated_at)
+        SELECT ?,CASE WHEN role='admin' THEN 'admin' ELSE 'agent' END,'active',
+          display_name,email_normalized,?,?
+        FROM support_staff_invitations WHERE claim_id=? AND accepted_at=?`)
+        .bind(principalId,createdAt,createdAt,claimId,nowSeconds),
+      database.prepare(`INSERT INTO external_identities
+        (identity_id,principal_id,provider,external_subject,created_at)
+        SELECT ?,?,'wordpress',?,? FROM support_staff_invitations
+        WHERE claim_id=? AND accepted_at=?`)
+        .bind(crypto.randomUUID(),principalId,input.assertion.sub,createdAt,claimId,nowSeconds),
+      database.prepare(`INSERT INTO principal_roles
+        (assignment_id,principal_id,role,granted_by_principal_id,granted_at)
+        SELECT ?,?,role,created_by_principal_id,? FROM support_staff_invitations
+        WHERE claim_id=? AND accepted_at=?`)
+        .bind(crypto.randomUUID(),principalId,createdAt,claimId,nowSeconds),
+      database.prepare(`INSERT INTO wp_assertion_nonces (issuer,nonce,expires_at,consumed_at)
+        SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM support_staff_invitations WHERE claim_id=? AND accepted_at=?)`)
+        .bind(input.assertion.iss,input.assertion.nonce,input.assertion.exp,nowSeconds,claimId,nowSeconds),
+      database.prepare(`INSERT INTO support_sessions
+        (session_id,token_hash,principal_id,issued_at,expires_at,revoked_at,last_seen_at)
+        SELECT ?,?,?,?, ?,NULL,? WHERE EXISTS
+          (SELECT 1 FROM support_staff_invitations WHERE claim_id=? AND accepted_at=?)`)
+        .bind(sessionId,sessionHash,principalId,nowSeconds,sessionExpiresAt,nowSeconds,claimId,nowSeconds),
+      database.prepare(`INSERT INTO support_audit_events
+        (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
+        SELECT ?,?, 'principal',?,'staff.invitation_accepted',
+          json_object('email',email_normalized,'role',role,'invitation_id',invitation_id),?
+        FROM support_staff_invitations WHERE claim_id=? AND accepted_at=?`)
+        .bind(crypto.randomUUID(),principalId,principalId,createdAt,claimId,nowSeconds),
+    ]);
+    if (results.some((item) => !item.success) || results.some((item) => item.meta.changes !== 1)) {
+      throw new Error("Invitation activation transaction did not complete.");
+    }
+    const roleRow = await database.prepare("SELECT role FROM principal_roles WHERE principal_id=? AND revoked_at IS NULL ORDER BY granted_at DESC LIMIT 1")
+      .bind(principalId).first<{ role: StaffRole }>();
+    if (!roleRow) throw new Error("Activated staff role could not be verified.");
+    return { principalId, sessionToken, expiresAt: sessionExpiresAt, role: roleRow.role };
+  } catch {
+    throw new HttpError(401, "invalid_staff_invitation", "The invitation is invalid, expired, already used or does not match this verified account.");
+  }
+}

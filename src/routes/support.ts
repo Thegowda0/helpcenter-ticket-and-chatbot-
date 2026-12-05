@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { authenticateSupportSession } from "../auth/sessions";
+import { verifyWordPressAssertion } from "../auth/assertion";
 import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
 import { HttpError } from "../http/errors";
 import { jsonResponse } from "../http/json";
@@ -13,7 +14,7 @@ import { declineLiveChat } from "../support/live-chat-decline";
 import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
 import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/outbox-admin";
 import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
-import { createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
+import { acceptStaffInvitation, createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -213,9 +214,27 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminAgentPresence = url.pathname === "/v1/admin/agents/presence";
   const adminAgentList = url.pathname === "/v1/admin/agents";
   const adminAgentMatch = /^\/v1\/admin\/agents\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept) return null;
+
+  if (publicInvitationAccept && request.method === "POST") {
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const body = await readJson<{ token?: string; assertion?: { payload?: string; signature?: string } }>(request, 12 * 1024);
+    if (!body.token || !body.assertion?.payload || !body.assertion.signature) {
+      throw new HttpError(400, "invitation_activation_fields_required", "The invitation token and signed identity assertion are required.");
+    }
+    const assertion = await verifyWordPressAssertion(body.assertion, {
+      secret: env.WP_ASSERTION_HMAC_SECRET ?? "",
+      issuer: env.WP_ASSERTION_ISSUER ?? "",
+      audience: env.WP_ASSERTION_AUDIENCE ?? "",
+    });
+    const activated = await acceptStaffInvitation(env.DB, { token: body.token, assertion });
+    return jsonResponse({ data: { principalId: activated.principalId, role: activated.role,
+      sessionToken: activated.sessionToken, expiresAt: activated.expiresAt } }, { status: 201,
+      headers: { "Cache-Control": "no-store" } });
+  }
 
   const { database, context } = await auth(request, env);
 
