@@ -200,5 +200,27 @@ describe("encrypted Web Push delivery",()=>{
   sqlite.close();
  });
 
+ it("reclaims expired worker leases without stealing an active worker lease",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const now="2026-12-06T12:00:00.000Z",staleAt="2026-12-06T11:57:00.000Z",activeUntil="2026-12-06T12:02:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('lease-customer','customer','active',?,?)").bind(now,now).run();
+  await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('stale-event','ticket','ticket','ticket.closed','stale-event','{}','delivered',0,?,?),('active-event','ticket','ticket','ticket.closed','active-event','{}','delivered',0,?,?)").bind(now,now,now,now).run();
+  const browserKeys=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+  const p256dh=b64(new Uint8Array(await crypto.subtle.exportKey("raw",browserKeys.publicKey))),auth=b64(crypto.getRandomValues(new Uint8Array(16)));
+  await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('stale-sub','lease-customer','https://push.example.test/stale',?,?,?,?),('active-sub','lease-customer','https://push.example.test/active',?,?,?,?)").bind(p256dh,auth,now,now,p256dh,auth,now,now).run();
+  await sqlite.prepare("INSERT INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at,lease_owner,lease_expires_at) VALUES ('stale-event','stale-sub','lease-customer','pending',1,?,'crashed-worker',?),('active-event','active-sub','lease-customer','pending',1,?,'healthy-worker',?)").bind(staleAt,staleAt,now,activeUntil).run();
+  const vapid=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]),jwk=await crypto.subtle.exportKey("jwk",vapid.privateKey);
+  const publicKey=b64(new Uint8Array(await crypto.subtle.exportKey("raw",vapid.publicKey)));
+  const fetcher=vi.fn(async()=>new Response(null,{status:201}));
+  const result=await flushWebPushDeliveries({DB:db,WEB_PUSH_VAPID_PUBLIC_KEY:publicKey,WEB_PUSH_VAPID_PRIVATE_KEY:jwk.d!,WEB_PUSH_SUBJECT:"mailto:help@example.test"},{now:new Date(now),fetcher});
+  expect(result).toMatchObject({processed:1,delivered:1,retried:0,failed:0});
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  const stale=await sqlite.prepare("SELECT status,lease_owner,lease_expires_at FROM support_web_push_deliveries WHERE event_id='stale-event'").first<{status:string;lease_owner:string|null;lease_expires_at:string|null}>();
+  expect(stale).toEqual({status:"delivered",lease_owner:null,lease_expires_at:null});
+  const active=await sqlite.prepare("SELECT status,lease_owner,lease_expires_at FROM support_web_push_deliveries WHERE event_id='active-event'").first<{status:string;lease_owner:string|null;lease_expires_at:string|null}>();
+  expect(active).toEqual({status:"pending",lease_owner:"healthy-worker",lease_expires_at:activeUntil});
+  sqlite.close();
+ });
+
 
 });
