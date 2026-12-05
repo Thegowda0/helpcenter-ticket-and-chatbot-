@@ -10,7 +10,8 @@ import { readAgentPresence, updateAgentPresence } from "../support/agent-presenc
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
 import { endLiveChat, endCustomerLiveChat } from "../support/live-chat-lifecycle";
 import { declineLiveChat } from "../support/live-chat-decline";
-import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";\nimport { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/outbox-admin";
+import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
+import { getOutboxOperationsSummary, replayDeadOutboxEvent } from "../support/outbox-admin";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -204,13 +205,25 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
   const realtimeToken = url.pathname === "/v1/realtime/token";
   const liveChatAgentCollection = url.pathname === "/v1/agent/live-chats";
-  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);\n  const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);\n  const outboxMetrics = url.pathname === "/v1/admin/outbox";
+  const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end)$/.exec(url.pathname);
+  const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
+  const outboxMetrics = url.pathname === "/v1/admin/outbox";
   if (!messageMatch && !readMatch && !assignmentMatch && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !realtimeToken && !liveChatAgentCollection && !liveChatActionMatch && !outboxMetrics && !outboxReplayMatch) return null;
 
   const { database, context } = await auth(request, env);
 
 
-  if (outboxMetrics && request.method === "GET") {\n    requireAnyRole(context as never, ["supervisor", "admin"]);\n    return jsonResponse({ data: await getOutboxOperationsSummary(database) });\n  }\n\n  if (outboxReplayMatch && request.method === "POST") {\n    requireAnyRole(context as never, ["supervisor", "admin"]);\n    return jsonResponse({ data: await replayDeadOutboxEvent(database, { eventId: outboxReplayMatch[1], actorPrincipalId: context.principalId }) });\n  }\n\n  if (realtimeToken && request.method === "POST") {
+  if (outboxMetrics && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: await getOutboxOperationsSummary(database) });
+  }
+
+  if (outboxReplayMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: await replayDeadOutboxEvent(database, { eventId: outboxReplayMatch[1], actorPrincipalId: context.principalId }) });
+  }
+
+  if (realtimeToken && request.method === "POST") {
     if (!["customer", "agent", "admin"].includes(context.principalType) || !context.roles.some(role => ["customer", "agent", "supervisor", "admin"].includes(role))) {
       throw new HttpError(403, "realtime_access_denied", "This account cannot subscribe to support updates.");
     }
