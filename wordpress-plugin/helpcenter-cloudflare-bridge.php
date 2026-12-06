@@ -656,7 +656,6 @@ final class HC_Cloudflare_Support_Bridge {
             [$base . '/r2/buckets?per_page=1', 'Workers R2 Storage: Write', 'R2 bucket access'],
             [$base . '/queues?page=1&per_page=1', 'Queues: Write', 'Queue access'],
             [$base . '/workers/scripts', 'Workers Scripts: Write or Workers Admin', 'Worker deployment access'],
-            [$base . '/workers/subdomain', 'Workers Scripts: Write or Workers Admin', 'workers.dev subdomain access'],
             [$base . '/ai/models/search?search=' . rawurlencode('@cf/meta/llama-3.1-8b-instruct') . '&per_page=1', 'Workers AI: Read', 'Workers AI model access'],
         ];
 
@@ -901,10 +900,14 @@ final class HC_Cloudflare_Support_Bridge {
                 $worker_subdomain = (string) $subdomain['subdomain'];
             }
         } catch (Throwable $error) {
-            throw new RuntimeException(
-                'Cloudflare could not read the workers.dev subdomain. Grant Workers Scripts: Write or Workers Admin at Account scope. Details: ' .
-                $error->getMessage()
-            );
+            if (strpos($error->getMessage(), 'HTTP 404') === false) {
+                throw new RuntimeException(
+                    'Cloudflare could not read the workers.dev subdomain. Grant Workers Scripts: Write or Workers Admin at Account scope. Details: ' .
+                    $error->getMessage()
+                );
+            }
+            // A missing workers.dev subdomain is normal for a new account;
+            // the setup workflow creates it before deploying the Worker.
         }
 
         $worker_url = 'https://' . $worker_name . '.' . $worker_subdomain . '.workers.dev';
