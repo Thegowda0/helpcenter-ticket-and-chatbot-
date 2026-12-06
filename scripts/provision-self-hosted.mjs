@@ -126,7 +126,10 @@ export function buildWranglerConfig(input) {
   const queueName = validateQueueName(input.queueName);
   const workersSubdomain = validateSubdomain(input.workersSubdomain);
   if (!/^[A-Za-z0-9_-]{87}$/.test(input.vapidPublicKey)) throw new Error("Invalid Web Push public key.");
-  if (typeof input.webPushSubject !== "string" || !/^mailto:[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.webPushSubject)) {
+  const contactEmail = typeof input.webPushSubject === "string" && input.webPushSubject.startsWith("mailto:")
+    ? input.webPushSubject.slice(7)
+    : "";
+  if (!contactEmail.includes("@") || contactEmail.includes(" ") || contactEmail.startsWith("@") || contactEmail.endsWith("@")) {
     throw new Error("Invalid Web Push contact URI.");
   }
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.d1Id)) {
@@ -201,7 +204,8 @@ export async function provisionSelfHosted() {
   const vapidPublicKey = required("HC_WEB_PUSH_VAPID_PUBLIC_KEY");
   const webPushSubject = required("HC_WEB_PUSH_SUBJECT");
   if (!/^[A-Za-z0-9_-]{87}$/.test(vapidPublicKey)) throw new Error("Invalid generated Web Push public key.");
-  if (!webPushSubject.startsWith("mailto:") || !/^mailto:[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(webPushSubject)) {
+  const contactEmail = webPushSubject.startsWith("mailto:") ? webPushSubject.slice(7) : "";
+  if (!contactEmail.includes("@") || contactEmail.includes(" ") || contactEmail.startsWith("@") || contactEmail.endsWith("@")) {
     throw new Error("Invalid Web Push contact URI.");
   }
 
@@ -211,6 +215,7 @@ export async function provisionSelfHosted() {
   const workersSubdomain = await ensureWorkersSubdomain(token, accountId, requestedSubdomain);
   const { config, workerUrl, wpOrigin } = buildWranglerConfig({
     workerName, d1Name, r2Name, queueName, d1Id: d1.id, workersSubdomain, wordpressUrl,
+    vapidPublicKey, webPushSubject,
   });
 
   await fs.writeFile(
