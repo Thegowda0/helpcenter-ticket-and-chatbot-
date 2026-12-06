@@ -747,7 +747,7 @@ final class HC_Cloudflare_Support_Bridge {
         }
 
         echo '<h2>Configure or redeploy</h2>';
-        echo '<p>Enter the two credentials once. They are sent directly from your WordPress server to GitHub over HTTPS; the Cloudflare token is stored only as an encrypted GitHub Actions secret. Neither token is saved in WordPress.</p>';
+        echo '<p>Enter your GitHub fork and Cloudflare account details once. The installer creates the Worker configuration, first administrator, AI binding, signing key and browser-notification keys automatically. Your credentials are sent from the WordPress server to GitHub over HTTPS; neither token is saved in WordPress.</p>';
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" autocomplete="off">';
         echo '<input type="hidden" name="action" value="hc_support_configure">';
         wp_nonce_field('hc_support_configure');
