@@ -37,8 +37,8 @@ Use string or numeric source IDs. Do not include transcript content or personal 
 - Expected canonical ticket count after link consolidation: 54 + 29 - 20 = 63.
 - Expected human conversation count: 63; AI conversation count: 47.
 - Expected source message total before any later explicitly approved exclusions: 482 + 1,284 + 578 = 2,344.
-- Nonzero escalation-message conversation IDs that differ from their parent remain blocking mismatches for explicit reconciliation. A legacy `conversation_id=0` is normalized to the parent only for a system event; the raw zero is retained in the plan for audit.
-- Escalation tickets 20 and 49 have legacy ticket sequences starting at zero. The planner retains the legacy sequence and assigns deterministic one-based target order.
+- An escalation message's `ticket_id` is authoritative for its canonical human ticket. A nonzero per-message `conversation_id` that differs from the parent is never rewritten: the original value and parent value remain in the plan, with a non-blocking reconciliation note distinguishing an existing non-parent conversation from an orphan reference. This preserves the 25 messages on escalation 3 that reference conversation 8 and the four messages on escalation 48 that reference missing conversation 59. A zero/missing conversation reference on a non-system message remains a blocker. A legacy `conversation_id=0` is normalized only for a system event when the parent conversation is known; the raw zero remains in the plan.
+- Escalation tickets 20 and 49 have legacy ticket sequences starting at zero. The planner retains each original sequence and assigns deterministic one-based target order by timestamp, source type and source ID. Zero is recorded as a non-blocking resequencing note; missing, non-integer or negative sequences remain blockers.
 - 58 HCK messages have blank `sender_type`. Public rows are classified from the verified `is_admin` write semantics; system rows remain internal system events. Blank internal rows without a proven author role remain blocked.
 - All 578 HCK messages have timestamps. Duplicate timestamps are resolved deterministically by source ID after source type.
 - 20 HCK messages are internal and 43 are system messages. No HCK message was soft-deleted or edited in the profile.
@@ -64,7 +64,7 @@ The output file is created with owner-only permissions. A plan with any `blockin
 
 ## Required next gates
 
-- Resolve every message-level conversation mismatch against the authoritative conversation and handoff history.
+- Review the planner's non-blocking `reconciliationNotes` for preserved non-parent and orphan conversation references; do not rewrite source references during import.
 - Review any remaining ambiguous blank internal HCK sender types and confirm sender/visibility semantics.
 - Map WordPress customer and agent identities to target principals without treating numeric IDs or guest hashes as principal IDs.
 - Reconcile ticket statuses and closed-ticket history with the target message-insert triggers.
