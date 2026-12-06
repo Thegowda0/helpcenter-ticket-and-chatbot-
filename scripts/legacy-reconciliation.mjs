@@ -44,7 +44,14 @@ function hckSenderDisposition(row) {
   const internal = Number(row.is_internal ?? 0) === 1;
   const system = Number(row.is_system ?? 0) === 1;
   if (internal || sender === "internal_note") {
-    return { senderType: sender || (Number(row.is_admin ?? 0) === 1 ? "agent" : "visitor"), visibility: "internal", messageKind: "internal_note", requiresReview: false };
+    const knownSender = sender === "internal_note" ? "agent" : (["agent","customer","visitor"].includes(sender) ? sender : null);
+    return {
+      senderType: knownSender,
+      visibility: "internal",
+      messageKind: "internal_note",
+      requiresReview: knownSender === null,
+      ...(knownSender === null ? { reason: sender ? "unsupported_internal_sender_type:" + sender : "blank_sender_type" } : {}),
+    };
   }
   if (system || sender === "system") {
     return { senderType: "system", visibility: "internal", messageKind: "system_event", requiresReview: false };
