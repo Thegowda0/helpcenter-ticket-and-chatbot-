@@ -93,3 +93,8 @@ Adds a unique, expiring D1 lease for each attachment scan. A Worker isolate must
 ## Read-only source parity preflight
 
 Before any cutover rehearsal, generate consistent source/target manifests and run `node scripts/migration-parity.mjs source-manifest.json target-manifest.json`. The checker compares stable legacy source IDs, canonical semantic hashes, attachment byte sizes and checksums, R2 read-back verification, integrity counters, snapshot windows, and the exact D1 migration ledger. It is a read-only gate only; it is not an importer and does not authorize production migration or traffic cutover. See `docs/migration-parity.md` for the manifest contract and remaining HCK source-schema prerequisite.
+
+
+### 0030_allow_multiple_historical_handoffs
+
+Drops the early unique index that allowed only one ticket per AI conversation. Historical data shows that one AI conversation can legitimately produce multiple separate escalations over time. Each escalation remains a distinct ticket; request-scoped idempotency keys continue to prevent duplicate creation of the same handoff. This is additive to ticket history and does not delete or rewrite tickets or messages. Apply to staging before deploying code that expects multiple historical tickets to share an AI origin.
