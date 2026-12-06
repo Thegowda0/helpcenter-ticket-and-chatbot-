@@ -302,8 +302,17 @@ export async function runCli(args = process.argv.slice(2), env = process.env) {
     if (options.mode === "source") {
       if (!env.MYSQL_URL) throw new Error("MYSQL_URL is required and must use a read-only MySQL user.");
       const mysql = await import("mysql2/promise");
+      const mysqlUrl = new URL(env.MYSQL_URL);
+      if (mysqlUrl.protocol !== "mysql:" || !mysqlUrl.hostname || !mysqlUrl.pathname || mysqlUrl.pathname === "/") {
+        throw new Error("MYSQL_URL must be a valid mysql:// URL with a host and database.");
+      }
       connection = await mysql.createConnection({
-        uri: env.MYSQL_URL, dateStrings: true, supportBigNumbers: true,
+        host: mysqlUrl.hostname,
+        port: mysqlUrl.port ? Number(mysqlUrl.port) : 3306,
+        user: decodeURIComponent(mysqlUrl.username),
+        password: decodeURIComponent(mysqlUrl.password),
+        database: decodeURIComponent(mysqlUrl.pathname.slice(1)),
+        dateStrings: true, supportBigNumbers: true,
         bigNumberStrings: true, decimalNumbers: false, timezone: "Z", multipleStatements: false,
       });
       await connection.query("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ");
