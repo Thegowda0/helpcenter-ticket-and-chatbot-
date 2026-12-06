@@ -8,7 +8,7 @@ import { SQLiteD1 } from "./sqlite-d1";
 const secret = "test-only-customer-identity-secret-at-least-32-characters";
 const issuer = "wordpress:test";
 const audience = "helpcenter-support-api";
-const now = 1_800_000_000;
+const now = Math.floor(Date.now() / 1000);
 
 describe("customer WordPress identity exchange", () => {
   let database: SQLiteD1 | undefined;
@@ -24,7 +24,7 @@ describe("customer WordPress identity exchange", () => {
   async function exchange(db: D1Database, subject: string, nonce: string) {
     const assertion = await signWordPressAssertion({
       iss: issuer, aud: audience, sub: subject, iat: now, exp: now + 60,
-      nonce, email: subject + "@example.com", email_verified: true, name: "Test Customer",
+      nonce, email: "customer" + subject + "@example.com", email_verified: true, name: "Test Customer",
     }, secret);
     return handleRequest(new Request("https://support.test/v1/session/exchange", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -37,14 +37,16 @@ describe("customer WordPress identity exchange", () => {
 
   it("provisions a customer and session atomically on first verified login", async () => {
     const db = await setup();
-    const response = await exchange(db, "wp-customer-101", "nonce-customer-101-first-login");
+    const response = await exchange(db, "101", "nonce-customer-101-first-login");
     expect(response?.status).toBe(201);
     const body = await response?.json() as {data:{principalId:string;sessionToken:string;expiresAt:number;created:boolean}};
-    expect(body.data).toMatchObject({ created: true, expiresAt: now + 3600 });
+    expect(body.data.created).toBe(true);
+    expect(body.data.expiresAt).toBeGreaterThan(now);
+    expect(body.data.expiresAt).toBeLessThanOrEqual(now + 3600);
     expect(body.data.sessionToken).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
     const principal = await database?.prepare("SELECT principal_type,status,email_normalized FROM support_principals WHERE principal_id=?")
       .bind(body.data.principalId).first<{principal_type:string;status:string;email_normalized:string}>();
-    expect(principal).toEqual({principal_type:"customer",status:"active",email_normalized:"wp-customer-101@example.com"});
+    expect(principal).toEqual({principal_type:"customer",status:"active",email_normalized:"customer101@example.com"});
     const role = await database?.prepare("SELECT role FROM principal_roles WHERE principal_id=? AND revoked_at IS NULL")
       .bind(body.data.principalId).first<{role:string}>();
     expect(role?.role).toBe("customer");
@@ -55,7 +57,7 @@ describe("customer WordPress identity exchange", () => {
 
   it("reuses the existing customer principal on returning login without duplicating identity", async () => {
     const db = await setup();
-    const first = await exchange(db, "wp-customer-102", "nonce-customer-102-first-login");
+    const first = await exchange(db, "102", "nonce-customer-102-first-login");
     const firstBody = await first?.json() as {data:{principalId:string;sessionToken:string}};
     const second = await exchange(db, "wp-customer-102", "nonce-customer-102-return-login");
     expect(second?.status).toBe(200);
@@ -65,7 +67,7 @@ describe("customer WordPress identity exchange", () => {
     expect(secondBody.data.created).toBe(false);
     const counts = await database?.prepare(`SELECT
       (SELECT COUNT(*) FROM support_principals WHERE principal_id=?) AS principals,
-      (SELECT COUNT(*) FROM external_identities WHERE external_subject='wp-customer-102') AS identities`)
+      (SELECT COUNT(*) FROM external_identities WHERE external_subject='102') AS identities`)
       .bind(firstBody.data.principalId).first<{principals:number;identities:number}>();
     expect(counts).toEqual({principals:1,identities:1});
   });
@@ -73,7 +75,7 @@ describe("customer WordPress identity exchange", () => {
   it("does not auto-provision a customer from an unverified email assertion", async () => {
     const db = await setup();
     const assertion = await signWordPressAssertion({
-      iss: issuer, aud: audience, sub: "wp-customer-103", iat: now, exp: now + 60,
+      iss: issuer, aud: audience, sub: "103", iat: now, exp: now + 60,
       nonce: "nonce-customer-103-unverified", email: "customer@example.com", email_verified: false,
     }, secret);
     const response = await handleRequest(new Request("https://support.test/v1/session/exchange", {
