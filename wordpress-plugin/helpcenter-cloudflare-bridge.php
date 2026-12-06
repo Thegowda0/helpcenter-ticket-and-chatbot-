@@ -150,6 +150,31 @@ final class HC_Cloudflare_Support_Bridge {
         return is_string($plain) ? $plain : '';
     }
 
+    private static function generate_vapid_keypair(): array {
+        if (!function_exists('openssl_pkey_new') || !function_exists('openssl_pkey_get_details')) {
+            throw new RuntimeException('OpenSSL EC key generation is required for browser notifications.');
+        }
+        $key = openssl_pkey_new([
+            'private_key_type' => OPENSSL_KEYTYPE_EC,
+            'curve_name' => 'prime256v1',
+        ]);
+        if ($key === false) {
+            throw new RuntimeException('A VAPID keypair could not be generated.');
+        }
+        $details = openssl_pkey_get_details($key);
+        $ec = is_array($details) ? ($details['ec'] ?? []) : [];
+        $x = isset($ec['x']) ? base64_decode((string) $ec['x'], true) : false;
+        $y = isset($ec['y']) ? base64_decode((string) $ec['y'], true) : false;
+        $d = isset($ec['d']) ? base64_decode((string) $ec['d'], true) : false;
+        if (!is_string($x) || !is_string($y) || !is_string($d) || strlen($x) !== 32 || strlen($y) !== 32 || strlen($d) !== 32) {
+            throw new RuntimeException('OpenSSL returned an invalid VAPID P-256 keypair.');
+        }
+        return [
+            'public' => self::base64url("\x04" . $x . $y),
+            'private' => self::base64url($d),
+        ];
+    }
+
     private static function signing_secret(array $settings): string {
         if (defined('HC_SUPPORT_HMAC_SECRET') && strlen((string) HC_SUPPORT_HMAC_SECRET) >= 32) {
             return (string) HC_SUPPORT_HMAC_SECRET;
@@ -507,6 +532,15 @@ final class HC_Cloudflare_Support_Bridge {
             $hmac_secret = bin2hex(random_bytes(32));
         }
 
+        $vapid_public = (string) ($settings['vapid_public_key'] ?? '');
+        $vapid_private = self::decrypt_secret((string) ($settings['vapid_private_encrypted'] ?? ''));
+        if (!preg_match('/^[A-Za-z0-9_-]{87}$/', $vapid_public) ||
+            !preg_match('/^[A-Za-z0-9_-]{43}$/', $vapid_private)) {
+            $vapid = self::generate_vapid_keypair();
+            $vapid_public = $vapid['public'];
+            $vapid_private = $vapid['private'];
+        }
+
         // Reuse an existing workers.dev subdomain, otherwise the workflow creates
         // the generated one. This makes the public Worker URL predictable to WordPress.
         try {
@@ -529,7 +563,9 @@ final class HC_Cloudflare_Support_Bridge {
         [$key_id, $public_key] = self::github_headers_for_secrets($github_token, $owner, $repo);
         self::set_github_secret($github_token, $owner, $repo, 'CLOUDFLARE_API_TOKEN', $cloudflare_token, $key_id, $public_key);
         self::set_github_secret($github_token, $owner, $repo, 'WP_ASSERTION_HMAC_SECRET', $hmac_secret, $key_id, $public_key);
+        self::set_github_secret($github_token, $owner, $repo, 'WEB_PUSH_VAPID_PRIVATE_KEY', $vapid_private, $key_id, $public_key);
         $installer_user = wp_get_current_user();
+        $web_push_subject = 'mailto:' . sanitize_email((string) $installer_user->user_email);
         self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_WORDPRESS_ID', (string) get_current_user_id(), $key_id, $public_key);
         self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_EMAIL', sanitize_email((string) $installer_user->user_email), $key_id, $public_key);
         self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_NAME', sanitize_text_field((string) $installer_user->display_name), $key_id, $public_key);
@@ -542,6 +578,8 @@ final class HC_Cloudflare_Support_Bridge {
             'HC_R2_BUCKET_NAME' => $r2_name,
             'HC_QUEUE_NAME' => $queue_name,
             'HC_WORDPRESS_URL' => untrailingslashit(home_url('/')),
+            'HC_WEB_PUSH_VAPID_PUBLIC_KEY' => $vapid_public,
+            'HC_WEB_PUSH_SUBJECT' => $web_push_subject,
         ];
         foreach ($variables as $name => $value) {
             self::set_github_variable($github_token, $owner, $repo, $name, $value);
@@ -564,6 +602,8 @@ final class HC_Cloudflare_Support_Bridge {
         $settings['r2_name'] = $r2_name;
         $settings['queue_name'] = $queue_name;
         $settings['hmac_secret_encrypted'] = self::encrypt_secret($hmac_secret);
+        $settings['vapid_public_key'] = $vapid_public;
+        $settings['vapid_private_encrypted'] = self::encrypt_secret($vapid_private);
         $settings['email_verified_meta_key'] = sanitize_key($input['email_verified_meta_key']);
         $settings['trust_existing_wordpress_emails'] = !empty($input['trust_existing_wordpress_emails']);
         $settings['setup_status'] = 'provisioning';
