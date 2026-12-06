@@ -529,6 +529,10 @@ final class HC_Cloudflare_Support_Bridge {
         [$key_id, $public_key] = self::github_headers_for_secrets($github_token, $owner, $repo);
         self::set_github_secret($github_token, $owner, $repo, 'CLOUDFLARE_API_TOKEN', $cloudflare_token, $key_id, $public_key);
         self::set_github_secret($github_token, $owner, $repo, 'WP_ASSERTION_HMAC_SECRET', $hmac_secret, $key_id, $public_key);
+        $installer_user = wp_get_current_user();
+        self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_WORDPRESS_ID', (string) get_current_user_id(), $key_id, $public_key);
+        self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_EMAIL', sanitize_email((string) $installer_user->user_email), $key_id, $public_key);
+        self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_NAME', sanitize_text_field((string) $installer_user->display_name), $key_id, $public_key);
 
         $variables = [
             'CLOUDFLARE_ACCOUNT_ID' => $account_id,
@@ -538,9 +542,6 @@ final class HC_Cloudflare_Support_Bridge {
             'HC_R2_BUCKET_NAME' => $r2_name,
             'HC_QUEUE_NAME' => $queue_name,
             'HC_WORDPRESS_URL' => untrailingslashit(home_url('/')),
-            'HC_INITIAL_ADMIN_WORDPRESS_ID' => (string) get_current_user_id(),
-            'HC_INITIAL_ADMIN_EMAIL' => sanitize_email((string) wp_get_current_user()->user_email),
-            'HC_INITIAL_ADMIN_NAME' => sanitize_text_field((string) wp_get_current_user()->display_name),
         ];
         foreach ($variables as $name => $value) {
             self::set_github_variable($github_token, $owner, $repo, $name, $value);
