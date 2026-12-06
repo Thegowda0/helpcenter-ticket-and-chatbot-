@@ -2,6 +2,7 @@ import type { Env } from "../env";
 import { ABLY_SUPPORT_TOKEN_TTL_MS } from "../realtime/ably";
 import { authenticateSupportSession, revokeSupportSessionAndDevicePush } from "../auth/sessions";
 import { verifyWordPressAssertion, type SignedWordPressAssertion } from "../auth/assertion";
+import { exchangeCustomerIdentity } from "../auth/customer-session";
 import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
 import { HttpError } from "../http/errors";
 import { jsonResponse } from "../http/json";
@@ -259,6 +260,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const pushConfig = url.pathname === "/v1/push/config";
   const pushSubscriptions = url.pathname === "/v1/push/subscriptions";
   const sessionLogout = url.pathname === "/v1/session/logout";
+  const sessionExchange = url.pathname === "/v1/session/exchange";
   const customerNotificationRead = /^\/v1\/notifications\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
@@ -289,7 +291,26 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !sessionExchange && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+
+  if (sessionExchange) {
+    if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const body = await readJson<{ assertion?: { payload?: string; signature?: string } }>(request, 12 * 1024);
+    if (!body.assertion?.payload || !body.assertion.signature) {
+      throw new HttpError(400, "identity_assertion_required", "A signed WordPress identity assertion is required.");
+    }
+    const assertion = await verifyWordPressAssertion(body.assertion as SignedWordPressAssertion, {
+      secret: env.WP_ASSERTION_HMAC_SECRET ?? "",
+      issuer: env.WP_ASSERTION_ISSUER ?? "",
+      audience: env.WP_ASSERTION_AUDIENCE ?? "",
+    });
+    const session = await exchangeCustomerIdentity(env.DB, assertion, Number(env.SUPPORT_SESSION_TTL_SECONDS ?? 3600));
+    return jsonResponse({ data: { principalId: session.principalId, sessionToken: session.sessionToken,
+      expiresAt: session.expiresAt, created: session.created } }, {
+      status: session.created ? 201 : 200, headers: { "Cache-Control": "no-store" },
+    });
+  }
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
