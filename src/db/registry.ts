@@ -731,7 +731,6 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_knowledge_category_status ON support_knowledge_articles (category, status, title)"
     ]
   },
-,
   {
     id: "0032_knowledge_article_editor",
     statements: [
