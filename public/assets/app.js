@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const bootstrap=window.__HC_BOOTSTRAP__||{};
-  const token=typeof bootstrap.sessionToken==="string"?bootstrap.sessionToken:"";
+  const hasSession=Boolean(bootstrap.principalId);
   let sessionExpired=false;
   window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const portal=$("portal"),notice=$("authNotice");if(portal)portal.hidden=true;if(notice){notice.hidden=false;notice.querySelector("strong").textContent="Your support session has expired";notice.querySelector("p").textContent="Please sign in again to continue. Your conversation history remains saved.";} });
   const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
@@ -13,7 +13,7 @@
   function toast(message){const el=$("toast");el.textContent=message;el.classList.add("visible");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("visible"),2600);}
   async function api(path,options={}){
     if(sessionExpired)throw new Error("Your support session has expired. Please sign in again.");
-    const response=await fetch(path,{...options,headers:{"Authorization":`Bearer ${token}`,"Content-Type":"application/json",...(options.headers||{})}});
+    const response=await fetch(path,{...options,credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})}});
     const body=await response.json().catch(()=>({}));
     if(response.status===401){window.dispatchEvent(new Event("hc:session-expired"));throw new Error("Your support session has expired. Please sign in again.");}
     if(!response.ok)throw new Error(body.message||body.error||`Request failed (${response.status})`);
@@ -333,9 +333,8 @@
       window.HCAttachments.clear(key);pendingCustomerAttempt=null;input.value="";$("replyFiles").value="";$("attachmentStatus").textContent="";await refreshMessages();await loadTickets();toast("Message sent");
     }catch(error){toast(error.message);}finally{state.sending=false;$("sendButton").disabled=false;}
   });
-  if(!token){$("authNotice").hidden=false;return;}
+  if(!hasSession){$("authNotice").hidden=false;return;}
   const realtime = window.HCRealtime?.connect({
-    sessionToken: token,
     principalId: bootstrap.principalId,
     onEvent: (event) => {
       window.HCNotifications?.notify(event);

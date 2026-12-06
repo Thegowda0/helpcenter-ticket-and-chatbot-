@@ -3,9 +3,8 @@
 
   function connect(options) {
     const settings = options || {};
-    const token = typeof settings.sessionToken === "string" ? settings.sessionToken : "";
     const principalId = typeof settings.principalId === "string" ? settings.principalId : "";
-    if (!token || !principalId || !window.Ably || !window.Ably.Realtime) {
+    if (!principalId || !window.Ably || !window.Ably.Realtime) {
       settings.onStatus?.("polling");
       return null;
     }
@@ -18,7 +17,8 @@
         try {
           const response = await fetch("/v1/realtime/token", {
             method: "POST",
-            headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
             cache: "no-store"
           });
           const body = await response.json().catch(() => ({}));

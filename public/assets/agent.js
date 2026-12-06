@@ -1,8 +1,7 @@
 (() => {
 "use strict";
-let activationBootstrap=null;try{activationBootstrap=JSON.parse(sessionStorage.getItem("hc_agent_activation")||"null");sessionStorage.removeItem("hc_agent_activation");}catch{}
-const boot=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||activationBootstrap||{};
-const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
+const boot=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||{};
+const hasSession=Boolean(boot.principalId);
 const recentRealtimeEvents=new Set();
 let sessionExpired=false;
 window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const workspace=$("workspace"),auth=$("auth"),availability=$("availability");if(workspace)workspace.hidden=true;if(availability)availability.hidden=true;if(auth){auth.hidden=false;auth.querySelector("strong").textContent="Your support session has expired";auth.querySelector("p").textContent="Please sign in again to continue. No further ticket or live-chat updates will be loaded.";} });
@@ -13,10 +12,10 @@ const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCa
 const date=v=>{if(!v)return "—";const d=new Date(v);return isNaN(d.getTime())?"—":d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};
 let timer;
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");clearTimeout(timer);timer=setTimeout(()=>$("toast").classList.remove("show"),2500);}
-async function api(path,opts){if(sessionExpired)throw Error("Your support session has expired. Please sign in again.");opts=opts||{};const r=await fetch(path,Object.assign({},opts,{headers:Object.assign({"Authorization":"Bearer "+token,"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(r.status===401){window.dispatchEvent(new Event("hc:session-expired"));throw Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
+async function api(path,opts){if(sessionExpired)throw Error("Your support session has expired. Please sign in again.");opts=opts||{};const r=await fetch(path,Object.assign({},opts,{credentials:"same-origin",headers:Object.assign({"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(r.status===401){window.dispatchEvent(new Event("hc:session-expired"));throw Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
 let notificationItems=[],notificationCursor=null,notificationLoading=false,notificationRefreshPending=false;
 async function loadNotifications(append=false){
- if(!token||sessionExpired)return;
+ if(!hasSession||sessionExpired)return;
  if(notificationLoading){if(!append)notificationRefreshPending=true;return;}
  notificationLoading=true;
  try{
@@ -455,12 +454,11 @@ async function savePresence(){
 }
 $("saveAvailability").addEventListener("click",savePresence);
 $("availabilityEnabled").addEventListener("change",()=>{const on=$("availabilityEnabled").checked;$("availabilityLabel").textContent=on?"Availability change not saved":"Availability change not saved";});
-if(!token){$("auth").hidden=false;return;}
+if(!hasSession){$("auth").hidden=false;return;}
 $("auth").hidden=true;$("workspace").hidden=false;$("availability").hidden=false;
 loadPresence().catch(error=>{toast("Could not load availability: "+error.message);$("availabilityHint").textContent="Availability settings could not be loaded.";});
 loadNotifications().catch(()=>{});
 const realtime = window.HCRealtime?.connect({
-  sessionToken: token,
   principalId: boot.principalId,
   onEvent: (event) => {
     window.HCNotifications?.notify(event);

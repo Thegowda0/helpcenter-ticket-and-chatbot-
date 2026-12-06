@@ -335,7 +335,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   if (sessionLogout && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
-    const session = await authenticateSupportSession(env.DB, bearer(request));
+    const session = await authenticateSupportSession(env.DB, readSupportSessionToken(request));
     const body = await readJson<{ endpoint?: unknown }>(request, 4096);
     if (body.endpoint !== undefined && typeof body.endpoint !== "string") {
       throw new HttpError(400, "invalid_push_endpoint", "The browser push endpoint is invalid.");

@@ -5,7 +5,10 @@ const button=document.getElementById("activateButton");
 const staffLink=document.getElementById("staffLink");
 const params=new URLSearchParams(location.search);
 const token=params.get("token")||"";
-const assertion=window.__HC_IDENTITY_ASSERTION__;
+const assertionValue=new URLSearchParams(location.hash.slice(1)).get("hc_assertion");
+let assertion=null;
+try{assertion=assertionValue?JSON.parse(assertionValue):null;}catch{}
+if(assertionValue)history.replaceState(null,"",location.pathname+location.search);
 function show(title,message){status.innerHTML="<strong></strong><p></p>";status.querySelector("strong").textContent=title;status.querySelector("p").textContent=message;}
 if(!/^[A-Za-z0-9_-]{40,64}$/.test(token)){show("Invitation link is invalid","Ask an administrator to issue a new invitation.");return;}
 if(!assertion||typeof assertion.payload!=="string"||typeof assertion.signature!=="string"){
@@ -20,10 +23,8 @@ button.addEventListener("click",async()=>{
   const body=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(body.message||body.error||"Invitation activation failed.");
   const data=body.data||{};
-  if(!data.sessionToken||!data.principalId)throw new Error("The activation response was incomplete.");
+  if(!data.principalId||!data.role)throw new Error("The activation response was incomplete.");
   const isAdmin=data.role==="admin";
-  const storageKey=isAdmin?"hc_admin_activation":"hc_agent_activation";
-  sessionStorage.setItem(storageKey,JSON.stringify({sessionToken:data.sessionToken,principalId:data.principalId,principalType:isAdmin?"admin":"agent",roles:[data.role]}));
   history.replaceState(null,"",location.pathname);
   show("Account activated","Your staff account is ready. Continue to the correct workspace.");
   button.hidden=true;
