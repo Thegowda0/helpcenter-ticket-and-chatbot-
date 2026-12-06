@@ -63,7 +63,7 @@ export async function healthRoute(_request: Request, env: Env): Promise<Response
       authentication: env.WP_ASSERTION_HMAC_SECRET ? "configured" : "not_configured",
       attachment_scanner: env.ATTACHMENT_SCANNER ? "configured" : "not_configured",
       realtime: env.ABLY_API_KEY ? "configured" : "not_configured",
-      ai: env.AI_API_BASE_URL && env.AI_API_KEY ? "configured" : "not_configured",
+      ai: env.AI || (env.AI_API_BASE_URL && env.AI_API_KEY) ? "configured" : "not_configured",
       web_push: env.WEB_PUSH_VAPID_PUBLIC_KEY && env.WEB_PUSH_VAPID_PRIVATE_KEY && env.WEB_PUSH_SUBJECT
         ? "configured"
         : "not_configured",
