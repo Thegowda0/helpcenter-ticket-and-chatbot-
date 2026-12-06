@@ -8,3 +8,11 @@ dist/
 coverage/
 .DS_Store
 *.log
+
+# Local migration evidence; contains source identifiers and operational metadata.
+legacy-reconciliation-input.json
+legacy-reconciliation-plan.json
+migration-source-schema.json
+migration-source-manifest.json
+migration-target-manifest.json
+migration-attachments*.json
