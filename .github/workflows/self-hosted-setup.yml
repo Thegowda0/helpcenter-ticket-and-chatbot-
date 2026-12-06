@@ -246,6 +246,8 @@ jobs:
           console.log(JSON.stringify(health, null, 2));
           NODE
       - name: Save deployment details
+        env:
+          HC_WORKER_URL: ${{ steps.provision.outputs.worker_url }}
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
