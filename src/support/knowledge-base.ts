@@ -116,8 +116,10 @@ const SELECT_COLUMNS = `article_id AS articleId, slug, title, summary,
   meta_title AS metaTitle, meta_description AS metaDescription, meta_keywords AS metaKeywords,
   schema_type AS schemaType, robots_meta AS robotsMeta, sort_order AS sortOrder, version,
   created_at AS createdAt, updated_at AS updatedAt,
-  COALESCE((SELECT group_concat(ac.category_id, ',') FROM support_knowledge_article_categories ac
-    WHERE ac.article_id=support_knowledge_articles.article_id), '') AS categoryIdsCsv`;
+  COALESCE((SELECT group_concat(category_id, ',') FROM (
+    SELECT ac.category_id FROM support_knowledge_article_categories ac
+    WHERE ac.article_id=support_knowledge_articles.article_id ORDER BY ac.sort_order,ac.category_id
+  )), '') AS categoryIdsCsv`;
 
 function snapshot(value: {
   slug: string; title: string; summary: string; bodyMarkdown: string; category: string; categoryIds?: string[];
@@ -167,7 +169,7 @@ async function syncLegacyCategory(database: D1Database, categoryIds: string[] | 
   if (!categoryIds?.length) return;
   const primary = await database.prepare("SELECT name FROM support_knowledge_categories WHERE category_id=? AND status<>'archived' LIMIT 1")
     .bind(categoryIds[0]).first<{ name: string }>();
-  if (primary) value.category = primary.name;
+  if (primary) value.category = primary.name.slice(0, 80);
 }
 
 async function validateCategoryIds(database: D1Database, ids: string[] | undefined): Promise<void> {
@@ -182,8 +184,8 @@ async function validateCategoryIds(database: D1Database, ids: string[] | undefin
 
 function categoryAssignmentStatements(database: D1Database, articleId: string, ids: string[], actorPrincipalId: string, now: string): D1PreparedStatement[] {
   return ids.map(categoryId => database.prepare(`INSERT INTO support_knowledge_article_categories
-    (article_id,category_id,assigned_by_principal_id,created_at) VALUES (?,?,?,?)`)
-    .bind(articleId, categoryId, actorPrincipalId, now));
+    (article_id,category_id,assigned_by_principal_id,sort_order,created_at) VALUES (?,?,?,?,?)`)
+    .bind(articleId, categoryId, actorPrincipalId, ids.indexOf(categoryId), now));
 }
 
 export async function listKnowledgeArticles(
