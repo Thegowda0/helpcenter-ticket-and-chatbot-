@@ -23,7 +23,7 @@ The workflow is safe to rerun: it reuses the generated resource names and migrat
 - **GitHub fine-grained token:** restricted to that repository, with:
   - Actions: Read and write
   - Secrets: Read and write
-  - Variables: Write
+  - Variables: Read and write
   - Contents: Read
   - Metadata: Read (automatically included)
 - **Cloudflare Account ID:** the 32-character ID from your Cloudflare account.
