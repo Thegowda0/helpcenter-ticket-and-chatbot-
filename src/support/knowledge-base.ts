@@ -168,7 +168,7 @@ export async function listKnowledgeArticles(
           OR instr(lower(slug), lower(?)) > 0
           OR instr(lower(meta_keywords), lower(?)) > 0)
       ORDER BY sort_order ASC, CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, updated_at DESC
-      LIMIT ?`).bind(status, status, search, search, search, search, search, search, limit).all<KnowledgeArticle>(),
+      LIMIT ?`).bind(status, status, search, search, search, search, search, search, search, limit).all<KnowledgeArticle>(),
     database.prepare(`SELECT COUNT(*) AS total FROM support_knowledge_articles
       WHERE (? = 'all' OR status = ?)
         AND (? = '' OR instr(lower(title), lower(?)) > 0
