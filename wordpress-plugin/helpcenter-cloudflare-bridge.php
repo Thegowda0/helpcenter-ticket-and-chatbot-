@@ -163,9 +163,9 @@ final class HC_Cloudflare_Support_Bridge {
         }
         $details = openssl_pkey_get_details($key);
         $ec = is_array($details) ? ($details['ec'] ?? []) : [];
-        $x = isset($ec['x']) ? base64_decode((string) $ec['x'], true) : false;
-        $y = isset($ec['y']) ? base64_decode((string) $ec['y'], true) : false;
-        $d = isset($ec['d']) ? base64_decode((string) $ec['d'], true) : false;
+        $x = isset($ec['x']) && is_string($ec['x']) ? $ec['x'] : false;
+        $y = isset($ec['y']) && is_string($ec['y']) ? $ec['y'] : false;
+        $d = isset($ec['d']) && is_string($ec['d']) ? $ec['d'] : false;
         if (!is_string($x) || !is_string($y) || !is_string($d) || strlen($x) !== 32 || strlen($y) !== 32 || strlen($d) !== 32) {
             throw new RuntimeException('OpenSSL returned an invalid VAPID P-256 keypair.');
         }
