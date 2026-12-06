@@ -5,7 +5,7 @@ import {
   AiProviderError,
   type AiPromptMessage,
   type AiResponseGenerator,
-  createOpenAiCompatibleGenerator,
+  createConfiguredAiGenerator,
   isAiProviderConfigured,
 } from "./ai-provider";
 import {
@@ -124,11 +124,7 @@ export async function drainAiResponseJobs(
   if (!env.DB) throw new Error("database_not_configured");
   const totals = { processed: 0, retried: 0, failed: 0, blocked: 0 };
   if (!isAiProviderConfigured(env)) return totals;
-  const generator = createOpenAiCompatibleGenerator({
-    endpoint: env.AI_API_BASE_URL!,
-    apiKey: env.AI_API_KEY!,
-    model: env.AI_MODEL!,
-  });
+  const generator = createConfiguredAiGenerator(env);
   const batchSize = Math.max(1, Math.min(10, Math.floor(options.batchSize ?? 5)));
   for (let i = 0; i < batchSize; i++) {
     const job = await claimAiResponseJob(env.DB, { now: options.now });
