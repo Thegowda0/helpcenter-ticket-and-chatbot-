@@ -4,6 +4,10 @@ All support endpoints require an opaque support session in the Authorization hea
 
 `Authorization: Bearer <session-token>`
 
+## WordPress session exchange
+
+`POST /v1/session/exchange` is the public server-to-server identity exchange used by the WordPress bridge. It accepts only a short-lived HMAC-signed assertion; browser-supplied user IDs, roles, email verification flags and principal IDs are never trusted. A verified first-time WordPress customer is provisioned as an active customer principal and receives a one-hour opaque support session in the same D1 batch as identity linking and nonce consumption. Returning users receive a new session for their existing linked principal. Existing staff identities retain their server-assigned roles; new staff accounts must use the administrator invitation workflow and are never auto-provisioned as customers. The response is `Cache-Control: no-store`. The WordPress bridge itself and browser bootstrap/cookie transport are still separate implementation steps; this endpoint is not yet connected to the live site.
+
 ## Ticket list
 
 `GET /v1/tickets?limit=25&status=active&q=delivery`
