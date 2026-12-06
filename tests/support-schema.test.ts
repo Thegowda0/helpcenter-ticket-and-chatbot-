@@ -36,6 +36,7 @@ describe("support domain migration", () => {
       "0027_attachment_scan_leases",
       "0028_attachment_scan_retry_control",
       "0029_attachment_scan_events",
+      "0030_allow_multiple_historical_handoffs",
     ]);
     expect(support).toBeDefined();
   });
@@ -85,6 +86,14 @@ describe("support domain migration", () => {
     const migrationSql = migration?.statements.join("\\n") ?? "";
     expect(migrationSql).toContain("CREATE UNIQUE INDEX idx_support_ticket_one_handoff_per_ai_conversation");
     expect(migrationSql).toContain("WHERE origin_ai_conversation_id IS NOT NULL");
+  });
+
+  it("allows multiple historical tickets to retain the same AI conversation origin", () => {
+    const migration = migrations.find((item) => item.id === "0030_allow_multiple_historical_handoffs");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("DROP INDEX idx_support_ticket_one_handoff_per_ai_conversation");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
   });
 
   it("links an AI source to at most one live-agent chat", () => {
