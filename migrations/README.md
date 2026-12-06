@@ -109,3 +109,8 @@ Adds an administrator-managed support knowledge base with draft, published and a
 Extends the support knowledge base with editable slugs, SEO title/description/keywords, structured-data schema selection, robots directives, manual sort order and an optimistic version number. Adds an immutable revision ledger containing the complete article snapshot after creation, each meaningful update, and archiving. Existing articles are backfilled as version 1 revisions. This migration is additive; it preserves every existing article and does not alter tickets, conversations, messages or attachments.
 
 Only administrators may read article revision history or change article content. Updates use a version check so a stale editor cannot silently overwrite a more recent save. Draft and archived articles remain excluded from customer/AI search.
+
+
+### 0033_knowledge_categories
+
+Adds a hierarchical knowledge taxonomy and a many-to-many article/category relation. Existing article category text is backfilled into published top-level categories and linked to each source article; the legacy text column remains unchanged for compatibility. Categories support draft, published and archived states, parent assignment, ordering and descriptions. Article/category links are retained when a category is archived; new assignments cannot target archived categories. No article, ticket, conversation, message or attachment content is deleted or rewritten. Apply to staging first, verify the category backfill and article filters, then apply to production. D1 migrations remain operator-controlled and are not run by deployment automation.

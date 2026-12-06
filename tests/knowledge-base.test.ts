@@ -194,8 +194,8 @@ describe("support knowledge base", () => {
   it("backfills existing articles as the first immutable revision during upgrade", async () => {
     database = new SQLiteD1();
     const db = database as unknown as D1Database;
-    const previousMigrations = migrations.slice(0, -1);
-    await applyMigrations(db, previousMigrations);
+    const baseIndex = migrations.findIndex(item => item.id === "0031_ai_knowledge_base");
+    await applyMigrations(db, migrations.slice(0, baseIndex + 1));
     const at = "2026-12-07T00:00:00.000Z";
     await database.prepare(`INSERT INTO support_principals
       (principal_id,principal_type,status,created_at,updated_at)
@@ -205,7 +205,7 @@ describe("support knowledge base", () => {
       VALUES ('existing-article','legacy-refund-policy','Legacy refund policy','Old summary',
         'Existing guidance preserved when the editor upgrade is applied.','Refunds','published',
         'admin-1','admin-1',?,?,?)`).bind(at, at, at).run();
-    await applyMigrations(db, [migrations[migrations.length - 1]]);
+    await applyMigrations(db, migrations.slice(baseIndex + 1));
     const history = await listKnowledgeArticleRevisions(db, "existing-article");
     expect(history).toHaveLength(1);
     expect(history[0]).toMatchObject({ version: 1, actorPrincipalId: "admin-1" });
@@ -216,7 +216,11 @@ describe("support knowledge base", () => {
       schemaType: "inherit",
       robotsMeta: "inherit",
       version: 1,
+      categoryIds: [],
     });
+    const upgraded = await listKnowledgeArticles(db, { status: "published" });
+    expect(upgraded.items[0]).toMatchObject({ articleId: "existing-article", category: "Refunds" });
+    expect(upgraded.items[0].categoryIds).toHaveLength(1);
   });
 
 

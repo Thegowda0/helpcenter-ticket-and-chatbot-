@@ -12,7 +12,8 @@
     <input id="knowledgeVersion" type="hidden">
     <label>Article title<input id="knowledgeTitle" type="text" minlength="3" maxlength="160" required placeholder="e.g. Refund and return policy"></label>
     <label>URL slug<input id="knowledgeSlug" type="text" maxlength="180" placeholder="Auto-generated from title"></label>
-    <label>Category<input id="knowledgeCategory" type="text" maxlength="80" value="General" required></label>
+    <label class="wide">Article categories<select id="knowledgeCategoryIds" multiple size="5" aria-describedby="knowledgeCategoryHelp"></select><small id="knowledgeCategoryHelp">Select one or more categories. Use the category manager below to create parent categories and subcategories.</small></label>
+    <label>Legacy category label<input id="knowledgeCategory" type="text" maxlength="80" value="General" required></label>
     <label>Sort order<input id="knowledgeSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
     <label class="wide">Short summary<textarea id="knowledgeSummary" rows="2" maxlength="500" placeholder="A short description used to help retrieve this article"></textarea></label>
     <label class="wide">Article content (Markdown)<textarea id="knowledgeBody" rows="9" minlength="20" maxlength="20000" required placeholder="Write the approved policy, steps, conditions and exceptions…"></textarea></label>
@@ -33,7 +34,21 @@
       <div class="table-wrap"><table><thead><tr><th>Version</th><th>Saved at</th><th>Saved by</th><th>Title</th><th>Status</th></tr></thead><tbody id="knowledgeHistoryRows"><tr><td colspan="5" class="empty">Choose an article to load its history.</td></tr></tbody></table></div>
     </section>
   </form>
-  <div class="retention-filters knowledge-filters"><label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label><label>Status<select id="knowledgeFilterStatus"><option value="all">All articles</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><button id="knowledgeFilter" type="button" class="replay">Apply filters</button><button id="knowledgeRefresh" type="button" class="replay">Refresh</button></div>
+  <section class="knowledge-taxonomy">
+    <div class="panel-head"><div><h3>Categories and subcategories</h3><p>Build a hierarchy and assign multiple categories to each article. Archiving retains category links and article content.</p></div><span id="knowledgeCategoryCount">Loading categories…</span></div>
+    <form id="knowledgeCategoryForm" class="knowledge-category-form">
+      <input id="knowledgeCategoryId" type="hidden">
+      <label>Category name<input id="knowledgeCategoryName" type="text" minlength="1" maxlength="100" required placeholder="e.g. Orders"></label>
+      <label>URL slug<input id="knowledgeCategorySlug" type="text" maxlength="180" placeholder="Auto-generated from name"></label>
+      <label>Parent category<select id="knowledgeCategoryParent"><option value="">Top-level category</option></select></label>
+      <label>Status<select id="knowledgeCategoryStatus"><option value="published">Published</option><option value="draft">Draft — hidden from public browsing</option></select></label>
+      <label>Sort order<input id="knowledgeCategorySortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
+      <label class="wide">Description<textarea id="knowledgeCategoryDescription" rows="2" maxlength="500" placeholder="Optional category description"></textarea></label>
+      <div class="knowledge-actions"><button id="knowledgeCategorySave" type="submit" class="replay">Save category</button><button id="knowledgeCategoryReset" type="button" class="replay">Clear category form</button></div>
+    </form>
+    <div class="table-wrap"><table><thead><tr><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="6" class="empty">Loading categories…</td></tr></tbody></table></div>
+  </section>
+  <div class="retention-filters knowledge-filters"><label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label><label>Status<select id="knowledgeFilterStatus"><option value="all">All articles</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><label>Category<select id="knowledgeFilterCategory"><option value="">All categories</option></select></label><button id="knowledgeFilter" type="button" class="replay">Apply filters</button><button id="knowledgeRefresh" type="button" class="replay">Refresh</button></div>
   <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="5" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
   <p class="scan-footnote">Drafts and archived articles are excluded from AI retrieval. Archiving preserves the article record. Review policy accuracy before publishing.</p>
 </section>
