@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWranglerConfig } from "../scripts/provision-self-hosted.mjs";
+import { buildWranglerConfig, permissionFor } from "../scripts/provision-self-hosted.mjs";
 
 describe("self-hosted Worker configuration", () => {
   const input = {
@@ -52,5 +52,16 @@ describe("self-hosted Worker configuration", () => {
 
   it("rejects non-HTTPS or invalid WordPress base URLs", () => {
     expect(() => buildWranglerConfig({ ...input, wordpressUrl: "javascript:alert(1)" })).toThrow();
+  });
+});
+
+
+describe("Cloudflare resource permission diagnostics", () => {
+  it("reports the exact write permission required for each provisioned resource", () => {
+    expect(permissionFor("POST", "/accounts/a/d1/database")).toBe("D1: Write");
+    expect(permissionFor("POST", "/accounts/a/r2/buckets")).toBe("Workers R2 Storage: Write");
+    expect(permissionFor("POST", "/accounts/a/queues")).toBe("Queues: Write (or Workers Admin)");
+    expect(permissionFor("PUT", "/accounts/a/workers/subdomain")).toBe("Workers Scripts: Write (or Workers Admin)");
+    expect(permissionFor("GET", "/accounts/a/workers/scripts")).toBe("Workers Scripts: Write (or Workers Admin)");
   });
 });

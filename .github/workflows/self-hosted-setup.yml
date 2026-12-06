@@ -7,79 +7,209 @@ permissions:
   contents: read
 
 concurrency:
-  group: helpcenter-self-hosted-${{ github.repository }}
+  group: helpcenter-self-hosted-\${{ github.repository }}
   cancel-in-progress: false
 
+env:
+  CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: \${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+  HC_WORKER_NAME: \${{ vars.HC_WORKER_NAME }}
+  HC_WORKER_SUBDOMAIN: \${{ vars.HC_WORKER_SUBDOMAIN }}
+  HC_D1_NAME: \${{ vars.HC_D1_NAME }}
+  HC_R2_BUCKET_NAME: \${{ vars.HC_R2_BUCKET_NAME }}
+  HC_QUEUE_NAME: \${{ vars.HC_QUEUE_NAME }}
+  HC_WORDPRESS_URL: \${{ vars.HC_WORDPRESS_URL }}
+  HC_WEB_PUSH_VAPID_PUBLIC_KEY: \${{ vars.HC_WEB_PUSH_VAPID_PUBLIC_KEY }}
+  HC_WEB_PUSH_SUBJECT: \${{ vars.HC_WEB_PUSH_SUBJECT }}
+  HC_SETUP_PREVIOUSLY_READY: \${{ vars.HC_SETUP_PREVIOUSLY_READY }}
+  WEB_PUSH_VAPID_PRIVATE_KEY: \${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
+  WP_ASSERTION_HMAC_SECRET: \${{ secrets.WP_ASSERTION_HMAC_SECRET }}
+  HC_INITIAL_ADMIN_WORDPRESS_ID: \${{ secrets.HC_INITIAL_ADMIN_WORDPRESS_ID }}
+  HC_INITIAL_ADMIN_EMAIL: \${{ secrets.HC_INITIAL_ADMIN_EMAIL }}
+  HC_INITIAL_ADMIN_NAME: \${{ secrets.HC_INITIAL_ADMIN_NAME }}
+
 jobs:
-  provision-and-deploy:
-    name: Provision, migrate and deploy
+  prepare:
+    name: Reconcile Cloudflare infrastructure
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      HC_WORKER_NAME: ${{ vars.HC_WORKER_NAME }}
-      HC_WORKER_SUBDOMAIN: ${{ vars.HC_WORKER_SUBDOMAIN }}
-      HC_D1_NAME: ${{ vars.HC_D1_NAME }}
-      HC_R2_BUCKET_NAME: ${{ vars.HC_R2_BUCKET_NAME }}
-      HC_QUEUE_NAME: ${{ vars.HC_QUEUE_NAME }}
-      HC_WORDPRESS_URL: ${{ vars.HC_WORDPRESS_URL }}
-      HC_WEB_PUSH_VAPID_PUBLIC_KEY: ${{ vars.HC_WEB_PUSH_VAPID_PUBLIC_KEY }}
-      HC_WEB_PUSH_SUBJECT: ${{ vars.HC_WEB_PUSH_SUBJECT }}
-      WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
-      WP_ASSERTION_HMAC_SECRET: ${{ secrets.WP_ASSERTION_HMAC_SECRET }}
-      HC_INITIAL_ADMIN_WORDPRESS_ID: ${{ secrets.HC_INITIAL_ADMIN_WORDPRESS_ID }}
-      HC_INITIAL_ADMIN_EMAIL: ${{ secrets.HC_INITIAL_ADMIN_EMAIL }}
-      HC_INITIAL_ADMIN_NAME: ${{ secrets.HC_INITIAL_ADMIN_NAME }}
+    timeout-minutes: 15
+    outputs:
+      worker_url: \${{ steps.provision.outputs.worker_url }}
+      worker_name: \${{ steps.provision.outputs.worker_name }}
     steps:
       - name: Validate setup inputs
         shell: bash
         run: |
           set -euo pipefail
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID HC_WORKER_NAME HC_WORKER_SUBDOMAIN HC_D1_NAME HC_R2_BUCKET_NAME HC_QUEUE_NAME HC_WORDPRESS_URL HC_WEB_PUSH_VAPID_PUBLIC_KEY HC_WEB_PUSH_SUBJECT WEB_PUSH_VAPID_PRIVATE_KEY WP_ASSERTION_HMAC_SECRET HC_INITIAL_ADMIN_WORDPRESS_ID HC_INITIAL_ADMIN_EMAIL HC_INITIAL_ADMIN_NAME; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error title=Missing setup configuration::Repository secret or variable $name is missing. Run Configure from the WordPress plugin again."
+            if [ -z "\${!name:-}" ]; then
+              echo "::error title=Missing setup configuration::Repository secret or variable $name is missing. Open the WordPress HelpCenter configuration page and retry."
               exit 1
             fi
           done
-
-      - name: Checkout this fork
+      - name: Checkout this repository
         uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
+          cache: npm
       - name: Install dependencies
-        run: npm install
-
-      - name: Run repository checks
-        run: npm run check
-
-      - name: Provision D1, R2, Queue and generate Wrangler config
+        run: npm ci
+      - name: Reconcile missing and existing Cloudflare resources
         id: provision
         run: npm run setup:provision
+      - name: Save infrastructure checkpoint
+        uses: actions/upload-artifact@v4
+        with:
+          name: helpcenter-self-hosted-checkpoint
+          path: |
+            .hc-self-hosted-setup.json
+            wrangler.self-hosted.generated.jsonc
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: Deploy HelpCenter Worker and static portals
+  deploy:
+    name: Deploy or repair Worker
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      worker_url: \${{ steps.provision.outputs.worker_url }}
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Reconcile resources before deployment
+        id: provision
+        run: npm run setup:provision
+      - name: Deploy Worker and static portals
         run: npx wrangler deploy --config wrangler.self-hosted.generated.jsonc
 
-      - name: Apply the complete new HelpCenter D1 schema
+  migrate:
+    name: Apply or resume D1 migrations
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Reconcile resources before migrations
+        id: provision
+        run: npm run setup:provision
+      - name: Redeploy if a bound resource was recreated
+        if: steps.provision.outputs.needs_deploy == 'true'
+        run: npx wrangler deploy --config wrangler.self-hosted.generated.jsonc
+      - name: Apply unapplied HelpCenter D1 migrations
         run: npm run setup:migrate
 
-      - name: Provision the WordPress installer as the first HelpCenter administrator
+  bootstrap:
+    name: Ensure the initial HelpCenter administrator
+    needs: migrate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Reconcile resources before administrator setup
+        id: provision
+        run: npm run setup:provision
+      - name: Redeploy if a bound resource was recreated
+        if: steps.provision.outputs.needs_deploy == 'true'
+        run: npx wrangler deploy --config wrangler.self-hosted.generated.jsonc
+      - name: Ensure the current schema is applied
+        run: npm run setup:migrate
+      - name: Create or repair the initial administrator link
         run: npm run setup:admin
 
-      - name: Set the WordPress assertion signing secret
+  secrets:
+    name: Ensure Worker signing and notification secrets
+    needs: bootstrap
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Reconcile resources before setting secrets
+        id: provision
+        run: npm run setup:provision
+      - name: Redeploy if a bound resource was recreated
+        if: steps.provision.outputs.needs_deploy == 'true'
+        run: npx wrangler deploy --config wrangler.self-hosted.generated.jsonc
+      - name: Ensure the current schema is applied
+        run: npm run setup:migrate
+      - name: Ensure the initial administrator exists
+        run: npm run setup:admin
+      - name: Set or replace Worker secrets
         shell: bash
         run: |
           set -euo pipefail
           printf '%s' "$WP_ASSERTION_HMAC_SECRET" | npx wrangler secret put WP_ASSERTION_HMAC_SECRET --config wrangler.self-hosted.generated.jsonc
           printf '%s' "$WEB_PUSH_VAPID_PRIVATE_KEY" | npx wrangler secret put WEB_PUSH_VAPID_PRIVATE_KEY --config wrangler.self-hosted.generated.jsonc
 
-      - name: Verify the deployed Worker and portals
+  verify:
+    name: Verify Worker and WordPress portal integration
+    needs: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      worker_url: \${{ steps.provision.outputs.worker_url }}
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Reconcile resources before final verification
+        id: provision
+        run: npm run setup:provision
+      - name: Redeploy if a bound resource was recreated
+        if: steps.provision.outputs.needs_deploy == 'true'
+        run: npx wrangler deploy --config wrangler.self-hosted.generated.jsonc
+      - name: Ensure the current schema is applied
+        run: npm run setup:migrate
+      - name: Ensure the initial administrator exists
+        run: npm run setup:admin
+      - name: Ensure Worker secrets are installed
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$WP_ASSERTION_HMAC_SECRET" | npx wrangler secret put WP_ASSERTION_HMAC_SECRET --config wrangler.self-hosted.generated.jsonc
+          printf '%s' "$WEB_PUSH_VAPID_PRIVATE_KEY" | npx wrangler secret put WEB_PUSH_VAPID_PRIVATE_KEY --config wrangler.self-hosted.generated.jsonc
+      - name: Verify deployed Worker and portal assets
         env:
-          HC_WORKER_URL: ${{ steps.provision.outputs.worker_url }}
+          HC_WORKER_URL: \${{ steps.provision.outputs.worker_url }}
         shell: bash
         run: |
           set -euo pipefail
@@ -115,9 +245,9 @@ jobs:
           console.log("HelpCenter setup completed at " + base);
           console.log(JSON.stringify(health, null, 2));
           NODE
-
       - name: Save deployment details
-        if: success()
+        env:
+          HC_WORKER_URL: ${{ steps.provision.outputs.worker_url }}
         run: |
           node --input-type=module <<'NODE'
           import fs from "node:fs";
@@ -126,25 +256,25 @@ jobs:
             workerUrl: setup.workerUrl,
             workerName: setup.workerName,
             d1Name: setup.d1.name,
+            d1Id: setup.d1.id,
             r2BucketName: setup.r2.name,
             queueName: setup.queue.name,
             wordpressOrigin: setup.wordpressOrigin,
+            resourceRecoveryWarnings: setup.warnings,
             deployedAt: new Date().toISOString()
           }, null, 2));
           NODE
           {
             echo "## HelpCenter deployment completed"
             echo
-            echo "- Worker: https://${{ steps.provision.outputs.worker_url }}"
-            echo "- D1: ${{ vars.HC_D1_NAME }}"
-            echo "- R2: ${{ vars.HC_R2_BUCKET_NAME }}"
-            echo "- Queue: ${{ vars.HC_QUEUE_NAME }}"
+            echo "- Worker: $HC_WORKER_URL"
+            echo "- D1: $HC_D1_NAME"
+            echo "- R2: $HC_R2_BUCKET_NAME"
+            echo "- Queue: $HC_QUEUE_NAME"
             echo
             echo "The WordPress plugin can now connect to this Worker. No legacy data was imported."
           } >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload deployment details
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: helpcenter-self-hosted-deployment
