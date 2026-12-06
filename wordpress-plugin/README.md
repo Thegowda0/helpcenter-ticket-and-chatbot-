@@ -9,10 +9,10 @@ The installer uses the fork's GitHub Actions workflow to provision and deploy th
 1. Validates the Cloudflare API token and GitHub repository.
 2. Generates unique Worker, D1, R2, Queue and workers.dev names for this WordPress site.
 3. Generates a private WordPress↔Worker HMAC signing secret.
-4. Encrypts and writes the Cloudflare token and HMAC key to the selected GitHub repository's Actions secrets. The Cloudflare token is never saved in WordPress.
+4. Generates a stable VAPID keypair and a private WordPress↔Worker HMAC key, then encrypts and writes the Cloudflare token, HMAC key, VAPID private key and initial administrator bootstrap details to the selected GitHub repository's Actions secrets. The Cloudflare token is never saved in WordPress.
 5. Writes the generated resource names and WordPress URL as repository Actions variables.
 6. Dispatches `.github/workflows/self-hosted-setup.yml` on the fork's default branch.
-7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, applies every registered HelpCenter schema migration, automatically grants the WordPress administrator who clicked Configure the first HelpCenter admin role, sets the HMAC Worker secret, and verifies the customer, agent and admin portals.
+7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, binds native Workers AI, applies every registered HelpCenter schema migration, automatically grants the WordPress administrator who clicked Configure the first HelpCenter admin role, installs the HMAC and VAPID private Worker secrets, and verifies the customer, agent and admin portals.
 8. WordPress automatically knows the generated Worker URL. Use **Verify connection** to confirm the deployment is ready.
 
 The workflow is safe to rerun: it reuses the generated resource names and migration ledger. It does not delete Cloudflare resources and it does not import old WordPress or HCK records.
@@ -67,9 +67,9 @@ Do not publish a one-time staff invitation token on a public page.
 - Customer roles and staff permissions are looked up from D1. The WordPress assertion never supplies roles.
 - The first HelpCenter administrator is the authenticated WordPress user who clicked Configure (the plugin requires the manage_options capability). The Worker, database, bucket, queue and data remain in the installing user's Cloudflare account. No legacy data is imported.
 
-Browser notifications are included in the automatic setup: the installer generates and protects a VAPID keypair, so you do not need to create or paste push keys.\n\n## Optional integrations
+Browser notifications and the AI support assistant are included in the automatic setup. The installer generates and protects VAPID keys and binds Cloudflare Workers AI; no VAPID or AI provider key needs to be pasted.\n\n## Optional integrations
 
-The base installer provisions the Worker, D1, R2 and Queues and deploys the customer, agent and admin portals. AI provider credentials, Ably realtime, Web Push keys and an attachment scanner gateway are separate optional integrations. Until configured, the platform uses its documented polling fallback, AI is unavailable, Web Push is unavailable, and new attachments remain quarantined until a scanner is configured.
+The base installer provisions the Worker, D1, R2 and Queues, binds Workers AI, generates Web Push keys, and deploys the customer, agent and admin portals. Cloudflare charges for Workers AI model usage. Ably realtime is optional; without it, the platform uses its durable API polling fallback. Attachment malware scanning still requires a separately hosted/configured scanner gateway; until configured, uploaded files remain quarantined and cannot be downloaded.
 
 ## Updating
 
