@@ -21,8 +21,8 @@ function loadMigrations() {
   return exports.migrations;
 }
 
-export function expectedSchemaObjects(migrations) {
-  const expected = new Set(["table:hc_schema_migrations"]);
+export function schemaObjectDefinitions(migrations) {
+  const definitions = new Map();
   const patterns = [
     { type: "table", regex: /^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["\[]?([A-Za-z_][A-Za-z0-9_]*)/i },
     { type: "index", regex: /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?["\[]?([A-Za-z_][A-Za-z0-9_]*)/i },
@@ -32,30 +32,86 @@ export function expectedSchemaObjects(migrations) {
     for (const statement of migration.statements || []) {
       for (const pattern of patterns) {
         const match = statement.match(pattern.regex);
-        if (match) expected.add(pattern.type + ":" + match[1]);
+        if (match) {
+          const name = pattern.type + ":" + match[1];
+          if (!definitions.has(name)) definitions.set(name, { type: pattern.type, name: match[1], sql: statement });
+        }
       }
     }
   }
-  return [...expected].sort();
+  return [...definitions.values()];
 }
 
-async function verifySchemaIntegrity(token, accountId, databaseId, migrations) {
-  const expected = expectedSchemaObjects(migrations);
+export function expectedSchemaObjects(migrations) {
+  return ["table:hc_schema_migrations", ...schemaObjectDefinitions(migrations).map((item) => item.type + ":" + item.name)]
+    .filter((value, index, values) => values.indexOf(value) === index)
+    .sort();
+}
+
+async function readSchemaObjects(token, accountId, databaseId) {
   const result = await requestD1(token, accountId, databaseId, {
     sql: "SELECT type, name FROM sqlite_master WHERE type IN ('table','index','trigger') AND name NOT LIKE 'sqlite_%'",
   });
   const rows = result?.[0]?.results;
-  if (!Array.isArray(rows)) throw new Error("Could not inspect the D1 schema objects after migration.");
-  const actual = new Set(rows.map((row) => String(row.type) + ":" + String(row.name)));
-  const missing = expected.filter((name) => !actual.has(name));
-  if (missing.length) {
-    throw new Error(
-      "D1 schema drift detected. Objects were deleted or altered manually after their migration was recorded: " +
-      missing.slice(0, 20).join(", ") +
-      (missing.length > 20 ? " and " + (missing.length - 20) + " more" : "") +
-      ". The installer will not drop or recreate the whole database because that could destroy remaining records. Restore the missing objects from a D1 backup, or intentionally create a fresh HelpCenter installation with a new resource set."
+  if (!Array.isArray(rows)) throw new Error("Could not inspect the D1 schema objects.");
+  return new Set(rows.map((row) => String(row.type) + ":" + String(row.name)));
+}
+
+async function verifySchemaIntegrity(token, accountId, databaseId, migrations) {
+  const definitions = schemaObjectDefinitions(migrations);
+  let actual = await readSchemaObjects(token, accountId, databaseId);
+  const missing = () => definitions.filter((item) => !actual.has(item.type + ":" + item.name));
+
+  // Restore only absent DDL objects, in dependency order. Existing tables and
+  // their data are never dropped, truncated or replaced.
+  const repaired = [];
+  const repairedTables = [];
+  const typeOrder = ["table", "index", "trigger"];
+  for (const type of typeOrder) {
+    for (const item of missing().filter((entry) => entry.type === type)) {
+      try {
+        await requestD1(token, accountId, databaseId, { sql: item.sql });
+        repaired.push(item.type + ":" + item.name);
+        if (type === "table") repairedTables.push(item.name);
+      } catch (error) {
+        throw new Error(
+          "D1 schema recovery could not recreate missing " + item.type + " " + item.name + ": " +
+          (error instanceof Error ? error.message : "unknown D1 error") +
+          ". The installer preserved all remaining objects and data. Restore this object from a D1 backup or inspect its dependent schema before retrying."
+        );
+      }
+    }
+    actual = await readSchemaObjects(token, accountId, databaseId);
+  }
+
+  const stillMissing = definitions
+    .filter((item) => !actual.has(item.type + ":" + item.name))
+    .map((item) => item.type + ":" + item.name);
+  if (!actual.has("table:hc_schema_migrations")) {
+    stillMissing.push("table:hc_schema_migrations");
+  }
+  if (stillMissing.length) {
+    throw new Error("D1 schema recovery is incomplete. Missing objects: " + stillMissing.slice(0, 30).join(", "));
+  }
+
+  if (repairedTables.length) {
+    console.warn(
+      "D1 schema recovery recreated deleted tables with empty contents. Data previously stored in these tables cannot be recovered by recreating their schema: " +
+      repairedTables.join(", ")
     );
   }
+  if (repaired.length && process.env.GITHUB_STEP_SUMMARY) {
+    fs.appendFileSync(
+      process.env.GITHUB_STEP_SUMMARY,
+      "\n### D1 schema repair\n\n" +
+      repaired.map((name) => "- Recreated missing " + name).join("\n") +
+      (repairedTables.length
+        ? "\n\n**Data-loss warning:** deleted table contents are not restored by recreating the table: " + repairedTables.join(", ")
+        : "") +
+      "\n"
+    );
+  }
+  return { repaired, repairedTables };
 }
 
 async function requestD1(token, accountId, databaseId, body) {
@@ -131,7 +187,7 @@ export async function applySelfHostedMigrations() {
     newlyApplied.push(migration.id);
   }
 
-  await verifySchemaIntegrity(token, accountId, databaseId, migrations);
+  const schemaRepair = await verifySchemaIntegrity(token, accountId, databaseId, migrations);
 
   const finalLedger = await requestD1(token, accountId, databaseId, {
     sql: "SELECT COUNT(*) AS total, MAX(id) AS latest FROM hc_schema_migrations",
@@ -142,6 +198,8 @@ export async function applySelfHostedMigrations() {
     alreadyAppliedCount: alreadyApplied.length,
     total: finalLedger?.[0]?.results?.[0]?.total ?? null,
     latest: finalLedger?.[0]?.results?.[0]?.latest ?? null,
+    repairedSchemaObjects: schemaRepair.repaired,
+    recreatedEmptyTables: schemaRepair.repairedTables,
   };
   console.log(JSON.stringify(summary, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) {
