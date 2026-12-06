@@ -544,9 +544,7 @@ final class HC_Cloudflare_Support_Bridge {
         }
 
         try {
-            self::cloudflare_preflight($cloudflare_token, $account_id);
-
-        [$owner, $repo] = self::github_repository_parts($repository);
+            [$owner, $repo] = self::github_repository_parts($repository);
             $workflow = rawurlencode(self::SETUP_WORKFLOW);
             $url = 'https://api.github.com/repos/' . rawurlencode($owner) . '/' .
                 rawurlencode($repo) . '/actions/workflows/' . $workflow . '/runs?per_page=10';
@@ -840,6 +838,8 @@ final class HC_Cloudflare_Support_Bridge {
         if (($verify['success'] ?? false) !== true || ($verify['result']['status'] ?? '') !== 'active') {
             throw new RuntimeException('The Cloudflare API token is not active.');
         }
+
+        self::cloudflare_preflight($cloudflare_token, $account_id);
 
         [$owner, $repo] = self::github_repository_parts($repository);
         $repository_data = self::github_request($github_token, 'GET', '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repo));
