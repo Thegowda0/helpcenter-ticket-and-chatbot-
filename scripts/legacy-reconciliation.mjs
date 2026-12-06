@@ -170,6 +170,7 @@ export function buildLegacyReconciliationPlan(input) {
 
   const plannedMessages = [];
   const blockingIssues = [];
+  const reconciliationNotes = [];
   for (const [sourceId, row] of aiMessages) {
     const conversationId = id(row.conversation_id, "AI message " + sourceId + ".conversation_id");
     if (!conversations.has(conversationId)) throw new Error("AI message " + sourceId + " references missing conversation " + conversationId + ".");
@@ -205,14 +206,16 @@ export function buildLegacyReconciliationPlan(input) {
       ? null : String(escalations.get(escalationId).conversation_id);
     const isLegacySystemEvent = String(row.sender_type ?? "").trim() === "system";
     const normalizedMissingSystemConversation = rawConversationId === "0" && isLegacySystemEvent && parentConversation !== null;
-    const legacySequence = Number(row.ticket_sequence);
+    const rawLegacySequence = row.ticket_sequence == null || String(row.ticket_sequence).trim() === ""
+      ? Number.NaN : Number(row.ticket_sequence);
+    const legacySequence = Number.isSafeInteger(rawLegacySequence) ? rawLegacySequence : null;
     ticketMessages.push({
       sourceType: "escalation_message", sourceId, targetTicketKey: ticketKey,
       targetConversationKey: "conversation:human:" + ticketKey,
       legacyConversationId: rawConversationId, parentConversationId: parentConversation,
       normalizedMissingSystemConversation,
       conversationMismatch: rawConversation !== parentConversation && !normalizedMissingSystemConversation,
-      legacySequence: Number.isSafeInteger(legacySequence) ? legacySequence : null,
+      legacySequence,
       createdAt: timestamp(row.created_at, "Escalation message " + sourceId),
       clientMessageId: String(row.client_message_id ?? "").trim() || null,
       senderDisposition: String(row.sender_type ?? "").trim() === "internal_note"
@@ -288,19 +291,43 @@ export function buildLegacyReconciliationPlan(input) {
         });
       }
       if (message.conversationMismatch) {
-        blockingIssues.push({
-          code: "legacy_conversation_reference_mismatch",
-          sourceType: message.sourceType,
-          sourceId: message.sourceId,
-          detail: "Original message conversation ID differs from its parent escalation conversation ID.",
-        });
+        if (message.legacyConversationId !== null && message.legacyConversationId !== "0") {
+          const referencedConversationExists = conversations.has(message.legacyConversationId);
+          reconciliationNotes.push({
+            code: "legacy_conversation_reference_preserved",
+            sourceType: message.sourceType,
+            sourceId: message.sourceId,
+            ticketId: message.targetTicketKey,
+            originalConversationId: message.legacyConversationId,
+            parentConversationId: message.parentConversationId,
+            disposition: referencedConversationExists ? "preserved_non_parent_reference" : "preserved_orphan_reference",
+            detail: "The escalation message remains attached to its source ticket_id. Its original conversation reference is preserved as provenance and is not rewritten.",
+          });
+        } else {
+          blockingIssues.push({
+            code: "legacy_conversation_reference_unresolved",
+            sourceType: message.sourceType,
+            sourceId: message.sourceId,
+            detail: "A zero or missing conversation reference on a non-system escalation message cannot be safely inferred.",
+          });
+        }
       }
-      if (message.legacySequence !== null && message.legacySequence < 1) {
+      if (message.legacySequence === null || message.legacySequence < 0) {
         blockingIssues.push({
-          code: "legacy_zero_based_ticket_sequence",
+          code: "invalid_legacy_ticket_sequence",
           sourceType: message.sourceType,
           sourceId: message.sourceId,
-          detail: "Legacy ticket sequence is zero-based; target sequence is assigned by deterministic chronological order.",
+          detail: "Legacy ticket sequence is missing, non-integer, or negative; it requires explicit review.",
+        });
+      } else if (message.legacySequence === 0) {
+        reconciliationNotes.push({
+          code: "legacy_zero_based_ticket_sequence_resequenced",
+          sourceType: message.sourceType,
+          sourceId: message.sourceId,
+          ticketId: message.targetTicketKey,
+          legacySequence: 0,
+          targetSequence: message.ticketSequence,
+          detail: "Original zero sequence is preserved; target sequence is assigned by deterministic chronological order.",
         });
       }
     });
@@ -342,6 +369,10 @@ export function buildLegacyReconciliationPlan(input) {
     escalationConversationReferences: conversationReferences,
     messages: messageRows,
     blockingIssues,
+    reconciliationNotes: reconciliationNotes.sort((a,b) =>
+      a.code.localeCompare(b.code) ||
+      a.sourceType.localeCompare(b.sourceType) ||
+      a.sourceId.localeCompare(b.sourceId, undefined, { numeric: true })),
     summary: {
       canonicalTickets: ticketMap.size,
       aiConversations: aiConversationRows.length,
@@ -350,7 +381,9 @@ export function buildLegacyReconciliationPlan(input) {
       linkedPairs: linkRows.length,
       senderMappingReviews: blockingIssues.filter((item) => item.code === "sender_mapping_review").length,
       conversationReferenceMismatches: blockingIssues.filter((item) => item.code === "legacy_conversation_reference_mismatch").length,
-      zeroBasedLegacySequences: blockingIssues.filter((item) => item.code === "legacy_zero_based_ticket_sequence").length,
+      zeroBasedLegacySequences: reconciliationNotes.filter((item) => item.code === "legacy_zero_based_ticket_sequence_resequenced").length,
+      preservedConversationReferenceMismatches: reconciliationNotes.filter((item) => item.code === "legacy_conversation_reference_preserved").length,
+      resequencedLegacySequences: reconciliationNotes.filter((item) => item.code === "legacy_zero_based_ticket_sequence_resequenced").length,
       readyForImport: blockingIssues.length === 0,
     },
   };
