@@ -338,7 +338,8 @@ if(signOutButton){
   signOutButton.hidden=false;
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
-refresh(false);\nrefreshKnowledge();
+refresh(false);
+refreshKnowledge();
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
 window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer);},{once:true});
