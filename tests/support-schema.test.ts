@@ -38,6 +38,7 @@ describe("support domain migration", () => {
       "0029_attachment_scan_events",
       "0030_allow_multiple_historical_handoffs",
       "0031_ai_knowledge_base",
+      "0032_knowledge_article_editor",
     ]);
     expect(support).toBeDefined();
   });
