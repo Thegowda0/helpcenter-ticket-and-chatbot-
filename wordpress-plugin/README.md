@@ -1,6 +1,6 @@
 # HelpCenter Cloudflare Installer
 
-Install this WordPress plugin, open **WordPress → HelpCenter**, enter your GitHub fork and Cloudflare credentials, then click **Configure my Cloudflare Worker automatically**.
+Install this WordPress plugin, open **WordPress → HelpCenter**, enter your GitHub fork and Cloudflare credentials, then click **Configure my Cloudflare Worker automatically**. The plugin automatically creates the customer Help Center, agent workspace and administration pages in WordPress.
 
 The installer uses the fork's GitHub Actions workflow to provision and deploy the complete new HelpCenter application into the fork owner's Cloudflare account. It is not tied to the original maintainer's Worker, account, D1 database, R2 bucket, Queue, domain, or signing secret.
 
@@ -13,7 +13,7 @@ The installer uses the fork's GitHub Actions workflow to provision and deploy th
 5. Writes the generated resource names and WordPress URL as repository Actions variables.
 6. Dispatches `.github/workflows/self-hosted-setup.yml` on the fork's default branch.
 7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, binds native Workers AI, applies every registered HelpCenter schema migration, automatically grants the WordPress administrator who clicked Configure the first HelpCenter admin role, installs the HMAC and VAPID private Worker secrets, and verifies customer, agent, admin, database, storage, queue, AI, authentication and push readiness.
-8. WordPress automatically knows the generated Worker URL. Use **Verify connection** to confirm the deployment is ready.
+8. WordPress automatically knows the generated Worker URL, creates the three portal pages, and checks the deployment every 15 seconds until it is ready.
 
 The workflow is safe to rerun: it reuses the generated resource names and migration ledger. It does not delete Cloudflare resources and it does not import old WordPress or HCK records.
 
@@ -48,7 +48,7 @@ WordPress core does not establish that every account email address is verified. 
 
 If neither option is configured, first-time customer provisioning and staff invitation activation will fail closed until the email verification source is configured. Existing linked HelpCenter identities can still sign in.
 
-## Shortcodes
+## Automatically created WordPress pages\n\nThe plugin creates these pages on activation and ensures they exist again after configuration:\n\n- Customer Help Center: `/help-center/`\n- Agent workspace: `/support-agent/`\n- Support administration: `/support-administration/`\n\nThe pages only display a sign-in handoff. Customer, agent and administrator permissions are still enforced by the Worker. Add the generated pages to your WordPress navigation menu when you want visitors or staff to see the links.\n\n## Shortcodes
 
 - Customer portal: `[hc_support_portal target="customer" label="Help Center"]`
 - Agent workspace: `[hc_support_portal target="agent" label="Agent workspace"]`
