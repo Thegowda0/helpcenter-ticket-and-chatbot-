@@ -1088,6 +1088,9 @@ final class HC_Cloudflare_Support_Bridge {
         } catch (Throwable $error) {
             $settings = self::settings();
             $settings['last_setup_error'] = sanitize_text_field($error->getMessage());
+            if (empty($settings['ready_at'])) {
+                $settings['setup_status'] = 'error';
+            }
             self::save_settings($settings);
             self::redirect_admin('error');
         }
@@ -1285,6 +1288,8 @@ final class HC_Cloudflare_Support_Bridge {
             echo 'The installer creates the Worker configuration, first administrator, AI binding, signing key and browser-notification keys automatically.';
         }
         echo '</p>';
+        $saved_cloudflare_token = strlen(self::decrypt_secret((string) ($settings['cloudflare_api_token_encrypted'] ?? ''))) >= 20;
+        $saved_github_token = strlen(self::decrypt_secret((string) ($settings['github_token_encrypted'] ?? ''))) >= 20;
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" autocomplete="off">';
         echo '<input type="hidden" name="action" value="hc_support_configure">';
         wp_nonce_field('hc_support_configure');
@@ -1299,8 +1304,6 @@ final class HC_Cloudflare_Support_Bridge {
         echo '<input id="hc_cloudflare_account_id" name="cloudflare_account_id" type="text" class="regular-text" placeholder="32-character account ID" value="' . esc_attr((string) ($settings['cloudflare_account_id'] ?? '')) . '" required>';
         echo '</td></tr>';
         echo '<tr><th scope="row"><label for="hc_cloudflare_api_token">Cloudflare API token</label></th><td>';
-        $saved_cloudflare_token = strlen(self::decrypt_secret((string) ($settings['cloudflare_api_token_encrypted'] ?? ''))) >= 20;
-        $saved_github_token = strlen(self::decrypt_secret((string) ($settings['github_token_encrypted'] ?? ''))) >= 20;
         echo '<input id="hc_cloudflare_api_token" name="cloudflare_api_token" type="password" class="regular-text" placeholder="' . esc_attr($saved_cloudflare_token ? 'Saved encrypted — leave blank to reuse' : 'Cloudflare API token') . '" autocomplete="new-password"' . ($saved_cloudflare_token ? '' : ' required') . '>';
         echo '<p class="description">Use Account scope for the exact Account ID above. Required permissions: D1: Write; Workers R2 Storage: Write; Queues: Write; Workers Scripts: Write (or Workers Admin); Workers AI: Read. The installer tests access before dispatching. Do not use your Global API Key.</p></td></tr>';
         echo '<tr><th scope="row"><label for="hc_email_verified_meta_key">Verified-email user meta key (optional)</label></th><td>';
