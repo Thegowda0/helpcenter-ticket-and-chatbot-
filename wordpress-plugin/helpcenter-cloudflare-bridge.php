@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter Cloudflare Installer
  * Description: Automatically provisions a private HelpCenter Worker on your own Cloudflare account and connects WordPress sign-in.
- * Version: 0.2.1
+ * Version: 0.3.0
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * License: GPL-2.0-or-later
