@@ -44,13 +44,52 @@ describe("legacy reconciliation planner", () => {
     expect(plan.summary.readyForImport).toBe(false);
   });
 
-  it("keeps internal notes internal and flags blank HCK sender types", () => {
+  it("maps legacy blank HCK sender types from the verified is_admin flag", () => {
     const plan = buildLegacyReconciliationPlan(fixture());
     const note = plan.messages.find((row) => row.sourceId === "22");
     const blank = plan.messages.find((row) => row.sourceId === "32");
     expect(note.senderDisposition).toMatchObject({ visibility: "internal", messageKind: "internal_note" });
-    expect(blank.senderDisposition).toMatchObject({ requiresReview: true, reason: "blank_sender_type" });
-    expect(plan.summary.senderMappingReviews).toBe(1);
+    expect(blank.senderDisposition).toMatchObject({ senderType: "customer", visibility: "public", inferredFrom: "is_admin", requiresReview: false });
+    expect(plan.summary.senderMappingReviews).toBe(0);
+  });
+
+  it("maps blank admin-authored HCK rows to agents and gives system flags precedence", () => {
+    const input = fixture();
+    input.hckMessages.push(
+      { id: 33, ticket_id: 12, created_at: "2026-11-03 10:00:05", sender_type: "", is_admin: 1, is_internal: 0, is_system: 0 },
+      { id: 34, ticket_id: 12, created_at: "2026-11-03 10:00:06", sender_type: "", is_admin: 1, is_internal: 0, is_system: 1 },
+    );
+    const plan = buildLegacyReconciliationPlan(input);
+    expect(plan.messages.find((row) => row.sourceId === "33").senderDisposition.senderType).toBe("agent");
+    expect(plan.messages.find((row) => row.sourceId === "34").senderDisposition)
+      .toMatchObject({ senderType: "system", visibility: "internal", messageKind: "system_event" });
+  });
+
+  it("normalizes zero conversation IDs only for system events and preserves the raw value", () => {
+    const input = fixture();
+    input.escalationMessages.push({
+      id: 24, ticket_id: 3, conversation_id: 0, ticket_sequence: 2,
+      created_at: "2026-11-03 10:00:06", sender_type: "system",
+    });
+    const plan = buildLegacyReconciliationPlan(input);
+    const event = plan.messages.find((row) => row.sourceId === "24");
+    expect(event).toMatchObject({
+      legacyConversationId: "0",
+      parentConversationId: "1",
+      normalizedMissingSystemConversation: true,
+      conversationMismatch: false,
+    });
+  });
+
+  it("allows multiple historical escalations to share an AI origin", () => {
+    const input = fixture();
+    input.escalations.push(
+      { id: 4, conversation_id: 1, status: "closed" },
+      { id: 5, conversation_id: 1, status: "active" },
+    );
+    const plan = buildLegacyReconciliationPlan(input);
+    expect(plan.tickets).toHaveLength(3);
+    expect(plan.blockingIssues.some((issue) => issue.code === "duplicate_ai_handoff_origin")).toBe(false);
   });
 
   it("blocks possible mirrored HCK copies of escalation messages without silently deduplicating", () => {
