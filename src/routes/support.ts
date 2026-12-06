@@ -43,6 +43,20 @@ import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKn
 import { getIntegrationReadiness } from "../support/integration-readiness";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
+type KnowledgeArticleRequestBody = {
+  title?: string;
+  slug?: string;
+  summary?: string;
+  bodyMarkdown?: string;
+  category?: string;
+  status?: "draft" | "published";
+  metaTitle?: string;
+  metaDescription?: string;
+  metaKeywords?: string;
+  schemaType?: "inherit" | "Article" | "TechArticle" | "HowTo" | "FAQPage" | "none";
+  robotsMeta?: "inherit" | "index,follow" | "noindex,follow" | "noindex,nofollow" | "noindex,nofollow,noarchive";
+  sortOrder?: number;
+};
 
 async function auth(request: Request, env: Env) {
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -422,7 +436,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if (adminKnowledgeArticles && request.method === "POST") {
     requireAnyRole(context as never, ["admin"]);
-    const body = await readJson<{ title?: string; summary?: string; bodyMarkdown?: string; category?: string; status?: "draft" | "published" }>(request, 24 * 1024);
+    const body = await readJson<KnowledgeArticleRequestBody>(request, 24 * 1024);
     const article = await createKnowledgeArticle(database, {
       title: body.title as string, summary: body.summary, bodyMarkdown: body.bodyMarkdown as string,
       category: body.category, status: body.status, metaTitle: body.metaTitle,
@@ -433,7 +447,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if (adminKnowledgeArticleMatch && request.method === "PUT") {
     requireAnyRole(context as never, ["admin"]);
-    const body = await readJson<{ title?: string; summary?: string; bodyMarkdown?: string; category?: string; status?: "draft" | "published" }>(request, 24 * 1024);
+    const body = await readJson<KnowledgeArticleRequestBody>(request, 24 * 1024);
     const article = await updateKnowledgeArticle(database, adminKnowledgeArticleMatch[1], {
       title: body.title as string, summary: body.summary, bodyMarkdown: body.bodyMarkdown as string,
       category: body.category, status: body.status, metaTitle: body.metaTitle,
