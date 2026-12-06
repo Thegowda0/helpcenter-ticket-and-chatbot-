@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test && npm run test:gateway",
     "test:gateway": "node --test services/clamav-gateway/test-server.mjs",
-    "discover:migration-schema": "node scripts/discover-migration-schema.mjs"
+    "discover:migration-schema": "node scripts/discover-migration-schema.mjs",
+    "plan:migration": "node scripts/legacy-reconciliation.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261202.1",
