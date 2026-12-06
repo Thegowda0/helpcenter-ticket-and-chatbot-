@@ -53,9 +53,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Reconcile missing and existing Cloudflare resources
         id: provision
         run: npm run setup:provision
@@ -83,9 +82,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Reconcile resources before deployment
         id: provision
         run: npm run setup:provision
@@ -104,9 +102,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Reconcile resources before migrations
         id: provision
         run: npm run setup:provision
@@ -128,9 +125,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Reconcile resources before administrator setup
         id: provision
         run: npm run setup:provision
@@ -154,9 +150,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Reconcile resources before setting secrets
         id: provision
         run: npm run setup:provision
@@ -188,9 +183,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Reconcile resources before final verification
         id: provision
         run: npm run setup:provision
