@@ -56,7 +56,7 @@ function validateSubdomain(value) {
   return value;
 }
 
-function permissionFor(method, route) {
+export function permissionFor(method, route) {
   if (route.includes("/d1/database")) return "D1: Write";
   if (route.includes("/r2/buckets")) return "Workers R2 Storage: Write";
   if (route.includes("/queues")) return "Queues: Write (or Workers Admin)";
