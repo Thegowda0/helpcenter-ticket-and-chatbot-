@@ -24,6 +24,9 @@ jobs:
       HC_R2_BUCKET_NAME: ${{ vars.HC_R2_BUCKET_NAME }}
       HC_QUEUE_NAME: ${{ vars.HC_QUEUE_NAME }}
       HC_WORDPRESS_URL: ${{ vars.HC_WORDPRESS_URL }}
+      HC_WEB_PUSH_VAPID_PUBLIC_KEY: ${{ vars.HC_WEB_PUSH_VAPID_PUBLIC_KEY }}
+      HC_WEB_PUSH_SUBJECT: ${{ vars.HC_WEB_PUSH_SUBJECT }}
+      WEB_PUSH_VAPID_PRIVATE_KEY: ${{ secrets.WEB_PUSH_VAPID_PRIVATE_KEY }}
       WP_ASSERTION_HMAC_SECRET: ${{ secrets.WP_ASSERTION_HMAC_SECRET }}
       HC_INITIAL_ADMIN_WORDPRESS_ID: ${{ secrets.HC_INITIAL_ADMIN_WORDPRESS_ID }}
       HC_INITIAL_ADMIN_EMAIL: ${{ secrets.HC_INITIAL_ADMIN_EMAIL }}
@@ -33,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID HC_WORKER_NAME HC_WORKER_SUBDOMAIN HC_D1_NAME HC_R2_BUCKET_NAME HC_QUEUE_NAME HC_WORDPRESS_URL WP_ASSERTION_HMAC_SECRET HC_INITIAL_ADMIN_WORDPRESS_ID HC_INITIAL_ADMIN_EMAIL HC_INITIAL_ADMIN_NAME; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID HC_WORKER_NAME HC_WORKER_SUBDOMAIN HC_D1_NAME HC_R2_BUCKET_NAME HC_QUEUE_NAME HC_WORDPRESS_URL HC_WEB_PUSH_VAPID_PUBLIC_KEY HC_WEB_PUSH_SUBJECT WEB_PUSH_VAPID_PRIVATE_KEY WP_ASSERTION_HMAC_SECRET HC_INITIAL_ADMIN_WORDPRESS_ID HC_INITIAL_ADMIN_EMAIL HC_INITIAL_ADMIN_NAME; do
             if [ -z "${!name:-}" ]; then
               echo "::error title=Missing setup configuration::Repository secret or variable $name is missing. Run Configure from the WordPress plugin again."
               exit 1
@@ -72,6 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$WP_ASSERTION_HMAC_SECRET" | npx wrangler secret put WP_ASSERTION_HMAC_SECRET --config wrangler.self-hosted.generated.jsonc
+          printf '%s' "$WEB_PUSH_VAPID_PRIVATE_KEY" | npx wrangler secret put WEB_PUSH_VAPID_PRIVATE_KEY --config wrangler.self-hosted.generated.jsonc
 
       - name: Verify the deployed Worker and portals
         env:
@@ -96,7 +100,8 @@ jobs:
           }
           if (health?.status !== "infrastructure_ready" ||
               health?.checks?.schema?.status !== "ok" ||
-              health?.checks?.authentication !== "configured") {
+              health?.checks?.authentication !== "configured" ||
+              health?.checks?.web_push !== "configured") {
             throw new Error("Worker readiness verification failed (HTTP " + lastStatus + "): " + JSON.stringify(health));
           }
           for (const page of ["/", "/agent.html", "/admin.html", "/staff-activate.html"]) {
