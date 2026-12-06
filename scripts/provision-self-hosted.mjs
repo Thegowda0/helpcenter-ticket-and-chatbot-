@@ -163,6 +163,7 @@ export function buildWranglerConfig(input) {
       not_found_handling: "single-page-application",
     },
     triggers: { crons: ["* * * * *"] },
+    ai: { binding: "AI" },
     vars: {
       APP_ENV: "production",
       LOG_LEVEL: "info",
@@ -171,6 +172,7 @@ export function buildWranglerConfig(input) {
       WP_ASSERTION_AUDIENCE: "helpcenter-support-api",
       SUPPORT_SESSION_TTL_SECONDS: "3600",
       LIVE_CHAT_QUEUE_TIMEOUT_SECONDS: "900",
+      AI_MODEL: "@cf/meta/llama-3.1-8b-instruct",
       WEB_PUSH_VAPID_PUBLIC_KEY: input.vapidPublicKey,
       WEB_PUSH_SUBJECT: input.webPushSubject,
     },
