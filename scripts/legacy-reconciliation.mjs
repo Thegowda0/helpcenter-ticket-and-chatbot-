@@ -176,7 +176,13 @@ export function buildLegacyReconciliationPlan(input) {
   }
 
   const ticketMessages = [];
+  const escalationByClientMessageId = new Map();
   for (const [sourceId, row] of escalationMessages) {
+    const clientId = String(row.client_message_id ?? "").trim();
+    if (clientId) {
+      if (!escalationByClientMessageId.has(clientId)) escalationByClientMessageId.set(clientId, []);
+      escalationByClientMessageId.get(clientId).push(sourceId);
+    }
     const escalationId = id(row.ticket_id, "escalation message " + sourceId + ".ticket_id");
     if (!escalations.has(escalationId)) throw new Error("Escalation message " + sourceId + " references missing escalation " + escalationId + ".");
     const ticketKey = ticketKeyForEscalation(escalationId);
@@ -191,6 +197,7 @@ export function buildLegacyReconciliationPlan(input) {
       conversationMismatch: rawConversation !== parentConversation,
       legacySequence: Number.isSafeInteger(legacySequence) ? legacySequence : null,
       createdAt: timestamp(row.created_at, "Escalation message " + sourceId),
+      clientMessageId: String(row.client_message_id ?? "").trim() || null,
       senderDisposition: String(row.sender_type ?? "").trim() === "internal_note"
         ? { senderType: "agent", visibility: "internal", messageKind: "internal_note", requiresReview: false }
         : String(row.sender_type ?? "").trim() === "system"
@@ -209,9 +216,53 @@ export function buildLegacyReconciliationPlan(input) {
       targetConversationKey: "conversation:human:" + ticketKey,
       legacyConversationId: null, parentConversationId: null,
       conversationMismatch: false, legacySequence: null,
+      sourceMessageId: row.source_message_id == null || String(row.source_message_id) === "0" ? null : String(row.source_message_id),
+      clientMessageId: String(row.client_message_id ?? "").trim() || null,
       createdAt: timestamp(row.created_at, "HCK message " + sourceId),
       senderDisposition: hckSenderDisposition(row),
     });
+  }
+
+  for (const message of ticketMessages.filter((row) => row.sourceType === "hck_message")) {
+    const candidates = new Set();
+    if (message.sourceMessageId && escalationMessages.has(message.sourceMessageId)) {
+      const sourceRow = escalationMessages.get(message.sourceMessageId);
+      const sourceTicket = ticketKeyForEscalation(String(sourceRow.ticket_id));
+      if (sourceTicket === message.targetTicketKey) candidates.add(message.sourceMessageId);
+    }
+    if (message.clientMessageId) {
+      for (const candidateId of escalationByClientMessageId.get(message.clientMessageId) ?? []) {
+        const sourceRow = escalationMessages.get(candidateId);
+        if (ticketKeyForEscalation(String(sourceRow.ticket_id)) === message.targetTicketKey) candidates.add(candidateId);
+      }
+    }
+    if (candidates.size) {
+      message.possibleMirrorOfEscalationMessageIds = [...candidates].sort((a,b) => a.localeCompare(b, undefined, { numeric: true }));
+      blockingIssues.push({
+        code: "possible_mirrored_message",
+        sourceType: message.sourceType,
+        sourceId: message.sourceId,
+        detail: "HCK source_message_id or client_message_id matches an escalation message in the same canonical ticket; inspect before importing both rows.",
+        candidateEscalationMessageIds: message.possibleMirrorOfEscalationMessageIds,
+      });
+    }
+  }
+
+  const originConversationCounts = new Map();
+  for (const [sourceId, row] of escalations) {
+    const origin = row.conversation_id == null || String(row.conversation_id) === "0" ? null : String(row.conversation_id);
+    if (origin) originConversationCounts.set(origin, [...(originConversationCounts.get(origin) ?? []), sourceId]);
+  }
+  for (const [conversationId, escalationIds] of originConversationCounts) {
+    if (escalationIds.length > 1) {
+      blockingIssues.push({
+        code: "duplicate_ai_handoff_origin",
+        sourceType: "escalation",
+        sourceId: escalationIds.join(","),
+        detail: "Multiple escalations reference one AI conversation; target schema permits one ticket per AI handoff.",
+        conversationId,
+      });
+    }
   }
 
   const byTicket = new Map();
