@@ -51,3 +51,16 @@ There is deliberately no Cloudflare deployment workflow yet. First complete the 
 - Keep internal notes and handoff summaries separate from customer-visible messages.
 - Use idempotency keys and server-issued message IDs.
 - Commit message rows and outbox events atomically.
+
+
+## Cloudflare staging deployment
+
+The `cloudflare-staging` branch targets only the isolated staging resources:
+- Worker: `helpcenter-support-api-staging`
+- D1: `helpcenter-staging`
+- R2: `helpcenter-staging-attachments`
+- Queue producer: `helpcenter-staging-jobs`
+
+The staging deployment workflow is gated until repository configuration is complete. In GitHub Actions repository settings, add the `CLOUDFLARE_API_TOKEN` secret using a Cloudflare API token with the minimum Workers deployment and binding-read permissions required by Wrangler, then set the repository variable `CLOUDFLARE_STAGING_DEPLOY_ENABLED=true`. The workflow runs the full check suite and a Wrangler dry-run before deployment. It does not target production or legacy HCK resources.
+
+The staging Worker also requires the server-only secret `WP_ASSERTION_HMAC_SECRET`. Add it to the staging Worker with Wrangler after the first deployment; do not place it in GitHub source or plain-text variables. The WordPress bridge must use the matching issuer `wordpress:hckimg.site` and audience `helpcenter-support-api`.
