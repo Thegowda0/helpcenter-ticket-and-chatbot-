@@ -43,22 +43,35 @@ function hckSenderDisposition(row) {
   const sender = String(row.sender_type ?? "").trim().toLowerCase();
   const internal = Number(row.is_internal ?? 0) === 1;
   const system = Number(row.is_system ?? 0) === 1;
+  const isAdmin = Number(row.is_admin ?? 0) === 1;
+
+  // System visibility is authoritative even when legacy flags also mark the
+  // row as admin-authored.
+  if (system || sender === "system") {
+    return { senderType: "system", visibility: "internal", messageKind: "system_event", requiresReview: false };
+  }
   if (internal || sender === "internal_note") {
-    const knownSender = sender === "internal_note" ? "agent" : (["agent","customer","visitor"].includes(sender) ? sender : null);
+    const knownSender = sender === "internal_note" ? "agent"
+      : (["agent","customer","visitor"].includes(sender) ? sender : (!sender && isAdmin ? "agent" : null));
     return {
       senderType: knownSender,
       visibility: "internal",
       messageKind: "internal_note",
       requiresReview: knownSender === null,
-      ...(knownSender === null ? { reason: sender ? "unsupported_internal_sender_type:" + sender : "blank_sender_type" } : {}),
+      ...(knownSender === null ? { reason: sender ? "unsupported_internal_sender_type:" + sender : "ambiguous_blank_internal_sender" } : {}),
     };
-  }
-  if (system || sender === "system") {
-    return { senderType: "system", visibility: "internal", messageKind: "system_event", requiresReview: false };
   }
   const allowed = new Set(["agent", "customer", "visitor", "ai"]);
   if (!sender) {
-    return { senderType: null, visibility: null, messageKind: null, requiresReview: true, reason: "blank_sender_type" };
+    // hck_ajax_send_reply() persists agent/customer explicitly in sender_type;
+    // older rows omit it but preserve the same role in is_admin.
+    return {
+      senderType: isAdmin ? "agent" : "customer",
+      visibility: "public",
+      messageKind: "message",
+      requiresReview: false,
+      inferredFrom: "is_admin",
+    };
   }
   if (!allowed.has(sender)) {
     return { senderType: null, visibility: null, messageKind: null, requiresReview: true, reason: "unsupported_sender_type:" + sender };
@@ -186,15 +199,19 @@ export function buildLegacyReconciliationPlan(input) {
     const escalationId = id(row.ticket_id, "escalation message " + sourceId + ".ticket_id");
     if (!escalations.has(escalationId)) throw new Error("Escalation message " + sourceId + " references missing escalation " + escalationId + ".");
     const ticketKey = ticketKeyForEscalation(escalationId);
-    const rawConversation = row.conversation_id == null || String(row.conversation_id) === "0" ? null : String(row.conversation_id);
+    const rawConversationId = row.conversation_id == null ? null : String(row.conversation_id);
+    const rawConversation = rawConversationId === null || rawConversationId === "0" ? null : rawConversationId;
     const parentConversation = escalations.get(escalationId).conversation_id == null || String(escalations.get(escalationId).conversation_id) === "0"
       ? null : String(escalations.get(escalationId).conversation_id);
+    const isLegacySystemEvent = String(row.sender_type ?? "").trim() === "system";
+    const normalizedMissingSystemConversation = rawConversationId === "0" && isLegacySystemEvent && parentConversation !== null;
     const legacySequence = Number(row.ticket_sequence);
     ticketMessages.push({
       sourceType: "escalation_message", sourceId, targetTicketKey: ticketKey,
       targetConversationKey: "conversation:human:" + ticketKey,
-      legacyConversationId: rawConversation, parentConversationId: parentConversation,
-      conversationMismatch: rawConversation !== parentConversation,
+      legacyConversationId: rawConversationId, parentConversationId: parentConversation,
+      normalizedMissingSystemConversation,
+      conversationMismatch: rawConversation !== parentConversation && !normalizedMissingSystemConversation,
       legacySequence: Number.isSafeInteger(legacySequence) ? legacySequence : null,
       createdAt: timestamp(row.created_at, "Escalation message " + sourceId),
       clientMessageId: String(row.client_message_id ?? "").trim() || null,
@@ -248,22 +265,9 @@ export function buildLegacyReconciliationPlan(input) {
     }
   }
 
-  const originConversationCounts = new Map();
-  for (const [sourceId, row] of escalations) {
-    const origin = row.conversation_id == null || String(row.conversation_id) === "0" ? null : String(row.conversation_id);
-    if (origin) originConversationCounts.set(origin, [...(originConversationCounts.get(origin) ?? []), sourceId]);
-  }
-  for (const [conversationId, escalationIds] of originConversationCounts) {
-    if (escalationIds.length > 1) {
-      blockingIssues.push({
-        code: "duplicate_ai_handoff_origin",
-        sourceType: "escalation",
-        sourceId: escalationIds.join(","),
-        detail: "Multiple escalations reference one AI conversation; target schema permits one ticket per AI handoff.",
-        conversationId,
-      });
-    }
-  }
+  // A single AI conversation can legitimately produce multiple historical
+  // escalations. Per-request idempotency keys prevent duplicate creation;
+  // origin_ai_conversation_id is a non-unique historical relationship.
 
   const byTicket = new Map();
   for (const message of ticketMessages) {
