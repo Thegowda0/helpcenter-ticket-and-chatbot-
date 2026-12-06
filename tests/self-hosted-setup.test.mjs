@@ -10,6 +10,8 @@ describe("self-hosted Worker configuration", () => {
     d1Id: "12345678-1234-1234-1234-123456789abc",
     workersSubdomain: "shop-support-123456",
     wordpressUrl: "https://shop.example.com/",
+    vapidPublicKey: "A".repeat(87),
+    webPushSubject: "mailto:admin@shop.example.com",
   };
 
   it("builds an account-independent Wrangler config with only supplied resource identifiers", () => {
@@ -29,6 +31,8 @@ describe("self-hosted Worker configuration", () => {
     expect(config.vars.APP_ENV).toBe("production");
     expect(config.vars.WP_ASSERTION_ISSUER).toBe("wordpress:shop.example.com");
     expect(config.vars.ALLOWED_ORIGINS).toBe(workerUrl);
+    expect(config.vars.WEB_PUSH_VAPID_PUBLIC_KEY).toBe(input.vapidPublicKey);
+    expect(config.vars.WEB_PUSH_SUBJECT).toBe(input.webPushSubject);
     expect(config.assets.directory).toBe("./public");
     expect(config.triggers.crons).toContain("* * * * *");
     expect(config.observability.enabled).toBe(true);
@@ -39,6 +43,8 @@ describe("self-hosted Worker configuration", () => {
     expect(() => buildWranglerConfig({ ...input, d1Id: "not-a-database-id" })).toThrow();
     expect(() => buildWranglerConfig({ ...input, r2Name: "UpperCase" })).toThrow();
     expect(() => buildWranglerConfig({ ...input, r2Name: "invalid_bucket" })).toThrow();
+    expect(() => buildWranglerConfig({ ...input, vapidPublicKey: "bad" })).toThrow();
+    expect(() => buildWranglerConfig({ ...input, webPushSubject: "https://shop.example.com" })).toThrow();
     expect(() => buildWranglerConfig({ ...input, d1Name: "d".repeat(33) })).toThrow();
   });
 
