@@ -10,9 +10,37 @@ function required(name) {
   return value;
 }
 
-function safeName(value, label) {
-  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_-]{1,60}[a-z0-9]$/.test(value)) {
-    throw new Error(`Invalid ${label}. Use 3–62 lowercase letters, numbers, hyphens or underscores.`);
+function validateWorkerName(value) {
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(value)) {
+    throw new Error("Invalid Worker name. Use 3–63 lowercase letters, numbers or hyphens.");
+  }
+  return value;
+}
+
+function validateD1Name(value) {
+  if (typeof value !== "string" || value.length > 32 || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(value)) {
+    throw new Error("Invalid D1 database name.");
+  }
+  return value;
+}
+
+function validateR2Name(value) {
+  if (typeof value !== "string" || value.length < 3 || value.length > 63 || !/^[a-z0-9][a-z0-9-]*[a-z0-9]$/.test(value)) {
+    throw new Error("Invalid R2 bucket name. Use 3–63 lowercase letters, numbers or hyphens.");
+  }
+  return value;
+}
+
+function validateQueueName(value) {
+  if (typeof value !== "string" || value.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(value)) {
+    throw new Error("Invalid Queue name.");
+  }
+  return value;
+}
+
+function validateSubdomain(value) {
+  if (typeof value !== "string" || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(value)) {
+    throw new Error("Invalid workers.dev subdomain.");
   }
   return value;
 }
@@ -92,12 +120,15 @@ async function ensureWorkersSubdomain(token, accountId, requestedSubdomain) {
 }
 
 export function buildWranglerConfig(input) {
-  const workerName = safeName(input.workerName, "Worker name");
-  const d1Name = safeName(input.d1Name, "D1 database name");
-  const r2Name = safeName(input.r2Name, "R2 bucket name");
-  const queueName = safeName(input.queueName, "Queue name");
-  if (!/^[a-f0-9-]{36}$/i.test(input.d1Id)) throw new Error("Invalid D1 database ID.");
-  const workerUrl = `https://${workerName}.${input.workersSubdomain}.workers.dev`;
+  const workerName = validateWorkerName(input.workerName);
+  const d1Name = validateD1Name(input.d1Name);
+  const r2Name = validateR2Name(input.r2Name);
+  const queueName = validateQueueName(input.queueName);
+  const workersSubdomain = validateSubdomain(input.workersSubdomain);
+  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.d1Id)) {
+    throw new Error("Invalid D1 database ID.");
+  }
+  const workerUrl = `https://${workerName}.${workersSubdomain}.workers.dev`;
   const wordpress = new URL(input.wordpressUrl);
   if (wordpress.protocol !== "https:" || wordpress.username || wordpress.password || wordpress.search || wordpress.hash) {
     throw new Error("WordPress must be configured with a clean HTTPS site URL.");
@@ -155,11 +186,11 @@ export async function provisionSelfHosted() {
   const accountId = required("CLOUDFLARE_ACCOUNT_ID");
   if (!/^[a-f0-9]{32}$/i.test(accountId)) throw new Error("CLOUDFLARE_ACCOUNT_ID must be a 32-character hex ID.");
 
-  const workerName = safeName(required("HC_WORKER_NAME"), "Worker name");
-  const d1Name = safeName(required("HC_D1_NAME"), "D1 database name");
-  const r2Name = safeName(required("HC_R2_BUCKET_NAME"), "R2 bucket name");
-  const queueName = safeName(required("HC_QUEUE_NAME"), "Queue name");
-  const requestedSubdomain = safeName(required("HC_WORKER_SUBDOMAIN"), "workers.dev subdomain");
+  const workerName = validateWorkerName(required("HC_WORKER_NAME"));
+  const d1Name = validateD1Name(required("HC_D1_NAME"));
+  const r2Name = validateR2Name(required("HC_R2_BUCKET_NAME"));
+  const queueName = validateQueueName(required("HC_QUEUE_NAME"));
+  const requestedSubdomain = validateSubdomain(required("HC_WORKER_SUBDOMAIN"));
   const wordpressUrl = required("HC_WORDPRESS_URL");
 
   const d1 = await ensureD1(token, accountId, d1Name);
