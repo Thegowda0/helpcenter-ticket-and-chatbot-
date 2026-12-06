@@ -1,0 +1,40 @@
+name: Package HelpCenter WordPress bridge
+
+on:
+  push:
+    branches: [cloudflare-staging]
+    paths:
+      - "wordpress-plugin/**"
+      - ".github/workflows/package-wordpress-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+      - name: Lint bridge
+        run: php -l wordpress-plugin/helpcenter-cloudflare-bridge.php
+      - name: Build WordPress plugin ZIP
+        run: |
+          mkdir -p dist/helpcenter-cloudflare-bridge
+          cp wordpress-plugin/helpcenter-cloudflare-bridge.php dist/helpcenter-cloudflare-bridge/
+          cp wordpress-plugin/README.md dist/helpcenter-cloudflare-bridge/
+          cd dist
+          zip -r helpcenter-cloudflare-bridge.zip helpcenter-cloudflare-bridge
+      - name: Upload installable plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: helpcenter-cloudflare-bridge
+          path: dist/helpcenter-cloudflare-bridge.zip
+          if-no-files-found: error
+          retention-days: 30
