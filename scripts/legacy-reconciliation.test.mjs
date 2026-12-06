@@ -43,6 +43,7 @@ describe("legacy reconciliation planner", () => {
     expect(baselinePlan.summary.preservedConversationReferenceMismatches).toBe(0);
     expect(baselinePlan.summary.zeroBasedLegacySequences).toBe(1);
     expect(baselinePlan.summary.resequencedLegacySequences).toBe(1);
+    expect(baselinePlan.blockingIssues.some((issue) => issue.code === "invalid_legacy_ticket_sequence" && issue.sourceType === "hck_message")).toBe(false);
     expect(baselinePlan.summary.readyForImport).toBe(true);
 
     const zeroSequence = baselinePlan.reconciliationNotes.find((note) => note.code === "legacy_zero_based_ticket_sequence_resequenced");
