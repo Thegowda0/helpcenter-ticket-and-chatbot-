@@ -38,7 +38,7 @@ jobs:
       - name: Install
         run: npm install
       - name: Check browser JavaScript syntax
-        run: node --check scripts/provision-self-hosted.mjs && node --check scripts/apply-self-hosted-migrations.mjs && node --check public/sw.js && node --check public/assets/notifications.js && node --check public/assets/attachments.js && node --check public/assets/app.js && node --check public/assets/agent.js && node --check public/assets/realtime.js && node --check public/assets/admin.js && node --check public/assets/staff-activate.js
+        run: node --check scripts/provision-self-hosted.mjs && node --check scripts/apply-self-hosted-migrations.mjs && node --check scripts/bootstrap-initial-admin.mjs && node --check public/sw.js && node --check public/assets/notifications.js && node --check public/assets/attachments.js && node --check public/assets/app.js && node --check public/assets/agent.js && node --check public/assets/realtime.js && node --check public/assets/admin.js && node --check public/assets/staff-activate.js
       - name: Typecheck
         run: npm run typecheck
       - name: Tests
