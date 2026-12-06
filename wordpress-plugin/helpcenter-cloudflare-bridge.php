@@ -74,9 +74,10 @@ final class HC_Cloudflare_Support_Bridge {
     }
 
     private static function worker_base_url(): string {
-        $configured = defined('HC_SUPPORT_WORKER_BASE_URL')
-            ? (string) HC_SUPPORT_WORKER_BASE_URL
-            : (string) (self::settings()['worker_base_url'] ?? '');
+        $saved = (string) (self::settings()['worker_base_url'] ?? '');
+        $configured = $saved !== ''
+            ? $saved
+            : (defined('HC_SUPPORT_WORKER_BASE_URL') ? (string) HC_SUPPORT_WORKER_BASE_URL : '');
         $configured = untrailingslashit(esc_url_raw($configured));
         $parts = wp_parse_url($configured);
         $host = isset($parts['host']) ? strtolower((string) $parts['host']) : '';
@@ -176,11 +177,16 @@ final class HC_Cloudflare_Support_Bridge {
     }
 
     private static function signing_secret(array $settings): string {
-        if (defined('HC_SUPPORT_HMAC_SECRET') && strlen((string) HC_SUPPORT_HMAC_SECRET) >= 32) {
-            return (string) HC_SUPPORT_HMAC_SECRET;
-        }
         $encrypted = (string) ($settings['hmac_secret_encrypted'] ?? '');
-        return $encrypted !== '' ? self::decrypt_secret($encrypted) : '';
+        if ($encrypted !== '') {
+            $saved = self::decrypt_secret($encrypted);
+            if (strlen($saved) >= 32) {
+                return $saved;
+            }
+        }
+        return defined('HC_SUPPORT_HMAC_SECRET') && strlen((string) HC_SUPPORT_HMAC_SECRET) >= 32
+            ? (string) HC_SUPPORT_HMAC_SECRET
+            : '';
     }
 
     private static function base64url(string $value): string {
@@ -188,7 +194,7 @@ final class HC_Cloudflare_Support_Bridge {
     }
 
     private static function issuer(): string {
-        if (defined('HC_SUPPORT_ASSERTION_ISSUER')) {
+        if (empty(self::settings()['worker_base_url']) && defined('HC_SUPPORT_ASSERTION_ISSUER')) {
             $issuer = trim((string) HC_SUPPORT_ASSERTION_ISSUER);
         } else {
             $host = wp_parse_url(home_url('/'), PHP_URL_HOST);
