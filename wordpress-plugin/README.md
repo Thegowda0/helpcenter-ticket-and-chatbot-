@@ -67,7 +67,7 @@ Do not publish a one-time staff invitation token on a public page.
 - Customer roles and staff permissions are looked up from D1. The WordPress assertion never supplies roles.
 - The first HelpCenter administrator is the authenticated WordPress user who clicked Configure (the plugin requires the manage_options capability). The Worker, database, bucket, queue and data remain in the installing user's Cloudflare account. No legacy data is imported.
 
-## Optional integrations
+Browser notifications are included in the automatic setup: the installer generates and protects a VAPID keypair, so you do not need to create or paste push keys.\n\n## Optional integrations
 
 The base installer provisions the Worker, D1, R2 and Queues and deploys the customer, agent and admin portals. AI provider credentials, Ably realtime, Web Push keys and an attachment scanner gateway are separate optional integrations. Until configured, the platform uses its documented polling fallback, AI is unavailable, Web Push is unavailable, and new attachments remain quarantined until a scanner is configured.
 
