@@ -101,6 +101,7 @@ jobs:
           if (health?.status !== "infrastructure_ready" ||
               health?.checks?.schema?.status !== "ok" ||
               health?.checks?.authentication !== "configured" ||
+              health?.checks?.ai !== "configured" ||
               health?.checks?.web_push !== "configured") {
             throw new Error("Worker readiness verification failed (HTTP " + lastStatus + "): " + JSON.stringify(health));
           }
