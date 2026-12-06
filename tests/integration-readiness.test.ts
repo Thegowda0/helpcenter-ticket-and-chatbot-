@@ -50,7 +50,7 @@ describe("integration readiness diagnostics", () => {
 
   it("reports every integration and a timestamp", () => {
     const result = getIntegrationReadiness({} as Env);
-    expect(result.checkedAt).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/);
+    expect(result.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(result.integrations.map(item => item.id)).toEqual([
       "database", "realtime", "attachments", "attachment_storage", "background_jobs", "ai", "web_push"
     ]);
