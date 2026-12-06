@@ -38,18 +38,23 @@ describe("legacy reconciliation planner", () => {
   });
 
   it("preserves explicit mismatched conversation references and safely resequences legacy zero sequences", () => {
-    const plan = buildLegacyReconciliationPlan(fixture());
-    expect(plan.summary.conversationReferenceMismatches).toBe(1);
-    expect(plan.summary.preservedConversationReferenceMismatches).toBe(0);
-    expect(plan.summary.zeroBasedLegacySequences).toBe(1);
-    expect(plan.summary.resequencedLegacySequences).toBe(1);
-    expect(plan.summary.readyForImport).toBe(true);
+    const baselinePlan = buildLegacyReconciliationPlan(fixture());
+    expect(baselinePlan.summary.conversationReferenceMismatches).toBe(0);
+    expect(baselinePlan.summary.preservedConversationReferenceMismatches).toBe(0);
+    expect(baselinePlan.summary.zeroBasedLegacySequences).toBe(1);
+    expect(baselinePlan.summary.resequencedLegacySequences).toBe(1);
+    expect(baselinePlan.summary.readyForImport).toBe(true);
+
+    const zeroSequence = baselinePlan.reconciliationNotes.find((note) => note.code === "legacy_zero_based_ticket_sequence_resequenced");
+    expect(zeroSequence).toMatchObject({ sourceId: "21", legacySequence: 0, targetSequence: 2 });
+
     const input = fixture();
     input.conversations.push({ id: 8 });
     input.escalationMessages[0].conversation_id = 8;
     const mismatchPlan = buildLegacyReconciliationPlan(input);
     expect(mismatchPlan.summary.conversationReferenceMismatches).toBe(1);
     expect(mismatchPlan.summary.preservedConversationReferenceMismatches).toBe(1);
+    expect(mismatchPlan.summary.readyForImport).toBe(true);
     const mismatch = mismatchPlan.reconciliationNotes.find((note) => note.code === "legacy_conversation_reference_preserved");
     expect(mismatch).toMatchObject({
       sourceId: "21",
@@ -57,8 +62,6 @@ describe("legacy reconciliation planner", () => {
       parentConversationId: "1",
       disposition: "preserved_non_parent_reference",
     });
-    const zeroSequence = plan.reconciliationNotes.find((note) => note.code === "legacy_zero_based_ticket_sequence_resequenced");
-    expect(zeroSequence).toMatchObject({ sourceId: "21", legacySequence: 0, targetSequence: 2 });
   });
 
   it("preserves orphan nonzero conversation references without inventing a replacement", () => {
