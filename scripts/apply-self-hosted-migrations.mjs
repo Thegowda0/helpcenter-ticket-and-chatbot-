@@ -155,6 +155,24 @@ export async function applySelfHostedMigrations() {
     previous = migration.id;
   }
 
+  const ledgerPresence = await requestD1(token, accountId, databaseId, {
+    sql: "SELECT name FROM sqlite_master WHERE type='table' AND name='hc_schema_migrations' LIMIT 1",
+  });
+  const ledgerAlreadyExisted = Array.isArray(ledgerPresence?.[0]?.results) && ledgerPresence[0].results.length > 0;
+  if (!ledgerAlreadyExisted) {
+    const existingObjects = await readSchemaObjects(token, accountId, databaseId);
+    const applicationObjects = [...existingObjects].filter((name) =>
+      !name.endsWith(":hc_schema_migrations")
+    );
+    if (applicationObjects.length > 0) {
+      throw new Error(
+        "The D1 migration ledger table hc_schema_migrations is missing, but HelpCenter schema objects still exist. " +
+        "The installer will not replay all migrations over existing tables because that could damage data. " +
+        "Restore the migration ledger from a D1 backup. If the whole database was intentionally reset, use a new empty D1 database."
+      );
+    }
+  }
+
   await requestD1(token, accountId, databaseId, {
     sql: "CREATE TABLE IF NOT EXISTS hc_schema_migrations (id TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL)",
   });
