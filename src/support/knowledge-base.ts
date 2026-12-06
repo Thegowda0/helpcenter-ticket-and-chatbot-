@@ -84,7 +84,8 @@ function validateInput(input: KnowledgeArticleInput) {
   if (status !== "draft" && status !== "published") {
     throw new HttpError(400, "knowledge_status_invalid", "New articles can only be saved as draft or published.");
   }
-  const requestedSlug = input.slug === undefined || input.slug.trim() === "" ? title : input.slug;
+  const suppliedSlug = input.slug === undefined ? "" : cleanText(input.slug, "slug", 0, 180);
+  const requestedSlug = suppliedSlug || title;
   const slug = slugify(cleanText(requestedSlug, "slug", 1, 180));
   if (!slug || !SLUG.test(slug)) throw new HttpError(400, "knowledge_slug_invalid", "Use a URL-friendly slug containing letters, numbers and hyphens.");
   const metaTitle = optionalText(input.metaTitle, "metaTitle", 160);
