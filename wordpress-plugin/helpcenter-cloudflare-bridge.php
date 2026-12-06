@@ -588,30 +588,36 @@ final class HC_Cloudflare_Support_Bridge {
                 'failed_step' => '',
             ];
 
-            if ($progress['id'] > 0 && $progress['status'] === 'completed' &&
-                $progress['conclusion'] !== 'success') {
-                $jobs_url = 'https://api.github.com/repos/' . rawurlencode($owner) . '/' .
-                    rawurlencode($repo) . '/actions/runs/' . $progress['id'] . '/jobs?per_page=30';
-                $jobs_payload = self::remote($jobs_url, [
-                    'method' => 'GET',
-                    'headers' => [
-                        'Accept' => 'application/vnd.github+json',
-                        'X-GitHub-Api-Version' => '2022-11-28',
-                        'User-Agent' => 'HelpCenter-WordPress-Bridge',
-                    ],
-                ]);
-                foreach (($jobs_payload['jobs'] ?? []) as $job) {
-                    foreach (($job['steps'] ?? []) as $step) {
-                        if (!is_array($step)) {
-                            continue;
-                        }
-                        if (($step['conclusion'] ?? '') === 'failure' && $progress['failed_step'] === '') {
-                            $progress['failed_step'] = (string) ($step['name'] ?? 'An unknown workflow step');
-                        }
-                        if (($step['status'] ?? '') === 'in_progress') {
-                            $progress['current_step'] = (string) ($step['name'] ?? '');
+            if ($progress['id'] > 0 && (
+                $progress['status'] === 'in_progress' ||
+                ($progress['status'] === 'completed' && $progress['conclusion'] !== 'success')
+            )) {
+                try {
+                    $jobs_url = 'https://api.github.com/repos/' . rawurlencode($owner) . '/' .
+                        rawurlencode($repo) . '/actions/runs/' . $progress['id'] . '/jobs?per_page=30';
+                    $jobs_payload = self::remote($jobs_url, [
+                        'method' => 'GET',
+                        'headers' => [
+                            'Accept' => 'application/vnd.github+json',
+                            'X-GitHub-Api-Version' => '2022-11-28',
+                            'User-Agent' => 'HelpCenter-WordPress-Bridge',
+                        ],
+                    ]);
+                    foreach (($jobs_payload['jobs'] ?? []) as $job) {
+                        foreach (($job['steps'] ?? []) as $step) {
+                            if (!is_array($step)) {
+                                continue;
+                            }
+                            if (($step['conclusion'] ?? '') === 'failure' && $progress['failed_step'] === '') {
+                                $progress['failed_step'] = (string) ($step['name'] ?? 'An unknown workflow step');
+                            }
+                            if (($step['status'] ?? '') === 'in_progress') {
+                                $progress['current_step'] = (string) ($step['name'] ?? '');
+                            }
                         }
                     }
+                } catch (Throwable $ignored) {
+                    // Preserve the run status even if GitHub's jobs endpoint is unavailable.
                 }
             }
 
