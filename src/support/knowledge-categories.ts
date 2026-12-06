@@ -97,17 +97,39 @@ async function ensureUniqueSlug(database: D1Database, slug: string, exceptId?: s
 
 function withDepth(rows: CategoryRow[]): KnowledgeCategory[] {
   const byId = new Map(rows.map(row => [row.categoryId, row]));
-  return rows.map(row => {
-    let depth = 0;
-    let parent = row.parentCategoryId;
-    const seen = new Set<string>([row.categoryId]);
-    while (parent && byId.has(parent) && depth < 50 && !seen.has(parent)) {
-      seen.add(parent);
-      depth++;
-      parent = byId.get(parent)!.parentCategoryId;
+  const children = new Map<string | null, CategoryRow[]>();
+  for (const row of rows) {
+    const key = row.parentCategoryId && byId.has(row.parentCategoryId) ? row.parentCategoryId : null;
+    const group = children.get(key) ?? [];
+    group.push(row);
+    children.set(key, group);
+  }
+  const ordered: KnowledgeCategory[] = [];
+  const visit = (parentId: string | null, depth: number, ancestors: Set<string>) => {
+    for (const row of children.get(parentId) ?? []) {
+      if (ancestors.has(row.categoryId) || depth > 50) continue;
+      ordered.push({ ...row, depth });
+      const next = new Set(ancestors);
+      next.add(row.categoryId);
+      visit(row.categoryId, depth + 1, next);
     }
-    return { ...row, depth };
-  });
+  };
+  visit(null, 0, new Set());
+  return ordered;
+}
+
+export async function listPublishedKnowledgeCategories(database: D1Database): Promise<{ items: KnowledgeCategory[]; total: number }> {
+  const result = await database.prepare(`SELECT c.category_id AS categoryId,c.slug,c.name,c.description,
+      c.parent_category_id AS parentCategoryId,c.status,c.sort_order AS sortOrder,c.version,
+      c.created_at AS createdAt,c.updated_at AS updatedAt,
+      (SELECT COUNT(*) FROM support_knowledge_article_categories ac
+        JOIN support_knowledge_articles a ON a.article_id=ac.article_id
+        WHERE ac.category_id=c.category_id AND a.status='published') AS articleCount
+    FROM support_knowledge_categories c WHERE c.status='published'
+    ORDER BY COALESCE(c.parent_category_id,''),c.sort_order,c.name`).all<CategoryRow>();
+  if (!result.success) throw new HttpError(503, "knowledge_categories_unavailable", "Knowledge categories could not be loaded.");
+  const items = withDepth(result.results);
+  return { items, total: items.length };
 }
 
 export async function listKnowledgeCategories(
