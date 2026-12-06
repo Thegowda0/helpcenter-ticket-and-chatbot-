@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import { handleRequest } from "../src/app";
+import { signWordPressAssertion } from "../src/auth/assertion";
+import { SQLiteD1 } from "./sqlite-d1";
+
+const secret = "test-only-customer-identity-secret-at-least-32-characters";
+const issuer = "wordpress:test";
+const audience = "helpcenter-support-api";
+const now = 1_800_000_000;
+
+describe("customer WordPress identity exchange", () => {
+  let database: SQLiteD1 | undefined;
+  afterEach(() => database?.close());
+
+  async function setup() {
+    database = new SQLiteD1();
+    const db = database as unknown as D1Database;
+    await applyMigrations(db, migrations);
+    return db;
+  }
+
+  async function exchange(db: D1Database, subject: string, nonce: string) {
+    const assertion = await signWordPressAssertion({
+      iss: issuer, aud: audience, sub: subject, iat: now, exp: now + 60,
+      nonce, email: subject + "@example.com", email_verified: true, name: "Test Customer",
+    }, secret);
+    return handleRequest(new Request("https://support.test/v1/session/exchange", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ assertion }),
+    }), {
+      DB: db, APP_ENV: "local", WP_ASSERTION_HMAC_SECRET: secret,
+      WP_ASSERTION_ISSUER: issuer, WP_ASSERTION_AUDIENCE: audience,
+    } as never);
+  }
+
+  it("provisions a customer and session atomically on first verified login", async () => {
+    const db = await setup();
+    const response = await exchange(db, "wp-customer-101", "nonce-customer-101-first-login");
+    expect(response?.status).toBe(201);
+    const body = await response?.json() as {data:{principalId:string;sessionToken:string;expiresAt:number;created:boolean}};
+    expect(body.data).toMatchObject({ created: true, expiresAt: now + 3600 });
+    expect(body.data.sessionToken).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
+    const principal = await database?.prepare("SELECT principal_type,status,email_normalized FROM support_principals WHERE principal_id=?")
+      .bind(body.data.principalId).first<{principal_type:string;status:string;email_normalized:string}>();
+    expect(principal).toEqual({principal_type:"customer",status:"active",email_normalized:"wp-customer-101@example.com"});
+    const role = await database?.prepare("SELECT role FROM principal_roles WHERE principal_id=? AND revoked_at IS NULL")
+      .bind(body.data.principalId).first<{role:string}>();
+    expect(role?.role).toBe("customer");
+    const sessionCount = await database?.prepare("SELECT COUNT(*) AS total FROM support_sessions WHERE principal_id=?")
+      .bind(body.data.principalId).first<{total:number}>();
+    expect(sessionCount?.total).toBe(1);
+  });
+
+  it("reuses the existing customer principal on returning login without duplicating identity", async () => {
+    const db = await setup();
+    const first = await exchange(db, "wp-customer-102", "nonce-customer-102-first-login");
+    const firstBody = await first?.json() as {data:{principalId:string;sessionToken:string}};
+    const second = await exchange(db, "wp-customer-102", "nonce-customer-102-return-login");
+    expect(second?.status).toBe(200);
+    const secondBody = await second?.json() as {data:{principalId:string;sessionToken:string;created:boolean}};
+    expect(secondBody.data.principalId).toBe(firstBody.data.principalId);
+    expect(secondBody.data.sessionToken).not.toBe(firstBody.data.sessionToken);
+    expect(secondBody.data.created).toBe(false);
+    const counts = await database?.prepare(`SELECT
+      (SELECT COUNT(*) FROM support_principals WHERE principal_id=?) AS principals,
+      (SELECT COUNT(*) FROM external_identities WHERE external_subject='wp-customer-102') AS identities`)
+      .bind(firstBody.data.principalId).first<{principals:number;identities:number}>();
+    expect(counts).toEqual({principals:1,identities:1});
+  });
+
+  it("does not auto-provision a customer from an unverified email assertion", async () => {
+    const db = await setup();
+    const assertion = await signWordPressAssertion({
+      iss: issuer, aud: audience, sub: "wp-customer-103", iat: now, exp: now + 60,
+      nonce: "nonce-customer-103-unverified", email: "customer@example.com", email_verified: false,
+    }, secret);
+    const response = await handleRequest(new Request("https://support.test/v1/session/exchange", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({assertion}),
+    }), {DB:db,WP_ASSERTION_HMAC_SECRET:secret,WP_ASSERTION_ISSUER:issuer,WP_ASSERTION_AUDIENCE:audience} as never);
+    expect(response?.status).toBe(403);
+    expect(await response?.json()).toMatchObject({error:"verified_customer_identity_required"});
+    const count = await database?.prepare("SELECT COUNT(*) AS total FROM support_principals").first<{total:number}>();
+    expect(count?.total).toBe(0);
+  });
+});
