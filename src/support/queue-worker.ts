@@ -47,10 +47,7 @@ export async function enqueueSupportWork(env: Env, now = new Date().toISOString(
 /** Run bounded, idempotent drains. D1 leases and outbox delivery records are authoritative. */
 export async function runSupportWork(env: Env): Promise<void> {
   if (!env.DB) throw new Error("database_not_configured");
-  const ai = await drainAiResponseJobs(env, { batchSize: 10 });
-  if (ai.processed > 0) {
-    await flushSupportOutbox(env, { batchSize: 40 });
-  }
+  await drainAiResponseJobs(env, { batchSize: 10 });
   await flushSupportOutbox(env, { batchSize: 40 });
   await flushWebPushDeliveries(env, { limit: 50 });
   await scanPendingSupportAttachments(env, 10);
