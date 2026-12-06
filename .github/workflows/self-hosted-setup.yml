@@ -24,6 +24,9 @@ jobs:
       HC_R2_BUCKET_NAME: ${{ vars.HC_R2_BUCKET_NAME }}
       HC_QUEUE_NAME: ${{ vars.HC_QUEUE_NAME }}
       HC_WORDPRESS_URL: ${{ vars.HC_WORDPRESS_URL }}
+      HC_INITIAL_ADMIN_WORDPRESS_ID: ${{ vars.HC_INITIAL_ADMIN_WORDPRESS_ID }}
+      HC_INITIAL_ADMIN_EMAIL: ${{ vars.HC_INITIAL_ADMIN_EMAIL }}
+      HC_INITIAL_ADMIN_NAME: ${{ vars.HC_INITIAL_ADMIN_NAME }}
       WP_ASSERTION_HMAC_SECRET: ${{ secrets.WP_ASSERTION_HMAC_SECRET }}
     steps:
       - name: Validate setup inputs
@@ -60,6 +63,9 @@ jobs:
 
       - name: Apply the complete new HelpCenter D1 schema
         run: npm run setup:migrate
+
+      - name: Provision the WordPress installer as the first HelpCenter administrator
+        run: npm run setup:admin
 
       - name: Set the WordPress assertion signing secret
         shell: bash
