@@ -549,16 +549,22 @@ final class HC_Cloudflare_Support_Bridge {
 
         try {
             [$owner, $repo] = self::github_repository_parts($repository);
+            $github_token = self::decrypt_secret((string) ($settings['github_token_encrypted'] ?? ''));
+            $api_headers = [
+                'Accept' => 'application/vnd.github+json',
+                'X-GitHub-Api-Version' => '2022-11-28',
+                'User-Agent' => 'HelpCenter-WordPress-Bridge',
+            ];
+            if ($github_token !== '') {
+                $api_headers['Authorization'] = 'Bearer ' . $github_token;
+            }
+
             $workflow = rawurlencode(self::SETUP_WORKFLOW);
             $url = 'https://api.github.com/repos/' . rawurlencode($owner) . '/' .
                 rawurlencode($repo) . '/actions/workflows/' . $workflow . '/runs?per_page=10';
             $payload = self::remote($url, [
                 'method' => 'GET',
-                'headers' => [
-                    'Accept' => 'application/vnd.github+json',
-                    'X-GitHub-Api-Version' => '2022-11-28',
-                    'User-Agent' => 'HelpCenter-WordPress-Bridge',
-                ],
+                'headers' => $api_headers,
             ]);
             $runs = is_array($payload['workflow_runs'] ?? null) ? $payload['workflow_runs'] : [];
             $branch = (string) ($settings['github_default_branch'] ?? '');
@@ -570,11 +576,7 @@ final class HC_Cloudflare_Support_Bridge {
                             rawurlencode($repo) . '/actions/runs/' . $stored_run_id,
                         [
                             'method' => 'GET',
-                            'headers' => [
-                                'Accept' => 'application/vnd.github+json',
-                                'X-GitHub-Api-Version' => '2022-11-28',
-                                'User-Agent' => 'HelpCenter-WordPress-Bridge',
-                            ],
+                            'headers' => $api_headers,
                         ]
                     );
                     if (is_array($stored_run) &&
@@ -633,11 +635,7 @@ final class HC_Cloudflare_Support_Bridge {
                         rawurlencode($repo) . '/actions/runs/' . $progress['id'] . '/jobs?per_page=30';
                     $jobs_payload = self::remote($jobs_url, [
                         'method' => 'GET',
-                        'headers' => [
-                            'Accept' => 'application/vnd.github+json',
-                            'X-GitHub-Api-Version' => '2022-11-28',
-                            'User-Agent' => 'HelpCenter-WordPress-Bridge',
-                        ],
+                        'headers' => $api_headers,
                     ]);
                     foreach (($jobs_payload['jobs'] ?? []) as $job) {
                         foreach (($job['steps'] ?? []) as $step) {
@@ -660,7 +658,7 @@ final class HC_Cloudflare_Support_Bridge {
             set_transient($cache_key, $progress, 20);
             return $progress;
         } catch (Throwable $error) {
-            // Do not make public workflow-status lookup a hard dependency.
+            // Do not make GitHub status lookup a hard dependency for Worker health verification.
             set_transient($cache_key, [], 20);
             return [];
         }
