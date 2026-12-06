@@ -125,6 +125,10 @@ export function buildWranglerConfig(input) {
   const r2Name = validateR2Name(input.r2Name);
   const queueName = validateQueueName(input.queueName);
   const workersSubdomain = validateSubdomain(input.workersSubdomain);
+  if (!/^[A-Za-z0-9_-]{87}$/.test(input.vapidPublicKey)) throw new Error("Invalid Web Push public key.");
+  if (typeof input.webPushSubject !== "string" || !/^mailto:[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.webPushSubject)) {
+    throw new Error("Invalid Web Push contact URI.");
+  }
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(input.d1Id)) {
     throw new Error("Invalid D1 database ID.");
   }
@@ -164,6 +168,8 @@ export function buildWranglerConfig(input) {
       WP_ASSERTION_AUDIENCE: "helpcenter-support-api",
       SUPPORT_SESSION_TTL_SECONDS: "3600",
       LIVE_CHAT_QUEUE_TIMEOUT_SECONDS: "900",
+      WEB_PUSH_VAPID_PUBLIC_KEY: input.vapidPublicKey,
+      WEB_PUSH_SUBJECT: input.webPushSubject,
     },
     d1_databases: [{
       binding: "DB",
@@ -192,6 +198,12 @@ export async function provisionSelfHosted() {
   const queueName = validateQueueName(required("HC_QUEUE_NAME"));
   const requestedSubdomain = validateSubdomain(required("HC_WORKER_SUBDOMAIN"));
   const wordpressUrl = required("HC_WORDPRESS_URL");
+  const vapidPublicKey = required("HC_WEB_PUSH_VAPID_PUBLIC_KEY");
+  const webPushSubject = required("HC_WEB_PUSH_SUBJECT");
+  if (!/^[A-Za-z0-9_-]{87}$/.test(vapidPublicKey)) throw new Error("Invalid generated Web Push public key.");
+  if (!webPushSubject.startsWith("mailto:") || !/^mailto:[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(webPushSubject)) {
+    throw new Error("Invalid Web Push contact URI.");
+  }
 
   const d1 = await ensureD1(token, accountId, d1Name);
   const r2 = await ensureR2(token, accountId, r2Name);
