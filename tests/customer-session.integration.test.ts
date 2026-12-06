@@ -42,7 +42,7 @@ describe("customer WordPress identity exchange", () => {
     const body = await response?.json() as {data:{principalId:string;expiresAt:number;created:boolean}};
     expect(body.data.created).toBe(true);
     expect(body.data.expiresAt).toBeGreaterThan(now);
-    expect(body.data.expiresAt).toBeLessThanOrEqual(now + 3600);
+    expect(body.data.expiresAt).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 3600);
     expect(body.data).not.toHaveProperty("sessionToken");
     const setCookie = response.headers.get("set-cookie") ?? "";
     expect(setCookie).toContain("__Host-hc_session=");
