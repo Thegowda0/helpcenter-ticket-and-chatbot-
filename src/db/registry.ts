@@ -763,5 +763,47 @@ export const migrations: readonly Migration[] = [
           updated_by_principal_id,updated_at
         FROM support_knowledge_articles`
     ]
+  },
+  {
+    id: "0033_knowledge_categories",
+    statements: [
+      `CREATE TABLE support_knowledge_categories (
+        category_id TEXT PRIMARY KEY NOT NULL,
+        slug TEXT NOT NULL CHECK (length(slug) BETWEEN 1 AND 140),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+        description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500),
+        parent_category_id TEXT REFERENCES support_knowledge_categories(category_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft','published','archived')),
+        sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 100000),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK (parent_category_id IS NULL OR parent_category_id <> category_id)
+      )`,
+      "CREATE INDEX idx_support_knowledge_categories_parent_order ON support_knowledge_categories (parent_category_id, sort_order, name)",
+      "CREATE INDEX idx_support_knowledge_categories_status_order ON support_knowledge_categories (status, sort_order, name)",
+      `CREATE TABLE support_knowledge_article_categories (
+        article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES support_knowledge_categories(category_id) ON DELETE RESTRICT,
+        assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (article_id, category_id)
+      )`,
+      "CREATE INDEX idx_support_knowledge_article_categories_category ON support_knowledge_article_categories (category_id, article_id)",
+      `INSERT INTO support_knowledge_categories
+        (category_id,slug,name,description,parent_category_id,status,sort_order,created_by_principal_id,updated_by_principal_id,created_at,updated_at)
+        SELECT lower(hex(randomblob(16))),
+          substr(trim(replace(replace(replace(lower(category),' ','-'),'/','-'),'&','and')),1,140),
+          trim(category),'',NULL,'published',0,MIN(created_by_principal_id),MIN(updated_by_principal_id),MIN(created_at),MAX(updated_at)
+        FROM support_knowledge_articles
+        GROUP BY lower(trim(category))`,
+      `INSERT OR IGNORE INTO support_knowledge_article_categories
+        (article_id,category_id,assigned_by_principal_id,created_at)
+        SELECT a.article_id,c.category_id,a.updated_by_principal_id,a.updated_at
+        FROM support_knowledge_articles a
+        JOIN support_knowledge_categories c ON lower(trim(c.name))=lower(trim(a.category))`
+    ]
   }
 ];
