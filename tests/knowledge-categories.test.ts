@@ -77,6 +77,7 @@ describe("knowledge category taxonomy", () => {
       categoryIds: [orders.categoryId, refunds.categoryId],
     }, "admin-1", at);
     expect(article.categoryIds).toEqual([orders.categoryId, refunds.categoryId]);
+    expect(article.category).toBe("Orders");
     const filtered = await listKnowledgeArticles(db, { categoryId: refunds.categoryId });
     expect(filtered.total).toBe(1);
     expect(filtered.items[0].articleId).toBe(article.articleId);
