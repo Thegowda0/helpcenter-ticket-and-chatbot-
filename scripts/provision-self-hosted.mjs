@@ -414,7 +414,7 @@ export async function provisionSelfHosted() {
       lines.push("### Resource recovery warnings", "", ...warnings.map((warning) => "- WARNING: " + warning), "");
     }
     lines.push("Missing resources were created and existing resources were reused. No Cloudflare resources were deleted.");
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+    await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
   }
   return output;
 }
