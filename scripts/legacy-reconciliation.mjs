@@ -186,7 +186,11 @@ export function buildLegacyReconciliationPlan(input) {
       createdAt: timestamp(row.created_at, "Escalation message " + sourceId),
       senderDisposition: String(row.sender_type ?? "").trim() === "internal_note"
         ? { senderType: "agent", visibility: "internal", messageKind: "internal_note", requiresReview: false }
-        : { senderType: String(row.sender_type ?? "").trim(), visibility: "public", messageKind: "message", requiresReview: !["agent","visitor","system"].includes(String(row.sender_type ?? "").trim()) },
+        : String(row.sender_type ?? "").trim() === "system"
+          ? { senderType: "system", visibility: "internal", messageKind: "system_event", requiresReview: false }
+          : ["agent","visitor"].includes(String(row.sender_type ?? "").trim())
+            ? { senderType: String(row.sender_type).trim(), visibility: "public", messageKind: "message", requiresReview: false }
+            : { senderType: null, visibility: null, messageKind: null, requiresReview: true, reason: "unsupported_escalation_sender_type:" + String(row.sender_type ?? "").trim() },
     });
   }
   for (const [sourceId, row] of hckMessages) {
