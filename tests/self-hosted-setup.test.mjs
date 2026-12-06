@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { buildWranglerConfig } from "../scripts/provision-self-hosted.mjs";
+
+describe("self-hosted Worker configuration", () => {
+  const input = {
+    workerName: "helpcenter-store-a1b2c3",
+    d1Name: "hc_store_a1b2c3",
+    r2Name: "hc-store-a1b2c3-attachments",
+    queueName: "hc-store-a1b2c3-jobs",
+    d1Id: "12345678-1234-1234-1234-123456789abc",
+    workersSubdomain: "shop-support-123456",
+    wordpressUrl: "https://shop.example.com/",
+  };
+
+  it("builds an account-independent Wrangler config with only supplied resource identifiers", () => {
+    const { config, workerUrl, wpOrigin } = buildWranglerConfig(input);
+    expect(workerUrl).toBe("https://helpcenter-store-a1b2c3.shop-support-123456.workers.dev");
+    expect(wpOrigin).toBe("https://shop.example.com");
+    expect(config.name).toBe(input.workerName);
+    expect(config.d1_databases).toEqual([{
+      binding: "DB", database_name: input.d1Name, database_id: input.d1Id,
+    }]);
+    expect(config.r2_buckets).toEqual([{
+      binding: "SUPPORT_ATTACHMENTS", bucket_name: input.r2Name,
+    }]);
+    expect(config.queues.producers).toEqual([{
+      binding: "SUPPORT_JOBS", queue: input.queueName,
+    }]);
+    expect(config.vars.APP_ENV).toBe("production");
+    expect(config.vars.WP_ASSERTION_ISSUER).toBe("wordpress:shop.example.com");
+    expect(config.vars.ALLOWED_ORIGINS).toBe(workerUrl);
+    expect(config.assets.directory).toBe("./public");
+    expect(config.triggers.crons).toContain("* * * * *");
+    expect(config.observability.enabled).toBe(true);
+  });
+
+  it("rejects malformed resource names and database identifiers", () => {
+    expect(() => buildWranglerConfig({ ...input, workerName: "Bad Worker" })).toThrow();
+    expect(() => buildWranglerConfig({ ...input, d1Id: "not-a-database-id" })).toThrow();
+    expect(() => buildWranglerConfig({ ...input, r2Name: "UpperCase" })).toThrow();
+  });
+
+  it("rejects non-HTTPS or invalid WordPress base URLs", () => {
+    expect(() => buildWranglerConfig({ ...input, wordpressUrl: "javascript:alert(1)" })).toThrow();
+  });
+});
