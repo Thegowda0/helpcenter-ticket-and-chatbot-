@@ -53,6 +53,25 @@ describe("legacy reconciliation planner", () => {
     expect(plan.summary.senderMappingReviews).toBe(1);
   });
 
+  it("blocks possible mirrored HCK copies of escalation messages without silently deduplicating", () => {
+    const input = fixture();
+    input.hckMessages[0].source_message_id = "21";
+    const plan = buildLegacyReconciliationPlan(input);
+    expect(plan.blockingIssues.some((issue) => issue.code === "possible_mirrored_message" && issue.sourceId === "31")).toBe(true);
+    expect(plan.messages.filter((row) => row.sourceId === "21" || row.sourceId === "31")).toHaveLength(2);
+  });
+
+  it("keeps escalation system messages internal", () => {
+    const input = fixture();
+    input.escalationMessages.push({
+      id: 23, ticket_id: 3, conversation_id: 1, ticket_sequence: 2,
+      created_at: "2026-11-03 10:00:05", sender_type: "system",
+    });
+    const plan = buildLegacyReconciliationPlan(input);
+    expect(plan.messages.find((row) => row.sourceId === "23").senderDisposition)
+      .toMatchObject({ senderType: "system", visibility: "internal", messageKind: "system_event" });
+  });
+
   it("rejects duplicate or inconsistent HC/HCK links", () => {
     const input = fixture();
     input.links.push({ hc_ticket_id: 3, hck_ticket_id: 12, conversation_id: 1 });
