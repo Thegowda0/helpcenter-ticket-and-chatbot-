@@ -190,5 +190,33 @@ describe("support knowledge base", () => {
     await expect(createKnowledgeArticle(db, { ...article, sortOrder: -1 }, "admin-1"))
       .rejects.toMatchObject({ status: 400, code: "knowledge_sort_order_invalid" });
   });
+  it("backfills existing articles as the first immutable revision during upgrade", async () => {
+    database = new SQLiteD1();
+    const db = database as unknown as D1Database;
+    const previousMigrations = migrations.slice(0, -1);
+    await applyMigrations(db, previousMigrations);
+    const at = "2026-12-07T00:00:00.000Z";
+    await database.prepare(`INSERT INTO support_principals
+      (principal_id,principal_type,status,created_at,updated_at)
+      VALUES ('admin-1','admin','active',?,?)`).bind(at, at).run();
+    await database.prepare(`INSERT INTO support_knowledge_articles
+      (article_id,slug,title,summary,body_markdown,category,status,created_by_principal_id,updated_by_principal_id,published_at,created_at,updated_at)
+      VALUES ('existing-article','legacy-refund-policy','Legacy refund policy','Old summary',
+        'Existing guidance preserved when the editor upgrade is applied.','Refunds','published',
+        'admin-1','admin-1',?,?,?)`).bind(at, at, at).run();
+    await applyMigrations(db, [migrations[migrations.length - 1]]);
+    const history = await listKnowledgeArticleRevisions(db, "existing-article");
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ version: 1, actorPrincipalId: "admin-1" });
+    expect(history[0].snapshot).toMatchObject({
+      slug: "legacy-refund-policy",
+      title: "Legacy refund policy",
+      bodyMarkdown: "Existing guidance preserved when the editor upgrade is applied.",
+      schemaType: "inherit",
+      robotsMeta: "inherit",
+      version: 1,
+    });
+  });
+
 
 });
