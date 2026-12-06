@@ -24,8 +24,9 @@ Use string or numeric source IDs. Do not include transcript content or personal 
 4. Each AI conversation remains a separate `ai` conversation. Each canonical ticket gets one distinct `human` conversation. Original escalation conversation references remain in the plan as origin references and per-message audit fields.
 5. AI message sequences are preserved exactly after validation. Human ticket messages from both source message tables are merged by `created_at`, then source type and source ID as deterministic tie-breakers. The planner assigns one-based target conversation and ticket sequences while retaining each original escalation `ticket_sequence` as `legacySequence`.
 6. No transcript rows are deduplicated by matching content, timestamp, or sender. Source IDs and source types remain distinct.
-7. HCK internal notes map to internal visibility; HCK system messages map to internal system events. Blank or unsupported HCK sender types block import pending review. Escalation internal notes and system events also remain internal.
-8. Any orphan, duplicate link, invalid parent, invalid timestamp, or invalid AI sequence fails plan generation instead of silently dropping data.
+7. HCK system messages map to internal system events before other flags are considered. HCK internal notes remain internal. For blank public sender types, `is_admin=1` maps to `agent` and `is_admin=0` maps to `customer`, matching the legacy reply insert path. A blank internal sender without an admin flag remains blocked for review. Escalation internal notes and system events also remain internal.
+8. Multiple historical escalations may reference the same AI conversation. Each escalation remains its own canonical ticket; request idempotency, not a unique AI-origin constraint, prevents duplicate creation of the same handoff.
+9. Any orphan, duplicate link, invalid parent, invalid timestamp, or invalid AI sequence fails plan generation instead of silently dropping data.
 
 ## Findings from the 2026-12-06 read-only source profile
 
@@ -36,9 +37,9 @@ Use string or numeric source IDs. Do not include transcript content or personal 
 - Expected canonical ticket count after link consolidation: 54 + 29 - 20 = 63.
 - Expected human conversation count: 63; AI conversation count: 47.
 - Expected source message total before any later explicitly approved exclusions: 482 + 1,284 + 578 = 2,344.
-- 37 escalation messages have a conversation ID different from their parent escalation. The planner retains the original value and blocks import pending explicit reconciliation.
+- Nonzero escalation-message conversation IDs that differ from their parent remain blocking mismatches for explicit reconciliation. A legacy `conversation_id=0` is normalized to the parent only for a system event; the raw zero is retained in the plan for audit.
 - Escalation tickets 20 and 49 have legacy ticket sequences starting at zero. The planner retains the legacy sequence and assigns deterministic one-based target order.
-- 58 HCK messages have blank sender_type. The planner marks these for manual sender review; it does not infer a public sender from is_admin.
+- 58 HCK messages have blank `sender_type`. Public rows are classified from the verified `is_admin` write semantics; system rows remain internal system events. Blank internal rows without a proven author role remain blocked.
 - All 578 HCK messages have timestamps. Duplicate timestamps are resolved deterministically by source ID after source type.
 - 20 HCK messages are internal and 43 are system messages. No HCK message was soft-deleted or edited in the profile.
 - 22 HCK attachments and 14 escalation-message attachments have complete metadata, but metadata completeness does not prove source file readability or R2 read-back integrity.
@@ -64,7 +65,7 @@ The output file is created with owner-only permissions. A plan with any `blockin
 ## Required next gates
 
 - Resolve every message-level conversation mismatch against the authoritative conversation and handoff history.
-- Review all blank HCK sender types and confirm sender/visibility semantics.
+- Review any remaining ambiguous blank internal HCK sender types and confirm sender/visibility semantics.
 - Map WordPress customer and agent identities to target principals without treating numeric IDs or guest hashes as principal IDs.
 - Reconcile ticket statuses and closed-ticket history with the target message-insert triggers.
 - Verify every attachment's bytes and SHA-256; require R2 read-back before target attachment activation.
