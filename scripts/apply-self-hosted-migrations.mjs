@@ -48,6 +48,11 @@ export function expectedSchemaObjects(migrations) {
     .sort();
 }
 
+export function existingHelpCenterSchemaObjects(existingObjects, migrations) {
+  const expected = new Set(expectedSchemaObjects(migrations));
+  return [...existingObjects].filter((name) => expected.has(name) && name !== "table:hc_schema_migrations");
+}
+
 async function readSchemaObjects(token, accountId, databaseId) {
   const result = await requestD1(token, accountId, databaseId, {
     sql: "SELECT type, name FROM sqlite_master WHERE type IN ('table','index','trigger') AND name NOT LIKE 'sqlite_%'",
@@ -161,9 +166,7 @@ export async function applySelfHostedMigrations() {
   const ledgerAlreadyExisted = Array.isArray(ledgerPresence?.[0]?.results) && ledgerPresence[0].results.length > 0;
   if (!ledgerAlreadyExisted) {
     const existingObjects = await readSchemaObjects(token, accountId, databaseId);
-    const applicationObjects = [...existingObjects].filter((name) =>
-      !name.endsWith(":hc_schema_migrations")
-    );
+    const applicationObjects = existingHelpCenterSchemaObjects(existingObjects, migrations);
     if (applicationObjects.length > 0) {
       throw new Error(
         "The D1 migration ledger table hc_schema_migrations is missing, but HelpCenter schema objects still exist. " +
