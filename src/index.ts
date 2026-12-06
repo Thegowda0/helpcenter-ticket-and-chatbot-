@@ -8,6 +8,7 @@ import { processSupportTicketSlaEscalations } from "./support/ticket-sla-escalat
 import { flushWebPushDeliveries } from "./support/web-push-delivery";
 import { purgeExpiredStagedAttachments } from "./support/attachments";
 import { scanPendingSupportAttachments } from "./support/attachment-scanner";
+import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-worker";
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -31,6 +32,12 @@ export default {
     // Dispatch in the background so the client response is not held open.
     if (response.ok && mayCreateOutboxEvent(request)) {
       context.waitUntil((async () => {
+        try {
+          if (await enqueueSupportWork(env)) return;
+        } catch (error) {
+          console.error("support_queue.enqueue_failed_falling_back", error instanceof Error ? error.message : "unknown_error");
+        }
+        // Preserve immediate delivery when queues are not configured or unavailable.
         try { await flushSupportOutbox(env, { batchSize: 40 }); } catch (error) { console.error("support_outbox.request_dispatch_failed", error instanceof Error ? error.message : "unknown_error"); }
         try { await flushWebPushDeliveries(env, { limit: 30 }); } catch (error) { console.error("support_web_push.request_dispatch_failed", error instanceof Error ? error.message : "unknown_error"); }
       })());
@@ -87,5 +94,8 @@ export default {
         console.error("support_attachments.cleanup_failed", error instanceof Error ? error.message : "unknown_error");
       });
     })());
+  },
+  queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
+    return processSupportQueueBatch(batch, env);
   },
 } satisfies ExportedHandler<Env>;

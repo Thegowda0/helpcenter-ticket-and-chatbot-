@@ -1,27 +1,56 @@
-name = "helpcenter-support-api"
+# The default environment is the confirmed live HelpCenter Worker.
+# Deploy main with `wrangler deploy`; use `--env staging` for isolated staging.
+name = "helpcenter-hckimg-site-2foticu"
 main = "src/index.ts"
 compatibility_date = "2026-12-06"
-workers_dev = false
+workers_dev = true
+
+[vars]
+APP_ENV = "production"
+LOG_LEVEL = "info"
+ALLOWED_ORIGINS = "https://helpcenter-hckimg-site-2foticu.mohan0.workers.dev"
+WP_ASSERTION_ISSUER = "wordpress:hckimg.site"
+WP_ASSERTION_AUDIENCE = "helpcenter-support-api"
+SUPPORT_SESSION_TTL_SECONDS = "3600"
+LIVE_CHAT_QUEUE_TIMEOUT_SECONDS = "900"
+AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
+WEB_PUSH_VAPID_PUBLIC_KEY = "BFYOGTmXEMyy00OvYIK1_vZUgJurUx2vwcKypVLWFYui1R2Vk72LFMPiwBS-o6g9C7b-4-CXtLzmhvHQ_awR0d0"
+WEB_PUSH_SUBJECT = "mailto:iammohanr0@gmail.com"
+
+[ai]
+binding = "AI"
 
 [triggers]
 crons = ["* * * * *"]
 
-# Bindings are intentionally not configured in this foundation commit.
-# Add separate staging and production resources only after the resource
-# inventory and environment strategy are approved.
-#
-# D1, R2, Queues, and secrets must be configured per environment.
-# Never paste production credentials into this file.
-
-# Static customer HelpCenter UI. API routes continue through the Worker first.
+# Static customer, agent and admin portals.
 [assets]
 directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/v1/*", "/health"]
 not_found_handling = "single-page-application"
 
+[[d1_databases]]
+binding = "DB"
+database_name = "hc_hckimg_site_2foticu_v2"
+database_id = "23d53a4c-3b0f-4edc-9d73-01bc5ff6ded3"
 
-# Isolated Cloudflare staging deployment. Production remains unconfigured.
+[[r2_buckets]]
+binding = "SUPPORT_ATTACHMENTS"
+bucket_name = "hc-hckimg-site-2foticu-attachments"
+
+[[queues.producers]]
+binding = "SUPPORT_JOBS"
+queue = "hc-hckimg-site-2foticu-jobs"
+
+[[queues.consumers]]
+queue = "hc-hckimg-site-2foticu-jobs"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "hc-hckimg-site-2foticu-jobs-dlq"
+
+# Isolated Cloudflare staging deployment.
 [env.staging]
 name = "helpcenter-support-api-staging"
 workers_dev = true
@@ -50,3 +79,10 @@ bucket_name = "helpcenter-staging-attachments"
 [[env.staging.queues.producers]]
 binding = "SUPPORT_JOBS"
 queue = "helpcenter-staging-jobs"
+
+[[env.staging.queues.consumers]]
+queue = "helpcenter-staging-jobs"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "helpcenter-staging-jobs-dlq"
