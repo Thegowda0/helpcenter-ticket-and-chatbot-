@@ -707,7 +707,7 @@ final class HC_Cloudflare_Support_Bridge {
         echo '<p class="description">Use the fork that contains the HelpCenter self-hosted setup workflow on its default branch.</p></td></tr>';
         echo '<tr><th scope="row"><label for="hc_github_token">GitHub fine-grained token</label></th><td>';
         echo '<input id="hc_github_token" name="github_token" type="password" class="regular-text" placeholder="github_pat_..." autocomplete="new-password" required>';
-        echo '<p class="description">Repository permissions: Actions read/write, Secrets read/write, Variables write, Contents read. Limit access to this repository.</p></td></tr>';
+        echo '<p class="description">Repository permissions: Actions read/write, Secrets read/write, Variables read/write, Contents read. Limit access to this repository.</p></td></tr>';
         echo '<tr><th scope="row"><label for="hc_cloudflare_account_id">Cloudflare Account ID</label></th><td>';
         echo '<input id="hc_cloudflare_account_id" name="cloudflare_account_id" type="text" class="regular-text" placeholder="32-character account ID" value="' . esc_attr((string) ($settings['cloudflare_account_id'] ?? '')) . '" required>';
         echo '</td></tr>';
