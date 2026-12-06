@@ -45,10 +45,18 @@ Use string or numeric source IDs. Do not include transcript content or personal 
 
 ## Run
 
-After producing a reviewed metadata-only input file:
+First export the exact metadata-only source snapshot using the existing MySQL connection environment:
 
 ```bash
-node scripts/legacy-reconciliation.mjs ./legacy-reconciliation-input.json ./legacy-reconciliation-plan.json
+npm run export:migration-plan-input -- --output ./legacy-reconciliation-input.json
+```
+
+The exporter uses a consistent, read-only InnoDB snapshot and selects only the fields listed in the input contract. It never selects transcript content, email addresses, guest tokens, attachment paths or file bytes.
+
+Then build the deterministic reconciliation plan:
+
+```bash
+npm run plan:migration -- ./legacy-reconciliation-input.json ./legacy-reconciliation-plan.json
 ```
 
 The output file is created with owner-only permissions. A plan with any `blockingIssues` is not ready for import. This planner is not an importer, does not establish customer/agent principal mappings, does not verify attachment bytes, and does not change source or target state.
