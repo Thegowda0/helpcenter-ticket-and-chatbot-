@@ -17,7 +17,7 @@ The installer uses the fork's GitHub Actions workflow to provision and deploy th
 
 The workflow is safe to rerun: it reuses the generated resource names and migration ledger. It does not delete Cloudflare resources and it does not import old WordPress or HCK records.
 
-## Values you enter once
+## Configuration values
 
 - **GitHub repository:** your fork in `owner/repository` form.
 - **GitHub fine-grained token:** restricted to that repository, with:
@@ -28,13 +28,18 @@ The workflow is safe to rerun: it reuses the generated resource names and migrat
   - Metadata: Read (automatically included)
 - **Cloudflare Account ID:** the 32-character ID from your Cloudflare account.
 - **Cloudflare API token:** create a custom account token with:
-  - Workers Scripts: Edit / Write
-  - D1: Edit / Write
-  - Workers R2 Storage: Edit / Write
-  - Queues: Edit / Write
-  - Workers AI: Read and Edit
+  - Account scope must include the exact account matching the entered Account ID.
+  - D1: Edit (or legacy D1: Write).
+  - Workers R2 Storage: Edit/Write.
+  - Queues: Edit/Write.
+  - Workers AI: Read and Edit.
+  - New Worker creation: Workers Admin at the Workers product scope, or the legacy Workers Scripts: Write permission.
 
-Do not use your Cloudflare Global API Key. Do not paste either credential into a public repository, issue, chat or browser script. Credentials are submitted by the WordPress server; the GitHub token is not retained by the plugin, and the Cloudflare token is stored only in the fork's encrypted Actions secret store.
+Do not use your Cloudflare Global API Key. Do not paste either credential into a public repository, issue, chat or browser script. Both tokens are submitted by the WordPress server and are not retained in WordPress options. The Cloudflare token is placed in the fork's encrypted Actions secret store for deployment.
+
+## Retrying a failed setup
+
+The WordPress page displays the latest GitHub Actions run and, for public repositories, its current or failed step. A Worker URL is shown as a reserved address until readiness checks pass. If setup fails, correct the reported cause, re-enter both tokens, and click the retry button. Keep the same GitHub repository and Cloudflare Account ID to reuse this installation's generated Worker, D1, R2 and Queue names. A retry starts the workflow from its first step rather than resuming at the exact failed command; provisioning and schema steps are designed to be safe to repeat. For private repositories, GitHub run details may not be visible in WordPress, so use the Actions link.
 
 ## One-time GitHub requirement for forks
 
