@@ -144,7 +144,9 @@ function mapRevision(row: {
   }
   return { revisionId: row.revisionId, articleId: row.articleId, version: row.version,
     actorPrincipalId: row.actorPrincipalId, createdAt: row.createdAt,
-    snapshot: parsed as KnowledgeArticleRevision["snapshot"] };
+    snapshot: { ...(parsed as KnowledgeArticleRevision["snapshot"]),
+      categoryIds: Array.isArray((parsed as { categoryIds?: unknown }).categoryIds)
+        ? (parsed as { categoryIds: string[] }).categoryIds : [] } };
 }
 
 async function duplicateSlug(database: D1Database, slug: string, exceptId?: string): Promise<boolean> {
