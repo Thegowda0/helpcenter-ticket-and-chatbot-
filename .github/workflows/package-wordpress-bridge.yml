@@ -32,7 +32,7 @@ jobs:
           cp wordpress-plugin/helpcenter-cloudflare-bridge.php dist/helpcenter-cloudflare-bridge/
           cp wordpress-plugin/README.md dist/helpcenter-cloudflare-bridge/
           DEFAULT_BRANCH="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
-          printf '{"repository":"%s","default_branch":"%s","workflow_file":"self-hosted-setup.yml"}\\n' "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" > dist/helpcenter-cloudflare-bridge/setup-manifest.json
+          printf '{"repository":"%s","default_branch":"%s","workflow_file":"self-hosted-setup.yml"}\n' "$GITHUB_REPOSITORY" "$DEFAULT_BRANCH" > dist/helpcenter-cloudflare-bridge/setup-manifest.json
           cd dist
           zip -r helpcenter-cloudflare-bridge.zip helpcenter-cloudflare-bridge
       - name: Upload installable plugin package
