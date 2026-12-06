@@ -12,7 +12,7 @@ The installer uses the fork's GitHub Actions workflow to provision and deploy th
 4. Encrypts and writes the Cloudflare token and HMAC key to the selected GitHub repository's Actions secrets. The Cloudflare token is never saved in WordPress.
 5. Writes the generated resource names and WordPress URL as repository Actions variables.
 6. Dispatches `.github/workflows/self-hosted-setup.yml` on the fork's default branch.
-7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, applies every registered HelpCenter schema migration, sets the HMAC Worker secret, and verifies the customer, agent and admin portals.
+7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, applies every registered HelpCenter schema migration, automatically grants the WordPress administrator who clicked Configure the first HelpCenter admin role, sets the HMAC Worker secret, and verifies the customer, agent and admin portals.
 8. WordPress automatically knows the generated Worker URL. Use **Verify connection** to confirm the deployment is ready.
 
 The workflow is safe to rerun: it reuses the generated resource names and migration ledger. It does not delete Cloudflare resources and it does not import old WordPress or HCK records.
@@ -65,7 +65,7 @@ Do not publish a one-time staff invitation token on a public page.
 - The browser receives only the short-lived assertion in a URL fragment. The assertion is removed from browser history before the Worker exchange.
 - The Worker issues a host-only Secure, HttpOnly, SameSite=Lax session cookie. The support session token is not exposed to JavaScript.
 - Customer roles and staff permissions are looked up from D1. The WordPress assertion never supplies roles.
-- The Worker, database, bucket, queue and data remain in the installing user's Cloudflare account. No legacy data is imported.
+- The first HelpCenter administrator is the authenticated WordPress user who clicked Configure (the plugin requires the manage_options capability). The Worker, database, bucket, queue and data remain in the installing user's Cloudflare account. No legacy data is imported.
 
 ## Optional integrations
 
