@@ -94,7 +94,6 @@ export async function provisionInitialAdmin() {
 
   const summary = {
     principalId,
-    wordpressUserId: workerPressId,
     role: "admin",
     created: !existing,
     roleCreated: !hasAdminRole,
@@ -103,7 +102,7 @@ export async function provisionInitialAdmin() {
   console.log(JSON.stringify(summary, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-      `\n### Initial HelpCenter administrator\n\n- WordPress user ID: ${workerPressId}\n- Role: admin\n- Principal: ${principalId}\n\nThe WordPress administrator who configured this deployment can now sign in to the admin portal.\n`);
+      `\n### Initial HelpCenter administrator\n\n- Role: admin\n- Principal: ${principalId}\n\nThe WordPress administrator who configured this deployment can now sign in to the admin portal.\n`);
   }
   return summary;
 }
