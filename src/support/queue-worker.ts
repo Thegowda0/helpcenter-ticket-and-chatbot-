@@ -18,7 +18,7 @@ interface QueueMessageLike {
 }
 
 interface QueueBatchLike {
-  messages: QueueMessageLike[];
+  messages: readonly QueueMessageLike[];
 }
 
 export function isSupportWorkMessage(value: unknown): value is SupportWorkMessage {
