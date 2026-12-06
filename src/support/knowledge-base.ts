@@ -105,7 +105,11 @@ const SELECT_COLUMNS = `article_id AS articleId, slug, title, summary,
   schema_type AS schemaType, robots_meta AS robotsMeta, sort_order AS sortOrder, version,
   created_at AS createdAt, updated_at AS updatedAt`;
 
-function snapshot(value: ReturnType<typeof validateInput>, publishedAt: string | null, version: number) {
+function snapshot(value: {
+  slug: string; title: string; summary: string; bodyMarkdown: string; category: string;
+  status: KnowledgeArticle["status"]; metaTitle: string; metaDescription: string; metaKeywords: string;
+  schemaType: KnowledgeArticle["schemaType"]; robotsMeta: KnowledgeArticle["robotsMeta"]; sortOrder: number;
+}, publishedAt: string | null, version: number) {
   return JSON.stringify({ ...value, publishedAt, version });
 }
 
@@ -282,7 +286,6 @@ export async function archiveKnowledgeArticle(
   const current = await readArticle(database, articleId);
   if (!current || current.status === "archived") throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
   const nextVersion = current.version + 1;
-  const nextValue = { ...current, status: "archived" as const };
   const snapshotValue = {
     title: current.title, slug: current.slug, summary: current.summary, bodyMarkdown: current.bodyMarkdown,
     category: current.category, status: "archived" as const, metaTitle: current.metaTitle,
@@ -296,7 +299,7 @@ export async function archiveKnowledgeArticle(
     database.prepare(`INSERT INTO support_knowledge_article_revisions
       (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
       SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=?`)
-      .bind(crypto.randomUUID(), articleId, snapshot({ ...snapshotValue, status: "draft" } as never, null, nextVersion), actorPrincipalId, now, articleId, nextVersion),
+      .bind(crypto.randomUUID(), articleId, snapshot(snapshotValue, current.publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
   ]);
   if (!results[0]?.success || results[0].meta.changes !== 1) {
     throw new HttpError(409, "knowledge_article_version_conflict", "This article changed while it was being archived. Reload and retry.");
@@ -304,7 +307,6 @@ export async function archiveKnowledgeArticle(
   if (!results[1]?.success || results[1].meta.changes !== 1) {
     throw new HttpError(503, "knowledge_revision_save_failed", "The article was archived but its revision record could not be created.");
   }
-  void nextValue;
 }
 
 export async function listKnowledgeArticleRevisions(
