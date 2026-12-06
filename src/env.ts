@@ -1,4 +1,8 @@
+import type { WorkersAiBinding } from "./support/ai-provider";
+
 export interface Env {
+  /** Native Cloudflare Workers AI binding used by the default support assistant. */
+  AI?: WorkersAiBinding;
   APP_ENV?: "local" | "staging" | "production";
   LOG_LEVEL?: "debug" | "info" | "warn" | "error";
   ALLOWED_ORIGINS?: string;
