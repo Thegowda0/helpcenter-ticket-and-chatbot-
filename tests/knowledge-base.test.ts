@@ -78,7 +78,7 @@ describe("support knowledge base", () => {
   it("rejects duplicate article titles that resolve to the same slug", async () => {
     const { db } = await setup();
     await createKnowledgeArticle(db, article, "admin-1");
-    await expect(createKnowledgeArticle(db, { ...article, title: "Refund & return policy" }, "admin-1"))
+    await expect(createKnowledgeArticle(db, { ...article, title: "Refund and return policy!" }, "admin-1"))
       .rejects.toMatchObject({ status: 409, code: "knowledge_slug_conflict" });
   });
 });
