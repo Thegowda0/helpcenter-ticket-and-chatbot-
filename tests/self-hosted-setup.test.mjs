@@ -29,6 +29,8 @@ describe("self-hosted Worker configuration", () => {
       binding: "SUPPORT_JOBS", queue: input.queueName,
     }]);
     expect(config.vars.APP_ENV).toBe("production");
+    expect(config.ai).toEqual({ binding: "AI" });
+    expect(config.vars.AI_MODEL).toBe("@cf/meta/llama-3.1-8b-instruct");
     expect(config.vars.WP_ASSERTION_ISSUER).toBe("wordpress:shop.example.com");
     expect(config.vars.ALLOWED_ORIGINS).toBe(workerUrl);
     expect(config.vars.WEB_PUSH_VAPID_PUBLIC_KEY).toBe(input.vapidPublicKey);
