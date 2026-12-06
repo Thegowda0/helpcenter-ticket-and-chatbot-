@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ vars.CLOUDFLARE_STAGING_DEPLOY_ENABLED == 'true' }}
     name: Verify and deploy staging Worker
     runs-on: ubuntu-latest
     steps:
