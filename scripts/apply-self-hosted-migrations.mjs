@@ -21,6 +21,43 @@ function loadMigrations() {
   return exports.migrations;
 }
 
+export function expectedSchemaObjects(migrations) {
+  const expected = new Set(["table:hc_schema_migrations"]);
+  const patterns = [
+    { type: "table", regex: /^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["\[]?([A-Za-z_][A-Za-z0-9_]*)/i },
+    { type: "index", regex: /^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?["\[]?([A-Za-z_][A-Za-z0-9_]*)/i },
+    { type: "trigger", regex: /^\s*CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?["\[]?([A-Za-z_][A-Za-z0-9_]*)/i },
+  ];
+  for (const migration of migrations) {
+    for (const statement of migration.statements || []) {
+      for (const pattern of patterns) {
+        const match = statement.match(pattern.regex);
+        if (match) expected.add(pattern.type + ":" + match[1]);
+      }
+    }
+  }
+  return [...expected].sort();
+}
+
+async function verifySchemaIntegrity(token, accountId, databaseId, migrations) {
+  const expected = expectedSchemaObjects(migrations);
+  const result = await requestD1(token, accountId, databaseId, {
+    sql: "SELECT type, name FROM sqlite_master WHERE type IN ('table','index','trigger') AND name NOT LIKE 'sqlite_%'",
+  });
+  const rows = result?.[0]?.results;
+  if (!Array.isArray(rows)) throw new Error("Could not inspect the D1 schema objects after migration.");
+  const actual = new Set(rows.map((row) => String(row.type) + ":" + String(row.name)));
+  const missing = expected.filter((name) => !actual.has(name));
+  if (missing.length) {
+    throw new Error(
+      "D1 schema drift detected. Objects were deleted or altered manually after their migration was recorded: " +
+      missing.slice(0, 20).join(", ") +
+      (missing.length > 20 ? " and " + (missing.length - 20) + " more" : "") +
+      ". The installer will not drop or recreate the whole database because that could destroy remaining records. Restore the missing objects from a D1 backup, or intentionally create a fresh HelpCenter installation with a new resource set."
+    );
+  }
+}
+
 async function requestD1(token, accountId, databaseId, body) {
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`;
   const response = await fetch(url, {
@@ -93,6 +130,8 @@ export async function applySelfHostedMigrations() {
     }
     newlyApplied.push(migration.id);
   }
+
+  await verifySchemaIntegrity(token, accountId, databaseId, migrations);
 
   const finalLedger = await requestD1(token, accountId, databaseId, {
     sql: "SELECT COUNT(*) AS total, MAX(id) AS latest FROM hc_schema_migrations",
