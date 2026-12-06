@@ -1,0 +1,63 @@
+# Legacy data reconciliation planner
+
+The metadata-only planner in `scripts/legacy-reconciliation.mjs` converts a verified source-row extract into a deterministic import plan. It does not connect to MySQL or D1 and performs no writes. It deliberately excludes message bodies, email addresses, guest tokens, session secrets and attachment paths.
+
+## Input contract
+
+The JSON input must contain these arrays:
+
+- `conversations`: `id`
+- `aiMessages`: `id`, `conversation_id`, `conversation_sequence`, `created_at`
+- `escalations`: `id`, `conversation_id`, `status`
+- `escalationMessages`: `id`, `ticket_id`, `conversation_id`, `ticket_sequence`, `created_at`, `sender_type`
+- `hckTickets`: `id`, `hc_ticket_id`, `status`
+- `hckMessages`: `id`, `ticket_id`, `created_at`, `sender_type`, `is_admin`, `is_internal`, `is_system`
+- `links`: `hc_ticket_id`, `hck_ticket_id`, `conversation_id`
+
+Use string or numeric source IDs. Do not include transcript content or personal information. Export only the listed fields and only after a separately reviewed, SELECT-only extraction.
+
+## Canonical mapping rules
+
+1. Every escalation is one canonical HelpCenter ticket, keyed `ticket:hc:<escalation_id>`.
+2. A verified row in `wp_hck_hc_links` attaches its HCK ticket to that same canonical ticket. The HCK row is retained as a second source record, not a second target ticket.
+3. An unlinked HCK ticket is a separate canonical ticket, keyed `ticket:hck:<hck_ticket_id>`.
+4. Each AI conversation remains a separate `ai` conversation. Each canonical ticket gets one distinct `human` conversation. Original escalation conversation references remain in the plan as origin references and per-message audit fields.
+5. AI message sequences are preserved exactly after validation. Human ticket messages from both source message tables are merged by `created_at`, then source type and source ID as deterministic tie-breakers. The planner assigns one-based target conversation and ticket sequences while retaining each original escalation `ticket_sequence` as `legacySequence`.
+6. No transcript rows are deduplicated by matching content, timestamp, or sender. Source IDs and source types remain distinct.
+7. HCK internal notes map to internal visibility; HCK system messages map to internal system events. Blank or unsupported HCK sender types block import pending review. Escalation internal notes and system events also remain internal.
+8. Any orphan, duplicate link, invalid parent, invalid timestamp, or invalid AI sequence fails plan generation instead of silently dropping data.
+
+## Findings from the 2026-12-06 read-only source profile
+
+- 47 AI conversations; 482 AI messages.
+- 54 escalations; 1,284 escalation messages.
+- 29 HCK tickets; 578 HCK ticket messages.
+- 20 verified HC/HCK links. All linked rows matched the escalation conversation ID and HCK back-reference.
+- Expected canonical ticket count after link consolidation: 54 + 29 - 20 = 63.
+- Expected human conversation count: 63; AI conversation count: 47.
+- Expected source message total before any later explicitly approved exclusions: 482 + 1,284 + 578 = 2,344.
+- 37 escalation messages have a conversation ID different from their parent escalation. The planner retains the original value and blocks import pending explicit reconciliation.
+- Escalation tickets 20 and 49 have legacy ticket sequences starting at zero. The planner retains the legacy sequence and assigns deterministic one-based target order.
+- 58 HCK messages have blank sender_type. The planner marks these for manual sender review; it does not infer a public sender from is_admin.
+- All 578 HCK messages have timestamps. Duplicate timestamps are resolved deterministically by source ID after source type.
+- 20 HCK messages are internal and 43 are system messages. No HCK message was soft-deleted or edited in the profile.
+- 22 HCK attachments and 14 escalation-message attachments have complete metadata, but metadata completeness does not prove source file readability or R2 read-back integrity.
+
+## Run
+
+After producing a reviewed metadata-only input file:
+
+```bash
+node scripts/legacy-reconciliation.mjs ./legacy-reconciliation-input.json ./legacy-reconciliation-plan.json
+```
+
+The output file is created with owner-only permissions. A plan with any `blockingIssues` is not ready for import. This planner is not an importer, does not establish customer/agent principal mappings, does not verify attachment bytes, and does not change source or target state.
+
+## Required next gates
+
+- Resolve every message-level conversation mismatch against the authoritative conversation and handoff history.
+- Review all blank HCK sender types and confirm sender/visibility semantics.
+- Map WordPress customer and agent identities to target principals without treating numeric IDs or guest hashes as principal IDs.
+- Reconcile ticket statuses and closed-ticket history with the target message-insert triggers.
+- Verify every attachment's bytes and SHA-256; require R2 read-back before target attachment activation.
+- Add target-specific invariant queries and compare exact row counts, semantic digests, legacy mappings and workflow state before cutover.
