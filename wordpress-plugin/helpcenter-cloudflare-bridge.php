@@ -1088,6 +1088,9 @@ final class HC_Cloudflare_Support_Bridge {
         } catch (Throwable $error) {
             $settings = self::settings();
             $settings['last_setup_error'] = sanitize_text_field($error->getMessage());
+            if (empty($settings['ready_at'])) {
+                $settings['setup_status'] = 'error';
+            }
             self::save_settings($settings);
             self::redirect_admin('error');
         }
