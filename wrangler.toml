@@ -29,7 +29,7 @@ workers_dev = true
 [env.staging.vars]
 APP_ENV = "staging"
 LOG_LEVEL = "info"
-ALLOWED_ORIGINS = "https://hckimg.site"
+ALLOWED_ORIGINS = "https://hckimg.site,https://helpcenter-support-api-staging.mohan0.workers.dev"
 WP_ASSERTION_ISSUER = "wordpress:hckimg.site"
 WP_ASSERTION_AUDIENCE = "helpcenter-support-api"
 SUPPORT_SESSION_TTL_SECONDS = "3600"
