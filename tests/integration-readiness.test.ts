@@ -41,11 +41,11 @@ describe("integration readiness diagnostics", () => {
     expect(partial.integrations.find(item => item.id === "web_push")?.state).toBe("needs_configuration");
     const complete = getIntegrationReadiness({
       WEB_PUSH_VAPID_PUBLIC_KEY: "public",
-      WEB_PUSH_VAPID_PRIVATE_KEY: "private",
+      WEB_PUSH_VAPID_PRIVATE_KEY: "vapid-secret-value-xyz",
       WEB_PUSH_SUBJECT: "mailto:ops@example.test"
     } as Env);
     expect(complete.integrations.find(item => item.id === "web_push")?.state).toBe("ready");
-    expect(JSON.stringify(complete)).not.toContain("private");
+    expect(JSON.stringify(complete)).not.toContain("vapid-secret-value-xyz");
   });
 
   it("reports every integration and a timestamp", () => {
