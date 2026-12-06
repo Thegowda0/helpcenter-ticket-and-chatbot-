@@ -239,7 +239,7 @@ export async function searchPublishedKnowledge(
   const result = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
     WHERE status='published' AND (${where})
     ORDER BY CASE WHEN title LIKE ? THEN 0 WHEN summary LIKE ? THEN 1 ELSE 2 END, sort_order ASC, updated_at DESC
-    LIMIT ?`).bind(...bindings, `%${terms[0]}%`, `%${terms[0]}%`, Math.max(1, Math.min(6, limit))).all<KnowledgeArticle>();
+    LIMIT ?`).bind(...bindings, `%${terms[0]}%`, `%${terms[0]}%`, Math.max(1, Math.min(6, limit))).all<ArticleRow>();
   if (!result.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
   return await Promise.all(result.results.map(mapArticleRow));
 }
