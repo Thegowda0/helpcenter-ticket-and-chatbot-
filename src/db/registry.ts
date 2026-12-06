@@ -795,7 +795,9 @@ export const migrations: readonly Migration[] = [
       `INSERT INTO support_knowledge_categories
         (category_id,slug,name,description,parent_category_id,status,sort_order,created_by_principal_id,updated_by_principal_id,created_at,updated_at)
         SELECT lower(hex(randomblob(16))),
-          substr(trim(replace(replace(replace(lower(category),' ','-'),'/','-'),'&','and')),1,140),
+          CASE WHEN length(trim(replace(replace(replace(lower(category),' ','-'),'/','-'),'&','and')))>0
+            THEN substr(trim(replace(replace(replace(lower(category),' ','-'),'/','-'),'&','and')),1,140)
+            ELSE 'legacy-'||lower(hex(randomblob(6))) END,
           trim(category),'',NULL,'published',0,MIN(created_by_principal_id),MIN(updated_by_principal_id),MIN(created_at),MAX(updated_at)
         FROM support_knowledge_articles
         GROUP BY lower(trim(category))`,
