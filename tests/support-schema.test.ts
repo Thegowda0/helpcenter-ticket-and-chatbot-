@@ -37,6 +37,7 @@ describe("support domain migration", () => {
       "0028_attachment_scan_retry_control",
       "0029_attachment_scan_events",
       "0030_allow_multiple_historical_handoffs",
+      "0031_ai_knowledge_base",
     ]);
     expect(support).toBeDefined();
   });
@@ -213,4 +214,14 @@ describe("attachment scan event migration", () => {
     expect(migrationSql).toContain("idx_support_attachment_scan_events_attachment");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
+  it("adds a published/draft knowledge base without destructive changes", () => {
+    const migration = migrations.find((item) => item.id === "0031_ai_knowledge_base");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_knowledge_articles");
+    expect(migrationSql).toContain("status IN ('draft','published','archived')");
+    expect(migrationSql).toContain("body_markdown");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
 });

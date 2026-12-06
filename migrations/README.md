@@ -98,3 +98,8 @@ Before any cutover rehearsal, generate consistent source/target manifests and ru
 ### 0030_allow_multiple_historical_handoffs
 
 Drops the early unique index that allowed only one ticket per AI conversation. Historical data shows that one AI conversation can legitimately produce multiple separate escalations over time. Each escalation remains a distinct ticket; request-scoped idempotency keys continue to prevent duplicate creation of the same handoff. This is additive to ticket history and does not delete or rewrite tickets or messages. Apply to staging before deploying code that expects multiple historical tickets to share an AI origin.
+
+
+### 0031_ai_knowledge_base
+
+Adds an administrator-managed support knowledge base with draft, published and archived article states. Only published articles are returned by customer/staff search and AI retrieval. Article content is retained when archived. The migration is additive and does not modify existing tickets, conversations, messages, attachments or notification records. Apply migration `0031_ai_knowledge_base` to staging and verify article CRUD/search before applying it to production; deployment automation never runs D1 migrations.

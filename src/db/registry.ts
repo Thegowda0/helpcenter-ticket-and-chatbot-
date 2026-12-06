@@ -709,5 +709,26 @@ export const migrations: readonly Migration[] = [
     statements: [
       "DROP INDEX idx_support_ticket_one_handoff_per_ai_conversation"
     ]
+  },
+  {
+    id: "0031_ai_knowledge_base",
+    statements: [
+      `CREATE TABLE support_knowledge_articles (
+        article_id TEXT PRIMARY KEY NOT NULL,
+        slug TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL CHECK (length(title) BETWEEN 3 AND 160),
+        summary TEXT NOT NULL DEFAULT '' CHECK (length(summary) <= 500),
+        body_markdown TEXT NOT NULL CHECK (length(body_markdown) BETWEEN 20 AND 20000),
+        category TEXT NOT NULL DEFAULT 'General' CHECK (length(category) BETWEEN 1 AND 80),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        published_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_knowledge_status_updated ON support_knowledge_articles (status, updated_at DESC)",
+      "CREATE INDEX idx_support_knowledge_category_status ON support_knowledge_articles (category, status, title)"
+    ]
   }
 ];

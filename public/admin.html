@@ -5,6 +5,21 @@
 <section id="auth" class="notice"><strong>Administrator sign-in required</strong><p>This page requires an authenticated supervisor or admin session. No operational data is shown without server authorization.</p></section>
 <section id="dashboard" hidden><div class="section-head"><div><h2>Realtime outbox</h2><p>Transactional events waiting to reach support participants.</p></div><span id="updated">Not yet refreshed</span></div>
 <div id="error" class="error" hidden role="alert"></div>
+<section class="section-head agent-section-head"><div><h2>AI knowledge base</h2><p>Publish approved support guidance. Only published articles can be retrieved by the customer-facing AI assistant.</p></div><span id="knowledgeCount">Loading articles…</span></section>
+<section class="panel knowledge-panel">
+  <form id="knowledgeForm" class="knowledge-form">
+    <input id="knowledgeArticleId" type="hidden">
+    <label>Article title<input id="knowledgeTitle" type="text" minlength="3" maxlength="160" required placeholder="e.g. Refund and return policy"></label>
+    <label>Category<input id="knowledgeCategory" type="text" maxlength="80" value="General" required></label>
+    <label class="wide">Short summary<textarea id="knowledgeSummary" rows="2" maxlength="500" placeholder="A short description used to help retrieve this article"></textarea></label>
+    <label class="wide">Article content (Markdown)<textarea id="knowledgeBody" rows="9" minlength="20" maxlength="20000" required placeholder="Write the approved policy, steps, conditions and exceptions…"></textarea></label>
+    <label>Status<select id="knowledgeStatus"><option value="draft">Draft — not used by AI</option><option value="published">Published — available to AI</option></select></label>
+    <div class="knowledge-actions"><button id="knowledgeSave" type="submit" class="replay">Save article</button><button id="knowledgeReset" type="button" class="replay">Clear form</button></div>
+  </form>
+  <div class="retention-filters knowledge-filters"><label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label><label>Status<select id="knowledgeFilterStatus"><option value="all">All articles</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><button id="knowledgeFilter" type="button" class="replay">Apply filters</button><button id="knowledgeRefresh" type="button" class="replay">Refresh</button></div>
+  <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="5" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
+  <p class="scan-footnote">Drafts and archived articles are excluded from AI retrieval. Archiving preserves the article record. Review policy accuracy before publishing.</p>
+</section>
 <div class="metrics">
 <article><span>Pending events</span><strong id="pending">—</strong><small>Waiting to publish</small></article>
 <article><span>Processing</span><strong id="processing">—</strong><small>Currently leased</small></article>

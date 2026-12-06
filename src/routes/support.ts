@@ -39,6 +39,7 @@ import { listStaffNotifications, markStaffNotificationRead, markAllStaffNotifica
 import { uploadSupportAttachment, readSupportAttachment } from "../support/attachments";
 import { getSupportAttachmentScanSummary, rescanSupportAttachment } from "../support/attachment-scan-admin";
 import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
+import { listKnowledgeArticles, searchPublishedKnowledge, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle } from "../support/knowledge-base";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
@@ -287,7 +288,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  const knowledgeSearch = url.pathname === "/v1/knowledge/search";
+  const adminKnowledgeArticles = url.pathname === "/v1/admin/knowledge/articles";
+  const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !knowledgeSearch && !adminKnowledgeArticles && !adminKnowledgeArticleMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (sessionInfo && request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
 
@@ -382,6 +386,48 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context } = await auth(request, env);
+  if (knowledgeSearch && request.method === "GET") {
+    if (!context.roles.some(role => ["customer", "agent", "supervisor", "admin"].includes(role))) {
+      throw new HttpError(403, "knowledge_search_forbidden", "You cannot search the support knowledge base.");
+    }
+    const query = url.searchParams.get("q") ?? "";
+    if (query.length > 300) throw new HttpError(400, "knowledge_search_invalid", "Search must be 300 characters or fewer.");
+    const items = await searchPublishedKnowledge(database, query, 6);
+    return jsonResponse({ data: { items } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgeArticles && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    const data = await listKnowledgeArticles(database, {
+      status: url.searchParams.get("status") ?? "all",
+      search: url.searchParams.get("q") ?? "",
+      limit: Number(url.searchParams.get("limit") ?? 50),
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgeArticles && request.method === "POST") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ title?: string; summary?: string; bodyMarkdown?: string; category?: string; status?: "draft" | "published" }>(request, 24 * 1024);
+    const article = await createKnowledgeArticle(database, {
+      title: body.title as string, summary: body.summary, bodyMarkdown: body.bodyMarkdown as string,
+      category: body.category, status: body.status,
+    }, context.principalId);
+    return jsonResponse({ data: article }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgeArticleMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ title?: string; summary?: string; bodyMarkdown?: string; category?: string; status?: "draft" | "published" }>(request, 24 * 1024);
+    const article = await updateKnowledgeArticle(database, adminKnowledgeArticleMatch[1], {
+      title: body.title as string, summary: body.summary, bodyMarkdown: body.bodyMarkdown as string,
+      category: body.category, status: body.status,
+    }, context.principalId);
+    return jsonResponse({ data: article }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgeArticleMatch && request.method === "DELETE") {
+    requireAnyRole(context as never, ["admin"]);
+    await archiveKnowledgeArticle(database, adminKnowledgeArticleMatch[1], context.principalId);
+    return jsonResponse({ data: { archived: true } }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (sessionInfo) {
     return jsonResponse({ data: {
       principalId: context.principalId,
