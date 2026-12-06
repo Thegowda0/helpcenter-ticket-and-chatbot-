@@ -19,6 +19,8 @@ export interface KnowledgeArticleInput {
   schemaType?: typeof SCHEMA_TYPES[number];
   robotsMeta?: typeof ROBOTS_VALUES[number];
   sortOrder?: number;
+  /** Optimistic concurrency version supplied by the editor when updating. */
+  expectedVersion?: number;
 }
 
 export interface KnowledgeArticle {
@@ -239,6 +241,10 @@ export async function updateKnowledgeArticle(
   const value = validateInput(input);
   const current = await readArticle(database, articleId);
   if (!current || current.status === "archived") throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
+  if (input.expectedVersion !== undefined &&
+      (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion !== current.version)) {
+    throw new HttpError(409, "knowledge_article_version_conflict", "This article has a newer version. Reload it before saving your changes.");
+  }
   const publishedAt = value.status === "published" ? current.publishedAt ?? now : null;
   const changed = value.slug !== current.slug || value.title !== current.title || value.summary !== current.summary ||
     value.bodyMarkdown !== current.bodyMarkdown || value.category !== current.category || value.status !== current.status ||
