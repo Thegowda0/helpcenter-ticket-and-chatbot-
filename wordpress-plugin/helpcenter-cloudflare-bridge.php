@@ -558,6 +558,31 @@ final class HC_Cloudflare_Support_Bridge {
             ]);
             $runs = is_array($payload['workflow_runs'] ?? null) ? $payload['workflow_runs'] : [];
             $branch = (string) ($settings['github_default_branch'] ?? '');
+            $stored_run_id = absint($settings['last_setup_run_id'] ?? 0);
+            if ($stored_run_id > 0) {
+                try {
+                    $stored_run = self::remote(
+                        'https://api.github.com/repos/' . rawurlencode($owner) . '/' .
+                            rawurlencode($repo) . '/actions/runs/' . $stored_run_id,
+                        [
+                            'method' => 'GET',
+                            'headers' => [
+                                'Accept' => 'application/vnd.github+json',
+                                'X-GitHub-Api-Version' => '2022-11-28',
+                                'User-Agent' => 'HelpCenter-WordPress-Bridge',
+                            ],
+                        ]
+                    );
+                    if (is_array($stored_run) &&
+                        ($stored_run['event'] ?? '') === 'workflow_dispatch' &&
+                        ($stored_run['path'] ?? '') === '.github/workflows/' . self::SETUP_WORKFLOW &&
+                        ($branch === '' || ($stored_run['head_branch'] ?? '') === $branch)) {
+                        $runs[] = $stored_run;
+                    }
+                } catch (Throwable $ignored) {
+                    // Fall back to the recent workflow runs collection.
+                }
+            }
             $candidates = [];
 
             foreach ($runs as $run) {
@@ -569,8 +594,9 @@ final class HC_Cloudflare_Support_Bridge {
                 if ($branch !== '' && ($run['head_branch'] ?? '') !== $branch) {
                     continue;
                 }
+                $is_stored_run = $stored_run_id > 0 && (int) ($run['id'] ?? 0) === $stored_run_id;
                 $created_at = strtotime((string) ($run['created_at'] ?? ''));
-                if (!$created_at || $created_at < ($started_at - 180)) {
+                if (!$is_stored_run && (!$created_at || $created_at < ($started_at - 180))) {
                     continue;
                 }
                 $candidates[] = $run;
@@ -779,7 +805,7 @@ final class HC_Cloudflare_Support_Bridge {
 
         $can_resume = !empty($run['id'])
             && $status === 'completed'
-            && in_array($conclusion, ['failure', 'cancelled', 'timed_out'], true)
+            && in_array($conclusion, ['failure', 'timed_out'], true)
             && !empty($resource_state['all_present']);
 
         if ($can_resume) {
@@ -982,6 +1008,8 @@ final class HC_Cloudflare_Support_Bridge {
         if (!empty($setup_action['run_id'])) {
             $settings['last_setup_run_id'] = (int) $setup_action['run_id'];
             $settings['last_setup_run_url'] = (string) ($setup_action['run_url'] ?? '');
+        } elseif (($setup_action['action'] ?? '') === 'dispatched-new-reconciliation') {
+            unset($settings['last_setup_run_id'], $settings['last_setup_run_url']);
         }
         $settings['last_setup_action'] = (string) ($setup_action['action'] ?? 'dispatched-new-reconciliation');
         $settings['missing_resources_at_retry'] = array_keys(array_filter([
@@ -1076,12 +1104,15 @@ final class HC_Cloudflare_Support_Bridge {
             && ($checks['schema']['status'] ?? '') === 'ok'
             && ($checks['r2'] ?? '') === 'ok'
             && ($checks['queues'] ?? '') === 'configured'
-            && ($checks['authentication'] ?? '') === 'configured';
+            && ($checks['authentication'] ?? '') === 'configured'
+            && ($checks['ai'] ?? '') === 'configured'
+            && ($checks['web_push'] ?? '') === 'configured';
 
         if ($ready) {
             $settings['setup_status'] = 'ready';
             $settings['ready_at'] = time();
             $settings['last_setup_error'] = '';
+            unset($settings['missing_resources_at_retry']);
         } else {
             $settings['setup_status'] = 'provisioning';
             $settings['last_setup_error'] = 'The Worker is reachable but has not passed all readiness checks yet.';
@@ -1146,6 +1177,12 @@ final class HC_Cloudflare_Support_Bridge {
 
         if ($error !== '' && $status !== 'error') {
             echo '<div class="notice notice-warning"><p>' . esc_html($error) . '</p></div>';
+        }
+        if (!empty($settings['missing_resources_at_retry']) && is_array($settings['missing_resources_at_retry'])) {
+            $missing = array_map('sanitize_key', $settings['missing_resources_at_retry']);
+            echo '<div class="notice notice-warning"><p><strong>Resource recovery detected:</strong> ' .
+                esc_html(implode(', ', $missing)) .
+                ' was missing in Cloudflare. The setup workflow will create only the missing resources and reconnect them. Existing resources will be reused.</p></div>';
         }
 
         if ($worker_url !== '') {
