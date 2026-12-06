@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, develop]
+    branches: [main, develop, cloudflare-staging]
 
 permissions:
   contents: read
@@ -24,6 +24,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Setup PHP for WordPress bridge lint
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Lint WordPress bridge PHP
+        run: php -l wordpress-plugin/helpcenter-cloudflare-bridge.php
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -31,7 +38,7 @@ jobs:
       - name: Install
         run: npm install
       - name: Check browser JavaScript syntax
-        run: node --check public/sw.js && node --check public/assets/notifications.js && node --check public/assets/attachments.js && node --check public/assets/app.js && node --check public/assets/agent.js && node --check public/assets/realtime.js && node --check public/assets/admin.js && node --check public/assets/staff-activate.js
+        run: node --check scripts/provision-self-hosted.mjs && node --check scripts/apply-self-hosted-migrations.mjs && node --check scripts/bootstrap-initial-admin.mjs && node --check public/sw.js && node --check public/assets/notifications.js && node --check public/assets/attachments.js && node --check public/assets/app.js && node --check public/assets/agent.js && node --check public/assets/realtime.js && node --check public/assets/admin.js && node --check public/assets/staff-activate.js
       - name: Typecheck
         run: npm run typecheck
       - name: Tests

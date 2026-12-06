@@ -162,3 +162,15 @@ Both customer and agent portals load the shared Ably browser client and request 
 The browser client deduplicates event IDs, reconnects through the Ably SDK, and triggers reconciliation when the connection returns. Customer and agent pages also reconcile when a hidden tab becomes visible; agent workspace reconciliation refreshes the active queue, selected transcript, and selected ticket state. Polling remains a recovery path if Ably is unavailable. Customer live-chat state currently retains its four-second visible-page polling fallback, while the agent workspace performs a 15-second visible-page reconciliation.
 
 Notification sound, in-page alerts and desktop push are separate from transcript delivery. Realtime events are deduplicated across open tabs; the service worker displays background push and routes notification clicks back to the customer portal or agent workspace. Push payloads use generic message text rather than transcript excerpts; message content is fetched only through the authenticated API. Browser audio requires a user gesture. Web Push requires notification permission, a registered service worker, and the `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` and `WEB_PUSH_SUBJECT` environment settings. Subscription endpoints are restricted to recognized browser push providers (Google FCM, Mozilla, Microsoft WNS and Apple Push).
+
+## Browser sessions and portal bootstrap
+
+Browser sessions are issued as a host-only `__Host-hc_session` cookie with `Secure`, `HttpOnly`, `SameSite=Lax`, and `Path=/`. The opaque token is not returned in JSON or exposed to portal JavaScript. Browser API requests use same-origin credentials; non-browser clients may continue to use bearer tokens.
+
+- `POST /v1/session/exchange` is for customer sign-in and first-time customer provisioning after a verified email assertion.
+- `POST /v1/session/staff-exchange` is for an already-linked active staff identity. It never provisions a new account or grants staff roles.
+- `GET /v1/session` returns only the authenticated principal ID, principal type and assigned roles for portal bootstrap.
+- `POST /v1/session/logout` revokes the current session and clears the cookie.
+- `POST /v1/invitations/accept` accepts a one-time invitation and sets the staff session cookie.
+
+A pending staff invitation blocks customer auto-provisioning for the same email address. New staff must activate their invitation before using the staff portal.

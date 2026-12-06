@@ -1,0 +1,868 @@
+<?php
+/**
+ * Plugin Name: HelpCenter Cloudflare Installer
+ * Description: Automatically provisions a private HelpCenter Worker on your own Cloudflare account and connects WordPress sign-in.
+ * Version: 0.2.0
+ * Requires at least: 6.2
+ * Requires PHP: 8.0
+ * License: GPL-2.0-or-later
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+final class HC_Cloudflare_Support_Bridge {
+    private const OPTION = 'hc_cloudflare_support_bridge';
+    private const PAGE = 'hc-cloudflare-setup';
+    private const AUDIENCE = 'helpcenter-support-api';
+    private const ASSERTION_LIFETIME = 60;
+    private const SETUP_WORKFLOW = 'self-hosted-setup.yml';
+    private const TARGETS = [
+        'customer' => '/',
+        'agent' => '/agent.html',
+        'admin' => '/admin.html',
+        'activate' => '/staff-activate.html',
+    ];
+
+    public static function boot(): void {
+        register_activation_hook(__FILE__, [self::class, 'activate']);
+        add_shortcode('hc_support_portal', [self::class, 'shortcode']);
+        add_action('admin_menu', [self::class, 'admin_menu']);
+        add_action('admin_post_hc_support_configure', [self::class, 'handle_configure']);
+        add_action('admin_post_hc_support_verify', [self::class, 'handle_verify']);
+        add_action('admin_post_hc_support_portal', [self::class, 'handle_portal_request']);
+        add_action('admin_post_nopriv_hc_support_portal', [self::class, 'handle_portal_request']);
+        add_filter('allowed_redirect_hosts', [self::class, 'allowed_redirect_hosts']);
+    }
+
+    public static function activate(): void {
+        self::ensure_portal_pages();
+    }
+
+    /** Create the three first-party portal pages without overwriting site content. */
+    private static function ensure_portal_pages(): array {
+        $settings = self::settings();
+        $saved = is_array($settings['portal_pages'] ?? null) ? $settings['portal_pages'] : [];
+        $definitions = [
+            'customer' => [
+                'slug' => 'help-center',
+                'title' => 'Help Center',
+                'content' => '<p>Sign in with your store account to contact support and follow your requests.</p>' .
+                    "\n[hc_support_portal target=\"customer\" label=\"Open Help Center\"]",
+            ],
+            'agent' => [
+                'slug' => 'support-agent',
+                'title' => 'Support Agent Workspace',
+                'content' => '<p>Authorized support agents can sign in to their workspace here.</p>' .
+                    "\n[hc_support_portal target=\"agent\" label=\"Open Agent Workspace\"]",
+            ],
+            'admin' => [
+                'slug' => 'support-administration',
+                'title' => 'Support Administration',
+                'content' => '<p>Authorized HelpCenter administrators can open the administration console here.</p>' .
+                    "\n[hc_support_portal target=\"admin\" label=\"Open Administration\"]",
+            ],
+        ];
+
+        $links = [];
+        foreach ($definitions as $key => $definition) {
+            $page_id = isset($saved[$key]) ? absint($saved[$key]) : 0;
+            $page = $page_id ? get_post($page_id) : null;
+            if (!$page || $page->post_status === 'trash') {
+                $existing = get_page_by_path($definition['slug'], OBJECT, 'page');
+                if ($existing && strpos((string) $existing->post_content, '[hc_support_portal') !== false) {
+                    $page = $existing;
+                } else {
+                    $created = wp_insert_post([
+                        'post_type' => 'page',
+                        'post_status' => 'publish',
+                        'post_title' => $definition['title'],
+                        'post_name' => $definition['slug'],
+                        'post_content' => $definition['content'],
+                    ], true);
+                    $page = is_wp_error($created) ? null : get_post($created);
+                }
+            }
+
+            if ($page && $page->post_type === 'page') {
+                $saved[$key] = (int) $page->ID;
+                $links[$key] = get_permalink($page->ID);
+            }
+        }
+
+        $settings['portal_pages'] = $saved;
+        self::save_settings($settings);
+        return $links;
+    }
+
+    private static function settings(): array {
+        $value = get_option(self::OPTION, []);
+        return is_array($value) ? $value : [];
+    }
+
+    private static function save_settings(array $settings): void {
+        update_option(self::OPTION, $settings, false);
+    }
+
+    private static function manifest(): array {
+        $file = plugin_dir_path(__FILE__) . 'setup-manifest.json';
+        if (!is_file($file)) {
+            return [];
+        }
+        $value = json_decode((string) file_get_contents($file), true);
+        return is_array($value) ? $value : [];
+    }
+
+    public static function admin_menu(): void {
+        add_menu_page(
+            __('HelpCenter Cloudflare', 'hc-cloudflare-support'),
+            __('HelpCenter', 'hc-cloudflare-support'),
+            'manage_options',
+            self::PAGE,
+            [self::class, 'render_admin_page'],
+            'dashicons-cloud',
+            58
+        );
+    }
+
+    public static function allowed_redirect_hosts(array $hosts): array {
+        $host = wp_parse_url(self::worker_base_url(), PHP_URL_HOST);
+        if (is_string($host) && $host !== '') {
+            $hosts[] = strtolower($host);
+        }
+        return array_values(array_unique($hosts));
+    }
+
+    private static function worker_base_url(): string {
+        $saved = (string) (self::settings()['worker_base_url'] ?? '');
+        $configured = $saved !== ''
+            ? $saved
+            : (defined('HC_SUPPORT_WORKER_BASE_URL') ? (string) HC_SUPPORT_WORKER_BASE_URL : '');
+        $configured = untrailingslashit(esc_url_raw($configured));
+        $parts = wp_parse_url($configured);
+        $host = isset($parts['host']) ? strtolower((string) $parts['host']) : '';
+        $extra_hosts = apply_filters('hc_support_worker_hosts', []);
+        $is_workers_dev = str_ends_with($host, '.workers.dev');
+        $is_custom_allowed = is_array($extra_hosts) && in_array($host, array_map('strtolower', $extra_hosts), true);
+
+        if (
+            !$configured ||
+            empty($parts['scheme']) ||
+            strtolower((string) $parts['scheme']) !== 'https' ||
+            $host === '' ||
+            (!$is_workers_dev && !$is_custom_allowed) ||
+            isset($parts['user']) ||
+            isset($parts['pass']) ||
+            isset($parts['query']) ||
+            isset($parts['fragment']) ||
+            isset($parts['port'])
+        ) {
+            return '';
+        }
+        return $configured;
+    }
+
+    private static function encryption_key(): string {
+        return hash('sha256', wp_salt('auth') . wp_salt('secure_auth') . wp_salt('logged_in'), true);
+    }
+
+    private static function encrypt_secret(string $secret): string {
+        if (!function_exists('openssl_encrypt')) {
+            throw new RuntimeException('OpenSSL is required to protect the WordPress signing secret.');
+        }
+        $iv = random_bytes(12);
+        $tag = '';
+        $ciphertext = openssl_encrypt(
+            $secret,
+            'aes-256-gcm',
+            self::encryption_key(),
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag,
+            'hc-cloudflare-bridge-v1',
+            16
+        );
+        if (!is_string($ciphertext) || strlen($tag) !== 16) {
+            throw new RuntimeException('The WordPress signing secret could not be encrypted.');
+        }
+        return base64_encode($iv . $tag . $ciphertext);
+    }
+
+    private static function decrypt_secret(string $encrypted): string {
+        if (!function_exists('openssl_decrypt')) {
+            return '';
+        }
+        $raw = base64_decode($encrypted, true);
+        if (!is_string($raw) || strlen($raw) < 29) {
+            return '';
+        }
+        $iv = substr($raw, 0, 12);
+        $tag = substr($raw, 12, 16);
+        $ciphertext = substr($raw, 28);
+        $plain = openssl_decrypt(
+            $ciphertext,
+            'aes-256-gcm',
+            self::encryption_key(),
+            OPENSSL_RAW_DATA,
+            $iv,
+            $tag,
+            'hc-cloudflare-bridge-v1'
+        );
+        return is_string($plain) ? $plain : '';
+    }
+
+    private static function generate_vapid_keypair(): array {
+        if (!function_exists('openssl_pkey_new') || !function_exists('openssl_pkey_get_details')) {
+            throw new RuntimeException('OpenSSL EC key generation is required for browser notifications.');
+        }
+        $key = openssl_pkey_new([
+            'private_key_type' => OPENSSL_KEYTYPE_EC,
+            'curve_name' => 'prime256v1',
+        ]);
+        if ($key === false) {
+            throw new RuntimeException('A VAPID keypair could not be generated.');
+        }
+        $details = openssl_pkey_get_details($key);
+        $ec = is_array($details) ? ($details['ec'] ?? []) : [];
+        $x = isset($ec['x']) && is_string($ec['x']) ? $ec['x'] : false;
+        $y = isset($ec['y']) && is_string($ec['y']) ? $ec['y'] : false;
+        $d = isset($ec['d']) && is_string($ec['d']) ? $ec['d'] : false;
+        if (!is_string($x) || !is_string($y) || !is_string($d) || strlen($x) !== 32 || strlen($y) !== 32 || strlen($d) !== 32) {
+            throw new RuntimeException('OpenSSL returned an invalid VAPID P-256 keypair.');
+        }
+        return [
+            'public' => self::base64url("\x04" . $x . $y),
+            'private' => self::base64url($d),
+        ];
+    }
+
+    private static function signing_secret(array $settings): string {
+        $encrypted = (string) ($settings['hmac_secret_encrypted'] ?? '');
+        if ($encrypted !== '') {
+            $saved = self::decrypt_secret($encrypted);
+            if (strlen($saved) >= 32) {
+                return $saved;
+            }
+        }
+        return defined('HC_SUPPORT_HMAC_SECRET') && strlen((string) HC_SUPPORT_HMAC_SECRET) >= 32
+            ? (string) HC_SUPPORT_HMAC_SECRET
+            : '';
+    }
+
+    private static function base64url(string $value): string {
+        return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+    }
+
+    private static function issuer(): string {
+        if (empty(self::settings()['worker_base_url']) && defined('HC_SUPPORT_ASSERTION_ISSUER')) {
+            $issuer = trim((string) HC_SUPPORT_ASSERTION_ISSUER);
+        } else {
+            $host = wp_parse_url(home_url('/'), PHP_URL_HOST);
+            $issuer = 'wordpress:' . (is_string($host) ? strtolower($host) : '');
+        }
+        if (!preg_match('/^wordpress:[a-z0-9.-]{1,253}$/', $issuer)) {
+            throw new RuntimeException('The WordPress identity issuer is invalid.');
+        }
+        return $issuer;
+    }
+
+    private static function email_verified(WP_User $user, array $settings): bool {
+        $verified = false;
+        $meta_key = sanitize_key((string) ($settings['email_verified_meta_key'] ?? ''));
+        if ($meta_key !== '') {
+            $value = get_user_meta($user->ID, $meta_key, true);
+            if (is_bool($value)) {
+                $verified = $value;
+            } elseif (is_numeric($value)) {
+                $verified = (int) $value === 1;
+            } elseif (is_string($value)) {
+                $verified = in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'verified'], true);
+            }
+        } elseif (!empty($settings['trust_existing_wordpress_emails'])) {
+            $verified = true;
+        }
+
+        return (bool) apply_filters('hc_support_email_verified', $verified, $user);
+    }
+
+    private static function create_assertion(WP_User $user, string $secret, array $settings): array {
+        $now = time();
+        $payload = [
+            'iss' => self::issuer(),
+            'aud' => defined('HC_SUPPORT_ASSERTION_AUDIENCE')
+                ? (string) HC_SUPPORT_ASSERTION_AUDIENCE
+                : self::AUDIENCE,
+            'sub' => (string) $user->ID,
+            'iat' => $now,
+            'exp' => $now + self::ASSERTION_LIFETIME,
+            'nonce' => self::base64url(random_bytes(32)),
+            'email' => sanitize_email((string) $user->user_email),
+            'email_verified' => self::email_verified($user, $settings),
+            'name' => sanitize_text_field((string) $user->display_name),
+        ];
+        $json = wp_json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_string($json) || $json === '') {
+            throw new RuntimeException('Could not encode the identity assertion.');
+        }
+        $encoded_payload = self::base64url($json);
+        return [
+            'payload' => $encoded_payload,
+            'signature' => self::base64url(hash_hmac('sha256', $encoded_payload, $secret, true)),
+        ];
+    }
+
+    private static function nonce_action(string $target, string $invite = ''): string {
+        return 'hc_support_portal_' . $target . ($invite !== '' ? '_' . hash('sha256', $invite) : '');
+    }
+
+    public static function shortcode($attributes = []): string {
+        $attributes = shortcode_atts([
+            'target' => 'customer',
+            'label' => 'Open HelpCenter',
+            'class' => 'hc-support-portal-link',
+            'invite' => '',
+        ], is_array($attributes) ? $attributes : [], 'hc_support_portal');
+
+        $target = sanitize_key((string) $attributes['target']);
+        if (!isset(self::TARGETS[$target])) {
+            return '';
+        }
+        $query = ['action' => 'hc_support_portal', 'target' => $target];
+        if ($target === 'activate') {
+            $invite = (string) $attributes['invite'];
+            if (!preg_match('/^[A-Za-z0-9_-]{40,64}$/', $invite)) {
+                return '';
+            }
+            $query['token'] = $invite;
+        }
+        $url = add_query_arg($query, admin_url('admin-post.php'));
+        $url = wp_nonce_url($url, self::nonce_action($target, $query['token'] ?? ''));
+        $class = sanitize_html_class((string) $attributes['class']);
+        $label = trim(wp_strip_all_tags((string) $attributes['label'])) ?: 'Open HelpCenter';
+        return sprintf(
+            '<a class="%1$s" href="%2$s">%3$s</a>',
+            esc_attr($class),
+            esc_url($url),
+            esc_html($label)
+        );
+    }
+
+    public static function handle_portal_request(): void {
+        nocache_headers();
+        header('Cache-Control: no-store, private, max-age=0');
+        header('Pragma: no-cache');
+        header('Referrer-Policy: no-referrer');
+
+        if (!is_user_logged_in()) {
+            auth_redirect();
+            exit;
+        }
+        $settings = self::settings();
+        $worker_base = self::worker_base_url();
+        $secret = self::signing_secret($settings);
+        if ($worker_base === '' || strlen($secret) < 32) {
+            wp_die(
+                esc_html__('HelpCenter has not been configured yet. Open the HelpCenter menu in WordPress and click Configure.', 'hc-cloudflare-support'),
+                503
+            );
+        }
+
+        $target = isset($_GET['target']) ? sanitize_key(wp_unslash($_GET['target'])) : '';
+        if (!isset(self::TARGETS[$target])) {
+            wp_die(esc_html__('Invalid HelpCenter destination.', 'hc-cloudflare-support'), 400);
+        }
+        $invite = '';
+        if ($target === 'activate') {
+            $invite = isset($_GET['token']) ? (string) wp_unslash($_GET['token']) : '';
+            if (!preg_match('/^[A-Za-z0-9_-]{40,64}$/', $invite)) {
+                wp_die(esc_html__('The staff invitation link is invalid.', 'hc-cloudflare-support'), 400);
+            }
+        }
+        check_admin_referer(self::nonce_action($target, $invite));
+
+        $user = wp_get_current_user();
+        if (!$user instanceof WP_User || !$user->exists() || (int) $user->ID < 1) {
+            wp_die(esc_html__('A valid WordPress account is required.', 'hc-cloudflare-support'), 401);
+        }
+
+        try {
+            $assertion = self::create_assertion($user, $secret, $settings);
+        } catch (Throwable $error) {
+            wp_die(
+                esc_html__('A secure HelpCenter sign-in assertion could not be created. Check the bridge configuration and try again.', 'hc-cloudflare-support'),
+                503
+            );
+        }
+
+        $destination = $worker_base . self::TARGETS[$target];
+        if ($target === 'activate') {
+            $destination = add_query_arg('token', $invite, $destination);
+        }
+        // A fragment is not sent in HTTP requests or Referer headers. The Worker
+        // removes it from browser history before exchanging the one-time assertion.
+        $destination .= '#hc_assertion=' . rawurlencode((string) wp_json_encode($assertion));
+        wp_safe_redirect($destination, 302, 'HelpCenter Cloudflare Bridge');
+        exit;
+    }
+
+    private static function remote(string $url, array $args = []): array {
+        $defaults = [
+            'timeout' => 25,
+            'redirection' => 0,
+            'reject_unsafe_urls' => true,
+            'headers' => ['Accept' => 'application/json'],
+        ];
+        $response = wp_remote_request($url, array_replace_recursive($defaults, $args));
+        if (is_wp_error($response)) {
+            throw new RuntimeException('Could not connect to the setup service: ' . $response->get_error_message());
+        }
+        $code = (int) wp_remote_retrieve_response_code($response);
+        $body = json_decode((string) wp_remote_retrieve_body($response), true);
+        if ($code < 200 || $code >= 300) {
+            $message = '';
+            if (is_array($body) && isset($body['message']) && is_string($body['message'])) {
+                $message = $body['message'];
+            } elseif (is_array($body) && isset($body['errors'][0]['message'])) {
+                $message = (string) $body['errors'][0]['message'];
+            }
+            throw new RuntimeException($message !== '' ? $message : 'The setup service rejected the request (HTTP ' . $code . ').');
+        }
+        return is_array($body) ? $body : [];
+    }
+
+    private static function cloudflare_request(string $token, string $method, string $path, ?array $body = null): array {
+        $args = [
+            'method' => $method,
+            'headers' => [
+                'Authorization' => 'Bearer ' . $token,
+                'Content-Type' => 'application/json',
+            ],
+        ];
+        if ($body !== null) {
+            $args['body'] = wp_json_encode($body);
+        }
+        $result = self::remote('https://api.cloudflare.com/client/v4' . $path, $args);
+        if (($result['success'] ?? false) !== true) {
+            $message = isset($result['errors'][0]['message']) ? (string) $result['errors'][0]['message'] : 'Cloudflare rejected the API request.';
+            throw new RuntimeException($message);
+        }
+        return is_array($result['result'] ?? null) ? $result['result'] : [];
+    }
+
+    private static function github_request(string $token, string $method, string $path, ?array $body = null): array {
+        $args = [
+            'method' => $method,
+            'headers' => [
+                'Authorization' => 'Bearer ' . $token,
+                'Accept' => 'application/vnd.github+json',
+                'X-GitHub-Api-Version' => '2022-11-28',
+                'Content-Type' => 'application/json',
+            ],
+        ];
+        if ($body !== null) {
+            $args['body'] = wp_json_encode($body);
+        }
+        $result = self::remote('https://api.github.com' . $path, $args);
+        return $result;
+    }
+
+    private static function github_repository_parts(string $repository): array {
+        if (!preg_match('/^([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/', $repository, $matches)) {
+            throw new RuntimeException('Enter the GitHub repository as owner/repository.');
+        }
+        return [$matches[1], $matches[2]];
+    }
+
+    private static function github_headers_for_secrets(string $token, string $owner, string $repository): array {
+        if (!function_exists('sodium_crypto_box_seal')) {
+            throw new RuntimeException('The PHP sodium extension is required to configure GitHub Actions secrets securely.');
+        }
+        $key = self::github_request($token, 'GET', '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repository) . '/actions/secrets/public-key');
+        if (empty($key['key']) || empty($key['key_id'])) {
+            throw new RuntimeException('GitHub did not return its repository secrets encryption key.');
+        }
+        $public_key = base64_decode((string) $key['key'], true);
+        if (!is_string($public_key) || strlen($public_key) !== SODIUM_CRYPTO_BOX_PUBLICKEYBYTES) {
+            throw new RuntimeException('GitHub returned an invalid secrets encryption key.');
+        }
+        return [$key['key_id'], $public_key];
+    }
+
+    private static function set_github_secret(
+        string $token,
+        string $owner,
+        string $repository,
+        string $name,
+        string $value,
+        string $key_id,
+        string $public_key
+    ): void {
+        $encrypted = sodium_crypto_box_seal($value, $public_key);
+        self::github_request(
+            $token,
+            'PUT',
+            '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repository) . '/actions/secrets/' . rawurlencode($name),
+            [
+                'encrypted_value' => base64_encode($encrypted),
+                'key_id' => $key_id,
+            ]
+        );
+    }
+
+    private static function set_github_variable(
+        string $token,
+        string $owner,
+        string $repository,
+        string $name,
+        string $value
+    ): void {
+        $base = '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repository) . '/actions/variables';
+        try {
+            self::github_request($token, 'GET', $base . '/' . rawurlencode($name));
+            self::github_request($token, 'PATCH', $base . '/' . rawurlencode($name), ['name' => $name, 'value' => $value]);
+        } catch (Throwable $error) {
+            self::github_request($token, 'POST', $base, ['name' => $name, 'value' => $value]);
+        }
+    }
+
+    private static function wordpress_slug(): string {
+        $host = (string) wp_parse_url(home_url('/'), PHP_URL_HOST);
+        $slug = strtolower((string) preg_replace('/[^a-z0-9]+/i', '-', $host));
+        $slug = trim(substr($slug, 0, 22), '-');
+        return $slug !== '' ? $slug : 'site';
+    }
+
+    private static function random_suffix(): string {
+        return strtolower(wp_generate_password(7, false, false));
+    }
+
+    private static function configure_cloudflare(array $input): array {
+        $account_id = strtolower(trim($input['cloudflare_account_id']));
+        $cloudflare_token = trim($input['cloudflare_api_token']);
+        $github_token = trim($input['github_token']);
+        $repository = trim($input['github_repository']);
+
+        if (!preg_match('/^[a-f0-9]{32}$/', $account_id)) {
+            throw new RuntimeException('The Cloudflare Account ID must be 32 hexadecimal characters.');
+        }
+        if (strlen($cloudflare_token) < 20 || strlen($cloudflare_token) > 512) {
+            throw new RuntimeException('Enter a valid Cloudflare API token.');
+        }
+        if (strlen($github_token) < 20 || strlen($github_token) > 512) {
+            throw new RuntimeException('Enter a valid GitHub fine-grained personal access token.');
+        }
+
+        $verify = self::remote('https://api.cloudflare.com/client/v4/user/tokens/verify', [
+            'method' => 'GET',
+            'headers' => ['Authorization' => 'Bearer ' . $cloudflare_token, 'Accept' => 'application/json'],
+        ]);
+        if (($verify['success'] ?? false) !== true || ($verify['result']['status'] ?? '') !== 'active') {
+            throw new RuntimeException('The Cloudflare API token is not active.');
+        }
+
+        [$owner, $repo] = self::github_repository_parts($repository);
+        $repository_data = self::github_request($github_token, 'GET', '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repo));
+        $default_branch = isset($repository_data['default_branch']) ? (string) $repository_data['default_branch'] : '';
+        if ($default_branch === '') {
+            throw new RuntimeException('GitHub did not return the repository default branch.');
+        }
+        self::github_request(
+            $github_token,
+            'GET',
+            '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repo) . '/actions/workflows/' . rawurlencode(self::SETUP_WORKFLOW)
+        );
+
+        $settings = self::settings();
+        $same_target = ($settings['cloudflare_account_id'] ?? '') === $account_id
+            && ($settings['github_repository'] ?? '') === $repository
+            && !empty($settings['worker_name']);
+
+        if ($same_target) {
+            $worker_name = (string) $settings['worker_name'];
+            $worker_subdomain = (string) $settings['worker_subdomain'];
+            $d1_name = (string) $settings['d1_name'];
+            $r2_name = (string) $settings['r2_name'];
+            $queue_name = (string) $settings['queue_name'];
+            $hmac_secret = self::signing_secret($settings);
+        } else {
+            $slug = self::wordpress_slug();
+            $suffix = self::random_suffix();
+            $worker_name = 'helpcenter-' . substr($slug, 0, 20) . '-' . $suffix;
+            $worker_subdomain = 'hc-' . substr($slug, 0, 20) . '-' . $suffix;
+            $d1_name = 'hc_' . str_replace('-', '_', substr($slug, 0, 17)) . '_' . $suffix;
+            $r2_name = 'hc-' . substr($slug, 0, 17) . '-' . $suffix . '-attachments';
+            $queue_name = 'hc-' . substr($slug, 0, 17) . '-' . $suffix . '-jobs';
+            $hmac_secret = bin2hex(random_bytes(32));
+        }
+        if (strlen($hmac_secret) < 32) {
+            $hmac_secret = bin2hex(random_bytes(32));
+        }
+
+        $vapid_public = (string) ($settings['vapid_public_key'] ?? '');
+        $vapid_private = self::decrypt_secret((string) ($settings['vapid_private_encrypted'] ?? ''));
+        if (!preg_match('/^[A-Za-z0-9_-]{87}$/', $vapid_public) ||
+            !preg_match('/^[A-Za-z0-9_-]{43}$/', $vapid_private)) {
+            $vapid = self::generate_vapid_keypair();
+            $vapid_public = $vapid['public'];
+            $vapid_private = $vapid['private'];
+        }
+
+        // Reuse an existing workers.dev subdomain, otherwise the workflow creates
+        // the generated one. This makes the public Worker URL predictable to WordPress.
+        try {
+            $subdomain = self::cloudflare_request(
+                $cloudflare_token,
+                'GET',
+                '/accounts/' . rawurlencode($account_id) . '/workers/subdomain'
+            );
+            if (!empty($subdomain['subdomain'])) {
+                $worker_subdomain = (string) $subdomain['subdomain'];
+            }
+        } catch (Throwable $ignored) {
+            // A new workers.dev subdomain is created during the deployment workflow.
+        }
+
+        $worker_url = 'https://' . $worker_name . '.' . $worker_subdomain . '.workers.dev';
+        $issuer_host = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+        $issuer = 'wordpress:' . $issuer_host;
+
+        [$key_id, $public_key] = self::github_headers_for_secrets($github_token, $owner, $repo);
+        self::set_github_secret($github_token, $owner, $repo, 'CLOUDFLARE_API_TOKEN', $cloudflare_token, $key_id, $public_key);
+        self::set_github_secret($github_token, $owner, $repo, 'WP_ASSERTION_HMAC_SECRET', $hmac_secret, $key_id, $public_key);
+        self::set_github_secret($github_token, $owner, $repo, 'WEB_PUSH_VAPID_PRIVATE_KEY', $vapid_private, $key_id, $public_key);
+        $installer_user = wp_get_current_user();
+        $web_push_subject = 'mailto:' . sanitize_email((string) $installer_user->user_email);
+        self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_WORDPRESS_ID', (string) get_current_user_id(), $key_id, $public_key);
+        self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_EMAIL', sanitize_email((string) $installer_user->user_email), $key_id, $public_key);
+        self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_NAME', sanitize_text_field((string) $installer_user->display_name), $key_id, $public_key);
+
+        $variables = [
+            'CLOUDFLARE_ACCOUNT_ID' => $account_id,
+            'HC_WORKER_NAME' => $worker_name,
+            'HC_WORKER_SUBDOMAIN' => $worker_subdomain,
+            'HC_D1_NAME' => $d1_name,
+            'HC_R2_BUCKET_NAME' => $r2_name,
+            'HC_QUEUE_NAME' => $queue_name,
+            'HC_WORDPRESS_URL' => untrailingslashit(home_url('/')),
+            'HC_WEB_PUSH_VAPID_PUBLIC_KEY' => $vapid_public,
+            'HC_WEB_PUSH_SUBJECT' => $web_push_subject,
+        ];
+        foreach ($variables as $name => $value) {
+            self::set_github_variable($github_token, $owner, $repo, $name, $value);
+        }
+
+        self::github_request(
+            $github_token,
+            'POST',
+            '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repo) . '/actions/workflows/' . rawurlencode(self::SETUP_WORKFLOW) . '/dispatches',
+            ['ref' => $default_branch]
+        );
+
+        $settings['github_repository'] = $repository;
+        $settings['github_default_branch'] = $default_branch;
+        $settings['cloudflare_account_id'] = $account_id;
+        $settings['worker_name'] = $worker_name;
+        $settings['worker_subdomain'] = $worker_subdomain;
+        $settings['worker_base_url'] = $worker_url;
+        $settings['d1_name'] = $d1_name;
+        $settings['r2_name'] = $r2_name;
+        $settings['queue_name'] = $queue_name;
+        $settings['hmac_secret_encrypted'] = self::encrypt_secret($hmac_secret);
+        $settings['vapid_public_key'] = $vapid_public;
+        $settings['vapid_private_encrypted'] = self::encrypt_secret($vapid_private);
+        $settings['email_verified_meta_key'] = sanitize_key($input['email_verified_meta_key']);
+        $settings['trust_existing_wordpress_emails'] = !empty($input['trust_existing_wordpress_emails']);
+        $settings['setup_status'] = 'provisioning';
+        $settings['setup_started_at'] = time();
+        $settings['last_setup_error'] = '';
+        self::save_settings($settings);
+        self::ensure_portal_pages();
+        return $settings;
+    }
+
+    public static function handle_configure(): void {
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to configure HelpCenter.', 'hc-cloudflare-support'), 403);
+        }
+        check_admin_referer('hc_support_configure');
+        $input = [
+            'cloudflare_account_id' => isset($_POST['cloudflare_account_id']) ? sanitize_text_field(wp_unslash($_POST['cloudflare_account_id'])) : '',
+            'cloudflare_api_token' => isset($_POST['cloudflare_api_token']) ? trim((string) wp_unslash($_POST['cloudflare_api_token'])) : '',
+            'github_repository' => isset($_POST['github_repository']) ? sanitize_text_field(wp_unslash($_POST['github_repository'])) : '',
+            'github_token' => isset($_POST['github_token']) ? trim((string) wp_unslash($_POST['github_token'])) : '',
+            'email_verified_meta_key' => isset($_POST['email_verified_meta_key']) ? sanitize_key(wp_unslash($_POST['email_verified_meta_key'])) : '',
+            'trust_existing_wordpress_emails' => !empty($_POST['trust_existing_wordpress_emails']),
+        ];
+
+        try {
+            $settings = self::configure_cloudflare($input);
+            self::redirect_admin('started');
+        } catch (Throwable $error) {
+            $settings = self::settings();
+            $settings['last_setup_error'] = sanitize_text_field($error->getMessage());
+            self::save_settings($settings);
+            self::redirect_admin('error');
+        }
+    }
+
+    public static function handle_verify(): void {
+        if (!current_user_can('manage_options')) {
+            wp_die(esc_html__('You do not have permission to verify HelpCenter.', 'hc-cloudflare-support'), 403);
+        }
+        check_admin_referer('hc_support_verify');
+        $settings = self::settings();
+        $worker_url = self::worker_base_url();
+        if ($worker_url === '') {
+            self::redirect_admin('not-configured');
+        }
+
+        $response = wp_remote_get($worker_url . '/health', [
+            'timeout' => 15,
+            'redirection' => 0,
+            'reject_unsafe_urls' => true,
+            'headers' => ['Accept' => 'application/json', 'Cache-Control' => 'no-cache'],
+        ]);
+        if (is_wp_error($response)) {
+            $settings['setup_status'] = 'provisioning';
+            $settings['last_setup_error'] = 'The Worker has not responded yet. The GitHub setup workflow may still be running.';
+            self::save_settings($settings);
+            self::redirect_admin('pending');
+        }
+        $code = (int) wp_remote_retrieve_response_code($response);
+        $body = json_decode((string) wp_remote_retrieve_body($response), true);
+        $checks = is_array($body['checks'] ?? null) ? $body['checks'] : [];
+        $ready = $code === 200
+            && ($body['status'] ?? '') === 'infrastructure_ready'
+            && ($checks['d1'] ?? '') === 'ok'
+            && ($checks['schema']['status'] ?? '') === 'ok'
+            && ($checks['r2'] ?? '') === 'ok'
+            && ($checks['queues'] ?? '') === 'configured'
+            && ($checks['authentication'] ?? '') === 'configured';
+
+        if ($ready) {
+            $settings['setup_status'] = 'ready';
+            $settings['ready_at'] = time();
+            $settings['last_setup_error'] = '';
+        } else {
+            $settings['setup_status'] = 'provisioning';
+            $settings['last_setup_error'] = 'The Worker is reachable but has not passed all readiness checks yet.';
+        }
+        self::save_settings($settings);
+        self::redirect_admin($ready ? 'ready' : 'pending');
+    }
+
+    private static function redirect_admin(string $status): void {
+        wp_safe_redirect(add_query_arg(
+            ['page' => self::PAGE, 'hc_setup' => $status],
+            admin_url('admin.php')
+        ));
+        exit;
+    }
+
+    public static function render_admin_page(): void {
+        if (!current_user_can('manage_options')) {
+            return;
+        }
+        $settings = self::settings();
+        $manifest = self::manifest();
+        $repo_default = (string) ($settings['github_repository'] ?? $manifest['repository'] ?? '');
+        $worker_url = self::worker_base_url();
+        $status = (string) ($_GET['hc_setup'] ?? '');
+        $error = (string) ($settings['last_setup_error'] ?? '');
+        $workflow_url = '';
+        if (!empty($settings['github_repository'])) {
+            $workflow_url = 'https://github.com/' . rawurlencode((string) $settings['github_repository']) . '/actions/workflows/' . self::SETUP_WORKFLOW;
+        }
+
+        echo '<div class="wrap hc-cloudflare-setup">';
+        echo '<h1>HelpCenter Cloudflare setup</h1>';
+        echo '<p>Connect your own GitHub fork and Cloudflare account. The installer provisions an isolated Worker, D1 database, R2 bucket and Queue, applies the new schema and connects this WordPress site.</p>';
+
+        if ($status === 'started') {
+            echo '<div class="notice notice-info"><p>Setup workflow dispatched. Cloudflare resources and the Worker are being created. Use Verify connection below to check progress.</p></div>';
+        } elseif ($status === 'ready') {
+            echo '<div class="notice notice-success"><p>HelpCenter is deployed and passed the Worker readiness checks.</p></div>';
+        } elseif ($status === 'pending') {
+            echo '<div class="notice notice-info"><p>The Worker is not ready yet. Check the GitHub Actions workflow and try Verify connection again.</p></div>';
+        } elseif ($status === 'error' && $error !== '') {
+            echo '<div class="notice notice-error"><p>' . esc_html($error) . '</p></div>';
+        }
+
+        if ($error !== '' && $status !== 'error') {
+            echo '<div class="notice notice-warning"><p>' . esc_html($error) . '</p></div>';
+        }
+
+        if ($worker_url !== '') {
+            echo '<div class="card" style="max-width:780px;padding:18px;margin:16px 0">';
+            echo '<h2 style="margin-top:0">Your HelpCenter Worker</h2>';
+            echo '<p><a href="' . esc_url($worker_url) . '" target="_blank" rel="noopener noreferrer">' . esc_html($worker_url) . '</a></p>';
+            echo '<p>Status: <strong>' . esc_html(ucfirst((string) ($settings['setup_status'] ?? 'provisioning'))) . '</strong></p>';
+            if ($workflow_url !== '') {
+                echo '<p><a href="' . esc_url($workflow_url) . '" target="_blank" rel="noopener noreferrer">View your fork deployment workflow</a></p>';
+            }
+            echo '<form id="hc-auto-verify-form" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+            echo '<input type="hidden" name="action" value="hc_support_verify">';
+            wp_nonce_field('hc_support_verify');
+            submit_button(__('Verify connection', 'hc-cloudflare-support'), 'secondary', 'submit', false);
+            echo '</form></div>';
+        }
+
+        $portal_links = self::ensure_portal_pages();
+        echo '<h2>Your WordPress portal pages</h2>';
+        echo '<p>The installer creates these pages automatically. Add them to your site navigation only if you want them visible in your theme menu.</p>';
+        echo '<ul>';
+        foreach (['customer' => 'Customer Help Center', 'agent' => 'Agent workspace', 'admin' => 'Support administration'] as $key => $label) {
+            if (!empty($portal_links[$key])) {
+                echo '<li><a href="' . esc_url($portal_links[$key]) . '" target="_blank" rel="noopener noreferrer">' . esc_html($label) . '</a></li>';
+            }
+        }
+        echo '</ul>';
+
+        echo '<h2>Configure or redeploy</h2>';
+        echo '<p>Enter your GitHub fork and Cloudflare account details once. The installer creates the Worker configuration, first administrator, AI binding, signing key and browser-notification keys automatically. Your credentials are sent from the WordPress server to GitHub over HTTPS; neither token is saved in WordPress.</p>';
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" autocomplete="off">';
+        echo '<input type="hidden" name="action" value="hc_support_configure">';
+        wp_nonce_field('hc_support_configure');
+        echo '<table class="form-table" role="presentation"><tbody>';
+        echo '<tr><th scope="row"><label for="hc_github_repository">GitHub repository</label></th><td>';
+        echo '<input id="hc_github_repository" name="github_repository" type="text" class="regular-text" placeholder="your-account/your-fork" value="' . esc_attr($repo_default) . '" required>';
+        echo '<p class="description">Use the fork that contains the HelpCenter self-hosted setup workflow on its default branch.</p></td></tr>';
+        echo '<tr><th scope="row"><label for="hc_github_token">GitHub fine-grained token</label></th><td>';
+        echo '<input id="hc_github_token" name="github_token" type="password" class="regular-text" placeholder="github_pat_..." autocomplete="new-password" required>';
+        echo '<p class="description">Repository permissions: Actions read/write, Secrets read/write, Variables read/write, Contents read. Limit access to this repository.</p></td></tr>';
+        echo '<tr><th scope="row"><label for="hc_cloudflare_account_id">Cloudflare Account ID</label></th><td>';
+        echo '<input id="hc_cloudflare_account_id" name="cloudflare_account_id" type="text" class="regular-text" placeholder="32-character account ID" value="' . esc_attr((string) ($settings['cloudflare_account_id'] ?? '')) . '" required>';
+        echo '</td></tr>';
+        echo '<tr><th scope="row"><label for="hc_cloudflare_api_token">Cloudflare API token</label></th><td>';
+        echo '<input id="hc_cloudflare_api_token" name="cloudflare_api_token" type="password" class="regular-text" placeholder="Cloudflare API token" autocomplete="new-password" required>';
+        echo '<p class="description">Account permissions: Workers Scripts Write, D1 Write, Workers R2 Storage Write, Queues Write, Workers AI Read and Workers AI Edit. Do not use your Global API Key.</p></td></tr>';
+        echo '<tr><th scope="row"><label for="hc_email_verified_meta_key">Verified-email user meta key (optional)</label></th><td>';
+        echo '<input id="hc_email_verified_meta_key" name="email_verified_meta_key" type="text" class="regular-text" placeholder="e.g. email_verified" value="' . esc_attr((string) ($settings['email_verified_meta_key'] ?? '')) . '">';
+        echo '<p class="description">Use the user-meta key your email-verification plugin sets to 1/true/yes/verified. This is used for first-time customer creation and staff invitation activation.</p>';
+        echo '<label><input type="checkbox" name="trust_existing_wordpress_emails" value="1" ' . checked(!empty($settings['trust_existing_wordpress_emails']), true, false) . '> Trust the email address on every logged-in WordPress account as verified.</label>';
+        echo '<p class="description">Only enable this when your store registration process already verifies email ownership. Otherwise leave it off and set the verified-email meta key.</p></td></tr>';
+        echo '</tbody></table>';
+        submit_button(__('Configure my Cloudflare Worker automatically', 'hc-cloudflare-support'), 'primary', 'submit', true);
+        echo '</form>';
+
+        if (in_array($status, ['started', 'pending'], true)) {
+            echo '<p class="description">Setup is checked automatically every 15 seconds. Keep this page open while your Worker is being created.</p>';
+            echo '<script>(function(){try{var key="hc-cloudflare-setup-polls";var count=parseInt(sessionStorage.getItem(key)||"0",10);if(count<30){sessionStorage.setItem(key,String(count+1));window.setTimeout(function(){var form=document.getElementById("hc-auto-verify-form");if(form)form.submit();},15000);}else{var note=document.createElement("p");note.className="description";note.textContent="Automatic checks paused after 30 attempts. Review the GitHub Actions workflow, then use Verify connection to check again.";var form=document.getElementById("hc-auto-verify-form");if(form)form.parentNode.insertBefore(note,form);}}catch(e){}})();</script>';
+        } elseif (in_array($status, ['ready', 'error', 'not-configured'], true)) {
+            echo '<script>try{sessionStorage.removeItem("hc-cloudflare-setup-polls");}catch(e){}</script>';
+        }
+
+        echo '<hr><h2>Optional custom-template shortcodes</h2>';
+        echo '<p>After setup, place these shortcodes on private WordPress pages or menus:</p>';
+        echo '<p><code>[hc_support_portal target="customer" label="Help Center"]</code></p>';
+        echo '<p><code>[hc_support_portal target="agent" label="Agent workspace"]</code></p>';
+        echo '<p><code>[hc_support_portal target="admin" label="Support administration"]</code></p>';
+        echo '<p>Staff invitation activation can use <code>[hc_support_portal target="activate" invite="ONE_TIME_TOKEN" label="Activate staff account"]</code>.</p>';
+        echo '<p>Workers AI and browser push notifications are enabled automatically. Workers AI usage is billed by Cloudflare. Ably realtime can be added later; durable API polling is used by default. Attachment malware scanning still requires a separately configured scanner service.</p>';
+        echo '<p>Cloudflare resources created by this installer are owned by your account. Re-running setup reuses the generated resource names and does not delete databases, buckets, queues or Worker scripts.</p>';
+        echo '</div>';
+    }
+}
+
+HC_Cloudflare_Support_Bridge::boot();

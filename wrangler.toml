@@ -1,6 +1,6 @@
 name = "helpcenter-support-api"
 main = "src/index.ts"
-compatibility_date = "2026-12-04"
+compatibility_date = "2026-12-06"
 workers_dev = false
 
 [triggers]
@@ -19,3 +19,34 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = ["/v1/*", "/health"]
 not_found_handling = "single-page-application"
+
+
+# Isolated Cloudflare staging deployment. Production remains unconfigured.
+[env.staging]
+name = "helpcenter-support-api-staging"
+workers_dev = true
+
+[env.staging.vars]
+APP_ENV = "staging"
+LOG_LEVEL = "info"
+ALLOWED_ORIGINS = "https://hckimg.site,https://helpcenter-support-api-staging.mohan0.workers.dev"
+WP_ASSERTION_ISSUER = "wordpress:hckimg.site"
+WP_ASSERTION_AUDIENCE = "helpcenter-support-api"
+SUPPORT_SESSION_TTL_SECONDS = "3600"
+LIVE_CHAT_QUEUE_TIMEOUT_SECONDS = "900"
+
+[env.staging.triggers]
+crons = ["* * * * *"]
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "helpcenter-staging"
+database_id = "5d949964-c0f9-48e1-8ab7-1a21fe1eacab"
+
+[[env.staging.r2_buckets]]
+binding = "SUPPORT_ATTACHMENTS"
+bucket_name = "helpcenter-staging-attachments"
+
+[[env.staging.queues.producers]]
+binding = "SUPPORT_JOBS"
+queue = "helpcenter-staging-jobs"

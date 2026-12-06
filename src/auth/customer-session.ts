@@ -58,6 +58,17 @@ export async function exchangeCustomerIdentity(
     throw new HttpError(403, "verified_customer_identity_required", "A verified WordPress email is required to create a HelpCenter account.");
   }
 
+  // Do not accidentally create a customer principal for a person who was invited
+  // as staff but has not yet completed the single-use invitation activation flow.
+  const pendingStaffInvitation = await database.prepare(
+    `SELECT invitation_id FROM support_staff_invitations
+      WHERE email_normalized=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?
+      LIMIT 1`,
+  ).bind(email, nowSeconds).first<{ invitation_id: string }>();
+  if (pendingStaffInvitation) {
+    throw new HttpError(409, "staff_invitation_pending", "This email has a pending staff invitation. Activate that invitation before opening a customer account.");
+  }
+
   const principalId = crypto.randomUUID();
   const sessionId = crypto.randomUUID();
   const sessionToken = randomToken();

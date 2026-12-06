@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { ABLY_SUPPORT_TOKEN_TTL_MS } from "../realtime/ably";
-import { authenticateSupportSession, revokeSupportSessionAndDevicePush } from "../auth/sessions";
+import { authenticateSupportSession, issueSessionFromAssertion, revokeSupportSessionAndDevicePush } from "../auth/sessions";
+import { readSupportSessionToken, supportSessionSetCookie, supportSessionClearCookie } from "../auth/session-cookie";
 import { verifyWordPressAssertion, type SignedWordPressAssertion } from "../auth/assertion";
 import { exchangeCustomerIdentity } from "../auth/customer-session";
 import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
@@ -41,16 +42,9 @@ import { upsertPushSubscription, revokePushSubscription } from "../support/web-p
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 
-function bearer(request: Request): string {
-  const value = request.headers.get("authorization") ?? "";
-  const match = /^Bearer ([A-Za-z0-9_-]{40,64})$/.exec(value);
-  if (!match) throw new HttpError(401, "authentication_required", "A valid support session is required.");
-  return match[1];
-}
-
 async function auth(request: Request, env: Env) {
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
-  const session = await authenticateSupportSession(env.DB, bearer(request));
+  const session = await authenticateSupportSession(env.DB, readSupportSessionToken(request));
   const context = await loadAuthorizationContext(env.DB, session);
   return { database: env.DB, context };
 }
@@ -261,6 +255,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const pushSubscriptions = url.pathname === "/v1/push/subscriptions";
   const sessionLogout = url.pathname === "/v1/session/logout";
   const sessionExchange = url.pathname === "/v1/session/exchange";
+  const sessionStaffExchange = url.pathname === "/v1/session/staff-exchange";
+  const sessionInfo = url.pathname === "/v1/session";
   const customerNotificationRead = /^\/v1\/notifications\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
@@ -291,7 +287,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !sessionExchange && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+
+  if (sessionInfo && request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
 
   if (sessionExchange) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -306,11 +304,51 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       audience: env.WP_ASSERTION_AUDIENCE ?? "",
     });
     const session = await exchangeCustomerIdentity(env.DB, assertion, Number(env.SUPPORT_SESSION_TTL_SECONDS ?? 3600));
-    return jsonResponse({ data: { principalId: session.principalId, sessionToken: session.sessionToken,
+    return jsonResponse({ data: { principalId: session.principalId,
       expiresAt: session.expiresAt, created: session.created } }, {
-      status: session.created ? 201 : 200, headers: { "Cache-Control": "no-store" },
+      status: session.created ? 201 : 200,
+      headers: {
+        "Cache-Control": "no-store",
+        "Set-Cookie": supportSessionSetCookie(session.sessionToken, session.expiresAt),
+      },
     });
   }
+  if (sessionStaffExchange) {
+    if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const body = await readJson<{ assertion?: { payload?: string; signature?: string } }>(request, 12 * 1024);
+    if (!body.assertion?.payload || !body.assertion.signature) {
+      throw new HttpError(400, "identity_assertion_required", "A signed WordPress identity assertion is required.");
+    }
+    const assertion = await verifyWordPressAssertion(body.assertion as SignedWordPressAssertion, {
+      secret: env.WP_ASSERTION_HMAC_SECRET ?? "",
+      issuer: env.WP_ASSERTION_ISSUER ?? "",
+      audience: env.WP_ASSERTION_AUDIENCE ?? "",
+    });
+    const eligible = await env.DB.prepare(
+      `SELECT p.principal_id
+         FROM support_principals p
+         JOIN external_identities x ON x.principal_id=p.principal_id
+         JOIN principal_roles r ON r.principal_id=p.principal_id
+        WHERE x.provider='wordpress' AND x.external_subject=?
+          AND p.status='active' AND r.revoked_at IS NULL
+          AND r.role IN ('agent','supervisor','admin')
+        LIMIT 1`,
+    ).bind(assertion.sub).first<{ principal_id: string }>();
+    if (!eligible) {
+      throw new HttpError(403, "staff_identity_not_active", "This WordPress account does not have an active HelpCenter staff role. Accept a staff invitation first.");
+    }
+    const session = await issueSessionFromAssertion(
+      env.DB, assertion, Number(env.SUPPORT_SESSION_TTL_SECONDS ?? 3600),
+    );
+    return jsonResponse({ data: { principalId: session.principalId, expiresAt: session.expiresAt } }, {
+      headers: {
+        "Cache-Control": "no-store",
+        "Set-Cookie": supportSessionSetCookie(session.token, session.expiresAt),
+      },
+    });
+  }
+
 
   if (publicInvitationAccept && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -325,22 +363,32 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     });
     const activated = await acceptStaffInvitation(env.DB, { token: body.token, assertion });
     return jsonResponse({ data: { principalId: activated.principalId, role: activated.role,
-      sessionToken: activated.sessionToken, expiresAt: activated.expiresAt } }, { status: 201,
-      headers: { "Cache-Control": "no-store" } });
+      expiresAt: activated.expiresAt } }, { status: 201,
+      headers: {
+        "Cache-Control": "no-store",
+        "Set-Cookie": supportSessionSetCookie(activated.sessionToken, activated.expiresAt),
+      } });
   }
 
   if (sessionLogout && request.method === "POST") {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
-    const session = await authenticateSupportSession(env.DB, bearer(request));
+    const session = await authenticateSupportSession(env.DB, readSupportSessionToken(request));
     const body = await readJson<{ endpoint?: unknown }>(request, 4096);
     if (body.endpoint !== undefined && typeof body.endpoint !== "string") {
       throw new HttpError(400, "invalid_push_endpoint", "The browser push endpoint is invalid.");
     }
     const result = await revokeSupportSessionAndDevicePush(env.DB, session, body.endpoint);
-    return jsonResponse({ data: { signedOut: true, pushRevoked: result.pushRevoked } }, { headers: { "Cache-Control": "no-store" } });
+    return jsonResponse({ data: { signedOut: true, pushRevoked: result.pushRevoked } }, { headers: { "Cache-Control": "no-store", "Set-Cookie": supportSessionClearCookie() } });
   }
 
   const { database, context } = await auth(request, env);
+  if (sessionInfo) {
+    return jsonResponse({ data: {
+      principalId: context.principalId,
+      principalType: context.principalType,
+      roles: context.roles,
+    } }, { headers: { "Cache-Control": "no-store" } });
+  }
 
 
   if (slaPolicyHistoryRoute && request.method === "GET") {

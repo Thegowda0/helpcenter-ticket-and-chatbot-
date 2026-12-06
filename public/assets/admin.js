@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const boot=window.__HC_ADMIN_BOOTSTRAP__||window.__HC_BOOTSTRAP__||{};
-const token=typeof boot.sessionToken==="string"?boot.sessionToken:"";
+const hasSession=Boolean(boot.principalId);
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let refreshTimer=null,toastTimer=null,loading=false;
@@ -9,7 +9,25 @@ let retentionCursor=null,retentionLoading=false,retentionHistoryCursor=null,rete
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2800);}
 function date(value){if(!value)return "—";const d=new Date(value);return Number.isNaN(d.getTime())?"—":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});}
 function age(value){if(!value)return "—";const ms=Date.now()-new Date(value).getTime();if(!Number.isFinite(ms)||ms<0)return date(value);const mins=Math.floor(ms/60000);if(mins<60)return mins+" min";const hours=Math.floor(mins/60);if(hours<48)return hours+" hr "+(mins%60)+" min";return Math.floor(hours/24)+" days";}
-async function api(path,options){const response=await fetch(path,Object.assign({},options||{},{headers:Object.assign({"Authorization":"Bearer "+token,"Content-Type":"application/json"},(options&&options.headers)||{})}));const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||body.error||"Request failed ("+response.status+")");return body.data;}
+async function api(path,options){const response=await fetch(path,Object.assign({},options||{},{credentials:"same-origin",headers:Object.assign({"Content-Type":"application/json"},(options&&options.headers)||{})}));const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||body.error||"Request failed ("+response.status+")");return body.data;}
+async function signOut(button) {
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch("/v1/session/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.message || "Sign out failed.");
+    location.assign("/");
+  } catch (error) {
+    if (button) button.disabled = false;
+    toast(error instanceof Error ? error.message : "Sign out failed.");
+  }
+}
 function metric(id,value){$(id).textContent=Number(value||0).toLocaleString();}
 function render(data){
  const events=data.events||{},recipients=data.recipients||{},dead=Array.isArray(data.deadLetters)?data.deadLetters:[];
@@ -215,7 +233,7 @@ async function refreshRetentionHistory(append){
  }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
  finally{retentionHistoryLoading=false;}
 }
-async function refresh(silent){if(loading||!token)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAttachmentScans();await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refresh(silent){if(loading||!hasSession)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAttachmentScans();await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refreshAttachmentScans").addEventListener("click",refreshAttachmentScans);
 $("attachmentScanRows").addEventListener("click",async event=>{
   const button=event.target.closest("[data-attachment-rescan]");
@@ -264,7 +282,12 @@ $("invitationRows").addEventListener("click",async event=>{const button=event.ta
 
 $("dashboard").addEventListener("click",async event=>{const save=event.target.closest("[data-save-agent]");const status=event.target.closest("[data-status-agent]");if(save||status){const id=save?save.dataset.saveAgent:status.dataset.statusAgent;const row=(save||status).closest("tr");const role=row.querySelector("[data-role]").value;const nextStatus=status?status.dataset.status:"active";if(!window.confirm("Apply this agent account change?"))return;try{await api("/v1/admin/agents/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify({role,status:nextStatus})});toast("Agent account updated.");await refresh(true);}catch(error){toast(error.message);}return;}});
 $("deadRows").addEventListener("click",async event=>{const button=event.target.closest("[data-replay]");if(!button||button.disabled)return;const id=button.dataset.replay;if(!window.confirm("Replay this dead-letter event? Previously delivered recipients will remain marked delivered."))return;button.disabled=true;try{await api("/v1/admin/outbox/"+encodeURIComponent(id)+"/replay",{method:"POST",body:"{}"});toast("Replay queued. The event will be picked up by the outbox worker.");await refresh(true);}catch(error){toast(error.message);button.disabled=false;}});
-if(!token){$("auth").hidden=false;return;}
+if(!hasSession){$("auth").hidden=false;return;}
+const signOutButton=document.querySelector("[data-sign-out]");
+if(signOutButton){
+  signOutButton.hidden=false;
+  signOutButton.addEventListener("click",()=>signOut(signOutButton));
+}
 refresh(false);
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});

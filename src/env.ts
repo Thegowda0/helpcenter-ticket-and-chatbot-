@@ -1,8 +1,14 @@
+import type { WorkersAiBinding } from "./support/ai-provider";
+
 export interface Env {
+  /** Native Cloudflare Workers AI binding used by the default support assistant. */
+  AI?: WorkersAiBinding;
   APP_ENV?: "local" | "staging" | "production";
   LOG_LEVEL?: "debug" | "info" | "warn" | "error";
   ALLOWED_ORIGINS?: string;
   DB?: D1Database;
+  /** Staging and production background-job queue producer. */
+  SUPPORT_JOBS?: Queue;
   /** Private R2 bucket used for support attachments; never expose objects publicly. */
   SUPPORT_ATTACHMENTS?: R2Bucket;
   /** Private service binding to the attachment-scanner Worker; no public route. */

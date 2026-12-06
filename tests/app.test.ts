@@ -8,10 +8,13 @@ const env = { APP_ENV: "local" as const };
 describe("Worker HTTP foundation", () => {
   it("returns liveness without claiming integrations are connected", async () => {
     const response = await handleRequest(new Request("https://support.test/health"), env);
-    const body = await response.json() as { ok: boolean; checks: Record<string, string> };
+    const body = await response.json() as { ok: boolean; status: string; checks: { d1: string; r2: string; queues: string } };
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
+    expect(body.status).toBe("degraded");
     expect(body.checks.d1).toBe("not_configured");
+    expect(body.checks.r2).toBe("not_configured");
+    expect(body.checks.queues).toBe("not_configured");
     expect(response.headers.get("x-request-id")).toBeTruthy();
     expect(response.headers.get("x-frame-options")).toBe("DENY");
   });

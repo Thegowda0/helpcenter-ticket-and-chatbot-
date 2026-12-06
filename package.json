@@ -9,6 +9,9 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test && npm run test:gateway",
     "test:gateway": "node --test services/clamav-gateway/test-server.mjs",
+    "setup:provision": "node scripts/provision-self-hosted.mjs",
+    "setup:migrate": "node scripts/apply-self-hosted-migrations.mjs",
+    "setup:admin": "node scripts/bootstrap-initial-admin.mjs",
     "discover:migration-schema": "node scripts/discover-migration-schema.mjs",
     "plan:migration": "node scripts/legacy-reconciliation.mjs",
     "export:migration-plan-input": "node scripts/export-legacy-reconciliation-input.mjs"
