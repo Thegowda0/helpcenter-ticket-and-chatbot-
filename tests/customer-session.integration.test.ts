@@ -59,7 +59,7 @@ describe("customer WordPress identity exchange", () => {
     const db = await setup();
     const first = await exchange(db, "102", "nonce-customer-102-first-login");
     const firstBody = await first?.json() as {data:{principalId:string;sessionToken:string}};
-    const second = await exchange(db, "wp-customer-102", "nonce-customer-102-return-login");
+    const second = await exchange(db, "102", "nonce-customer-102-return-login");
     expect(second?.status).toBe(200);
     const secondBody = await second?.json() as {data:{principalId:string;sessionToken:string;created:boolean}};
     expect(secondBody.data.principalId).toBe(firstBody.data.principalId);
