@@ -520,10 +520,14 @@ final class HC_Cloudflare_Support_Bridge {
         $base = '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repository) . '/actions/variables';
         try {
             self::github_request($token, 'GET', $base . '/' . rawurlencode($name));
-            self::github_request($token, 'PATCH', $base . '/' . rawurlencode($name), ['name' => $name, 'value' => $value]);
         } catch (Throwable $error) {
-            self::github_request($token, 'POST', $base, ['name' => $name, 'value' => $value]);
+            if (strpos($error->getMessage(), 'HTTP 404') !== false) {
+                self::github_request($token, 'POST', $base, ['name' => $name, 'value' => $value]);
+                return;
+            }
+            throw $error;
         }
+        self::github_request($token, 'PATCH', $base . '/' . rawurlencode($name), ['name' => $name, 'value' => $value]);
     }
 
     /**
