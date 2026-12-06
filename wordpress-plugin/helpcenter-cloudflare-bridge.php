@@ -187,13 +187,28 @@ final class HC_Cloudflare_Support_Bridge {
     }
 
     private static function issuer(): string {
-        $host = wp_parse_url(home_url('/'), PHP_URL_HOST);
-        $host = is_string($host) ? strtolower($host) : '';
-        return 'wordpress:' . $host;
+        if (defined('HC_SUPPORT_ASSERTION_ISSUER')) {
+            $issuer = trim((string) HC_SUPPORT_ASSERTION_ISSUER);
+        } else {
+            $host = wp_parse_url(home_url('/'), PHP_URL_HOST);
+            $host = is_string($host) ? strtolower($host) : '';
+            $issuer = 'wordpress:' . $host;
+        }
+
+        if (!preg_match('/^wordpress:[a-z0-9.-]{1,253}$/', $issuer)) {
+            throw new RuntimeException('The HelpCenter WordPress assertion issuer is invalid.');
+        }
+        return $issuer;
     }
 
     private static function audience(): string {
-        return self::DEFAULT_AUDIENCE;
+        $audience = defined('HC_SUPPORT_ASSERTION_AUDIENCE')
+            ? trim((string) HC_SUPPORT_ASSERTION_AUDIENCE)
+            : self::DEFAULT_AUDIENCE;
+        if ($audience === '') {
+            throw new RuntimeException('The HelpCenter WordPress assertion audience is invalid.');
+        }
+        return $audience;
     }
 
     private static function worker_base_url(): string {

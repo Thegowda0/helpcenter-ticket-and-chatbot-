@@ -22,6 +22,8 @@ The Worker and the WordPress plugin must use the same HMAC secret. Do not add th
    ```php
    define('HC_SUPPORT_HMAC_SECRET', 'PASTE_THE_GENERATED_SECRET_HERE');
    define('HC_SUPPORT_WORKER_BASE_URL', 'https://helpcenter-support-api-staging.mohan0.workers.dev');
+   define('HC_SUPPORT_ASSERTION_ISSUER', 'wordpress:hckimg.site');
+   define('HC_SUPPORT_ASSERTION_AUDIENCE', 'helpcenter-support-api');
    ```
 
 3. Configure the exact same value as a Cloudflare Worker secret for the staging environment:

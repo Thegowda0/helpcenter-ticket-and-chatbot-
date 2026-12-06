@@ -10,6 +10,24 @@ function toast(message){$("toast").textContent=message;$("toast").classList.add(
 function date(value){if(!value)return "—";const d=new Date(value);return Number.isNaN(d.getTime())?"—":d.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});}
 function age(value){if(!value)return "—";const ms=Date.now()-new Date(value).getTime();if(!Number.isFinite(ms)||ms<0)return date(value);const mins=Math.floor(ms/60000);if(mins<60)return mins+" min";const hours=Math.floor(mins/60);if(hours<48)return hours+" hr "+(mins%60)+" min";return Math.floor(hours/24)+" days";}
 async function api(path,options){const response=await fetch(path,Object.assign({},options||{},{credentials:"same-origin",headers:Object.assign({"Content-Type":"application/json"},(options&&options.headers)||{})}));const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||body.error||"Request failed ("+response.status+")");return body.data;}
+async function signOut(button) {
+  if (button) button.disabled = true;
+  try {
+    const response = await fetch("/v1/session/logout", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.message || "Sign out failed.");
+    location.assign("/");
+  } catch (error) {
+    if (button) button.disabled = false;
+    toast(error instanceof Error ? error.message : "Sign out failed.");
+  }
+}
 function metric(id,value){$(id).textContent=Number(value||0).toLocaleString();}
 function render(data){
  const events=data.events||{},recipients=data.recipients||{},dead=Array.isArray(data.deadLetters)?data.deadLetters:[];
@@ -265,6 +283,11 @@ $("invitationRows").addEventListener("click",async event=>{const button=event.ta
 $("dashboard").addEventListener("click",async event=>{const save=event.target.closest("[data-save-agent]");const status=event.target.closest("[data-status-agent]");if(save||status){const id=save?save.dataset.saveAgent:status.dataset.statusAgent;const row=(save||status).closest("tr");const role=row.querySelector("[data-role]").value;const nextStatus=status?status.dataset.status:"active";if(!window.confirm("Apply this agent account change?"))return;try{await api("/v1/admin/agents/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify({role,status:nextStatus})});toast("Agent account updated.");await refresh(true);}catch(error){toast(error.message);}return;}});
 $("deadRows").addEventListener("click",async event=>{const button=event.target.closest("[data-replay]");if(!button||button.disabled)return;const id=button.dataset.replay;if(!window.confirm("Replay this dead-letter event? Previously delivered recipients will remain marked delivered."))return;button.disabled=true;try{await api("/v1/admin/outbox/"+encodeURIComponent(id)+"/replay",{method:"POST",body:"{}"});toast("Replay queued. The event will be picked up by the outbox worker.");await refresh(true);}catch(error){toast(error.message);button.disabled=false;}});
 if(!hasSession){$("auth").hidden=false;return;}
+const signOutButton=document.querySelector("[data-sign-out]");
+if(signOutButton){
+  signOutButton.hidden=false;
+  signOutButton.addEventListener("click",()=>signOut(signOutButton));
+}
 refresh(false);
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
