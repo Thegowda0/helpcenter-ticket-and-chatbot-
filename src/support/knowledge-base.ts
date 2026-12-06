@@ -214,7 +214,7 @@ export async function createKnowledgeArticle(
       database.prepare(`INSERT INTO support_knowledge_article_revisions
         (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
         SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=1`)
-        .bind(crypto.randomUUID(), articleId, snapshot(value, publishedAt, 1), actorPrincipalId, now, articleId),
+        .bind(crypto.randomUUID(), snapshot(value, publishedAt, 1), actorPrincipalId, now, articleId),
     ]);
     if (!results[0]?.success || results[0].meta.changes !== 1 || !results[1]?.success || results[1].meta.changes !== 1) {
       throw new Error("knowledge_article_insert_failed");
@@ -305,7 +305,7 @@ export async function archiveKnowledgeArticle(
     database.prepare(`INSERT INTO support_knowledge_article_revisions
       (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
       SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=?`)
-      .bind(crypto.randomUUID(), articleId, snapshot(snapshotValue, current.publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
+      .bind(crypto.randomUUID(), snapshot(snapshotValue, current.publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
   ]);
   if (!results[0]?.success || results[0].meta.changes !== 1) {
     throw new HttpError(409, "knowledge_article_version_conflict", "This article changed while it was being archived. Reload and retry.");
