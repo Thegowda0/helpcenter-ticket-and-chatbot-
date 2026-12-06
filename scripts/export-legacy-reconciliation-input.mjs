@@ -16,9 +16,9 @@ const QUERIES = {
   conversations: "SELECT CAST(id AS CHAR) AS id FROM wp_hc_ai_conversations ORDER BY id",
   aiMessages: "SELECT CAST(id AS CHAR) AS id, CAST(conversation_id AS CHAR) AS conversation_id, conversation_sequence, created_at FROM wp_hc_ai_messages ORDER BY conversation_id, conversation_sequence, id",
   escalations: "SELECT CAST(id AS CHAR) AS id, CAST(conversation_id AS CHAR) AS conversation_id, status FROM wp_hc_ai_escalations ORDER BY id",
-  escalationMessages: "SELECT CAST(id AS CHAR) AS id, CAST(ticket_id AS CHAR) AS ticket_id, CAST(conversation_id AS CHAR) AS conversation_id, ticket_sequence, created_at, sender_type FROM wp_hc_ai_escalation_messages ORDER BY ticket_id, ticket_sequence, id",
+  escalationMessages: "SELECT CAST(id AS CHAR) AS id, CAST(ticket_id AS CHAR) AS ticket_id, CAST(conversation_id AS CHAR) AS conversation_id, ticket_sequence, created_at, sender_type, client_message_id FROM wp_hc_ai_escalation_messages ORDER BY ticket_id, ticket_sequence, id",
   hckTickets: "SELECT CAST(id AS CHAR) AS id, CAST(hc_ticket_id AS CHAR) AS hc_ticket_id, status FROM wp_hck_tickets ORDER BY id",
-  hckMessages: "SELECT CAST(id AS CHAR) AS id, CAST(ticket_id AS CHAR) AS ticket_id, created_at, sender_type, is_admin, is_internal, is_system FROM wp_hck_ticket_messages ORDER BY ticket_id, created_at, id",
+  hckMessages: "SELECT CAST(id AS CHAR) AS id, CAST(ticket_id AS CHAR) AS ticket_id, created_at, sender_type, is_admin, is_internal, is_system, CAST(source_message_id AS CHAR) AS source_message_id, client_message_id FROM wp_hck_ticket_messages ORDER BY ticket_id, created_at, id",
   links: "SELECT CAST(hc_ticket_id AS CHAR) AS hc_ticket_id, CAST(hck_ticket_id AS CHAR) AS hck_ticket_id, CAST(conversation_id AS CHAR) AS conversation_id FROM wp_hck_hc_links ORDER BY hc_ticket_id",
 };
 
