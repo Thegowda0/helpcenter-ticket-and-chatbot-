@@ -38,6 +38,7 @@ describe("support domain migration", () => {
       "0029_attachment_scan_events",
       "0030_allow_multiple_historical_handoffs",
       "0031_ai_knowledge_base",
+      "0032_knowledge_article_editor",
     ]);
     expect(support).toBeDefined();
   });
@@ -224,4 +225,23 @@ describe("attachment scan event migration", () => {
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
+});
+
+describe("knowledge article editor migration", () => {
+  it("adds editable SEO metadata, ordering, versioning and immutable revisions", () => {
+    const migration = migrations.find((item) => item.id === "0032_knowledge_article_editor");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("meta_title TEXT NOT NULL DEFAULT ''");
+    expect(sql).toContain("meta_description TEXT NOT NULL DEFAULT ''");
+    expect(sql).toContain("meta_keywords TEXT NOT NULL DEFAULT ''");
+    expect(sql).toContain("schema_type TEXT NOT NULL DEFAULT 'inherit'");
+    expect(sql).toContain("robots_meta TEXT NOT NULL DEFAULT 'inherit'");
+    expect(sql).toContain("sort_order INTEGER NOT NULL DEFAULT 0");
+    expect(sql).toContain("version INTEGER NOT NULL DEFAULT 1");
+    expect(sql).toContain("CREATE TABLE support_knowledge_article_revisions");
+    expect(sql).toContain("UNIQUE(article_id, article_version)");
+    expect(sql).toContain("json_object(");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
 });

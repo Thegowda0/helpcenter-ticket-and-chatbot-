@@ -3,13 +3,24 @@ import { HttpError } from "../http/errors";
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STATUSES = ["draft", "published", "archived"] as const;
+const SCHEMA_TYPES = ["inherit", "Article", "TechArticle", "HowTo", "FAQPage", "none"] as const;
+const ROBOTS_VALUES = ["inherit", "index,follow", "noindex,follow", "noindex,nofollow", "noindex,nofollow,noarchive"] as const;
 
 export interface KnowledgeArticleInput {
   title: string;
+  slug?: string;
   summary?: string;
   bodyMarkdown: string;
   category?: string;
   status?: "draft" | "published";
+  metaTitle?: string;
+  metaDescription?: string;
+  metaKeywords?: string;
+  schemaType?: typeof SCHEMA_TYPES[number];
+  robotsMeta?: typeof ROBOTS_VALUES[number];
+  sortOrder?: number;
+  /** Optimistic concurrency version supplied by the editor when updating. */
+  expectedVersion?: number;
 }
 
 export interface KnowledgeArticle {
@@ -21,15 +32,42 @@ export interface KnowledgeArticle {
   category: string;
   status: "draft" | "published" | "archived";
   publishedAt: string | null;
+  metaTitle: string;
+  metaDescription: string;
+  metaKeywords: string;
+  schemaType: typeof SCHEMA_TYPES[number];
+  robotsMeta: typeof ROBOTS_VALUES[number];
+  sortOrder: number;
+  version: number;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface KnowledgeArticleRevision {
+  revisionId: string;
+  articleId: string;
+  version: number;
+  actorPrincipalId: string;
+  createdAt: string;
+  snapshot: Omit<KnowledgeArticle, "articleId" | "createdAt" | "updatedAt">;
+}
+
+interface ArticleRow extends KnowledgeArticle {}
+
 function cleanText(value: unknown, field: string, min: number, max: number): string {
-  if (typeof value !== "string") throw new HttpError(400, `knowledge_${field}_invalid`, `Enter a valid ${field.replace(/[A-Z]/g, m => " " + m.toLowerCase())}.`);
+  if (typeof value !== "string") {
+    throw new HttpError(400, `knowledge_${field}_invalid`, `Enter a valid ${field.replace(/[A-Z]/g, m => " " + m.toLowerCase())}.`);
+  }
   const text = value.trim();
-  if (text.length < min || text.length > max) throw new HttpError(400, `knowledge_${field}_invalid`, `The ${field} must be between ${min} and ${max} characters.`);
+  if (text.length < min || text.length > max) {
+    throw new HttpError(400, `knowledge_${field}_invalid`, `The ${field} must be between ${min} and ${max} characters.`);
+  }
   return text;
+}
+
+function optionalText(value: unknown, field: string, max: number): string {
+  if (value === undefined || value === null) return "";
+  return cleanText(value, field, 0, max);
 }
 
 function slugify(value: string): string {
@@ -39,19 +77,74 @@ function slugify(value: string): string {
 
 function validateInput(input: KnowledgeArticleInput) {
   const title = cleanText(input.title, "title", 3, 160);
-  const summary = input.summary === undefined ? "" : cleanText(input.summary, "summary", 0, 500);
+  const summary = optionalText(input.summary, "summary", 500);
   const bodyMarkdown = cleanText(input.bodyMarkdown, "bodyMarkdown", 20, 20000);
   const category = input.category === undefined ? "General" : cleanText(input.category, "category", 1, 80);
   const status = input.status ?? "draft";
-  if (status !== "draft" && status !== "published") throw new HttpError(400, "knowledge_status_invalid", "New articles can only be saved as draft or published.");
-  const slug = slugify(title);
-  if (!slug) throw new HttpError(400, "knowledge_title_invalid", "The title must contain letters or numbers.");
-  return { title, summary, bodyMarkdown, category, status, slug };
+  if (status !== "draft" && status !== "published") {
+    throw new HttpError(400, "knowledge_status_invalid", "New articles can only be saved as draft or published.");
+  }
+  const suppliedSlug = input.slug === undefined ? "" : cleanText(input.slug, "slug", 0, 180);
+  const requestedSlug = suppliedSlug || title;
+  const slug = slugify(cleanText(requestedSlug, "slug", 1, 180));
+  if (!slug || !SLUG.test(slug)) throw new HttpError(400, "knowledge_slug_invalid", "Use a URL-friendly slug containing letters, numbers and hyphens.");
+  const metaTitle = optionalText(input.metaTitle, "metaTitle", 160);
+  const metaDescription = optionalText(input.metaDescription, "metaDescription", 320);
+  const metaKeywords = optionalText(input.metaKeywords, "metaKeywords", 500);
+  const schemaType = input.schemaType ?? "inherit";
+  const robotsMeta = input.robotsMeta ?? "inherit";
+  if (!SCHEMA_TYPES.includes(schemaType)) throw new HttpError(400, "knowledge_schema_type_invalid", "Choose a supported structured-data schema type.");
+  if (!ROBOTS_VALUES.includes(robotsMeta)) throw new HttpError(400, "knowledge_robots_meta_invalid", "Choose a supported search-engine robots directive.");
+  const sortOrder = input.sortOrder ?? 0;
+  if (!Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 100000) {
+    throw new HttpError(400, "knowledge_sort_order_invalid", "Sort order must be a whole number between 0 and 100000.");
+  }
+  return { title, slug, summary, bodyMarkdown, category, status, metaTitle, metaDescription, metaKeywords, schemaType, robotsMeta, sortOrder };
 }
 
 const SELECT_COLUMNS = `article_id AS articleId, slug, title, summary,
   body_markdown AS bodyMarkdown, category, status, published_at AS publishedAt,
+  meta_title AS metaTitle, meta_description AS metaDescription, meta_keywords AS metaKeywords,
+  schema_type AS schemaType, robots_meta AS robotsMeta, sort_order AS sortOrder, version,
   created_at AS createdAt, updated_at AS updatedAt`;
+
+function snapshot(value: {
+  slug: string; title: string; summary: string; bodyMarkdown: string; category: string;
+  status: KnowledgeArticle["status"]; metaTitle: string; metaDescription: string; metaKeywords: string;
+  schemaType: KnowledgeArticle["schemaType"]; robotsMeta: KnowledgeArticle["robotsMeta"]; sortOrder: number;
+}, publishedAt: string | null, version: number) {
+  return JSON.stringify({ ...value, publishedAt, version });
+}
+
+function mapRevision(row: {
+  revisionId: string;
+  articleId: string;
+  version: number;
+  actorPrincipalId: string;
+  createdAt: string;
+  snapshotJson: string;
+}): KnowledgeArticleRevision {
+  let parsed: unknown;
+  try { parsed = JSON.parse(row.snapshotJson); } catch { throw new HttpError(503, "knowledge_revision_corrupt", "An article revision could not be read."); }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new HttpError(503, "knowledge_revision_corrupt", "An article revision could not be read.");
+  }
+  return { revisionId: row.revisionId, articleId: row.articleId, version: row.version,
+    actorPrincipalId: row.actorPrincipalId, createdAt: row.createdAt,
+    snapshot: parsed as KnowledgeArticleRevision["snapshot"] };
+}
+
+async function duplicateSlug(database: D1Database, slug: string, exceptId?: string): Promise<boolean> {
+  const row = await database.prepare(
+    "SELECT article_id FROM support_knowledge_articles WHERE slug=? AND (? IS NULL OR article_id<>?) LIMIT 1",
+  ).bind(slug, exceptId ?? null, exceptId ?? null).first<{ article_id: string }>();
+  return Boolean(row);
+}
+
+async function readArticle(database: D1Database, articleId: string): Promise<ArticleRow | null> {
+  return database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles WHERE article_id=? LIMIT 1`)
+    .bind(articleId).first<ArticleRow>();
+}
 
 export async function listKnowledgeArticles(
   database: D1Database,
@@ -65,15 +158,26 @@ export async function listKnowledgeArticles(
   if (search.length > 100) throw new HttpError(400, "knowledge_search_invalid", "Search must be 100 characters or fewer.");
   const limit = options.limit ?? 50;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(400, "knowledge_limit_invalid", "Page size must be between 1 and 100.");
-  const pattern = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
   const [rows, count] = await Promise.all([
     database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
       WHERE (? = 'all' OR status = ?)
-        AND (? = '' OR title LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' OR body_markdown LIKE ? ESCAPE '\\' OR category LIKE ? ESCAPE '\\')
-      ORDER BY CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, updated_at DESC
-      LIMIT ?`).bind(status, status, search, pattern, pattern, pattern, pattern, limit).all<KnowledgeArticle>(),
-    database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_articles WHERE (? = 'all' OR status = ?) AND (? = '' OR title LIKE ? OR summary LIKE ? OR body_markdown LIKE ? OR category LIKE ?)")
-      .bind(status, status, search, pattern, pattern, pattern, pattern).first<{ total: number }>(),
+        AND (? = '' OR instr(lower(title), lower(?)) > 0
+          OR instr(lower(summary), lower(?)) > 0
+          OR instr(lower(body_markdown), lower(?)) > 0
+          OR instr(lower(category), lower(?)) > 0
+          OR instr(lower(slug), lower(?)) > 0
+          OR instr(lower(meta_keywords), lower(?)) > 0)
+      ORDER BY sort_order ASC, CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, updated_at DESC
+      LIMIT ?`).bind(status, status, search, search, search, search, search, search, search, limit).all<KnowledgeArticle>(),
+    database.prepare(`SELECT COUNT(*) AS total FROM support_knowledge_articles
+      WHERE (? = 'all' OR status = ?)
+        AND (? = '' OR instr(lower(title), lower(?)) > 0
+          OR instr(lower(summary), lower(?)) > 0
+          OR instr(lower(body_markdown), lower(?)) > 0
+          OR instr(lower(category), lower(?)) > 0
+          OR instr(lower(slug), lower(?)) > 0
+          OR instr(lower(meta_keywords), lower(?)) > 0)`)
+      .bind(status, status, search, search, search, search, search, search, search).first<{ total: number }>(),
   ]);
   if (!rows.success || !count) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge articles could not be loaded.");
   return { items: rows.results, total: count.total };
@@ -88,14 +192,14 @@ export async function searchPublishedKnowledge(
   if (!normalized) return [];
   const terms = [...new Set(normalized.split(" ").filter(term => term.length >= 3))].slice(0, 8);
   if (!terms.length) return [];
-  const where = terms.map(() => "(title LIKE ? OR summary LIKE ? OR body_markdown LIKE ? OR category LIKE ?)").join(" OR ");
+  const where = terms.map(() => "(title LIKE ? OR summary LIKE ? OR body_markdown LIKE ? OR category LIKE ? OR meta_keywords LIKE ?)").join(" OR ");
   const bindings = terms.flatMap(term => {
-    const pattern = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-    return [pattern, pattern, pattern, pattern];
+    const pattern = `%${term.replace(/[\\\\%_]/g, "\\\\$&")}%`;
+    return [pattern, pattern, pattern, pattern, pattern];
   });
   const result = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
     WHERE status='published' AND (${where})
-    ORDER BY CASE WHEN title LIKE ? THEN 0 WHEN summary LIKE ? THEN 1 ELSE 2 END, updated_at DESC
+    ORDER BY CASE WHEN title LIKE ? THEN 0 WHEN summary LIKE ? THEN 1 ELSE 2 END, sort_order ASC, updated_at DESC
     LIMIT ?`).bind(...bindings, `%${terms[0]}%`, `%${terms[0]}%`, Math.max(1, Math.min(6, limit))).all<KnowledgeArticle>();
   if (!result.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
   return result.results;
@@ -110,19 +214,30 @@ export async function createKnowledgeArticle(
   if (!ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_actor_invalid", "A valid administrator is required.");
   const value = validateInput(input);
   const articleId = crypto.randomUUID();
-  const slug = value.slug;
   const publishedAt = value.status === "published" ? now : null;
   try {
-    const result = await database.prepare(`INSERT INTO support_knowledge_articles
-      (article_id,slug,title,summary,body_markdown,category,status,created_by_principal_id,updated_by_principal_id,published_at,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(articleId, slug, value.title, value.summary, value.bodyMarkdown,
-        value.category, value.status, actorPrincipalId, actorPrincipalId, publishedAt, now, now).run();
-    if (!result.success) throw new Error("insert_failed");
+    const results = await database.batch([
+      database.prepare(`INSERT INTO support_knowledge_articles
+        (article_id,slug,title,summary,body_markdown,category,status,created_by_principal_id,updated_by_principal_id,
+         published_at,meta_title,meta_description,meta_keywords,schema_type,robots_meta,sort_order,version,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`).bind(articleId, value.slug, value.title, value.summary, value.bodyMarkdown,
+          value.category, value.status, actorPrincipalId, actorPrincipalId, publishedAt, value.metaTitle, value.metaDescription,
+          value.metaKeywords, value.schemaType, value.robotsMeta, value.sortOrder, now, now),
+      database.prepare(`INSERT INTO support_knowledge_article_revisions
+        (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
+        SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=1`)
+        .bind(crypto.randomUUID(), snapshot(value, publishedAt, 1), actorPrincipalId, now, articleId),
+    ]);
+    if (!results[0]?.success || results[0].meta.changes !== 1 || !results[1]?.success || results[1].meta.changes !== 1) {
+      throw new Error("knowledge_article_insert_failed");
+    }
   } catch {
-    throw new HttpError(409, "knowledge_slug_conflict", "An article with this title already exists. Choose a different title.");
+    if (await duplicateSlug(database, value.slug)) {
+      throw new HttpError(409, "knowledge_slug_conflict", "An article with this slug already exists. Choose a different slug.");
+    }
+    throw new HttpError(503, "knowledge_article_save_failed", "The article could not be saved. Please retry.");
   }
-  const saved = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles WHERE article_id=?`)
-    .bind(articleId).first<KnowledgeArticle>();
+  const saved = await readArticle(database, articleId);
   if (!saved) throw new HttpError(503, "knowledge_article_save_failed", "The article was created but could not be loaded.");
   return saved;
 }
@@ -136,22 +251,45 @@ export async function updateKnowledgeArticle(
 ): Promise<KnowledgeArticle> {
   if (!ID.test(articleId) || !ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_reference_invalid", "A valid article and administrator are required.");
   const value = validateInput(input);
-  const current = await database.prepare("SELECT status,published_at AS publishedAt FROM support_knowledge_articles WHERE article_id=? LIMIT 1")
-    .bind(articleId).first<{status:string;publishedAt:string|null}>();
+  const current = await readArticle(database, articleId);
   if (!current || current.status === "archived") throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
-  const publishedAt = value.status === "published" ? current.publishedAt ?? now : null;
-  try {
-    const result = await database.prepare(`UPDATE support_knowledge_articles SET
-      slug=?,title=?,summary=?,body_markdown=?,category=?,status=?,published_at=?,
-      updated_by_principal_id=?,updated_at=? WHERE article_id=? AND status<>'archived'`)
-      .bind(value.slug, value.title, value.summary, value.bodyMarkdown, value.category,
-        value.status, publishedAt, actorPrincipalId, now, articleId).run();
-    if (!result.success) throw new Error("update_failed");
-  } catch {
-    throw new HttpError(409, "knowledge_slug_conflict", "An article with this title already exists. Choose a different title.");
+  if (input.expectedVersion !== undefined &&
+      (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion !== current.version)) {
+    throw new HttpError(409, "knowledge_article_version_conflict", "This article has a newer version. Reload it before saving your changes.");
   }
-  const saved = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles WHERE article_id=?`)
-    .bind(articleId).first<KnowledgeArticle>();
+  const publishedAt = value.status === "published" ? current.publishedAt ?? now : null;
+  const changed = value.slug !== current.slug || value.title !== current.title || value.summary !== current.summary ||
+    value.bodyMarkdown !== current.bodyMarkdown || value.category !== current.category || value.status !== current.status ||
+    publishedAt !== current.publishedAt || value.metaTitle !== current.metaTitle || value.metaDescription !== current.metaDescription ||
+    value.metaKeywords !== current.metaKeywords || value.schemaType !== current.schemaType || value.robotsMeta !== current.robotsMeta ||
+    value.sortOrder !== current.sortOrder;
+  if (!changed) return current;
+  if (await duplicateSlug(database, value.slug, articleId)) {
+    throw new HttpError(409, "knowledge_slug_conflict", "An article with this slug already exists. Choose a different slug.");
+  }
+  const nextVersion = current.version + 1;
+  const revisionId = crypto.randomUUID();
+  const results = await database.batch([
+    database.prepare(`UPDATE support_knowledge_articles SET
+      slug=?,title=?,summary=?,body_markdown=?,category=?,status=?,published_at=?,
+      meta_title=?,meta_description=?,meta_keywords=?,schema_type=?,robots_meta=?,sort_order=?,
+      version=version+1,updated_by_principal_id=?,updated_at=?
+      WHERE article_id=? AND version=? AND status<>'archived'`)
+      .bind(value.slug, value.title, value.summary, value.bodyMarkdown, value.category, value.status, publishedAt,
+        value.metaTitle, value.metaDescription, value.metaKeywords, value.schemaType, value.robotsMeta, value.sortOrder,
+        actorPrincipalId, now, articleId, current.version),
+    database.prepare(`INSERT INTO support_knowledge_article_revisions
+      (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
+      SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=?`)
+      .bind(revisionId, snapshot(value, publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
+  ]);
+  if (!results[0]?.success || results[0].meta.changes !== 1) {
+    throw new HttpError(409, "knowledge_article_version_conflict", "This article changed while you were editing it. Reload the latest version before saving.");
+  }
+  if (!results[1]?.success || results[1].meta.changes !== 1) {
+    throw new HttpError(503, "knowledge_revision_save_failed", "The article was saved but its revision record could not be created.");
+  }
+  const saved = await readArticle(database, articleId);
   if (!saved) throw new HttpError(503, "knowledge_article_save_failed", "The article could not be loaded after saving.");
   return saved;
 }
@@ -163,9 +301,45 @@ export async function archiveKnowledgeArticle(
   now = new Date().toISOString(),
 ): Promise<void> {
   if (!ID.test(articleId) || !ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_reference_invalid", "A valid article and administrator are required.");
-  const result = await database.prepare(`UPDATE support_knowledge_articles
-    SET status='archived',updated_by_principal_id=?,updated_at=?
-    WHERE article_id=? AND status<>'archived'`).bind(actorPrincipalId, now, articleId).run();
-  if (!result.success) throw new HttpError(503, "knowledge_archive_failed", "The article could not be archived.");
-  if ((result.meta.changes ?? 0) !== 1) throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
+  const current = await readArticle(database, articleId);
+  if (!current || current.status === "archived") throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
+  const nextVersion = current.version + 1;
+  const snapshotValue = {
+    title: current.title, slug: current.slug, summary: current.summary, bodyMarkdown: current.bodyMarkdown,
+    category: current.category, status: "archived" as const, metaTitle: current.metaTitle,
+    metaDescription: current.metaDescription, metaKeywords: current.metaKeywords,
+    schemaType: current.schemaType, robotsMeta: current.robotsMeta, sortOrder: current.sortOrder,
+  };
+  const results = await database.batch([
+    database.prepare(`UPDATE support_knowledge_articles
+      SET status='archived',version=version+1,updated_by_principal_id=?,updated_at=?
+      WHERE article_id=? AND version=? AND status<>'archived'`).bind(actorPrincipalId, now, articleId, current.version),
+    database.prepare(`INSERT INTO support_knowledge_article_revisions
+      (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
+      SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=?`)
+      .bind(crypto.randomUUID(), snapshot(snapshotValue, current.publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
+  ]);
+  if (!results[0]?.success || results[0].meta.changes !== 1) {
+    throw new HttpError(409, "knowledge_article_version_conflict", "This article changed while it was being archived. Reload and retry.");
+  }
+  if (!results[1]?.success || results[1].meta.changes !== 1) {
+    throw new HttpError(503, "knowledge_revision_save_failed", "The article was archived but its revision record could not be created.");
+  }
+}
+
+export async function listKnowledgeArticleRevisions(
+  database: D1Database,
+  articleId: string,
+  limit = 50,
+): Promise<KnowledgeArticleRevision[]> {
+  if (!ID.test(articleId)) throw new HttpError(400, "knowledge_reference_invalid", "A valid article is required.");
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(400, "knowledge_revision_limit_invalid", "Revision page size must be between 1 and 100.");
+  const result = await database.prepare(`SELECT revision_id AS revisionId,article_id AS articleId,
+    article_version AS version,actor_principal_id AS actorPrincipalId,created_at AS createdAt,snapshot_json AS snapshotJson
+    FROM support_knowledge_article_revisions WHERE article_id=? ORDER BY article_version DESC LIMIT ?`)
+    .bind(articleId, limit).all<{
+      revisionId: string; articleId: string; version: number; actorPrincipalId: string; createdAt: string; snapshotJson: string;
+    }>();
+  if (!result.success) throw new HttpError(503, "knowledge_revisions_unavailable", "Article revisions could not be loaded.");
+  return result.results.map(mapRevision);
 }

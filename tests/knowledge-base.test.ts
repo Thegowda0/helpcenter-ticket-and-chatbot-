@@ -5,6 +5,7 @@ import {
   archiveKnowledgeArticle,
   createKnowledgeArticle,
   listKnowledgeArticles,
+  listKnowledgeArticleRevisions,
   searchPublishedKnowledge,
   updateKnowledgeArticle,
 } from "../src/support/knowledge-base";
@@ -81,4 +82,142 @@ describe("support knowledge base", () => {
     await expect(createKnowledgeArticle(db, { ...article, title: "Refund and return policy!" }, "admin-1"))
       .rejects.toMatchObject({ status: 409, code: "knowledge_slug_conflict" });
   });
+  it("saves editable slug, SEO metadata, schema, robots and sort order", async () => {
+    const { db, at } = await setup();
+    const saved = await createKnowledgeArticle(db, {
+      ...article,
+      slug: "returns-and-refunds",
+      metaTitle: "Returns and refunds | HelpCenter",
+      metaDescription: "How to request a return and track a refund.",
+      metaKeywords: "returns, refunds, order issues",
+      schemaType: "HowTo",
+      robotsMeta: "noindex,follow",
+      sortOrder: 25,
+      status: "published",
+    }, "admin-1", at);
+    expect(saved).toMatchObject({
+      slug: "returns-and-refunds",
+      metaTitle: "Returns and refunds | HelpCenter",
+      metaDescription: "How to request a return and track a refund.",
+      metaKeywords: "returns, refunds, order issues",
+      schemaType: "HowTo",
+      robotsMeta: "noindex,follow",
+      sortOrder: 25,
+      version: 1,
+      publishedAt: at,
+    });
+    const searched = await searchPublishedKnowledge(db, "refund");
+    expect(searched[0].metaKeywords).toContain("returns");
+  });
+
+  it("records immutable revision snapshots for every meaningful update", async () => {
+    const { db, at } = await setup();
+    const created = await createKnowledgeArticle(db, { ...article, status: "published" }, "admin-1", at);
+    const revised = await updateKnowledgeArticle(db, created.articleId, {
+      ...article,
+      slug: "refund-policy-updated",
+      metaTitle: "Updated refund policy",
+      metaDescription: "Updated guidance for refunds.",
+      metaKeywords: "refund, replacement, store credit",
+      schemaType: "Article",
+      robotsMeta: "index,follow",
+      sortOrder: 10,
+      status: "published",
+      bodyMarkdown: article.bodyMarkdown + "\\n\\nContact support for order-specific assistance.",
+    }, "admin-1", "2026-12-08T00:00:00.000Z");
+    expect(revised.version).toBe(2);
+    expect(revised.slug).toBe("refund-policy-updated");
+    await expect(updateKnowledgeArticle(db, created.articleId, {
+      ...article, status: "published", expectedVersion: 1,
+    }, "admin-1", "2026-12-08T01:00:00.000Z"))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_article_version_conflict" });
+    const history = await listKnowledgeArticleRevisions(db, created.articleId);
+    expect(history.map(item => item.version)).toEqual([2, 1]);
+    expect(history[0].snapshot).toMatchObject({
+      slug: "refund-policy-updated",
+      metaTitle: "Updated refund policy",
+      schemaType: "Article",
+      sortOrder: 10,
+      version: 2,
+    });
+    expect(history[1].snapshot).toMatchObject({
+      slug: "refund-and-return-policy",
+      metaTitle: "",
+      version: 1,
+      status: "published",
+    });
+    const unchanged = await updateKnowledgeArticle(db, created.articleId, {
+      ...article,
+      slug: "refund-policy-updated",
+      metaTitle: "Updated refund policy",
+      metaDescription: "Updated guidance for refunds.",
+      metaKeywords: "refund, replacement, store credit",
+      schemaType: "Article",
+      robotsMeta: "index,follow",
+      sortOrder: 10,
+      status: "published",
+      bodyMarkdown: article.bodyMarkdown + "\\n\\nContact support for order-specific assistance.",
+    }, "admin-1", "2026-12-09T00:00:00.000Z");
+    expect(unchanged.version).toBe(2);
+    expect((await listKnowledgeArticleRevisions(db, created.articleId))).toHaveLength(2);
+  });
+
+  it("records the archived state in revision history and preserves article metadata", async () => {
+    const { db, at } = await setup();
+    const created = await createKnowledgeArticle(db, {
+      ...article, status: "published", metaTitle: "Refund help", robotsMeta: "noindex,follow"
+    }, "admin-1", at);
+    await archiveKnowledgeArticle(db, created.articleId, "admin-1", "2026-12-08T00:00:00.000Z");
+    const history = await listKnowledgeArticleRevisions(db, created.articleId);
+    expect(history[0]).toMatchObject({
+      version: 2,
+      actorPrincipalId: "admin-1",
+    });
+    expect(history[0].snapshot).toMatchObject({
+      status: "archived",
+      metaTitle: "Refund help",
+      robotsMeta: "noindex,follow",
+      publishedAt: at,
+      version: 2,
+    });
+  });
+
+  it("rejects unsupported schema, robots and ordering metadata", async () => {
+    const { db } = await setup();
+    await expect(createKnowledgeArticle(db, { ...article, schemaType: "Product" as never }, "admin-1"))
+      .rejects.toMatchObject({ status: 400, code: "knowledge_schema_type_invalid" });
+    await expect(createKnowledgeArticle(db, { ...article, robotsMeta: "follow" as never }, "admin-1"))
+      .rejects.toMatchObject({ status: 400, code: "knowledge_robots_meta_invalid" });
+    await expect(createKnowledgeArticle(db, { ...article, sortOrder: -1 }, "admin-1"))
+      .rejects.toMatchObject({ status: 400, code: "knowledge_sort_order_invalid" });
+  });
+  it("backfills existing articles as the first immutable revision during upgrade", async () => {
+    database = new SQLiteD1();
+    const db = database as unknown as D1Database;
+    const previousMigrations = migrations.slice(0, -1);
+    await applyMigrations(db, previousMigrations);
+    const at = "2026-12-07T00:00:00.000Z";
+    await database.prepare(`INSERT INTO support_principals
+      (principal_id,principal_type,status,created_at,updated_at)
+      VALUES ('admin-1','admin','active',?,?)`).bind(at, at).run();
+    await database.prepare(`INSERT INTO support_knowledge_articles
+      (article_id,slug,title,summary,body_markdown,category,status,created_by_principal_id,updated_by_principal_id,published_at,created_at,updated_at)
+      VALUES ('existing-article','legacy-refund-policy','Legacy refund policy','Old summary',
+        'Existing guidance preserved when the editor upgrade is applied.','Refunds','published',
+        'admin-1','admin-1',?,?,?)`).bind(at, at, at).run();
+    await applyMigrations(db, [migrations[migrations.length - 1]]);
+    const history = await listKnowledgeArticleRevisions(db, "existing-article");
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({ version: 1, actorPrincipalId: "admin-1" });
+    expect(history[0].snapshot).toMatchObject({
+      slug: "legacy-refund-policy",
+      title: "Legacy refund policy",
+      bodyMarkdown: "Existing guidance preserved when the editor upgrade is applied.",
+      schemaType: "inherit",
+      robotsMeta: "inherit",
+      version: 1,
+    });
+  });
+
+
 });

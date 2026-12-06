@@ -730,5 +730,38 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_knowledge_status_updated ON support_knowledge_articles (status, updated_at DESC)",
       "CREATE INDEX idx_support_knowledge_category_status ON support_knowledge_articles (category, status, title)"
     ]
+  },
+  {
+    id: "0032_knowledge_article_editor",
+    statements: [
+      "ALTER TABLE support_knowledge_articles ADD COLUMN meta_title TEXT NOT NULL DEFAULT '' CHECK (length(meta_title) <= 160)",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN meta_description TEXT NOT NULL DEFAULT '' CHECK (length(meta_description) <= 320)",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN meta_keywords TEXT NOT NULL DEFAULT '' CHECK (length(meta_keywords) <= 500)",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN schema_type TEXT NOT NULL DEFAULT 'inherit' CHECK (schema_type IN ('inherit','Article','TechArticle','HowTo','FAQPage','none'))",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN robots_meta TEXT NOT NULL DEFAULT 'inherit' CHECK (robots_meta IN ('inherit','index,follow','noindex,follow','noindex,nofollow','noindex,nofollow,noarchive'))",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 100000)",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1)",
+      `CREATE TABLE support_knowledge_article_revisions (
+        revision_id TEXT PRIMARY KEY NOT NULL,
+        article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        article_version INTEGER NOT NULL CHECK (article_version >= 1),
+        snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+        actor_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        UNIQUE(article_id, article_version)
+      )`,
+      "CREATE INDEX idx_support_knowledge_revisions_history ON support_knowledge_article_revisions (article_id, created_at DESC, article_version DESC)",
+      `INSERT INTO support_knowledge_article_revisions
+        (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
+        SELECT lower(hex(randomblob(16))),article_id,1,
+          json_object(
+            'slug',slug,'title',title,'summary',summary,'bodyMarkdown',body_markdown,
+            'category',category,'status',status,'publishedAt',published_at,
+            'metaTitle',meta_title,'metaDescription',meta_description,'metaKeywords',meta_keywords,
+            'schemaType',schema_type,'robotsMeta',robots_meta,'sortOrder',sort_order,'version',version
+          ),
+          updated_by_principal_id,updated_at
+        FROM support_knowledge_articles`
+    ]
   }
 ];
