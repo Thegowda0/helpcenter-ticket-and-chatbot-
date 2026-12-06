@@ -39,11 +39,23 @@ describe("customer WordPress identity exchange", () => {
     const db = await setup();
     const response = await exchange(db, "101", "nonce-customer-101-first-login");
     expect(response?.status).toBe(201);
-    const body = await response?.json() as {data:{principalId:string;sessionToken:string;expiresAt:number;created:boolean}};
+    const body = await response?.json() as {data:{principalId:string;expiresAt:number;created:boolean}};
     expect(body.data.created).toBe(true);
     expect(body.data.expiresAt).toBeGreaterThan(now);
     expect(body.data.expiresAt).toBeLessThanOrEqual(now + 3600);
-    expect(body.data.sessionToken).toMatch(/^[A-Za-z0-9_-]{40,64}$/);
+    expect(body.data).not.toHaveProperty("sessionToken");
+    const setCookie = response.headers.get("set-cookie") ?? "";
+    expect(setCookie).toContain("__Host-hc_session=");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("Secure");
+    const cookie = setCookie.split(";")[0];
+    const bootstrap = await handleRequest(new Request("https://support.test/v1/session", {
+      headers: { Cookie: cookie },
+    }), { DB: db, APP_ENV: "local" } as never);
+    expect(bootstrap?.status).toBe(200);
+    expect(await bootstrap?.json()).toMatchObject({
+      data: { principalId: body.data.principalId, principalType: "customer", roles: ["customer"] },
+    });
     const principal = await database?.prepare("SELECT principal_type,status,email_normalized FROM support_principals WHERE principal_id=?")
       .bind(body.data.principalId).first<{principal_type:string;status:string;email_normalized:string}>();
     expect(principal).toEqual({principal_type:"customer",status:"active",email_normalized:"customer101@example.com"});
@@ -58,12 +70,17 @@ describe("customer WordPress identity exchange", () => {
   it("reuses the existing customer principal on returning login without duplicating identity", async () => {
     const db = await setup();
     const first = await exchange(db, "102", "nonce-customer-102-first-login");
-    const firstBody = await first?.json() as {data:{principalId:string;sessionToken:string}};
+    const firstBody = await first?.json() as {data:{principalId:string}};
     const second = await exchange(db, "102", "nonce-customer-102-return-login");
     expect(second?.status).toBe(200);
-    const secondBody = await second?.json() as {data:{principalId:string;sessionToken:string;created:boolean}};
+    const secondBody = await second?.json() as {data:{principalId:string;created:boolean}};
     expect(secondBody.data.principalId).toBe(firstBody.data.principalId);
-    expect(secondBody.data.sessionToken).not.toBe(firstBody.data.sessionToken);
+    const firstCookie = first?.headers.get("set-cookie")?.split(";")[0];
+    const secondCookie = second?.headers.get("set-cookie")?.split(";")[0];
+    expect(firstCookie).toBeTruthy();
+    expect(secondCookie).toBeTruthy();
+    expect(secondCookie).not.toBe(firstCookie);
+    expect(secondBody.data).not.toHaveProperty("sessionToken");
     expect(secondBody.data.created).toBe(false);
     const counts = await database?.prepare(`SELECT
       (SELECT COUNT(*) FROM support_principals WHERE principal_id=?) AS principals,
