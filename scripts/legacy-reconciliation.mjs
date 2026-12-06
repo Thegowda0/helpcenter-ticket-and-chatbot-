@@ -312,23 +312,25 @@ export function buildLegacyReconciliationPlan(input) {
           });
         }
       }
-      if (message.legacySequence === null || message.legacySequence < 0) {
-        blockingIssues.push({
-          code: "invalid_legacy_ticket_sequence",
-          sourceType: message.sourceType,
-          sourceId: message.sourceId,
-          detail: "Legacy ticket sequence is missing, non-integer, or negative; it requires explicit review.",
-        });
-      } else if (message.legacySequence === 0) {
-        reconciliationNotes.push({
-          code: "legacy_zero_based_ticket_sequence_resequenced",
-          sourceType: message.sourceType,
-          sourceId: message.sourceId,
-          ticketId: message.targetTicketKey,
-          legacySequence: 0,
-          targetSequence: message.ticketSequence,
-          detail: "Original zero sequence is preserved; target sequence is assigned by deterministic chronological order.",
-        });
+      if (message.sourceType === "escalation_message") {
+        if (message.legacySequence === null || message.legacySequence < 0) {
+          blockingIssues.push({
+            code: "invalid_legacy_ticket_sequence",
+            sourceType: message.sourceType,
+            sourceId: message.sourceId,
+            detail: "Legacy escalation ticket sequence is missing, non-integer, or negative; it requires explicit review.",
+          });
+        } else if (message.legacySequence === 0) {
+          reconciliationNotes.push({
+            code: "legacy_zero_based_ticket_sequence_resequenced",
+            sourceType: message.sourceType,
+            sourceId: message.sourceId,
+            ticketId: message.targetTicketKey,
+            legacySequence: 0,
+            targetSequence: message.ticketSequence,
+            detail: "Original zero sequence is preserved; target sequence is assigned by deterministic chronological order.",
+          });
+        }
       }
     });
   }
