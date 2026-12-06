@@ -846,19 +846,26 @@ final class HC_Cloudflare_Support_Bridge {
     }
 
     private static function configure_cloudflare(array $input): array {
+        $settings = self::settings();
         $account_id = strtolower(trim($input['cloudflare_account_id']));
         $cloudflare_token = trim($input['cloudflare_api_token']);
         $github_token = trim($input['github_token']);
+        if ($cloudflare_token === '') {
+            $cloudflare_token = self::decrypt_secret((string) ($settings['cloudflare_api_token_encrypted'] ?? ''));
+        }
+        if ($github_token === '') {
+            $github_token = self::decrypt_secret((string) ($settings['github_token_encrypted'] ?? ''));
+        }
         $repository = trim($input['github_repository']);
 
         if (!preg_match('/^[a-f0-9]{32}$/', $account_id)) {
             throw new RuntimeException('The Cloudflare Account ID must be 32 hexadecimal characters.');
         }
         if (strlen($cloudflare_token) < 20 || strlen($cloudflare_token) > 512) {
-            throw new RuntimeException('Enter a valid Cloudflare API token.');
+            throw new RuntimeException('Enter a Cloudflare API token. No usable encrypted token is saved yet, or the WordPress salts changed.');
         }
         if (strlen($github_token) < 20 || strlen($github_token) > 512) {
-            throw new RuntimeException('Enter a valid GitHub fine-grained personal access token.');
+            throw new RuntimeException('Enter a GitHub fine-grained token. No usable encrypted token is saved yet, or the WordPress salts changed.');
         }
 
         $verify = self::remote('https://api.cloudflare.com/client/v4/user/tokens/verify', [
@@ -883,7 +890,12 @@ final class HC_Cloudflare_Support_Bridge {
             '/repos/' . rawurlencode($owner) . '/' . rawurlencode($repo) . '/actions/workflows/' . rawurlencode(self::SETUP_WORKFLOW)
         );
 
-        $settings = self::settings();
+        // Keep the credentials needed for unattended retries encrypted at rest.
+        // They are never stored as plaintext in WordPress options or displayed again.
+        $settings['cloudflare_api_token_encrypted'] = self::encrypt_secret($cloudflare_token);
+        $settings['github_token_encrypted'] = self::encrypt_secret($github_token);
+        self::save_settings($settings);
+
         $same_target = ($settings['cloudflare_account_id'] ?? '') === $account_id
             && ($settings['github_repository'] ?? '') === $repository
             && !empty($settings['worker_name']);
@@ -943,13 +955,38 @@ final class HC_Cloudflare_Support_Bridge {
         $worker_url = 'https://' . $worker_name . '.' . $worker_subdomain . '.workers.dev';
         $issuer_host = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
         $issuer = 'wordpress:' . $issuer_host;
+        $installer_user = wp_get_current_user();
+        $web_push_subject = 'mailto:' . sanitize_email((string) $installer_user->user_email);
+
+        $resource_state = self::cloudflare_named_resources(
+            $cloudflare_token,
+            $account_id,
+            $d1_name,
+            $r2_name,
+            $queue_name
+        );
+        $previously_ready = $same_target && !empty($settings['ready_at']);
+        if (!$same_target) {
+            unset($settings['ready_at'], $settings['last_setup_run_id'], $settings['last_setup_run_url']);
+        }
+
+        // Persist generated identities and names before mutating GitHub. If any
+        // GitHub API call or workflow dispatch fails, the next click reuses
+        // exactly the same HMAC/VAPID keys and resource names.
+        $settings['setup_status'] = 'provisioning';
+        $settings['setup_started_at'] = time();
+        $settings['last_setup_error'] = '';
+        $settings['missing_resources_at_retry'] = array_keys(array_filter([
+            'd1' => empty($resource_state['d1']),
+            'r2' => empty($resource_state['r2']),
+            'queue' => empty($resource_state['queue']),
+        ]));
+        self::save_settings($settings);
 
         [$key_id, $public_key] = self::github_headers_for_secrets($github_token, $owner, $repo);
         self::set_github_secret($github_token, $owner, $repo, 'CLOUDFLARE_API_TOKEN', $cloudflare_token, $key_id, $public_key);
         self::set_github_secret($github_token, $owner, $repo, 'WP_ASSERTION_HMAC_SECRET', $hmac_secret, $key_id, $public_key);
         self::set_github_secret($github_token, $owner, $repo, 'WEB_PUSH_VAPID_PRIVATE_KEY', $vapid_private, $key_id, $public_key);
-        $installer_user = wp_get_current_user();
-        $web_push_subject = 'mailto:' . sanitize_email((string) $installer_user->user_email);
         self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_WORDPRESS_ID', (string) get_current_user_id(), $key_id, $public_key);
         self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_EMAIL', sanitize_email((string) $installer_user->user_email), $key_id, $public_key);
         self::set_github_secret($github_token, $owner, $repo, 'HC_INITIAL_ADMIN_NAME', sanitize_text_field((string) $installer_user->display_name), $key_id, $public_key);
@@ -964,19 +1001,12 @@ final class HC_Cloudflare_Support_Bridge {
             'HC_WORDPRESS_URL' => untrailingslashit(home_url('/')),
             'HC_WEB_PUSH_VAPID_PUBLIC_KEY' => $vapid_public,
             'HC_WEB_PUSH_SUBJECT' => $web_push_subject,
-            'HC_SETUP_PREVIOUSLY_READY' => !empty($settings['ready_at']) ? 'true' : 'false',
+            'HC_SETUP_PREVIOUSLY_READY' => $previously_ready ? 'true' : 'false',
         ];
         foreach ($variables as $name => $value) {
             self::set_github_variable($github_token, $owner, $repo, $name, $value);
         }
 
-        $resource_state = self::cloudflare_named_resources(
-            $cloudflare_token,
-            $account_id,
-            $d1_name,
-            $r2_name,
-            $queue_name
-        );
         $setup_action = self::dispatch_or_resume_setup(
             $github_token,
             $owner,
@@ -1236,7 +1266,7 @@ final class HC_Cloudflare_Support_Bridge {
 
         $has_existing_target = !empty($settings['worker_name']) && !empty($settings['github_repository']);
         echo '<h2>' . ($has_existing_target ? 'Retry or update this HelpCenter deployment' : 'Configure HelpCenter') . '</h2>';
-        echo '<p>GitHub and Cloudflare tokens are never stored in WordPress, so enter both tokens again whenever you retry. ';
+        echo '<p>GitHub and Cloudflare tokens are saved encrypted at rest in WordPress using AES-256-GCM and your WordPress salts. They are never stored as plaintext or displayed again. Leave the token fields blank on retries; re-enter a token only when you rotate or replace it. ';
         if ($has_existing_target) {
             echo 'Keeping the same GitHub repository and Cloudflare Account ID reuses this installation\'s resource names. When the latest run failed and D1, R2 and Queue are intact, HelpCenter resumes only the failed and downstream GitHub Actions jobs. If one of those resources is missing, it starts a reconciliation run that recreates only missing resources and repairs the deployment. Changing the repository or Account ID creates a separate resource set.';
         } else {
@@ -1251,13 +1281,15 @@ final class HC_Cloudflare_Support_Bridge {
         echo '<input id="hc_github_repository" name="github_repository" type="text" class="regular-text" placeholder="your-account/your-fork" value="' . esc_attr($repo_default) . '" required>';
         echo '<p class="description">Use the fork that contains the HelpCenter self-hosted setup workflow on its default branch.</p></td></tr>';
         echo '<tr><th scope="row"><label for="hc_github_token">GitHub fine-grained token</label></th><td>';
-        echo '<input id="hc_github_token" name="github_token" type="password" class="regular-text" placeholder="github_pat_..." autocomplete="new-password" required>';
+        echo '<input id="hc_github_token" name="github_token" type="password" class="regular-text" placeholder="' . esc_attr($saved_github_token ? 'Saved encrypted — leave blank to reuse' : 'github_pat_...') . '" autocomplete="new-password"' . ($saved_github_token ? '' : ' required') . '>';
         echo '<p class="description">Repository permissions: Actions read/write, Secrets read/write, Variables read/write, Contents read. Limit access to this repository.</p></td></tr>';
         echo '<tr><th scope="row"><label for="hc_cloudflare_account_id">Cloudflare Account ID</label></th><td>';
         echo '<input id="hc_cloudflare_account_id" name="cloudflare_account_id" type="text" class="regular-text" placeholder="32-character account ID" value="' . esc_attr((string) ($settings['cloudflare_account_id'] ?? '')) . '" required>';
         echo '</td></tr>';
         echo '<tr><th scope="row"><label for="hc_cloudflare_api_token">Cloudflare API token</label></th><td>';
-        echo '<input id="hc_cloudflare_api_token" name="cloudflare_api_token" type="password" class="regular-text" placeholder="Cloudflare API token" autocomplete="new-password" required>';
+        $saved_cloudflare_token = strlen(self::decrypt_secret((string) ($settings['cloudflare_api_token_encrypted'] ?? ''))) >= 20;
+        $saved_github_token = strlen(self::decrypt_secret((string) ($settings['github_token_encrypted'] ?? ''))) >= 20;
+        echo '<input id="hc_cloudflare_api_token" name="cloudflare_api_token" type="password" class="regular-text" placeholder="' . esc_attr($saved_cloudflare_token ? 'Saved encrypted — leave blank to reuse' : 'Cloudflare API token') . '" autocomplete="new-password"' . ($saved_cloudflare_token ? '' : ' required') . '>';
         echo '<p class="description">Use Account scope for the exact Account ID above. Required permissions: D1: Write; Workers R2 Storage: Write; Queues: Write; Workers Scripts: Write (or Workers Admin); Workers AI: Read. The installer tests access before dispatching. Do not use your Global API Key.</p></td></tr>';
         echo '<tr><th scope="row"><label for="hc_email_verified_meta_key">Verified-email user meta key (optional)</label></th><td>';
         echo '<input id="hc_email_verified_meta_key" name="email_verified_meta_key" type="text" class="regular-text" placeholder="e.g. email_verified" value="' . esc_attr((string) ($settings['email_verified_meta_key'] ?? '')) . '">';
