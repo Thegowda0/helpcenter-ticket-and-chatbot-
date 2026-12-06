@@ -25,6 +25,8 @@ jobs:
       - name: Lint bridge
         run: php -l wordpress-plugin/helpcenter-cloudflare-bridge.php
       - name: Build WordPress plugin ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dist/helpcenter-cloudflare-bridge
           cp wordpress-plugin/helpcenter-cloudflare-bridge.php dist/helpcenter-cloudflare-bridge/
