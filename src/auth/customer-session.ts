@@ -1,6 +1,7 @@
 import { HttpError } from "../http/errors";
 import type { WordPressAssertion } from "./assertion";
 import { normalizeEmail } from "../identity/types";
+import { issueSessionFromAssertion } from "./sessions";
 
 export interface CustomerSessionResult {
   principalId: string;
@@ -47,7 +48,6 @@ export async function exchangeCustomerIdentity(
     if (existing.status !== "active") {
       throw new HttpError(403, "support_identity_not_active", "This support account is not active.");
     }
-    const { issueSessionFromAssertion } = await import("./sessions");
     const issued = await issueSessionFromAssertion(database, assertion, ttlSeconds, nowSeconds);
     return { principalId: issued.principalId, sessionToken: issued.token, expiresAt: issued.expiresAt, created: false };
   }
@@ -98,7 +98,6 @@ export async function exchangeCustomerIdentity(
           WHERE provider='wordpress' AND external_subject=? LIMIT 1`,
       ).bind(assertion.sub).first<{principal_id:string}>();
       if (linked) {
-        const { issueSessionFromAssertion } = await import("./sessions");
         const issued = await issueSessionFromAssertion(database, assertion, ttlSeconds, nowSeconds);
         return { principalId: issued.principalId, sessionToken: issued.token, expiresAt: issued.expiresAt, created: false };
       }
