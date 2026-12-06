@@ -52,7 +52,7 @@ describe("staff WordPress session exchange", () => {
 
   it("issues an HttpOnly session only for an existing active staff identity", async () => {
     const db = await setup();
-    const response = await exchange(db, "901", "nonce-staff-901");
+    const response = await exchange(db, "901", "nonce-staff-901-first-login");
     expect(response?.status).toBe(200);
     const body = await response?.json() as { data: { principalId: string; expiresAt: number } };
     expect(body.data.principalId).toBe("agent-1");
@@ -70,7 +70,7 @@ describe("staff WordPress session exchange", () => {
 
   it("does not provision an uninvited WordPress user as staff", async () => {
     const db = await setup();
-    const response = await exchange(db, "902", "nonce-staff-902-uninvited");
+    const response = await exchange(db, "902", "nonce-staff-902-uninvited-user");
     expect(response?.status).toBe(403);
     expect(await response?.json()).toMatchObject({ error: "staff_identity_not_active" });
     const principals = await database?.prepare("SELECT COUNT(*) AS total FROM support_principals")
