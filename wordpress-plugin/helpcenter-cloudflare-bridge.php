@@ -26,6 +26,7 @@ final class HC_Cloudflare_Support_Bridge {
     ];
 
     public static function boot(): void {
+        register_activation_hook(__FILE__, [self::class, 'activate']);
         add_shortcode('hc_support_portal', [self::class, 'shortcode']);
         add_action('admin_menu', [self::class, 'admin_menu']);
         add_action('admin_post_hc_support_configure', [self::class, 'handle_configure']);
@@ -33,6 +34,66 @@ final class HC_Cloudflare_Support_Bridge {
         add_action('admin_post_hc_support_portal', [self::class, 'handle_portal_request']);
         add_action('admin_post_nopriv_hc_support_portal', [self::class, 'handle_portal_request']);
         add_filter('allowed_redirect_hosts', [self::class, 'allowed_redirect_hosts']);
+    }
+
+    public static function activate(): void {
+        self::ensure_portal_pages();
+    }
+
+    /** Create the three first-party portal pages without overwriting site content. */
+    private static function ensure_portal_pages(): array {
+        $settings = self::settings();
+        $saved = is_array($settings['portal_pages'] ?? null) ? $settings['portal_pages'] : [];
+        $definitions = [
+            'customer' => [
+                'slug' => 'help-center',
+                'title' => 'Help Center',
+                'content' => '<p>Sign in with your store account to contact support and follow your requests.</p>' .
+                    "\n[hc_support_portal target=\"customer\" label=\"Open Help Center\"]",
+            ],
+            'agent' => [
+                'slug' => 'support-agent',
+                'title' => 'Support Agent Workspace',
+                'content' => '<p>Authorized support agents can sign in to their workspace here.</p>' .
+                    "\n[hc_support_portal target=\"agent\" label=\"Open Agent Workspace\"]",
+            ],
+            'admin' => [
+                'slug' => 'support-administration',
+                'title' => 'Support Administration',
+                'content' => '<p>Authorized HelpCenter administrators can open the administration console here.</p>' .
+                    "\n[hc_support_portal target=\"admin\" label=\"Open Administration\"]",
+            ],
+        ];
+
+        $links = [];
+        foreach ($definitions as $key => $definition) {
+            $page_id = isset($saved[$key]) ? absint($saved[$key]) : 0;
+            $page = $page_id ? get_post($page_id) : null;
+            if (!$page || $page->post_status === 'trash') {
+                $existing = get_page_by_path($definition['slug'], OBJECT, 'page');
+                if ($existing && strpos((string) $existing->post_content, '[hc_support_portal') !== false) {
+                    $page = $existing;
+                } else {
+                    $created = wp_insert_post([
+                        'post_type' => 'page',
+                        'post_status' => 'publish',
+                        'post_title' => $definition['title'],
+                        'post_name' => $definition['slug'],
+                        'post_content' => $definition['content'],
+                    ], true);
+                    $page = is_wp_error($created) ? null : get_post($created);
+                }
+            }
+
+            if ($page && $page->post_type === 'page') {
+                $saved[$key] = (int) $page->ID;
+                $links[$key] = get_permalink($page->ID);
+            }
+        }
+
+        $settings['portal_pages'] = $saved;
+        self::save_settings($settings);
+        return $links;
     }
 
     private static function settings(): array {
@@ -616,6 +677,7 @@ final class HC_Cloudflare_Support_Bridge {
         $settings['setup_started_at'] = time();
         $settings['last_setup_error'] = '';
         self::save_settings($settings);
+        self::ensure_portal_pages();
         return $settings;
     }
 
@@ -739,12 +801,23 @@ final class HC_Cloudflare_Support_Bridge {
             if ($workflow_url !== '') {
                 echo '<p><a href="' . esc_url($workflow_url) . '" target="_blank" rel="noopener noreferrer">View your fork deployment workflow</a></p>';
             }
-            echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+            echo '<form id="hc-auto-verify-form" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
             echo '<input type="hidden" name="action" value="hc_support_verify">';
             wp_nonce_field('hc_support_verify');
             submit_button(__('Verify connection', 'hc-cloudflare-support'), 'secondary', 'submit', false);
             echo '</form></div>';
         }
+
+        $portal_links = self::ensure_portal_pages();
+        echo '<h2>Your WordPress portal pages</h2>';
+        echo '<p>The installer creates these pages automatically. Add them to your site navigation only if you want them visible in your theme menu.</p>';
+        echo '<ul>';
+        foreach (['customer' => 'Customer Help Center', 'agent' => 'Agent workspace', 'admin' => 'Support administration'] as $key => $label) {
+            if (!empty($portal_links[$key])) {
+                echo '<li><a href="' . esc_url($portal_links[$key]) . '" target="_blank" rel="noopener noreferrer">' . esc_html($label) . '</a></li>';
+            }
+        }
+        echo '</ul>';
 
         echo '<h2>Configure or redeploy</h2>';
         echo '<p>Enter your GitHub fork and Cloudflare account details once. The installer creates the Worker configuration, first administrator, AI binding, signing key and browser-notification keys automatically. Your credentials are sent from the WordPress server to GitHub over HTTPS; neither token is saved in WordPress.</p>';
@@ -773,7 +846,14 @@ final class HC_Cloudflare_Support_Bridge {
         submit_button(__('Configure my Cloudflare Worker automatically', 'hc-cloudflare-support'), 'primary', 'submit', true);
         echo '</form>';
 
-        echo '<hr><h2>WordPress portal shortcodes</h2>';
+        if (in_array($status, ['started', 'pending'], true)) {
+            echo '<p class="description">Setup is checked automatically every 15 seconds. Keep this page open while your Worker is being created.</p>';
+            echo '<script>(function(){try{var key="hc-cloudflare-setup-polls";var count=parseInt(sessionStorage.getItem(key)||"0",10);if(count<30){sessionStorage.setItem(key,String(count+1));window.setTimeout(function(){var form=document.getElementById("hc-auto-verify-form");if(form)form.submit();},15000);}else{var note=document.createElement("p");note.className="description";note.textContent="Automatic checks paused after 30 attempts. Review the GitHub Actions workflow, then use Verify connection to check again.";var form=document.getElementById("hc-auto-verify-form");if(form)form.parentNode.insertBefore(note,form);}}catch(e){}})();</script>';
+        } elseif (in_array($status, ['ready', 'error', 'not-configured'], true)) {
+            echo '<script>try{sessionStorage.removeItem("hc-cloudflare-setup-polls");}catch(e){}</script>';
+        }
+
+        echo '<hr><h2>Optional custom-template shortcodes</h2>';
         echo '<p>After setup, place these shortcodes on private WordPress pages or menus:</p>';
         echo '<p><code>[hc_support_portal target="customer" label="Help Center"]</code></p>';
         echo '<p><code>[hc_support_portal target="agent" label="Agent workspace"]</code></p>';
