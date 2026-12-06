@@ -374,6 +374,7 @@ export async function provisionSelfHosted() {
   };
   await fs.writeFile(path.resolve(".hc-self-hosted-setup.json"), JSON.stringify(output, null, 2) + "\n", { mode: 0o600 });
 
+  const needsDeploy = d1.created || r2.created || queue.created || subdomain.created || !worker;
   if (process.env.GITHUB_OUTPUT) {
     await fs.appendFile(process.env.GITHUB_OUTPUT, [
       "worker_url=" + workerUrl,
@@ -383,6 +384,7 @@ export async function provisionSelfHosted() {
       "r2_created=" + String(r2.created),
       "queue_created=" + String(queue.created),
       "worker_existed=" + String(Boolean(worker)),
+      "needs_deploy=" + String(needsDeploy),
       "recreated_resources=" + String(Object.values(recreated).some(Boolean)),
     ].join("\n") + "\n");
   }
