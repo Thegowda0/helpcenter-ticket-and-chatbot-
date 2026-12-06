@@ -1,87 +1,76 @@
-# HelpCenter Cloudflare Sign-in Bridge
+# HelpCenter Cloudflare Installer
 
-This plugin signs a short-lived WordPress identity assertion and sends the browser to the isolated HelpCenter Cloudflare Worker. It does not expose the HMAC secret or support-session token to browser JavaScript.
+Install this WordPress plugin, open **WordPress → HelpCenter**, enter your GitHub fork and Cloudflare credentials, then click **Configure my Cloudflare Worker automatically**.
 
-## Current staging endpoint
+The installer uses the fork's GitHub Actions workflow to provision and deploy the complete new HelpCenter application into the fork owner's Cloudflare account. It is not tied to the original maintainer's Worker, account, D1 database, R2 bucket, Queue, domain, or signing secret.
 
-- Worker base: https://helpcenter-support-api-staging.mohan0.workers.dev
-- Customer portal: /
-- Agent workspace: /agent.html
-- Admin workspace: /admin.html
-- Staff invitation activation: /staff-activate.html?token=...
+## What the Configure button does
 
-The Worker and the WordPress plugin must use the same HMAC secret. Do not add that secret to JavaScript, plugin settings, Git commits, or any public file.
+1. Validates the Cloudflare API token and GitHub repository.
+2. Generates unique Worker, D1, R2, Queue and workers.dev names for this WordPress site.
+3. Generates a private WordPress↔Worker HMAC signing secret.
+4. Encrypts and writes the Cloudflare token and HMAC key to the selected GitHub repository's Actions secrets. The Cloudflare token is never saved in WordPress.
+5. Writes the generated resource names and WordPress URL as repository Actions variables.
+6. Dispatches `.github/workflows/self-hosted-setup.yml` on the fork's default branch.
+7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, applies every registered HelpCenter schema migration, sets the HMAC Worker secret, and verifies the customer, agent and admin portals.
+8. WordPress automatically knows the generated Worker URL. Use **Verify connection** to confirm the deployment is ready.
 
-## Configuration
+The workflow is safe to rerun: it reuses the generated resource names and migration ledger. It does not delete Cloudflare resources and it does not import old WordPress or HCK records.
 
-1. Generate a high-entropy secret on the WordPress server or another trusted administrator workstation:
-   `openssl rand -hex 32`
+## Values you enter once
 
-2. Add the secret to `wp-config.php`, above the “stop editing” line:
+- **GitHub repository:** your fork in `owner/repository` form.
+- **GitHub fine-grained token:** restricted to that repository, with:
+  - Actions: Read and write
+  - Secrets: Read and write
+  - Variables: Write
+  - Contents: Read
+  - Metadata: Read (automatically included)
+- **Cloudflare Account ID:** the 32-character ID from your Cloudflare account.
+- **Cloudflare API token:** create a custom account token with:
+  - Workers Scripts: Edit / Write
+  - D1: Edit / Write
+  - Workers R2 Storage: Edit / Write
+  - Queues: Edit / Write
 
-   ```php
-   define('HC_SUPPORT_HMAC_SECRET', 'PASTE_THE_GENERATED_SECRET_HERE');
-   define('HC_SUPPORT_WORKER_BASE_URL', 'https://helpcenter-support-api-staging.mohan0.workers.dev');
-   define('HC_SUPPORT_ASSERTION_ISSUER', 'wordpress:hckimg.site');
-   define('HC_SUPPORT_ASSERTION_AUDIENCE', 'helpcenter-support-api');
-   ```
+Do not use your Cloudflare Global API Key. Do not paste either credential into a public repository, issue, chat or browser script. Credentials are submitted by the WordPress server; the GitHub token is not retained by the plugin, and the Cloudflare token is stored only in the fork's encrypted Actions secret store.
 
-3. Configure the exact same value as a Cloudflare Worker secret for the staging environment:
+## One-time GitHub requirement for forks
 
-   ```bash
-   cd /home/ubuntu/helpcenter-ticket-and-chatbot-
-   npx wrangler secret put WP_ASSERTION_HMAC_SECRET --env staging
-   ```
+GitHub may disable Actions in a newly created fork. Enable Actions for the fork if GitHub has disabled them. The installer checks that the setup workflow exists on the repository's default branch and reports a useful error if it is missing or Actions is disabled.
 
-   Paste the secret only at Wrangler's hidden prompt. Never paste it into chat or commit it to GitHub.
+Keep the default branch under your control. The setup workflow runs code from that fork, and it receives your Cloudflare API token as a protected Actions secret.
 
-4. Confirm these non-secret Worker variables match the plugin:
-   - `WP_ASSERTION_ISSUER=wordpress:hckimg.site`
-   - `WP_ASSERTION_AUDIENCE=helpcenter-support-api`
+## Email verification
 
-The bridge derives the issuer from the WordPress site's configured home URL. With the current site it must evaluate to `wordpress:hckimg.site`.
+WordPress core does not establish that every account email address is verified. In the Configure page, either provide the user-meta key maintained by your email verification plugin (recommended) or explicitly choose to trust the email address of every logged-in WordPress account. The latter should only be enabled when your registration process already verifies email ownership.
+
+If neither option is configured, first-time customer provisioning and staff invitation activation will fail closed until the email verification source is configured. Existing linked HelpCenter identities can still sign in.
 
 ## Shortcodes
-
-Add one of these to a WordPress page, menu, block or template:
 
 - Customer portal: `[hc_support_portal target="customer" label="Help Center"]`
 - Agent workspace: `[hc_support_portal target="agent" label="Agent workspace"]`
 - Admin workspace: `[hc_support_portal target="admin" label="Support administration"]`
+- Staff invitation activation: `[hc_support_portal target="activate" invite="ONE_TIME_TOKEN" label="Activate staff account"]`
 
-For a staff invitation, copy the one-time invitation token from the HelpCenter admin console and add a staff activation link for that invite:
+Do not publish a one-time staff invitation token on a public page.
 
-`[hc_support_portal target="activate" invite="PASTE_ONE_TIME_INVITATION_TOKEN" label="Activate staff account"]`
+## Security model
 
-The token is single-use and expires after 72 hours. Do not publish an invitation shortcode on a public page.
+- The plugin generates and stores the WordPress signing secret encrypted in `wp_options`, using WordPress salts and AES-256-GCM.
+- The Cloudflare and GitHub credentials are accepted only in an administrator-only, nonce-protected POST request over HTTPS. They are not written to options, logs or source files.
+- GitHub encrypts Actions secrets using the repository's LibSodium public key before storage.
+- WordPress assertions are HMAC-SHA256 signed, expire after 60 seconds and contain a cryptographically random one-time nonce.
+- The browser receives only the short-lived assertion in a URL fragment. The assertion is removed from browser history before the Worker exchange.
+- The Worker issues a host-only Secure, HttpOnly, SameSite=Lax session cookie. The support session token is not exposed to JavaScript.
+- Customer roles and staff permissions are looked up from D1. The WordPress assertion never supplies roles.
+- The Worker, database, bucket, queue and data remain in the installing user's Cloudflare account. No legacy data is imported.
 
-## Email verification (required for first-time provisioning)
+## Optional integrations
 
-The plugin deliberately defaults `email_verified` to `false`. WordPress core does not provide a universal verified-email flag, so the bridge must not claim verification without your actual verification source.
+The base installer provisions the Worker, D1, R2 and Queues and deploys the customer, agent and admin portals. AI provider credentials, Ably realtime, Web Push keys and an attachment scanner gateway are separate optional integrations. Until configured, the platform uses its documented polling fallback, AI is unavailable, Web Push is unavailable, and new attachments remain quarantined until a scanner is configured.
 
-Connect the site's trusted email-verification implementation using the filter below. Replace the example meta key with the real verified status maintained by the site's verification plugin or process:
+## Updating
 
-```php
-add_filter('hc_support_email_verified', function ($verified, $user) {
-    return (bool) get_user_meta($user->ID, 'YOUR_REAL_VERIFIED_EMAIL_META_KEY', true);
-}, 10, 2);
-```
-
-Do not use a hard-coded `true` unless every account reaching this bridge has been independently verified by a trustworthy process.
-
-Returning users with an already-linked HelpCenter identity can sign in without first-time provisioning. New customers need the verification filter to return true. Staff invitation acceptance also requires a verified email and an exact match with the invitation email.
-
-## Security properties
-
-- HMAC-SHA256 assertion lifetime is 60 seconds; nonce is generated with `random_bytes(32)`.
-- The assertion uses the numeric WordPress user ID as subject. Roles are never supplied by the browser or trusted from the assertion.
-- Staff exchange only issues sessions for an existing active staff principal with a server-assigned staff role.
-- Customer and staff sessions are set as host-only `Secure; HttpOnly; SameSite=Lax` cookies by the Worker.
-- The assertion is carried in the URL fragment. The browser removes the fragment before exchanging the assertion. Fragments are not sent in HTTP requests or Referer headers.
-- All portal links are generated through a WordPress nonce-protected `admin-post.php` action.
-- The bridge accepts only the configured HTTPS Worker host. Custom Worker hosts require an explicit `hc_support_worker_hosts` filter allowlist.
-- This plugin is prepared for staging. It has not been installed on the live WordPress site, and no live WordPress settings or files have been changed.
-
-## Installation status
-
-This repository contains the plugin source only. Install it on the WordPress staging/test site first, configure the matching secrets, and test customer login, staff login, staff activation, logout and session expiry before enabling links on the live site.
+To update the Worker, enter the same Cloudflare account and GitHub fork credentials again and click Configure. The workflow reuses the stored resource names, applies only unapplied schema migrations, redeploys the current default-branch code and rechecks readiness. It does not delete Cloudflare data.
