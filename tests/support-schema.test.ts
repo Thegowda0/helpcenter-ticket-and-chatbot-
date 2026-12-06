@@ -39,6 +39,7 @@ describe("support domain migration", () => {
       "0030_allow_multiple_historical_handoffs",
       "0031_ai_knowledge_base",
       "0032_knowledge_article_editor",
+      "0033_knowledge_categories",
     ]);
     expect(support).toBeDefined();
   });
@@ -242,6 +243,21 @@ describe("knowledge article editor migration", () => {
     expect(sql).toContain("CREATE TABLE support_knowledge_article_revisions");
     expect(sql).toContain("UNIQUE(article_id, article_version)");
     expect(sql).toContain("json_object(");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+describe("knowledge categories migration", () => {
+  it("adds a hierarchical taxonomy and multi-category article relation without destructive operations", () => {
+    const migration = migrations.find(item => item.id === "0033_knowledge_categories");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_knowledge_categories");
+    expect(sql).toContain("parent_category_id TEXT REFERENCES support_knowledge_categories");
+    expect(sql).toContain("CREATE TABLE support_knowledge_article_categories");
+    expect(sql).toContain("PRIMARY KEY (article_id, category_id)");
+    expect(sql).toContain("INSERT INTO support_knowledge_categories");
+    expect(sql).toContain("INSERT OR IGNORE INTO support_knowledge_article_categories");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
