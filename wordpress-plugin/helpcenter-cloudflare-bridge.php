@@ -973,6 +973,20 @@ final class HC_Cloudflare_Support_Bridge {
         // Persist generated identities and names before mutating GitHub. If any
         // GitHub API call or workflow dispatch fails, the next click reuses
         // exactly the same HMAC/VAPID keys and resource names.
+        $settings['github_repository'] = $repository;
+        $settings['github_default_branch'] = $default_branch;
+        $settings['cloudflare_account_id'] = $account_id;
+        $settings['worker_name'] = $worker_name;
+        $settings['worker_subdomain'] = $worker_subdomain;
+        $settings['worker_base_url'] = $worker_url;
+        $settings['d1_name'] = $d1_name;
+        $settings['r2_name'] = $r2_name;
+        $settings['queue_name'] = $queue_name;
+        $settings['hmac_secret_encrypted'] = self::encrypt_secret($hmac_secret);
+        $settings['vapid_public_key'] = $vapid_public;
+        $settings['vapid_private_encrypted'] = self::encrypt_secret($vapid_private);
+        $settings['email_verified_meta_key'] = sanitize_key($input['email_verified_meta_key']);
+        $settings['trust_existing_wordpress_emails'] = !empty($input['trust_existing_wordpress_emails']);
         $settings['setup_status'] = 'provisioning';
         $settings['setup_started_at'] = time();
         $settings['last_setup_error'] = '';
