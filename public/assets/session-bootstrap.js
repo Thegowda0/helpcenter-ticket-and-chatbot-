@@ -51,7 +51,8 @@
     if (!assertion || typeof assertion.payload !== "string" || typeof assertion.signature !== "string") {
       throw new Error("The WordPress sign-in handoff is invalid. Please sign in again.");
     }
-    const response = await fetch("/v1/session/exchange", {
+    const exchangePath = page === "customer" ? "/v1/session/exchange" : "/v1/session/staff-exchange";
+    const response = await fetch(exchangePath, {
       method: "POST", credentials: "same-origin", cache: "no-store",
       referrerPolicy: "no-referrer",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },

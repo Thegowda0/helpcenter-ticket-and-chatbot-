@@ -104,4 +104,27 @@ describe("customer WordPress identity exchange", () => {
     const count = await database?.prepare("SELECT COUNT(*) AS total FROM support_principals").first<{total:number}>();
     expect(count?.total).toBe(0);
   });
+  it("does not auto-provision a customer when a pending staff invitation exists", async () => {
+    const db = await setup();
+    const createdAt = new Date(now * 1000).toISOString();
+    await database?.prepare(
+      `INSERT INTO support_principals
+        (principal_id,principal_type,status,display_name,email_normalized,created_at,updated_at)
+        VALUES ('admin-seed','admin','active','Seed Admin','admin@example.com',?,?)`,
+    ).bind(createdAt, createdAt).run();
+    await database?.prepare(
+      `INSERT INTO support_staff_invitations
+        (invitation_id,email_normalized,display_name,role,token_hash,created_by_principal_id,created_at,expires_at)
+        VALUES ('invite-pending','customer104@example.com','New Agent','agent','${"a".repeat(64)}','admin-seed',?,?)`,
+    ).bind(createdAt, now + 3600).run();
+
+    const response = await exchange(db, "104", "nonce-customer-104-pending-staff");
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({ error: "staff_invitation_pending" });
+    const customerCount = await database?.prepare(
+      "SELECT COUNT(*) AS total FROM support_principals WHERE principal_type='customer'",
+    ).first<{ total: number }>();
+    expect(customerCount?.total).toBe(0);
+  });
+
 });
