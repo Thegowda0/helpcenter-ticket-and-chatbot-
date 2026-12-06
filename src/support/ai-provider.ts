@@ -80,10 +80,80 @@ export function createOpenAiCompatibleGenerator(
   };
 }
 
-export function isAiProviderConfigured(env: {
+export function isAiProviderConfigured(env: AiProviderEnvironment): boolean {
+  return Boolean(env.AI || (env.AI_API_BASE_URL?.trim() && env.AI_API_KEY?.trim() && env.AI_MODEL?.trim()));
+}
+
+export interface WorkersAiBinding {
+  run(model: string, input: {
+    messages: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+    temperature?: number;
+    max_tokens?: number;
+  }): Promise<unknown>;
+}
+
+export const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+
+const SUPPORT_SYSTEM_PROMPT =
+  "You are the customer support assistant for this HelpCenter. Be accurate, concise, and helpful. " +
+  "Do not claim to have accessed order, account, payment, or private customer records unless that information " +
+  "is present in the conversation context. If information is missing, ask a focused question or explain how " +
+  "the customer can reach a human support agent.";
+
+/** Native Cloudflare Workers AI adapter: no third-party API key is required. */
+export function createWorkersAiGenerator(
+  binding: WorkersAiBinding,
+  model = DEFAULT_WORKERS_AI_MODEL,
+): AiResponseGenerator {
+  if (!binding || typeof binding.run !== "function" || !model.trim()) {
+    throw new AiProviderError("provider_not_configured");
+  }
+  return {
+    async generate(messages) {
+      let result: unknown;
+      try {
+        result = await binding.run(model, {
+          messages: [
+            { role: "system", content: SUPPORT_SYSTEM_PROMPT },
+            ...messages,
+          ],
+          temperature: 0.2,
+          max_tokens: 900,
+        });
+      } catch {
+        throw new AiProviderError("provider_unavailable");
+      }
+      const payload = result && typeof result === "object"
+        ? result as { response?: unknown; result?: { response?: unknown } }
+        : {};
+      const content = typeof payload.response === "string"
+        ? payload.response
+        : payload.result?.response;
+      if (typeof content !== "string" || !content.trim() || content.length > 20000) {
+        throw new AiProviderError("provider_invalid_response");
+      }
+      return content.trim();
+    },
+  };
+}
+
+export interface AiProviderEnvironment {
+  AI?: WorkersAiBinding;
   AI_API_BASE_URL?: string;
   AI_API_KEY?: string;
   AI_MODEL?: string;
-}): boolean {
-  return Boolean(env.AI_API_BASE_URL?.trim() && env.AI_API_KEY?.trim() && env.AI_MODEL?.trim());
+}
+
+export function createConfiguredAiGenerator(env: AiProviderEnvironment): AiResponseGenerator {
+  if (env.AI) {
+    return createWorkersAiGenerator(env.AI, env.AI_MODEL || DEFAULT_WORKERS_AI_MODEL);
+  }
+  if (isAiProviderConfigured(env)) {
+    return createOpenAiCompatibleGenerator({
+      endpoint: env.AI_API_BASE_URL!,
+      apiKey: env.AI_API_KEY!,
+      model: env.AI_MODEL!,
+    });
+  }
+  throw new AiProviderError("provider_not_configured");
 }
