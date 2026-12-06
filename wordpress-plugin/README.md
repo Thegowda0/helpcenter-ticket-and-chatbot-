@@ -28,11 +28,12 @@ The workflow is safe to rerun: it reuses the generated resource names and migrat
   - Metadata: Read (automatically included)
 - **Cloudflare Account ID:** the 32-character ID from your Cloudflare account.
 - **Cloudflare API token:** create a custom account token with:
-  - Workers Scripts: Edit
-  - D1: Edit
-  - Workers R2 Storage: Edit
-  - Queues: Edit
-  - Workers AI: Read and Edit
+  - Account scope must include the exact account matching the entered Account ID.
+  - D1: Edit (or legacy D1: Write).
+  - Workers R2 Storage: Edit/Write.
+  - Queues: Edit/Write.
+  - Workers AI: Read and Edit.
+  - New Worker creation: Workers Admin at the Workers product scope, or the legacy Workers Scripts: Write permission.
 
 Do not use your Cloudflare Global API Key. Do not paste either credential into a public repository, issue, chat or browser script. Both tokens are submitted by the WordPress server and are not retained in WordPress options. The Cloudflare token is placed in the fork's encrypted Actions secret store for deployment.
 
