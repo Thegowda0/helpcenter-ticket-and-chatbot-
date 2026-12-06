@@ -1006,7 +1006,7 @@ final class HC_Cloudflare_Support_Bridge {
         echo '</td></tr>';
         echo '<tr><th scope="row"><label for="hc_cloudflare_api_token">Cloudflare API token</label></th><td>';
         echo '<input id="hc_cloudflare_api_token" name="cloudflare_api_token" type="password" class="regular-text" placeholder="Cloudflare API token" autocomplete="new-password" required>';
-        echo '<p class="description">Account permissions: Workers Scripts Write, D1 Write, Workers R2 Storage Write, Queues Write, Workers AI Read and Workers AI Edit. Do not use your Global API Key.</p></td></tr>';
+        echo '<p class="description">Account permissions: Workers Scripts: Edit, D1: Edit, Workers R2 Storage: Edit, Queues: Edit, Workers AI: Read and Edit. Do not use your Global API Key.</p></td></tr>';
         echo '<tr><th scope="row"><label for="hc_email_verified_meta_key">Verified-email user meta key (optional)</label></th><td>';
         echo '<input id="hc_email_verified_meta_key" name="email_verified_meta_key" type="text" class="regular-text" placeholder="e.g. email_verified" value="' . esc_attr((string) ($settings['email_verified_meta_key'] ?? '')) . '">';
         echo '<p class="description">Use the user-meta key your email-verification plugin sets to 1/true/yes/verified. This is used for first-time customer creation and staff invitation activation.</p>';
