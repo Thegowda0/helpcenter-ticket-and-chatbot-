@@ -9,12 +9,29 @@
 <section class="panel knowledge-panel">
   <form id="knowledgeForm" class="knowledge-form">
     <input id="knowledgeArticleId" type="hidden">
+    <input id="knowledgeVersion" type="hidden">
     <label>Article title<input id="knowledgeTitle" type="text" minlength="3" maxlength="160" required placeholder="e.g. Refund and return policy"></label>
+    <label>URL slug<input id="knowledgeSlug" type="text" maxlength="180" placeholder="Auto-generated from title"></label>
     <label>Category<input id="knowledgeCategory" type="text" maxlength="80" value="General" required></label>
+    <label>Sort order<input id="knowledgeSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
     <label class="wide">Short summary<textarea id="knowledgeSummary" rows="2" maxlength="500" placeholder="A short description used to help retrieve this article"></textarea></label>
     <label class="wide">Article content (Markdown)<textarea id="knowledgeBody" rows="9" minlength="20" maxlength="20000" required placeholder="Write the approved policy, steps, conditions and exceptions…"></textarea></label>
     <label>Status<select id="knowledgeStatus"><option value="draft">Draft — not used by AI</option><option value="published">Published — available to AI</option></select></label>
-    <div class="knowledge-actions"><button id="knowledgeSave" type="submit" class="replay">Save article</button><button id="knowledgeReset" type="button" class="replay">Clear form</button></div>
+    <details class="knowledge-editor-meta">
+      <summary>SEO, search appearance and structured data</summary>
+      <div class="knowledge-form knowledge-seo-fields">
+        <label>SEO title<input id="knowledgeMetaTitle" type="text" maxlength="160" placeholder="Optional search title"></label>
+        <label>Meta keywords<input id="knowledgeMetaKeywords" type="text" maxlength="500" placeholder="returns, refunds, delivery"></label>
+        <label class="wide">Meta description<textarea id="knowledgeMetaDescription" rows="2" maxlength="320" placeholder="A concise description for search engines"></textarea></label>
+        <label>Schema type<select id="knowledgeSchemaType"><option value="inherit">Inherit from HelpCenter settings</option><option value="Article">Article</option><option value="TechArticle">TechArticle</option><option value="HowTo">HowTo</option><option value="FAQPage">FAQPage</option><option value="none">None</option></select></label>
+        <label>Robots directive<select id="knowledgeRobotsMeta"><option value="inherit">Inherit from settings</option><option value="index,follow">Index, follow</option><option value="noindex,follow">No index, follow</option><option value="noindex,nofollow">No index, no follow</option><option value="noindex,nofollow,noarchive">No index, no follow, no archive</option></select></label>
+      </div>
+    </details>
+    <div class="knowledge-actions"><button id="knowledgeSave" type="submit" class="replay">Save article</button><button id="knowledgeReset" type="button" class="replay">Clear form</button><button id="knowledgeHistory" type="button" class="replay" hidden>Revision history</button></div>
+    <section id="knowledgeHistoryPanel" class="knowledge-history" hidden aria-label="Article revision history">
+      <div class="panel-head"><div><h3>Revision history</h3><p>Immutable versions saved when an article is created, updated or archived.</p></div><span id="knowledgeHistoryCount">0 revisions</span></div>
+      <div class="table-wrap"><table><thead><tr><th>Version</th><th>Saved at</th><th>Saved by</th><th>Title</th><th>Status</th></tr></thead><tbody id="knowledgeHistoryRows"><tr><td colspan="5" class="empty">Choose an article to load its history.</td></tr></tbody></table></div>
+    </section>
   </form>
   <div class="retention-filters knowledge-filters"><label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label><label>Status<select id="knowledgeFilterStatus"><option value="all">All articles</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><button id="knowledgeFilter" type="button" class="replay">Apply filters</button><button id="knowledgeRefresh" type="button" class="replay">Refresh</button></div>
   <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="5" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
