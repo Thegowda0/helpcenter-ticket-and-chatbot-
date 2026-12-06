@@ -380,7 +380,7 @@ export function buildLegacyReconciliationPlan(input) {
       targetMessages: messageRows.length,
       linkedPairs: linkRows.length,
       senderMappingReviews: blockingIssues.filter((item) => item.code === "sender_mapping_review").length,
-      conversationReferenceMismatches: blockingIssues.filter((item) => item.code === "legacy_conversation_reference_mismatch").length,
+      conversationReferenceMismatches: reconciliationNotes.filter((item) => item.code === "legacy_conversation_reference_preserved").length,
       zeroBasedLegacySequences: reconciliationNotes.filter((item) => item.code === "legacy_zero_based_ticket_sequence_resequenced").length,
       preservedConversationReferenceMismatches: reconciliationNotes.filter((item) => item.code === "legacy_conversation_reference_preserved").length,
       resequencedLegacySequences: reconciliationNotes.filter((item) => item.code === "legacy_zero_based_ticket_sequence_resequenced").length,
