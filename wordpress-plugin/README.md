@@ -12,7 +12,7 @@ The installer uses the fork's GitHub Actions workflow to provision and deploy th
 4. Generates a stable VAPID keypair and a private WordPress↔Worker HMAC key, then encrypts and writes the Cloudflare token, HMAC key, VAPID private key and initial administrator bootstrap details to the selected GitHub repository's Actions secrets. The Cloudflare token is never saved in WordPress.
 5. Writes the generated resource names and WordPress URL as repository Actions variables.
 6. Dispatches `.github/workflows/self-hosted-setup.yml` on the fork's default branch.
-7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, binds native Workers AI, applies every registered HelpCenter schema migration, automatically grants the WordPress administrator who clicked Configure the first HelpCenter admin role, installs the HMAC and VAPID private Worker secrets, and verifies the customer, agent and admin portals.
+7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, binds native Workers AI, applies every registered HelpCenter schema migration, automatically grants the WordPress administrator who clicked Configure the first HelpCenter admin role, installs the HMAC and VAPID private Worker secrets, and verifies customer, agent, admin, database, storage, queue, AI, authentication and push readiness.
 8. WordPress automatically knows the generated Worker URL. Use **Verify connection** to confirm the deployment is ready.
 
 The workflow is safe to rerun: it reuses the generated resource names and migration ledger. It does not delete Cloudflare resources and it does not import old WordPress or HCK records.
@@ -32,6 +32,7 @@ The workflow is safe to rerun: it reuses the generated resource names and migrat
   - D1: Edit / Write
   - Workers R2 Storage: Edit / Write
   - Queues: Edit / Write
+  - Workers AI: Read and Edit
 
 Do not use your Cloudflare Global API Key. Do not paste either credential into a public repository, issue, chat or browser script. Credentials are submitted by the WordPress server; the GitHub token is not retained by the plugin, and the Cloudflare token is stored only in the fork's encrypted Actions secret store.
 
