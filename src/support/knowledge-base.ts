@@ -158,15 +158,26 @@ export async function listKnowledgeArticles(
   if (search.length > 100) throw new HttpError(400, "knowledge_search_invalid", "Search must be 100 characters or fewer.");
   const limit = options.limit ?? 50;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(400, "knowledge_limit_invalid", "Page size must be between 1 and 100.");
-  const pattern = `%${search.replace(/[\\\\%_]/g, "\\\\$&")}%`;
   const [rows, count] = await Promise.all([
     database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
       WHERE (? = 'all' OR status = ?)
-        AND (? = '' OR title LIKE ? ESCAPE '\\\\' OR summary LIKE ? ESCAPE '\\\\' OR body_markdown LIKE ? ESCAPE '\\\\' OR category LIKE ? ESCAPE '\\\\' OR slug LIKE ? ESCAPE '\\\\' OR meta_keywords LIKE ? ESCAPE '\\\\')
+        AND (? = '' OR instr(lower(title), lower(?)) > 0
+          OR instr(lower(summary), lower(?)) > 0
+          OR instr(lower(body_markdown), lower(?)) > 0
+          OR instr(lower(category), lower(?)) > 0
+          OR instr(lower(slug), lower(?)) > 0
+          OR instr(lower(meta_keywords), lower(?)) > 0)
       ORDER BY sort_order ASC, CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, updated_at DESC
-      LIMIT ?`).bind(status, status, search, pattern, pattern, pattern, pattern, pattern, pattern, limit).all<KnowledgeArticle>(),
-    database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_articles WHERE (? = 'all' OR status = ?) AND (? = '' OR title LIKE ? OR summary LIKE ? OR body_markdown LIKE ? OR category LIKE ? OR slug LIKE ? OR meta_keywords LIKE ?)")
-      .bind(status, status, search, pattern, pattern, pattern, pattern, pattern, pattern).first<{ total: number }>(),
+      LIMIT ?`).bind(status, status, search, search, search, search, search, search, limit).all<KnowledgeArticle>(),
+    database.prepare(`SELECT COUNT(*) AS total FROM support_knowledge_articles
+      WHERE (? = 'all' OR status = ?)
+        AND (? = '' OR instr(lower(title), lower(?)) > 0
+          OR instr(lower(summary), lower(?)) > 0
+          OR instr(lower(body_markdown), lower(?)) > 0
+          OR instr(lower(category), lower(?)) > 0
+          OR instr(lower(slug), lower(?)) > 0
+          OR instr(lower(meta_keywords), lower(?)) > 0)`)
+      .bind(status, status, search, search, search, search, search, search, search).first<{ total: number }>(),
   ]);
   if (!rows.success || !count) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge articles could not be loaded.");
   return { items: rows.results, total: count.total };
