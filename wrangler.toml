@@ -50,3 +50,52 @@ bucket_name = "helpcenter-staging-attachments"
 [[env.staging.queues.producers]]
 binding = "SUPPORT_JOBS"
 queue = "helpcenter-staging-jobs"
+
+[[env.staging.queues.consumers]]
+queue = "helpcenter-staging-jobs"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
+dead_letter_queue = "helpcenter-staging-jobs-dlq"
+
+# Existing live application. Secrets remain managed separately in Cloudflare.
+[env.production]
+name = "helpcenter-hckimg-site-2foticu"
+workers_dev = true
+
+[env.production.vars]
+APP_ENV = "production"
+LOG_LEVEL = "info"
+ALLOWED_ORIGINS = "https://helpcenter-hckimg-site-2foticu.mohan0.workers.dev"
+WP_ASSERTION_ISSUER = "wordpress:hckimg.site"
+WP_ASSERTION_AUDIENCE = "helpcenter-support-api"
+SUPPORT_SESSION_TTL_SECONDS = "3600"
+LIVE_CHAT_QUEUE_TIMEOUT_SECONDS = "900"
+AI_MODEL = "@cf/meta/llama-3.1-8b-instruct"
+WEB_PUSH_VAPID_PUBLIC_KEY = "BFYOGTmXEMyy00OvYIK1_vZUgJurUx2vwcKypVLWFYui1R2Vk72LFMPiwBS-o6g9C7b-4-CXtLzmhvHQ_awR0d0"
+WEB_PUSH_SUBJECT = "mailto:iammohanr0@gmail.com"
+
+[env.production.ai]
+binding = "AI"
+
+[env.production.triggers]
+crons = ["* * * * *"]
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "hc-hckimg-site-2foticu"
+database_id = "23d53a4c-3b0f-4edc-9d73-01bc5ff6ded3"
+
+[[env.production.r2_buckets]]
+binding = "SUPPORT_ATTACHMENTS"
+bucket_name = "hc-hckimg-site-2foticu-attachments"
+
+[[env.production.queues.producers]]
+binding = "SUPPORT_JOBS"
+queue = "hc-hckimg-site-2foticu-jobs"
+
+[[env.production.queues.consumers]]
+queue = "hc-hckimg-site-2foticu-jobs"
+max_batch_size = 10
+max_batch_timeout = 5
+max_retries = 5
