@@ -526,6 +526,102 @@ final class HC_Cloudflare_Support_Bridge {
         }
     }
 
+    /**
+     * Read the current public Actions run for this installation.
+     * Private repositories may not expose run metadata without a token; in that
+     * case the Worker health check remains the fallback.
+     */
+    private static function workflow_progress(array $settings): array {
+        $repository = trim((string) ($settings['github_repository'] ?? ''));
+        $started_at = (int) ($settings['setup_started_at'] ?? 0);
+        if ($repository === '' || $started_at < 1) {
+            return [];
+        }
+
+        try {
+            [$owner, $repo] = self::github_repository_parts($repository);
+            $workflow = rawurlencode(self::SETUP_WORKFLOW);
+            $url = 'https://api.github.com/repos/' . rawurlencode($owner) . '/' .
+                rawurlencode($repo) . '/actions/workflows/' . $workflow . '/runs?per_page=10';
+            $payload = self::remote($url, [
+                'method' => 'GET',
+                'headers' => [
+                    'Accept' => 'application/vnd.github+json',
+                    'X-GitHub-Api-Version' => '2022-11-28',
+                    'User-Agent' => 'HelpCenter-WordPress-Bridge',
+                ],
+            ]);
+            $runs = is_array($payload['workflow_runs'] ?? null) ? $payload['workflow_runs'] : [];
+            $branch = (string) ($settings['github_default_branch'] ?? '');
+            $candidates = [];
+
+            foreach ($runs as $run) {
+                if (!is_array($run) ||
+                    ($run['event'] ?? '') !== 'workflow_dispatch' ||
+                    ($run['path'] ?? '') !== '.github/workflows/' . self::SETUP_WORKFLOW) {
+                    continue;
+                }
+                if ($branch !== '' && ($run['head_branch'] ?? '') !== $branch) {
+                    continue;
+                }
+                $created_at = strtotime((string) ($run['created_at'] ?? ''));
+                if (!$created_at || $created_at < ($started_at - 180)) {
+                    continue;
+                }
+                $candidates[] = $run;
+            }
+
+            if (!$candidates) {
+                return [];
+            }
+            usort($candidates, static function (array $a, array $b): int {
+                return strcmp((string) ($b['created_at'] ?? ''), (string) ($a['created_at'] ?? ''));
+            });
+            $run = $candidates[0];
+            $progress = [
+                'id' => (int) ($run['id'] ?? 0),
+                'run_number' => (int) ($run['run_number'] ?? 0),
+                'status' => (string) ($run['status'] ?? ''),
+                'conclusion' => (string) ($run['conclusion'] ?? ''),
+                'html_url' => (string) ($run['html_url'] ?? ''),
+                'current_step' => '',
+                'failed_step' => '',
+            ];
+
+            if ($progress['id'] > 0 && $progress['status'] === 'completed' &&
+                $progress['conclusion'] !== 'success') {
+                $jobs_url = 'https://api.github.com/repos/' . rawurlencode($owner) . '/' .
+                    rawurlencode($repo) . '/actions/runs/' . $progress['id'] . '/jobs?per_page=30';
+                $jobs_payload = self::remote($jobs_url, [
+                    'method' => 'GET',
+                    'headers' => [
+                        'Accept' => 'application/vnd.github+json',
+                        'X-GitHub-Api-Version' => '2022-11-28',
+                        'User-Agent' => 'HelpCenter-WordPress-Bridge',
+                    ],
+                ]);
+                foreach (($jobs_payload['jobs'] ?? []) as $job) {
+                    foreach (($job['steps'] ?? []) as $step) {
+                        if (!is_array($step)) {
+                            continue;
+                        }
+                        if (($step['conclusion'] ?? '') === 'failure' && $progress['failed_step'] === '') {
+                            $progress['failed_step'] = (string) ($step['name'] ?? 'An unknown workflow step');
+                        }
+                        if (($step['status'] ?? '') === 'in_progress') {
+                            $progress['current_step'] = (string) ($step['name'] ?? '');
+                        }
+                    }
+                }
+            }
+
+            return $progress;
+        } catch (Throwable $error) {
+            // Do not make public workflow-status lookup a hard dependency.
+            return [];
+        }
+    }
+
     private static function wordpress_slug(): string {
         $host = (string) wp_parse_url(home_url('/'), PHP_URL_HOST);
         $slug = strtolower((string) preg_replace('/[^a-z0-9]+/i', '-', $host));
@@ -717,6 +813,31 @@ final class HC_Cloudflare_Support_Bridge {
             self::redirect_admin('not-configured');
         }
 
+        $progress = self::workflow_progress($settings);
+        if ($progress && $progress['status'] === 'completed' && $progress['conclusion'] !== 'success') {
+            $failed_step = $progress['failed_step'] !== '' ? $progress['failed_step'] : 'a deployment step';
+            $settings['setup_status'] = 'error';
+            $settings['last_setup_run_id'] = $progress['id'];
+            $settings['last_setup_run_url'] = $progress['html_url'];
+            $settings['last_setup_error'] = 'GitHub Actions failed at "' . $failed_step .
+                '". Correct the Cloudflare token/account permissions, then retry with the same repository and Account ID to reuse this installation\'s resource names.';
+            self::save_settings($settings);
+            self::redirect_admin('error');
+        }
+        if ($progress && in_array($progress['status'], ['queued', 'in_progress'], true)) {
+            $settings['setup_status'] = 'provisioning';
+            $settings['last_setup_run_id'] = $progress['id'];
+            $settings['last_setup_run_url'] = $progress['html_url'];
+            $settings['last_setup_error'] = '';
+            self::save_settings($settings);
+            self::redirect_admin('pending');
+        }
+        if ($progress && $progress['status'] === 'completed' && $progress['conclusion'] === 'success') {
+            $settings['last_setup_run_id'] = $progress['id'];
+            $settings['last_setup_run_url'] = $progress['html_url'];
+            self::save_settings($settings);
+        }
+
         $response = wp_remote_get($worker_url . '/health', [
             'timeout' => 15,
             'redirection' => 0,
@@ -768,7 +889,24 @@ final class HC_Cloudflare_Support_Bridge {
         $manifest = self::manifest();
         $repo_default = (string) ($settings['github_repository'] ?? $manifest['repository'] ?? '');
         $worker_url = self::worker_base_url();
+        $progress = self::workflow_progress($settings);
+        if ($progress) {
+            $settings['last_setup_run_id'] = $progress['id'];
+            $settings['last_setup_run_url'] = $progress['html_url'];
+            if ($progress['status'] === 'completed' && $progress['conclusion'] !== 'success') {
+                $failed_step = $progress['failed_step'] !== '' ? $progress['failed_step'] : 'a deployment step';
+                $settings['setup_status'] = 'error';
+                $settings['last_setup_error'] = 'GitHub Actions failed at "' . $failed_step .
+                    '". Correct the Cloudflare token/account permissions, then retry with the same repository and Account ID to reuse this installation\'s resource names.';
+            } elseif (in_array($progress['status'], ['queued', 'in_progress'], true)) {
+                $settings['setup_status'] = 'provisioning';
+            }
+            self::save_settings($settings);
+        }
         $status = (string) ($_GET['hc_setup'] ?? '');
+        if ($progress && $progress['status'] === 'completed' && $progress['conclusion'] !== 'success') {
+            $status = 'error';
+        }
         $error = (string) ($settings['last_setup_error'] ?? '');
         $workflow_url = '';
         if (!empty($settings['github_repository'])) {
@@ -796,10 +934,29 @@ final class HC_Cloudflare_Support_Bridge {
         if ($worker_url !== '') {
             echo '<div class="card" style="max-width:780px;padding:18px;margin:16px 0">';
             echo '<h2 style="margin-top:0">Your HelpCenter Worker</h2>';
-            echo '<p><a href="' . esc_url($worker_url) . '" target="_blank" rel="noopener noreferrer">' . esc_html($worker_url) . '</a></p>';
+            if (($settings['setup_status'] ?? '') === 'ready') {
+                echo '<p><a href="' . esc_url($worker_url) . '" target="_blank" rel="noopener noreferrer">' . esc_html($worker_url) . '</a></p>';
+            } else {
+                echo '<p><code>' . esc_html($worker_url) . '</code></p>';
+                echo '<p class="description">Reserved Worker address. It is not live until the GitHub deployment workflow completes successfully.</p>';
+            }
             echo '<p>Status: <strong>' . esc_html(ucfirst((string) ($settings['setup_status'] ?? 'provisioning'))) . '</strong></p>';
+            if (!empty($progress['html_url'])) {
+                echo '<p><a href="' . esc_url($progress['html_url']) . '" target="_blank" rel="noopener noreferrer">Open the latest deployment run';
+                if (!empty($progress['run_number'])) {
+                    echo ' (#' . esc_html((string) $progress['run_number']) . ')';
+                }
+                echo '</a></p>';
+                if ($progress['status'] === 'in_progress' && $progress['current_step'] !== '') {
+                    echo '<p>Current step: <strong>' . esc_html($progress['current_step']) . '</strong></p>';
+                } elseif ($progress['status'] === 'completed' && $progress['conclusion'] !== 'success') {
+                    echo '<p>Failed step: <strong>' . esc_html($progress['failed_step'] ?: 'See the workflow logs') . '</strong></p>';
+                } elseif ($progress['status'] === 'completed' && $progress['conclusion'] === 'success') {
+                    echo '<p>The workflow completed. Use Verify connection to confirm the Worker health checks.</p>';
+                }
+            }
             if ($workflow_url !== '') {
-                echo '<p><a href="' . esc_url($workflow_url) . '" target="_blank" rel="noopener noreferrer">View your fork deployment workflow</a></p>';
+                echo '<p><a href="' . esc_url($workflow_url) . '" target="_blank" rel="noopener noreferrer">View deployment workflow history</a></p>';
             }
             echo '<form id="hc-auto-verify-form" method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
             echo '<input type="hidden" name="action" value="hc_support_verify">';
@@ -819,8 +976,15 @@ final class HC_Cloudflare_Support_Bridge {
         }
         echo '</ul>';
 
-        echo '<h2>Configure or redeploy</h2>';
-        echo '<p>Enter your GitHub fork and Cloudflare account details once. The installer creates the Worker configuration, first administrator, AI binding, signing key and browser-notification keys automatically. Your credentials are sent from the WordPress server to GitHub over HTTPS; neither token is saved in WordPress.</p>';
+        $has_existing_target = !empty($settings['worker_name']) && !empty($settings['github_repository']);
+        echo '<h2>' . ($has_existing_target ? 'Retry or update this HelpCenter deployment' : 'Configure HelpCenter') . '</h2>';
+        echo '<p>GitHub and Cloudflare tokens are never stored in WordPress, so enter both tokens again whenever you retry. ';
+        if ($has_existing_target) {
+            echo 'Keeping the same GitHub repository and Cloudflare Account ID reuses this installation\'s Worker, D1, R2 and Queue names. A retry starts the workflow from its first step; completed provisioning and schema steps are designed to be safe to repeat. Changing the repository or Account ID creates a separate resource set.';
+        } else {
+            echo 'The installer creates the Worker configuration, first administrator, AI binding, signing key and browser-notification keys automatically.';
+        }
+        echo '</p>';
         echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" autocomplete="off">';
         echo '<input type="hidden" name="action" value="hc_support_configure">';
         wp_nonce_field('hc_support_configure');
@@ -843,7 +1007,7 @@ final class HC_Cloudflare_Support_Bridge {
         echo '<label><input type="checkbox" name="trust_existing_wordpress_emails" value="1" ' . checked(!empty($settings['trust_existing_wordpress_emails']), true, false) . '> Trust the email address on every logged-in WordPress account as verified.</label>';
         echo '<p class="description">Only enable this when your store registration process already verifies email ownership. Otherwise leave it off and set the verified-email meta key.</p></td></tr>';
         echo '</tbody></table>';
-        submit_button(__('Configure my Cloudflare Worker automatically', 'hc-cloudflare-support'), 'primary', 'submit', true);
+        submit_button($has_existing_target ? __('Retry deployment using the existing resource names', 'hc-cloudflare-support') : __('Configure my Cloudflare Worker automatically', 'hc-cloudflare-support'), 'primary', 'submit', true);
         echo '</form>';
 
         if (in_array($status, ['started', 'pending'], true)) {
