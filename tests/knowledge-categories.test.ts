@@ -5,11 +5,13 @@ import {
   archiveKnowledgeCategory,
   createKnowledgeCategory,
   listKnowledgeCategories,
+  listPublishedKnowledgeCategories,
   updateKnowledgeCategory,
 } from "../src/support/knowledge-categories";
 import {
   createKnowledgeArticle,
   listKnowledgeArticles,
+  searchPublishedKnowledge,
 } from "../src/support/knowledge-base";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -78,6 +80,23 @@ describe("knowledge category taxonomy", () => {
     const filtered = await listKnowledgeArticles(db, { categoryId: refunds.categoryId });
     expect(filtered.total).toBe(1);
     expect(filtered.items[0].articleId).toBe(article.articleId);
+  });
+
+  it("exposes only published categories and supports category-only customer browsing", async () => {
+    const { db, at } = await setup();
+    const published = await createKnowledgeCategory(db, { name: "Published returns", status: "published" }, "admin-1", at);
+    await createKnowledgeCategory(db, { name: "Internal draft", status: "draft" }, "admin-1", at);
+    const article = await createKnowledgeArticle(db, {
+      title: "Published return steps",
+      bodyMarkdown: "Customers should open their order details and choose the return option.",
+      categoryIds: [published.categoryId],
+      status: "published",
+    }, "admin-1", at);
+    const categories = await listPublishedKnowledgeCategories(db);
+    expect(categories.items.map(item => item.categoryId)).toContain(published.categoryId);
+    expect(categories.items.some(item => item.name === "Internal draft")).toBe(false);
+    const results = await searchPublishedKnowledge(db, "", 20, published.categoryId);
+    expect(results.map(item => item.articleId)).toEqual([article.articleId]);
   });
 
   it("backfills existing legacy article categories and keeps the original category text", async () => {
