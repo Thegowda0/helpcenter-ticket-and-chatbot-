@@ -126,5 +126,24 @@ describe("customer WordPress identity exchange", () => {
     ).first<{ total: number }>();
     expect(customerCount?.total).toBe(0);
   });
+  it("does not let an expired staff invitation block customer sign-in", async () => {
+    const db = await setup();
+    const createdAt = new Date((now - 7200) * 1000).toISOString();
+    await database?.prepare(
+      `INSERT INTO support_principals
+        (principal_id,principal_type,status,display_name,email_normalized,created_at,updated_at)
+        VALUES ('admin-seed-expired','admin','active','Seed Admin','admin-expired@example.com',?,?)`,
+    ).bind(createdAt, createdAt).run();
+    await database?.prepare(
+      `INSERT INTO support_staff_invitations
+        (invitation_id,email_normalized,display_name,role,token_hash,created_by_principal_id,created_at,expires_at)
+        VALUES ('invite-expired','customer105@example.com','Expired Agent','agent','${"b".repeat(64)}','admin-seed-expired',?,?)`,
+    ).bind(createdAt, now - 3600).run();
+
+    const response = await exchange(db, "105", "nonce-customer-105-expired-staff-invite");
+    expect(response?.status).toBe(201);
+    const body = await response?.json() as { data: { created: boolean } };
+    expect(body.data.created).toBe(true);
+  });
 
 });

@@ -62,9 +62,9 @@ export async function exchangeCustomerIdentity(
   // as staff but has not yet completed the single-use invitation activation flow.
   const pendingStaffInvitation = await database.prepare(
     `SELECT invitation_id FROM support_staff_invitations
-      WHERE email_normalized=? AND accepted_at IS NULL AND revoked_at IS NULL
+      WHERE email_normalized=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?
       LIMIT 1`,
-  ).bind(email).first<{ invitation_id: string }>();
+  ).bind(email, nowSeconds).first<{ invitation_id: string }>();
   if (pendingStaffInvitation) {
     throw new HttpError(409, "staff_invitation_pending", "This email has a pending staff invitation. Activate that invitation before opening a customer account.");
   }

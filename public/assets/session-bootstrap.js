@@ -70,6 +70,10 @@
     try {
       await exchangeFragmentAssertion();
       const session = await currentSession();
+      if (page === "customer" && !session.roles?.includes("customer")) {
+        showNotice("Customer access required", "This WordPress account does not have an active HelpCenter customer role.");
+        return;
+      }
       if (page === "agent" && !session.roles?.some(role => ["agent", "supervisor", "admin"].includes(role))) {
         showNotice("Staff access required", "This WordPress account does not have an active HelpCenter staff role.");
         return;
