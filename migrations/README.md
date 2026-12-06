@@ -103,3 +103,9 @@ Drops the early unique index that allowed only one ticket per AI conversation. H
 ### 0031_ai_knowledge_base
 
 Adds an administrator-managed support knowledge base with draft, published and archived article states. Only published articles are returned by customer/staff search and AI retrieval. Article content is retained when archived. The migration is additive and does not modify existing tickets, conversations, messages, attachments or notification records. Apply migration `0031_ai_knowledge_base` to staging and verify article CRUD/search before applying it to production; deployment automation never runs D1 migrations.
+
+### 0032_knowledge_article_editor
+
+Extends the support knowledge base with editable slugs, SEO title/description/keywords, structured-data schema selection, robots directives, manual sort order and an optimistic version number. Adds an immutable revision ledger containing the complete article snapshot after creation, each meaningful update, and archiving. Existing articles are backfilled as version 1 revisions. This migration is additive; it preserves every existing article and does not alter tickets, conversations, messages or attachments.
+
+Only administrators may read article revision history or change article content. Updates use a version check so a stale editor cannot silently overwrite a more recent save. Draft and archived articles remain excluded from customer/AI search.
