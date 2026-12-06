@@ -37,10 +37,41 @@ describe("legacy reconciliation planner", () => {
     expect(messages.find((row) => row.sourceId === "21").legacySequence).toBe(0);
   });
 
-  it("flags mismatched legacy conversation references and zero-based sequences", () => {
+  it("preserves explicit mismatched conversation references and safely resequences legacy zero sequences", () => {
     const plan = buildLegacyReconciliationPlan(fixture());
-    expect(plan.summary.conversationReferenceMismatches).toBe(1);
+    expect(plan.summary.conversationReferenceMismatches).toBe(0);
+    expect(plan.summary.preservedConversationReferenceMismatches).toBe(1);
     expect(plan.summary.zeroBasedLegacySequences).toBe(1);
+    expect(plan.summary.resequencedLegacySequences).toBe(1);
+    expect(plan.summary.readyForImport).toBe(true);
+    const mismatch = plan.reconciliationNotes.find((note) => note.code === "legacy_conversation_reference_preserved");
+    expect(mismatch).toMatchObject({
+      sourceId: "21",
+      originalConversationId: "0",
+    });
+    const zeroSequence = plan.reconciliationNotes.find((note) => note.code === "legacy_zero_based_ticket_sequence_resequenced");
+    expect(zeroSequence).toMatchObject({ sourceId: "21", legacySequence: 0, targetSequence: 2 });
+  });
+
+  it("preserves orphan nonzero conversation references without inventing a replacement", () => {
+    const input = fixture();
+    input.conversations.push({ id: 8 });
+    input.escalationMessages[1].conversation_id = 999;
+    const plan = buildLegacyReconciliationPlan(input);
+    expect(plan.reconciliationNotes.some((note) =>
+      note.sourceId === "22" && note.disposition === "preserved_orphan_reference" &&
+      note.originalConversationId === "999" && note.parentConversationId === "1"
+    )).toBe(true);
+    expect(plan.messages.find((row) => row.sourceId === "22").legacyConversationId).toBe("999");
+  });
+
+  it("continues to block missing, non-integer, or negative legacy sequences", () => {
+    const input = fixture();
+    input.escalationMessages[0].ticket_sequence = null;
+    const plan = buildLegacyReconciliationPlan(input);
+    expect(plan.blockingIssues.some((issue) =>
+      issue.code === "invalid_legacy_ticket_sequence" && issue.sourceId === "21"
+    )).toBe(true);
     expect(plan.summary.readyForImport).toBe(false);
   });
 
