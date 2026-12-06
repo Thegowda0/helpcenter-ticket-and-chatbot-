@@ -788,6 +788,7 @@ export const migrations: readonly Migration[] = [
         article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
         category_id TEXT NOT NULL REFERENCES support_knowledge_categories(category_id) ON DELETE RESTRICT,
         assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 20),
         created_at TEXT NOT NULL,
         PRIMARY KEY (article_id, category_id)
       )`,
@@ -802,8 +803,8 @@ export const migrations: readonly Migration[] = [
         FROM support_knowledge_articles
         GROUP BY lower(trim(category))`,
       `INSERT OR IGNORE INTO support_knowledge_article_categories
-        (article_id,category_id,assigned_by_principal_id,created_at)
-        SELECT a.article_id,c.category_id,a.updated_by_principal_id,a.updated_at
+        (article_id,category_id,assigned_by_principal_id,sort_order,created_at)
+        SELECT a.article_id,c.category_id,a.updated_by_principal_id,0,a.updated_at
         FROM support_knowledge_articles a
         JOIN support_knowledge_categories c ON lower(trim(c.name))=lower(trim(a.category))`
     ]
