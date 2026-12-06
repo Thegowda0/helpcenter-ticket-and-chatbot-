@@ -98,8 +98,15 @@ export function buildWranglerConfig(input) {
   const queueName = safeName(input.queueName, "Queue name");
   if (!/^[a-f0-9-]{36}$/i.test(input.d1Id)) throw new Error("Invalid D1 database ID.");
   const workerUrl = `https://${workerName}.${input.workersSubdomain}.workers.dev`;
-  const wpOrigin = new URL(input.wordpressUrl).origin;
-  const wpHost = new URL(input.wordpressUrl).hostname.toLowerCase();
+  const wordpress = new URL(input.wordpressUrl);
+  if (wordpress.protocol !== "https:" || wordpress.username || wordpress.password || wordpress.search || wordpress.hash) {
+    throw new Error("WordPress must be configured with a clean HTTPS site URL.");
+  }
+  const wpOrigin = wordpress.origin;
+  const wpHost = wordpress.hostname.toLowerCase();
+  if (!/^[a-z0-9.-]+$/.test(wpHost) || wpHost.startsWith(".") || wpHost.endsWith(".")) {
+    throw new Error("Invalid WordPress host name.");
+  }
   const config = {
     "$schema": "node_modules/wrangler/config-schema.json",
     name: workerName,
