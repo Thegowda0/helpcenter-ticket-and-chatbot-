@@ -443,7 +443,6 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       category: body.category, status: body.status, metaTitle: body.metaTitle,
       metaDescription: body.metaDescription, metaKeywords: body.metaKeywords,
       schemaType: body.schemaType, robotsMeta: body.robotsMeta, sortOrder: body.sortOrder, slug: body.slug,
-      expectedVersion: body.expectedVersion,
     }, context.principalId);
     return jsonResponse({ data: article }, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
@@ -455,6 +454,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       category: body.category, status: body.status, metaTitle: body.metaTitle,
       metaDescription: body.metaDescription, metaKeywords: body.metaKeywords,
       schemaType: body.schemaType, robotsMeta: body.robotsMeta, sortOrder: body.sortOrder, slug: body.slug,
+      expectedVersion: body.expectedVersion,
     }, context.principalId);
     return jsonResponse({ data: article }, { headers: { "Cache-Control": "no-store" } });
   }
