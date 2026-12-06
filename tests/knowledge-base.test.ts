@@ -126,6 +126,10 @@ describe("support knowledge base", () => {
     }, "admin-1", "2026-12-08T00:00:00.000Z");
     expect(revised.version).toBe(2);
     expect(revised.slug).toBe("refund-policy-updated");
+    await expect(updateKnowledgeArticle(db, created.articleId, {
+      ...article, status: "published", expectedVersion: 1,
+    }, "admin-1", "2026-12-08T01:00:00.000Z"))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_article_version_conflict" });
     const history = await listKnowledgeArticleRevisions(db, created.articleId);
     expect(history.map(item => item.version)).toEqual([2, 1]);
     expect(history[0].snapshot).toMatchObject({
