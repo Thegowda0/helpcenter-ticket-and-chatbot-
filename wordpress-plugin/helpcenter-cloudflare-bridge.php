@@ -538,6 +538,9 @@ final class HC_Cloudflare_Support_Bridge {
             'HC_R2_BUCKET_NAME' => $r2_name,
             'HC_QUEUE_NAME' => $queue_name,
             'HC_WORDPRESS_URL' => untrailingslashit(home_url('/')),
+            'HC_INITIAL_ADMIN_WORDPRESS_ID' => (string) get_current_user_id(),
+            'HC_INITIAL_ADMIN_EMAIL' => sanitize_email((string) wp_get_current_user()->user_email),
+            'HC_INITIAL_ADMIN_NAME' => sanitize_text_field((string) wp_get_current_user()->display_name),
         ];
         foreach ($variables as $name => $value) {
             self::set_github_variable($github_token, $owner, $repo, $name, $value);
