@@ -763,7 +763,7 @@ final class HC_Cloudflare_Support_Bridge {
         echo '</td></tr>';
         echo '<tr><th scope="row"><label for="hc_cloudflare_api_token">Cloudflare API token</label></th><td>';
         echo '<input id="hc_cloudflare_api_token" name="cloudflare_api_token" type="password" class="regular-text" placeholder="Cloudflare API token" autocomplete="new-password" required>';
-        echo '<p class="description">Account permissions: Workers Scripts Write, D1 Write, Workers R2 Storage Write and Queues Write. Do not use your Global API Key.</p></td></tr>';
+        echo '<p class="description">Account permissions: Workers Scripts Write, D1 Write, Workers R2 Storage Write, Queues Write, Workers AI Read and Workers AI Edit. Do not use your Global API Key.</p></td></tr>';
         echo '<tr><th scope="row"><label for="hc_email_verified_meta_key">Verified-email user meta key (optional)</label></th><td>';
         echo '<input id="hc_email_verified_meta_key" name="email_verified_meta_key" type="text" class="regular-text" placeholder="e.g. email_verified" value="' . esc_attr((string) ($settings['email_verified_meta_key'] ?? '')) . '">';
         echo '<p class="description">Use the user-meta key your email-verification plugin sets to 1/true/yes/verified. This is used for first-time customer creation and staff invitation activation.</p>';
@@ -779,6 +779,7 @@ final class HC_Cloudflare_Support_Bridge {
         echo '<p><code>[hc_support_portal target="agent" label="Agent workspace"]</code></p>';
         echo '<p><code>[hc_support_portal target="admin" label="Support administration"]</code></p>';
         echo '<p>Staff invitation activation can use <code>[hc_support_portal target="activate" invite="ONE_TIME_TOKEN" label="Activate staff account"]</code>.</p>';
+        echo '<p>Workers AI and browser push notifications are enabled automatically. Workers AI usage is billed by Cloudflare. Ably realtime can be added later; durable API polling is used by default. Attachment malware scanning still requires a separately configured scanner service.</p>';
         echo '<p>Cloudflare resources created by this installer are owned by your account. Re-running setup reuses the generated resource names and does not delete databases, buckets, queues or Worker scripts.</p>';
         echo '</div>';
     }
