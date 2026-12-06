@@ -703,4 +703,11 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_attachment_scan_events_time ON support_attachment_scan_events (created_at DESC)"
     ]
   }
+,
+  {
+    id: "0030_allow_multiple_historical_handoffs",
+    statements: [
+      "DROP INDEX idx_support_ticket_one_handoff_per_ai_conversation"
+    ]
+  }
 ];
