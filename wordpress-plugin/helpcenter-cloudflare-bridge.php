@@ -136,7 +136,7 @@ final class HC_Cloudflare_Support_Bridge {
         $destination = $worker_base . $path;
 
         if ($target === 'activate') {
-            $destination = add_query_arg('token', rawurlencode($invite), $destination);
+            $destination = add_query_arg('token', $invite, $destination);
         }
 
         // The assertion is carried in a URL fragment: browsers do not send fragments
