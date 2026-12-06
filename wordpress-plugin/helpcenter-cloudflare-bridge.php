@@ -537,6 +537,11 @@ final class HC_Cloudflare_Support_Bridge {
         if ($repository === '' || $started_at < 1) {
             return [];
         }
+        $cache_key = 'hc_cf_run_' . md5($repository . '|' . $started_at);
+        $cached = get_transient($cache_key);
+        if (is_array($cached)) {
+            return $cached;
+        }
 
         try {
             [$owner, $repo] = self::github_repository_parts($repository);
@@ -572,6 +577,7 @@ final class HC_Cloudflare_Support_Bridge {
             }
 
             if (!$candidates) {
+                set_transient($cache_key, [], 20);
                 return [];
             }
             usort($candidates, static function (array $a, array $b): int {
@@ -621,9 +627,11 @@ final class HC_Cloudflare_Support_Bridge {
                 }
             }
 
+            set_transient($cache_key, $progress, 20);
             return $progress;
         } catch (Throwable $error) {
             // Do not make public workflow-status lookup a hard dependency.
+            set_transient($cache_key, [], 20);
             return [];
         }
     }
