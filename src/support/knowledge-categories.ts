@@ -1,0 +1,196 @@
+import { HttpError } from "../http/errors";
+
+const ID = /^[A-Za-z0-9._:-]{1,128}$/;
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const STATUSES = ["draft", "published", "archived"] as const;
+
+export interface KnowledgeCategory {
+  categoryId: string;
+  slug: string;
+  name: string;
+  description: string;
+  parentCategoryId: string | null;
+  status: "draft" | "published" | "archived";
+  sortOrder: number;
+  articleCount: number;
+  depth: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface KnowledgeCategoryInput {
+  name: string;
+  slug?: string;
+  description?: string;
+  parentCategoryId?: string | null;
+  status?: "draft" | "published";
+  sortOrder?: number;
+}
+
+interface CategoryRow extends Omit<KnowledgeCategory, "depth"> {}
+
+function text(value: unknown, field: string, min: number, max: number): string {
+  if (typeof value !== "string") throw new HttpError(400, "knowledge_category_input_invalid", `Enter a valid ${field}.`);
+  const normalized = value.trim();
+  if (normalized.length < min || normalized.length > max) {
+    throw new HttpError(400, "knowledge_category_input_invalid", `${field} must be between ${min} and ${max} characters.`);
+  }
+  return normalized;
+}
+
+function slugify(value: string): string {
+  return value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 140);
+}
+
+function validate(input: KnowledgeCategoryInput) {
+  const name = text(input.name, "category name", 1, 100);
+  const description = input.description === undefined || input.description === null ? "" : text(input.description, "description", 0, 500);
+  const suppliedSlug = input.slug === undefined || input.slug === null ? "" : text(input.slug, "slug", 0, 180);
+  const slug = slugify(suppliedSlug || name);
+  if (!slug || !SLUG.test(slug)) throw new HttpError(400, "knowledge_category_slug_invalid", "Use a URL-friendly category slug.");
+  const parentCategoryId = input.parentCategoryId === undefined ? null : input.parentCategoryId;
+  if (parentCategoryId !== null && (typeof parentCategoryId !== "string" || !ID.test(parentCategoryId))) {
+    throw new HttpError(400, "knowledge_category_parent_invalid", "Choose a valid parent category.");
+  }
+  const status = input.status ?? "published";
+  if (status !== "draft" && status !== "published") throw new HttpError(400, "knowledge_category_status_invalid", "Choose draft or published status.");
+  const sortOrder = input.sortOrder ?? 0;
+  if (!Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 100000) {
+    throw new HttpError(400, "knowledge_category_sort_invalid", "Sort order must be a whole number between 0 and 100000.");
+  }
+  return { name, slug, description, parentCategoryId, status, sortOrder };
+}
+
+const SELECT = `c.category_id AS categoryId,c.slug,c.name,c.description,
+  c.parent_category_id AS parentCategoryId,c.status,c.sort_order AS sortOrder,
+  c.version,c.created_at AS createdAt,c.updated_at AS updatedAt,
+  (SELECT COUNT(*) FROM support_knowledge_article_categories ac
+    JOIN support_knowledge_articles a ON a.article_id=ac.article_id
+    WHERE ac.category_id=c.category_id AND a.status<>'archived') AS articleCount`;
+
+async function ensureParent(database: D1Database, parentId: string | null, categoryId?: string): Promise<void> {
+  if (!parentId) return;
+  if (categoryId && parentId === categoryId) {
+    throw new HttpError(400, "knowledge_category_cycle", "A category cannot be its own parent.");
+  }
+  const parent = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status<>'archived' LIMIT 1")
+    .bind(parentId).first<{ category_id: string }>();
+  if (!parent) throw new HttpError(400, "knowledge_category_parent_invalid", "The selected parent category does not exist or is archived.");
+  if (categoryId) {
+    const cycle = await database.prepare(`WITH RECURSIVE ancestors(category_id,parent_category_id) AS (
+      SELECT category_id,parent_category_id FROM support_knowledge_categories WHERE category_id=?
+      UNION ALL
+      SELECT c.category_id,c.parent_category_id FROM support_knowledge_categories c
+        JOIN ancestors a ON c.category_id=a.parent_category_id
+    ) SELECT 1 AS found FROM ancestors WHERE category_id=? LIMIT 1`).bind(parentId, categoryId).first<{ found: number }>();
+    if (cycle) throw new HttpError(400, "knowledge_category_cycle", "A category cannot be moved beneath one of its own descendants.");
+  }
+}
+
+async function ensureUniqueSlug(database: D1Database, slug: string, exceptId?: string): Promise<void> {
+  const row = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE slug=? AND (? IS NULL OR category_id<>?) LIMIT 1")
+    .bind(slug, exceptId ?? null, exceptId ?? null).first<{ category_id: string }>();
+  if (row) throw new HttpError(409, "knowledge_category_slug_conflict", "A category with this slug already exists.");
+}
+
+function withDepth(rows: CategoryRow[]): KnowledgeCategory[] {
+  const byId = new Map(rows.map(row => [row.categoryId, row]));
+  return rows.map(row => {
+    let depth = 0;
+    let parent = row.parentCategoryId;
+    const seen = new Set<string>([row.categoryId]);
+    while (parent && byId.has(parent) && depth < 50 && !seen.has(parent)) {
+      seen.add(parent);
+      depth++;
+      parent = byId.get(parent)!.parentCategoryId;
+    }
+    return { ...row, depth };
+  });
+}
+
+export async function listKnowledgeCategories(
+  database: D1Database,
+  options: { status?: string; search?: string } = {},
+): Promise<{ items: KnowledgeCategory[]; total: number }> {
+  const status = options.status ?? "all";
+  if (status !== "all" && !STATUSES.includes(status as typeof STATUSES[number])) {
+    throw new HttpError(400, "knowledge_category_status_invalid", "Choose a valid category status.");
+  }
+  const search = (options.search ?? "").trim();
+  if (search.length > 100) throw new HttpError(400, "knowledge_category_search_invalid", "Search must be 100 characters or fewer.");
+  const result = await database.prepare(`SELECT ${SELECT} FROM support_knowledge_categories c
+    WHERE (?='all' OR c.status=?) AND (?='' OR instr(lower(c.name),lower(?))>0
+      OR instr(lower(c.slug),lower(?))>0 OR instr(lower(c.description),lower(?))>0)
+    ORDER BY COALESCE(c.parent_category_id,''),c.sort_order,c.name`)
+    .bind(status, status, search, search, search, search).all<CategoryRow>();
+  if (!result.success) throw new HttpError(503, "knowledge_categories_unavailable", "Knowledge categories could not be loaded.");
+  const items = withDepth(result.results);
+  return { items, total: items.length };
+}
+
+export async function createKnowledgeCategory(
+  database: D1Database,
+  input: KnowledgeCategoryInput,
+  actorPrincipalId: string,
+  now = new Date().toISOString(),
+): Promise<KnowledgeCategory> {
+  if (!ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_category_actor_invalid", "A valid administrator is required.");
+  const value = validate(input);
+  await ensureParent(database, value.parentCategoryId);
+  await ensureUniqueSlug(database, value.slug);
+  const categoryId = crypto.randomUUID();
+  const result = await database.prepare(`INSERT INTO support_knowledge_categories
+    (category_id,slug,name,description,parent_category_id,status,sort_order,created_by_principal_id,updated_by_principal_id,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(categoryId,value.slug,value.name,value.description,value.parentCategoryId,
+      value.status,value.sortOrder,actorPrincipalId,actorPrincipalId,now,now).run();
+  if (!result.success || result.meta.changes !== 1) throw new HttpError(503, "knowledge_category_save_failed", "The category could not be saved.");
+  const saved = await database.prepare(`SELECT ${SELECT} FROM support_knowledge_categories c WHERE c.category_id=?`).bind(categoryId).first<CategoryRow>();
+  if (!saved) throw new HttpError(503, "knowledge_category_save_failed", "The category was created but could not be loaded.");
+  return { ...saved, depth: 0 };
+}
+
+export async function updateKnowledgeCategory(
+  database: D1Database,
+  categoryId: string,
+  input: KnowledgeCategoryInput,
+  actorPrincipalId: string,
+  now = new Date().toISOString(),
+): Promise<KnowledgeCategory> {
+  if (!ID.test(categoryId) || !ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_category_reference_invalid", "A valid category and administrator are required.");
+  const current = await database.prepare("SELECT category_id,version FROM support_knowledge_categories WHERE category_id=? LIMIT 1")
+    .bind(categoryId).first<{ category_id: string; version: number }>();
+  if (!current) throw new HttpError(404, "knowledge_category_not_found", "The category was not found.");
+  const value = validate(input);
+  await ensureParent(database, value.parentCategoryId, categoryId);
+  await ensureUniqueSlug(database, value.slug, categoryId);
+  const updated = await database.prepare(`UPDATE support_knowledge_categories SET
+    slug=?,name=?,description=?,parent_category_id=?,status=?,sort_order=?,version=version+1,
+    updated_by_principal_id=?,updated_at=? WHERE category_id=? AND version=?`)
+    .bind(value.slug,value.name,value.description,value.parentCategoryId,value.status,value.sortOrder,
+      actorPrincipalId,now,categoryId,current.version).run();
+  if (!updated.success || updated.meta.changes !== 1) throw new HttpError(409, "knowledge_category_version_conflict", "The category changed while you were editing it. Reload and retry.");
+  const saved = await database.prepare(`SELECT ${SELECT} FROM support_knowledge_categories c WHERE c.category_id=?`).bind(categoryId).first<CategoryRow>();
+  if (!saved) throw new HttpError(503, "knowledge_category_save_failed", "The category could not be loaded after saving.");
+  return { ...saved, depth: 0 };
+}
+
+export async function archiveKnowledgeCategory(
+  database: D1Database,
+  categoryId: string,
+  actorPrincipalId: string,
+  now = new Date().toISOString(),
+): Promise<void> {
+  if (!ID.test(categoryId) || !ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_category_reference_invalid", "A valid category and administrator are required.");
+  const current = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status<>'archived' LIMIT 1")
+    .bind(categoryId).first<{ category_id: string }>();
+  if (!current) throw new HttpError(404, "knowledge_category_not_found", "The category was not found.");
+  const children = await database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_categories WHERE parent_category_id=? AND status<>'archived'")
+    .bind(categoryId).first<{ total: number }>();
+  if (children && children.total > 0) throw new HttpError(409, "knowledge_category_has_children", "Move or archive this category's subcategories before archiving it.");
+  const result = await database.prepare(`UPDATE support_knowledge_categories SET status='archived',
+    version=version+1,updated_by_principal_id=?,updated_at=? WHERE category_id=? AND status<>'archived'`)
+    .bind(actorPrincipalId,now,categoryId).run();
+  if (!result.success || result.meta.changes !== 1) throw new HttpError(409, "knowledge_category_archive_conflict", "The category could not be archived. Reload and retry.");
+}
