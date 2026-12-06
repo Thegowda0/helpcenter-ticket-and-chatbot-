@@ -38,6 +38,8 @@ describe("self-hosted Worker configuration", () => {
     expect(() => buildWranglerConfig({ ...input, workerName: "Bad Worker" })).toThrow();
     expect(() => buildWranglerConfig({ ...input, d1Id: "not-a-database-id" })).toThrow();
     expect(() => buildWranglerConfig({ ...input, r2Name: "UpperCase" })).toThrow();
+    expect(() => buildWranglerConfig({ ...input, r2Name: "invalid_bucket" })).toThrow();
+    expect(() => buildWranglerConfig({ ...input, d1Name: "d".repeat(33) })).toThrow();
   });
 
   it("rejects non-HTTPS or invalid WordPress base URLs", () => {
