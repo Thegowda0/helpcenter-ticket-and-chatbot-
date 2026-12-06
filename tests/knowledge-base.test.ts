@@ -5,6 +5,7 @@ import {
   archiveKnowledgeArticle,
   createKnowledgeArticle,
   listKnowledgeArticles,
+  listKnowledgeArticleRevisions,
   searchPublishedKnowledge,
   updateKnowledgeArticle,
 } from "../src/support/knowledge-base";
