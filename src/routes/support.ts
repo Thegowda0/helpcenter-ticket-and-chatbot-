@@ -56,6 +56,7 @@ type KnowledgeArticleRequestBody = {
   schemaType?: "inherit" | "Article" | "TechArticle" | "HowTo" | "FAQPage" | "none";
   robotsMeta?: "inherit" | "index,follow" | "noindex,follow" | "noindex,nofollow" | "noindex,nofollow,noarchive";
   sortOrder?: number;
+  expectedVersion?: number;
 };
 
 async function auth(request: Request, env: Env) {
@@ -442,6 +443,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       category: body.category, status: body.status, metaTitle: body.metaTitle,
       metaDescription: body.metaDescription, metaKeywords: body.metaKeywords,
       schemaType: body.schemaType, robotsMeta: body.robotsMeta, sortOrder: body.sortOrder, slug: body.slug,
+      expectedVersion: body.expectedVersion,
     }, context.principalId);
     return jsonResponse({ data: article }, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
