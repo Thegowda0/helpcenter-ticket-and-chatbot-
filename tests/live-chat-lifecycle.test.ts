@@ -34,9 +34,14 @@ function acceptDb(options: { accepted?: boolean; capacity?: number } = {}) {
       statements.push(sql);
       const statement = {
         bind: vi.fn(() => statement),
-        first: vi.fn(async () => sql.includes("SELECT live_chat_id AS liveChatId")
-          ? (options.accepted ? { liveChatId: "chat-1", conversationId: "conv-1", status: "accepted", acceptedAt: "2026-12-05T00:00:00.000Z" } : null)
-          : sql.includes("SELECT COUNT(*) AS activeChats") ? { activeChats: options.capacity ?? 0 } : null),
+        first: vi.fn(async () => sql.includes("SELECT principal_id AS principalId")
+          ? { principalId: "agent-1", isAvailable: 1, lastSeenAt: "2026-12-05T00:00:00.000Z",
+              cooldownUntil: null, forceLoggedOut: 0, dailyAvailableFrom: null,
+              dailyAvailableUntil: null, timezone: "UTC", updatedAt: "2026-12-05T00:00:00.000Z" }
+          : sql.includes("SELECT live_chat_id AS liveChatId")
+            ? (options.accepted ? { liveChatId: "chat-1", conversationId: "conv-1", status: "accepted", acceptedAt: "2026-12-05T00:00:00.000Z" } : null)
+            : sql.includes("SELECT 1 AS eligible") ? { eligible: 1 }
+            : sql.includes("SELECT COUNT(*) AS activeChats") ? { activeChats: options.capacity ?? 0 } : null),
       };
       return statement;
     }),
@@ -50,23 +55,27 @@ describe("live-chat acceptance concurrency guard", () => {
     const { db, statements } = acceptDb({ accepted: true });
     const result = await acceptLiveChat(db, { liveChatId: "chat-1", agentPrincipalId: "agent-1" }, new Date("2026-12-05T00:00:00.000Z"));
     expect(result).toMatchObject({ liveChatId: "chat-1", conversationId: "conv-1", status: "accepted" });
-    expect(statements[0]).toContain("status='waiting'");
-    expect(statements[0]).toContain("assigned_agent_principal_id IS NULL");
-    expect(statements[0]).toContain("COUNT(*)");
-    expect(statements[0]).toContain("< 3");
+    const assignmentSql = statements.find(sql => sql.includes("UPDATE support_live_chat_requests")) ?? "";
+    expect(assignmentSql).toContain("status='waiting'");
+    expect(assignmentSql).toContain("assigned_agent_principal_id IS NULL");
+    expect(assignmentSql).toContain("COUNT(*)");
+    expect(assignmentSql).toContain("< 3");
+    expect(assignmentSql).toContain("support_agent_presence");
+    expect(assignmentSql).toContain("cooldown_until");
+    expect(assignmentSql).toContain("daily_available_from");
     expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(5);
   });
 
   it("rejects a losing concurrent claimant", async () => {
     const { db, statements } = acceptDb({ accepted: false, capacity: 1 });
-    await expect(acceptLiveChat(db, { liveChatId: "chat-1", agentPrincipalId: "agent-2" }))
+    await expect(acceptLiveChat(db, { liveChatId: "chat-1", agentPrincipalId: "agent-2" }, new Date("2026-12-05T00:00:00.000Z")))
       .rejects.toMatchObject({ status: 409, code: "live_chat_already_claimed" });
-    expect(statements[0]).toContain("status='waiting'");
+    expect(statements.find(sql => sql.includes("UPDATE support_live_chat_requests"))).toContain("status='waiting'");
   });
 
   it("reports capacity exhaustion distinctly", async () => {
     const { db } = acceptDb({ accepted: false, capacity: 3 });
-    await expect(acceptLiveChat(db, { liveChatId: "chat-1", agentPrincipalId: "agent-3" }))
+    await expect(acceptLiveChat(db, { liveChatId: "chat-1", agentPrincipalId: "agent-3" }, new Date("2026-12-05T00:00:00.000Z")))
       .rejects.toMatchObject({ status: 409, code: "agent_live_chat_capacity_reached" });
   });
 });
