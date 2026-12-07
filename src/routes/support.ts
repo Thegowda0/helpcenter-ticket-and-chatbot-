@@ -907,7 +907,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       invitationId: invitation.invitationId, organizationId: invitation.organizationId,
       email: invitation.email, role: invitation.role, createdAt: invitation.createdAt,
       expiresAt: invitation.expiresAt,
-      acceptancePath: "/organization-invite.html?token=" + encodeURIComponent(invitation.token),
+      acceptancePath: "/organization-invite.html#token=" + encodeURIComponent(invitation.token),
     } }, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
   if (organizationInvitationItem && request.method === "DELETE") {
