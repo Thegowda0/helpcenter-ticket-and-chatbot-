@@ -11,8 +11,8 @@ describe("live-chat assignment race protection", () => {
 
   async function fixture() {
     database = new SQLiteD1();
-    const d1 = database as unknown as D1Database;
-    await applyMigrations(d1, migrations);
+    const d1 = database;
+    await applyMigrations(d1 as unknown as D1Database, migrations);
     const at = "2026-12-05T12:00:00.000Z";
     await database.prepare(
       "INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?),( 'agent-1','agent','active','Agent',?,?)",
@@ -32,7 +32,7 @@ describe("live-chat assignment race protection", () => {
     await database.prepare(
       "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conversation-1','customer-1','customer',?)",
     ).bind(at).run();
-    return { d1, at };
+    return { d1: database, at };
   }
 
   function withBatchRace(
