@@ -98,7 +98,7 @@ describe("support ticket transfer", () => {
     ).first()).toMatchObject({total:0});
   });
 
-  it("removes an intervening assignee when two reassignments race from the same stale ticket snapshot", async () => {
+  it("rejects a reassignment when another agent changes ownership after the ticket snapshot is read", async () => {
     const { d1, at } = await seed();
     await database!.prepare(
       "INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('agent-3','agent','active','Agent Three',?,?)",
@@ -127,17 +127,17 @@ describe("support ticket transfer", () => {
       agentPrincipalId: "agent-3",
       actorPrincipalId: "supervisor-1",
       assignmentType: "manual",
-    })).resolves.toMatchObject({ticketId:"ticket-1",agentPrincipalId:"agent-3"});
+    })).rejects.toMatchObject({status:409,code:"ticket_not_assignable"});
 
     expect(await database!.prepare(
       "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-1'",
-    ).first()).toMatchObject({assigned_agent_principal_id:"agent-3"});
+    ).first()).toMatchObject({assigned_agent_principal_id:"agent-2"});
     expect(await database!.prepare(
       "SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-2'",
-    ).first()).toMatchObject({left_at:expect.any(String)});
+    ).first()).toMatchObject({left_at:null});
     expect(await database!.prepare(
       "SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-3'",
-    ).first()).toMatchObject({left_at:null});
+    ).first()).toBeNull();
     expect(await database!.prepare(
       "SELECT COUNT(*) AS total FROM support_ticket_assignments WHERE ticket_id='ticket-1' AND ended_at IS NULL",
     ).first()).toMatchObject({total:1});
