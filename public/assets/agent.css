@@ -71,3 +71,5 @@
 .sla-breached{background:#fff0f0;color:#b42318}
 .sla-paused{background:#edf2f8;color:#53657d}
 .sla-unset{background:#f1f5f9;color:#64748b}
+
+.customer-info-panel[hidden]{display:none}
