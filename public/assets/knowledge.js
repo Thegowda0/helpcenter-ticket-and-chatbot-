@@ -17,7 +17,7 @@
  function articleCard(article){
   const names=(article.categoryIds||[]).map(id=>categoryById(id)?.name).filter(Boolean);
   const date=article.updatedAt?new Date(article.updatedAt).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"";
-  const tags=(article.tags||[]).map(name=>{const slug=String(name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");return '<a class="kb-tag" href="/knowledge.html?tag='+encodeURIComponent(slug)+'">'+esc(name)+'</a>';}).join("");
+  const tags=(article.tags||[]).map(name=>{const slug=String(name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");return '<span class="kb-tag">'+esc(name)+'</span>';}).join("");
   return '<a class="kb-article-card" href="/knowledge.html?article='+encodeURIComponent(article.slug)+'"><div><strong>'+esc(article.title)+'</strong><p>'+esc(article.summary||"Read this support guide for more information.")+'</p><small>'+esc(names.join(" · ")||article.category||"Help article")+(date?" · Updated "+esc(date):"")+'</small>'+(tags?'<div class="kb-tags">'+tags+'</div>':"")+'</div><span class="kb-arrow" aria-hidden="true">›</span></a>';
  }
  function categoryCard(category){
@@ -99,6 +99,8 @@
   $("kbArticleSummary").textContent=article.summary||"";
   $("kbArticleSummary").hidden=!article.summary;
   $("kbArticleMeta").textContent="Updated "+(article.updatedAt?new Date(article.updatedAt).toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}):"recently");
+  $("kbArticleTags").innerHTML=(article.tags||[]).map(name=>{const slug=String(name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");return '<a class="kb-tag" href="/knowledge.html?tag='+encodeURIComponent(slug)+'">'+esc(name)+'</a>';}).join("");
+  $("kbArticleTags").hidden=!(article.tags||[]).length;
   $("kbArticleBody").innerHTML=renderMarkdown(article.bodyMarkdown);
   document.title=(article.metaTitle||article.title)+" · HelpCenter";
   const description=article.metaDescription||article.summary||"HelpCenter support article.";
