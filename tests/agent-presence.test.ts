@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAgentPresenceLeaseFresh, isWithinAgentSchedule, updateAgentPresence } from "../src/support/agent-presence";
+import { isAgentPresenceLeaseFresh, isWithinAgentSchedule, touchAgentPresence, updateAgentPresence } from "../src/support/agent-presence";
 
 function fakeDb(agentExists = true, saveSuccess = true): D1Database {
   const statement = {
@@ -24,6 +24,47 @@ describe("agent presence", () => {
     expect(isAgentPresenceLeaseFresh(null, now)).toBe(false);
     expect(isAgentPresenceLeaseFresh("not-a-date", now)).toBe(false);
     expect(isAgentPresenceLeaseFresh("2026-12-07T12:01:00.000Z", now)).toBe(false);
+  });
+  it("renews the heartbeat without changing manual availability or admin restrictions", async () => {
+    const statements: string[] = [];
+    const now = new Date("2026-12-07T12:00:00.000Z");
+    const row = {
+      principalId: "agent_1", isAvailable: 1, lastSeenAt: now.toISOString(),
+      cooldownUntil: null, forceLoggedOut: 0, dailyAvailableFrom: null,
+      dailyAvailableUntil: null, timezone: "UTC", updatedAt: now.toISOString(),
+    };
+    const database = {
+      prepare: (query: string) => {
+        statements.push(query);
+        const statement = {
+          bind: (..._values: unknown[]) => statement,
+          run: async () => ({ success: true, meta: {} }),
+          first: async () => row,
+        };
+        return statement;
+      },
+    } as unknown as D1Database;
+    const presence = await touchAgentPresence(database, "agent_1", now);
+    expect(presence.isAvailable).toBe(true);
+    expect(presence.effectiveAvailable).toBe(true);
+    expect(statements[0]).toContain("DO UPDATE SET last_seen_at = excluded.last_seen_at");
+    expect(statements[0]).not.toMatch(/DO UPDATE SET[^;]*(is_available|force_logged_out|cooldown_until|daily_available_from)/i);
+  });
+  it("does not let a manual availability update clear administrator forced logout", async () => {
+    let savedSql = "";
+    const database = {
+      prepare: (query: string) => {
+        savedSql = query;
+        const statement = {
+          bind: (..._values: unknown[]) => statement,
+          first: async () => ({ principal_id: "agent_1" }),
+          run: async () => ({ success: true, meta: {} }),
+        };
+        return statement;
+      },
+    } as unknown as D1Database;
+    await updateAgentPresence(database, "agent_1", { isAvailable: true }, new Date("2026-12-07T12:00:00.000Z"));
+    expect(savedSql).not.toContain("force_logged_out = 0");
   });
   it("rejects an incomplete daily schedule", async () => {
     await expect(updateAgentPresence({} as D1Database, "agent_1", { isAvailable: true, dailyAvailableFrom: "09:00" })).rejects.toMatchObject({ status: 400, code: "invalid_agent_presence" });
