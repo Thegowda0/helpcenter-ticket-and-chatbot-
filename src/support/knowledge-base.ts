@@ -123,7 +123,12 @@ const SELECT_COLUMNS = `article_id AS articleId, slug, title, summary,
     SELECT ac.category_id FROM support_knowledge_article_categories ac
     WHERE ac.article_id=support_knowledge_articles.article_id ORDER BY ac.sort_order,ac.category_id
   )), '') AS categoryIdsCsv,
-  COALESCE((SELECT group_concat(t.name, char(31)) FROM support_knowledge_article_tags at JOIN support_knowledge_tags t ON t.tag_id=at.tag_id WHERE at.article_id=support_knowledge_articles.article_id), '') AS tagsCsv`;
+  COALESCE((SELECT group_concat(name, char(31)) FROM (
+    SELECT t.name AS name FROM support_knowledge_article_tags at
+    JOIN support_knowledge_tags t ON t.tag_id=at.tag_id
+    WHERE at.article_id=support_knowledge_articles.article_id
+    ORDER BY at.sort_order,at.tag_id
+  )), '') AS tagsCsv`;
 
 function snapshot(value: { tags?: string[];
   slug: string; title: string; summary: string; bodyMarkdown: string; category: string; categoryIds?: string[];
@@ -191,11 +196,11 @@ async function validateCategoryIds(database: D1Database, ids: string[] | undefin
 
 function tagAssignmentStatements(database: D1Database, articleId: string, tags: string[], actorPrincipalId: string, now: string): D1PreparedStatement[] {
   const statements: D1PreparedStatement[] = [];
-  for (const name of tags) {
+  for (const [sortOrder, name] of tags.entries()) {
     const slug = slugify(name).slice(0, 80);
     if (!slug) throw new HttpError(400, "knowledge_tag_invalid", "Each tag must contain letters or numbers.");
     statements.push(database.prepare("INSERT OR IGNORE INTO support_knowledge_tags (tag_id,slug,name,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),slug,name,now));
-    statements.push(database.prepare("INSERT OR IGNORE INTO support_knowledge_article_tags (article_id,tag_id,assigned_by_principal_id,created_at) SELECT ?,tag_id,?,? FROM support_knowledge_tags WHERE slug=?").bind(articleId,actorPrincipalId,now,slug));
+    statements.push(database.prepare("INSERT OR IGNORE INTO support_knowledge_article_tags (article_id,tag_id,assigned_by_principal_id,sort_order,created_at) SELECT ?,tag_id,?,?,? FROM support_knowledge_tags WHERE slug=?").bind(articleId,actorPrincipalId,sortOrder,now,slug));
   }
   return statements;
 }
