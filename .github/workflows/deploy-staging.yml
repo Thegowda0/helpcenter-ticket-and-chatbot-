@@ -85,7 +85,8 @@ jobs:
             const response = await fetch(base + path, { headers: { Accept: "application/json" } });
             const type = response.headers.get("content-type") || "";
             if (!response.ok || !type.includes("application/json")) {
-              throw new Error(`Staging Knowledge Base API smoke test failed: ${path} HTTP ${response.status} ${type}`);
+              const body = await response.text();
+              throw new Error(`Staging Knowledge Base API smoke test failed: ${path} HTTP ${response.status} ${type} ${body.slice(0, 500)}`);
             }
             const payload = await response.json();
             if (!payload.data || !Array.isArray(payload.data.items)) {
