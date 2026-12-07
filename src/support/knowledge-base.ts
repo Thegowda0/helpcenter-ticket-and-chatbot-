@@ -263,10 +263,10 @@ export async function searchPublishedKnowledge(
       .bind(categoryId).first<{ category_id: string }>();
     if (!category) return [];
   }
-  const where = terms.map(() => "(title LIKE ? OR summary LIKE ? OR body_markdown LIKE ? OR category LIKE ? OR meta_keywords LIKE ? OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac JOIN support_knowledge_categories c ON c.category_id=ac.category_id WHERE ac.article_id=support_knowledge_articles.article_id AND c.status='published' AND c.name LIKE ?))").join(" OR ");
+  const where = terms.map(() => "(title LIKE ? OR summary LIKE ? OR body_markdown LIKE ? OR category LIKE ? OR meta_keywords LIKE ? OR EXISTS (SELECT 1 FROM support_knowledge_article_tags at JOIN support_knowledge_tags tg ON tg.tag_id=at.tag_id WHERE at.article_id=support_knowledge_articles.article_id AND tg.name LIKE ?) OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac JOIN support_knowledge_categories c ON c.category_id=ac.category_id WHERE ac.article_id=support_knowledge_articles.article_id AND c.status='published' AND c.name LIKE ?))").join(" OR ");
   const bindings = terms.flatMap(term => {
     const pattern = `%${term.replace(/[\\\\%_]/g, "\\\\$&")}%`;
-    return [pattern, pattern, pattern, pattern, pattern, pattern];
+    return [pattern, pattern, pattern, pattern, pattern, pattern, pattern];
   });
   const categoryClause = categoryId ? " AND EXISTS (SELECT 1 FROM support_knowledge_article_categories ac WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?)" : "";
   const searchClause = terms.length ? ` AND (${where})` : "";
