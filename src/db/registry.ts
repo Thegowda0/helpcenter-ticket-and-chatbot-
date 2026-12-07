@@ -946,5 +946,23 @@ export const migrations: readonly Migration[] = [
     ]
   }
 
-];
+];,
+  {
+    id: "0041_canned_responses",
+    statements: [
+      `CREATE TABLE support_canned_responses (
+        response_id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL CHECK (length(title) BETWEEN 3 AND 100),
+        category TEXT NOT NULL DEFAULT 'General' CHECK (length(category) BETWEEN 1 AND 60),
+        body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 4000),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_canned_responses_status_category ON support_canned_responses (status, category, title)"
+    ]
+  }
 ];
