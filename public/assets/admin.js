@@ -778,6 +778,43 @@ $("knowledgeRows").addEventListener("click",async event=>{
   }catch(error){toast(error.message);archive.disabled=false;}
  }
 });
+let editingTicketTag=null;
+let ticketTagCache=[];
+function resetTicketTagForm(){
+ editingTicketTag=null;$("ticketTagName").value="";$("ticketTagColor").value="#64748b";$("ticketTagSave").textContent="Create tag";
+}
+async function refreshTicketTags(){
+ const rows=$("ticketTagRows");
+ try{
+  const data=await api("/v1/admin/ticket-tags?includeArchived=true");
+  ticketTagCache=Array.isArray(data.items)?data.items:[];
+  $("ticketTagCount").textContent=ticketTagCache.length+" tags";
+  rows.innerHTML=ticketTagCache.length?ticketTagCache.map(tag=>'<tr><td><span class="ticket-tag-chip" style="--tag-color:'+esc(tag.color)+'">'+esc(tag.name)+'</span></td><td>'+esc(tag.slug)+'</td><td><span class="presence-pill '+(tag.status==="active"?"effective-on":"effective-off")+'">'+esc(tag.status)+'</span></td><td>'+esc(date(tag.updatedAt))+'</td><td>'+(tag.status==="active"?'<button type="button" class="replay" data-ticket-tag-edit="'+esc(tag.tagId)+'">Edit</button> <button type="button" class="replay" data-ticket-tag-archive="'+esc(tag.tagId)+'">Archive</button>':'Archived')+'</td></tr>').join(""):'<tr><td colspan="5" class="empty">No ticket tags configured.</td></tr>';
+ }catch(error){$("ticketTagCount").textContent="Unavailable";rows.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';}
+}
+$("ticketTagForm").addEventListener("submit",async event=>{
+ event.preventDefault();const button=$("ticketTagSave");button.disabled=true;
+ const payload={name:$("ticketTagName").value.trim(),color:$("ticketTagColor").value};
+ if(editingTicketTag)payload.expectedVersion=editingTicketTag.version;
+ try{
+  await api(editingTicketTag?"/v1/admin/ticket-tags/"+encodeURIComponent(editingTicketTag.tagId):"/v1/admin/ticket-tags",{method:editingTicketTag?"PUT":"POST",body:JSON.stringify(payload)});
+  toast(editingTicketTag?"Ticket tag updated.":"Ticket tag created.");resetTicketTagForm();await refreshTicketTags();
+ }catch(error){toast(error.message);}
+ finally{button.disabled=false;}
+});
+$("ticketTagReset").addEventListener("click",resetTicketTagForm);
+$("ticketTagRows").addEventListener("click",async event=>{
+ const edit=event.target.closest("[data-ticket-tag-edit]"),archive=event.target.closest("[data-ticket-tag-archive]");
+ if(edit){
+  const tag=ticketTagCache.find(item=>item.tagId===edit.dataset.ticketTagEdit);if(!tag)return;
+  editingTicketTag=tag;$("ticketTagName").value=tag.name;$("ticketTagColor").value=tag.color;$("ticketTagSave").textContent="Update tag";$("ticketTagName").focus();return;
+ }
+ if(archive){
+  const tag=ticketTagCache.find(item=>item.tagId===archive.dataset.ticketTagArchive);if(!tag||!window.confirm("Archive the tag '"+tag.name+"'? Existing ticket labels will be preserved."))return;
+  try{await api("/v1/admin/ticket-tags/"+encodeURIComponent(tag.tagId),{method:"DELETE",body:"{}"});toast("Ticket tag archived.");if(editingTicketTag?.tagId===tag.tagId)resetTicketTagForm();await refreshTicketTags();}
+  catch(error){toast(error.message);}
+ }
+});
 if(!hasSession){$("auth").hidden=false;return;}
 const signOutButton=document.querySelector("[data-sign-out]");
 if(signOutButton){
@@ -785,6 +822,7 @@ if(signOutButton){
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
+refreshTicketTags();
 refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();await refreshKnowledgeFeedback();await refreshKnowledgeAnalytics();await refreshKnowledgeSynonyms();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();refreshKnowledgeFeedback();refreshKnowledgeAnalytics();});
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
