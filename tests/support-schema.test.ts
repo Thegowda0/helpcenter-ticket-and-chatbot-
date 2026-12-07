@@ -42,6 +42,7 @@ describe("support domain migration", () => {
       "0033_knowledge_categories",
       "0034_knowledge_article_tags",
       "0035_knowledge_faqs",
+      "0036_knowledge_article_feedback",
     ]);
     expect(support).toBeDefined();
   });
@@ -289,6 +290,21 @@ describe("knowledge FAQ migration", () => {
     expect(sql).toContain("CREATE TABLE support_knowledge_faq_revisions");
     expect(sql).toContain("UNIQUE(faq_id, faq_version)");
     expect(sql).toContain("idx_support_knowledge_faq_status_order");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+
+describe("knowledge article feedback migration", () => {
+  it("stores anonymous hashed votes and optional comments without destructive changes", () => {
+    const migration = migrations.find(item => item.id === "0036_knowledge_article_feedback");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_knowledge_article_feedback");
+    expect(sql).toContain("visitor_key_hash TEXT NOT NULL");
+    expect(sql).toContain("helpful INTEGER NOT NULL CHECK (helpful IN (0,1))");
+    expect(sql).toContain("comment TEXT NOT NULL DEFAULT ''");
+    expect(sql).toContain("UNIQUE(article_id,visitor_key_hash)");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
