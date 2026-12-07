@@ -238,3 +238,11 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 ## Ticket priority changes
 
 `PUT /v1/tickets/{ticketId}/priority` accepts `{ "priority": "low|normal|high|urgent" }`. The assigned agent may update their own active ticket; supervisors and administrators may update any active ticket. Customers cannot change priority, and closed, archived or converted tickets are immutable. The operation conditionally updates the ticket, writes an audit event and emits a `ticket.priority_changed` outbox event in one D1 batch. Existing SLA deadline snapshots are intentionally not recalculated when priority changes; priority changes affect queue ordering and reporting but do not silently rewrite a ticket's promised deadlines.
+
+
+## Agent canned responses
+
+- Agents, supervisors and administrators can read active saved replies from `GET /v1/agent/canned-responses`.
+- Administrators manage the library through `GET/POST /v1/admin/canned-responses`, `PUT /v1/admin/canned-responses/{responseId}`, and `DELETE /v1/admin/canned-responses/{responseId}`. Delete archives a response; it does not erase it.
+- Each response has a title, category and plain-text body (maximum 4,000 characters). Agents insert the selected text into the composer and can edit it before sending. Selecting a canned response never sends a message automatically and never bypasses normal conversation authorization.
+- Updates use optimistic version checks. Every create, update and archive action is audited. Migration `0041_canned_responses` is additive.
