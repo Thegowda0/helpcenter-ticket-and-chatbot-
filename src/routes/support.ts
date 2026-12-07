@@ -52,7 +52,8 @@ import { submitKnowledgeArticleFeedback, getPublishedKnowledgeArticleFeedback, l
 import { recordKnowledgeArticleView, recordKnowledgeSearchActivity, getKnowledgeAnalytics } from "../support/knowledge-analytics";
 import { getIntegrationReadiness } from "../support/integration-readiness";
 import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowledgeSearchSynonym, deleteKnowledgeSearchSynonym } from "../support/knowledge-search-synonyms";
-import { createOrganization, listOrganizations } from "../organizations/service";\nimport { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "../organizations/invitations";
+import { createOrganization, listOrganizations } from "../organizations/service";
+import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "../organizations/invitations";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 type KnowledgeArticleRequestBody = {
@@ -345,7 +346,13 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminAgentMatch = /^\/v1\/admin\/agents\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
-  const adminOrganizations = url.pathname === "/v1/admin/organizations";\n  const organizationInvitationCollection = /^\\/v1\\/organizations\\/([A-Za-z0-9-]{36})\\/invitations$/.exec(url.pathname);\n  const organizationInvitationItem = /^\\/v1\\/organizations\\/([A-Za-z0-9-]{36})\\/invitations\\/([A-Za-z0-9-]{36})$/.exec(url.pathname);\n  const organizationInvitationAccept = url.pathname === "/v1/organization-invitations/accept";
+  const adminOrganizations = url.pathname === "/v1/admin/organizations";
+  const organizationInvitationCollection = new RegExp("^/v1/organizations/([A-Za-z0-9-]{36})/invitations$").exec(url.pathname);
+  const organizationInvitationItem = new RegExp("^/v1/organizations/([A-Za-z0-9-]{36})/invitations/([A-Za-z0-9-]{36})$").exec(url.pathname);
+  const organizationInvitationAccept = url.pathname === "/v1/organization-invitations/accept";
+  const organizationInvitationCollection = /^\\/v1\\/organizations\\/([A-Za-z0-9-]{36})\\/invitations$/.exec(url.pathname);
+  const organizationInvitationItem = /^\\/v1\\/organizations\\/([A-Za-z0-9-]{36})\\/invitations\\/([A-Za-z0-9-]{36})$/.exec(url.pathname);
+  const organizationInvitationAccept = url.pathname === "/v1/organization-invitations/accept";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
   const integrationReadiness = url.pathname === "/v1/admin/system/integrations";
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
