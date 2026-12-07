@@ -183,3 +183,13 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - When a likely correction is identified, the response includes an optional `data.suggestedQuery` string. The public Knowledge Base offers it as a corrected search link; the original query remains unchanged.
 - Category and tag filters continue to constrain search results. Draft and archived articles are excluded from both results and suggestion vocabulary.
 - The search service is also used for AI knowledge retrieval, so the same relevance ranking applies to article selection for AI responses.
+
+
+## Administrator-managed Knowledge Base search synonyms
+
+- `GET /v1/admin/knowledge/search-synonyms` lists canonical search terms and their alternatives.
+- `POST /v1/admin/knowledge/search-synonyms` creates a rule with `canonicalTerm`, up to 10 `synonyms`, and optional `status` (`active` or `inactive`).
+- `PUT /v1/admin/knowledge/search-synonyms/:synonymId` updates a rule; `DELETE` removes it.
+- All routes require the administrator role. Canonical terms are unique after Unicode normalization; duplicate alternatives are collapsed.
+- Active rules expand a public search phrase into its configured canonical/alternative terms for Knowledge Base and AI article retrieval. Inactive rules remain visible in administration but do not affect search.
+- The dictionary stores only administrator-entered terminology, never visitor queries or search histories.
