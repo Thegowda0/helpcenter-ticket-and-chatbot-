@@ -305,6 +305,10 @@
   });
 
   let ticketFilterTimer;
+  function resetTicketSelectionForFilter(){
+    state.selected=null;state.ticket=null;state.messages=[];
+    $("conversationView").hidden=true;$("emptyConversation").hidden=false;
+  }
   async function loadTickets(append=false){
     const requestId=++state.ticketListRequest;
     const search=state.ticketSearch,status=state.ticketStatus;
@@ -321,11 +325,13 @@
   }
   $("ticketSearch").addEventListener("input",event=>{
     state.ticketSearch=event.target.value.trim().slice(0,100);
+    resetTicketSelectionForFilter();
     clearTimeout(ticketFilterTimer);
     ticketFilterTimer=setTimeout(()=>loadTickets(false).catch(error=>toast(error.message)),250);
   });
   $("ticketStatusFilter").addEventListener("change",event=>{
     state.ticketStatus=event.target.value;
+    resetTicketSelectionForFilter();
     loadTickets(false).catch(error=>toast(error.message));
   });
 
