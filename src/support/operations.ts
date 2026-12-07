@@ -142,7 +142,6 @@ export async function assignSupportTicket(
           )
             AND principal_id = ?
             AND principal_id <> ?
-            AND participant_role = 'agent'
             AND left_at IS NULL
             AND EXISTS (
               SELECT 1 FROM support_ticket_assignments
