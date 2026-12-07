@@ -346,6 +346,12 @@ async function refreshKnowledgeCategories(){
  const articleSelect=$("knowledgeCategoryIds");
  const selected=new Set(Array.from(articleSelect.selectedOptions).map(option=>option.value));
  articleSelect.innerHTML=active.map(category=>'<option value="'+esc(category.categoryId)+'"'+(selected.has(category.categoryId)?" selected":"")+'>'+esc(prefix(category)+category.name+(category.status==="draft"?" (draft)":""))+'</option>').join("");
+ const faqCategorySelect=$("knowledgeFaqCategoryId");
+ if(faqCategorySelect){
+  const faqSelected=faqCategorySelect.value;
+  faqCategorySelect.innerHTML='<option value="">No category</option>'+active.map(category=>'<option value="'+esc(category.categoryId)+'">'+esc(prefix(category)+category.name+(category.status==="draft"?" (draft)":""))+'</option>').join("");
+  if(active.some(category=>category.categoryId===faqSelected))faqCategorySelect.value=faqSelected;
+ }
  const editingId=$("knowledgeCategoryId").value;
  $("knowledgeCategoryParent").innerHTML='<option value="">Top-level category</option>'+active.filter(category=>category.categoryId!==editingId).map(category=>'<option value="'+esc(category.categoryId)+'">'+esc(prefix(category)+category.name)+'</option>').join("");
  const previousFilter=$("knowledgeFilterCategory").value;
@@ -401,6 +407,101 @@ $("knowledgeCategoryRows").addEventListener("click",async event=>{
   try{
    await api("/v1/admin/knowledge/categories/"+encodeURIComponent(archive.dataset.knowledgeCategoryArchive),{method:"DELETE",body:"{}"});
    toast("Category archived.");resetKnowledgeCategoryForm();await refreshKnowledgeCategories();await refreshKnowledge();
+  }catch(error){toast(error.message);archive.disabled=false;}
+ }
+});
+
+async function refreshKnowledgeFaqs(){
+ const rows=$("knowledgeFaqRows");
+ try{
+  const query=new URLSearchParams({status:$("knowledgeFaqFilterStatus").value,q:$("knowledgeFaqSearch").value.trim(),limit:"100"});
+  const data=await api("/v1/admin/knowledge/faqs?"+query.toString());
+  const items=Array.isArray(data.items)?data.items:[];
+  $("knowledgeFaqCount").textContent=Number(data.total||0)+" FAQs";
+  rows.innerHTML=items.length?items.map(item=>{
+   const statusClass=item.status==="published"?"effective-on":item.status==="draft"?"effective-off":"manual-off";
+   return '<tr><td class="event">'+esc(item.question)+'</td><td>'+esc(item.categoryName||"Uncategorized")+'</td><td><span class="presence-pill '+statusClass+'">'+esc(item.status)+'</span></td><td>'+esc(item.sortOrder)+'</td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status!=="archived"?'<button type="button" class="replay" data-knowledge-faq-edit="'+esc(item.faqId)+'">Edit</button> <button type="button" class="replay" data-knowledge-faq-archive="'+esc(item.faqId)+'">Archive</button> ':'')+'<button type="button" class="replay" data-knowledge-faq-history="'+esc(item.faqId)+'">History</button></td></tr>';
+  }).join(""):'<tr><td colspan="6" class="empty">No FAQs match this filter.</td></tr>';
+  window.__HC_KNOWLEDGE_FAQ_CACHE__=items;
+ }catch(error){
+  $("knowledgeFaqCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="6" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+function resetKnowledgeFaqForm(){
+ $("knowledgeFaqId").value="";$("knowledgeFaqVersion").value="";
+ $("knowledgeFaqQuestion").value="";$("knowledgeFaqAnswer").value="";
+ $("knowledgeFaqCategoryId").value="";$("knowledgeFaqStatus").value="draft";
+ $("knowledgeFaqSortOrder").value="0";$("knowledgeFaqSave").textContent="Save FAQ";
+ $("knowledgeFaqHistoryPanel").hidden=true;
+}
+function fillKnowledgeFaqForm(item){
+ $("knowledgeFaqId").value=item.faqId;$("knowledgeFaqVersion").value=String(item.version||1);
+ $("knowledgeFaqQuestion").value=item.question;$("knowledgeFaqAnswer").value=item.answerMarkdown;
+ $("knowledgeFaqCategoryId").value=item.categoryId||"";$("knowledgeFaqStatus").value=item.status;
+ $("knowledgeFaqSortOrder").value=String(item.sortOrder||0);
+ $("knowledgeFaqSave").textContent="Update FAQ";$("knowledgeFaqQuestion").focus();
+}
+async function refreshKnowledgeFaqHistory(faqId){
+ const panel=$("knowledgeFaqHistoryPanel"),rows=$("knowledgeFaqHistoryRows");
+ panel.hidden=false;rows.innerHTML='<tr><td colspan="5" class="empty">Loading revision history…</td></tr>';
+ try{
+  const result=await api("/v1/admin/knowledge/faqs/"+encodeURIComponent(faqId)+"/revisions?limit=50");
+  const revisions=Array.isArray(result.items)?result.items:[];
+  $("knowledgeFaqHistoryCount").textContent=revisions.length+" revisions";
+  rows.innerHTML=revisions.length?revisions.map(item=>'<tr><td class="event">v'+esc(item.version)+'</td><td>'+esc(date(item.createdAt))+'</td><td>'+esc(item.actorPrincipalId)+'</td><td>'+esc(item.snapshot?.question||"—")+'</td><td>'+esc(item.snapshot?.status||"—")+'</td></tr>').join(""):'<tr><td colspan="5" class="empty">No revision history was found.</td></tr>';
+ }catch(error){
+  $("knowledgeFaqHistoryCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+$("knowledgeFaqForm").addEventListener("submit",async event=>{
+ event.preventDefault();const button=$("knowledgeFaqSave");button.disabled=true;
+ const id=$("knowledgeFaqId").value;
+ const payload={
+  question:$("knowledgeFaqQuestion").value,
+  answerMarkdown:$("knowledgeFaqAnswer").value,
+  categoryId:$("knowledgeFaqCategoryId").value||null,
+  status:$("knowledgeFaqStatus").value,
+  sortOrder:Number($("knowledgeFaqSortOrder").value||0)
+ };
+ if(id)payload.expectedVersion=Number($("knowledgeFaqVersion").value||0);
+ try{
+  const saved=await api(id?"/v1/admin/knowledge/faqs/"+encodeURIComponent(id):"/v1/admin/knowledge/faqs",
+   {method:id?"PUT":"POST",body:JSON.stringify(payload)});
+  toast(id?"FAQ updated.":"FAQ created.");
+  if(id){fillKnowledgeFaqForm(saved);$("knowledgeFaqVersion").value=String(saved.version||1);}
+  else resetKnowledgeFaqForm();
+  await refreshKnowledgeFaqs();
+ }catch(error){toast(error.message);}
+ finally{button.disabled=false;}
+});
+$("knowledgeFaqReset").addEventListener("click",resetKnowledgeFaqForm);
+$("knowledgeFaqFilter").addEventListener("click",refreshKnowledgeFaqs);
+$("knowledgeFaqSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshKnowledgeFaqs();});
+$("knowledgeFaqRows").addEventListener("click",async event=>{
+ const edit=event.target.closest("[data-knowledge-faq-edit]");
+ const archive=event.target.closest("[data-knowledge-faq-archive]");
+ const history=event.target.closest("[data-knowledge-faq-history]");
+ const items=window.__HC_KNOWLEDGE_FAQ_CACHE__||[];
+ if(edit){
+  const item=items.find(value=>value.faqId===edit.dataset.knowledgeFaqEdit);
+  if(item)fillKnowledgeFaqForm(item);
+  await refreshKnowledgeFaqHistory(edit.dataset.knowledgeFaqEdit);return;
+ }
+ if(history){
+  const item=items.find(value=>value.faqId===history.dataset.knowledgeFaqHistory);
+  if(item&&item.status!=="archived")fillKnowledgeFaqForm(item);
+  await refreshKnowledgeFaqHistory(history.dataset.knowledgeFaqHistory);return;
+ }
+ if(archive){
+  if(!window.confirm("Archive this FAQ? It will be hidden from customers, while its content and revision history are retained."))return;
+  archive.disabled=true;
+  try{
+   await api("/v1/admin/knowledge/faqs/"+encodeURIComponent(archive.dataset.knowledgeFaqArchive),{method:"DELETE",body:"{}"});
+   toast("FAQ archived.");
+   if($("knowledgeFaqId").value===archive.dataset.knowledgeFaqArchive)resetKnowledgeFaqForm();
+   await refreshKnowledgeFaqs();
   }catch(error){toast(error.message);archive.disabled=false;}
  }
 });
@@ -467,7 +568,7 @@ if(signOutButton){
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
-refreshKnowledgeCategories().then(()=>refreshKnowledge()).catch(error=>{toast(error.message);refreshKnowledge();});
+refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();});
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
 window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer);},{once:true});
