@@ -1,0 +1,148 @@
+(() => {
+ "use strict";
+ const $=id=>document.getElementById(id);
+ const state={categories:[],articles:[],currentArticle:null};
+ const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+ async function api(path,options={}){
+  const response=await fetch(path,{method:options.method||"GET",headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{})},body:options.body,credentials:"omit",cache:"no-store"});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(body.message||"Help articles could not be loaded.");
+  return body.data;
+ }
+ function setStatus(message){$("kbStatus").textContent=message;$("kbStatus").hidden=!message;}
+ function setBreadcrumb(parts){
+  $("kbBreadcrumbs").innerHTML='<a href="/knowledge.html">Help Center</a>'+parts.map((part,index)=>' <span>›</span> '+(part.href?'<a href="'+esc(part.href)+'">'+esc(part.label)+'</a>':'<span>'+esc(part.label)+'</span>')).join("");
+ }
+ function categoryById(id){return state.categories.find(item=>item.categoryId===id);}
+ function articleCard(article){
+  const names=(article.categoryIds||[]).map(id=>categoryById(id)?.name).filter(Boolean);
+  const date=article.updatedAt?new Date(article.updatedAt).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"";
+  return '<a class="kb-article-card" href="/knowledge.html?article='+encodeURIComponent(article.slug)+'"><div><strong>'+esc(article.title)+'</strong><p>'+esc(article.summary||"Read this support guide for more information.")+'</p><small>'+esc(names.join(" · ")||article.category||"Help article")+(date?" · Updated "+esc(date):"")+'</small></div><span class="kb-arrow" aria-hidden="true">›</span></a>';
+ }
+ function categoryCard(category){
+  return '<a class="kb-category-card" href="/knowledge.html?category='+encodeURIComponent(category.slug)+'"><strong>'+esc(category.name)+'</strong><p>'+esc(category.description||"Browse help articles in this category.")+'</p><small>'+Number(category.articleCount||0)+' '+(Number(category.articleCount||0)===1?"article":"articles")+'　›</small></a>';
+ }
+ async function loadCategories(){
+  const result=await api("/v1/public/knowledge/categories");
+  state.categories=Array.isArray(result.items)?result.items:[];
+ }
+ async function loadArticles(params={}){
+  const query=new URLSearchParams();
+  if(params.category)query.set("category",params.category);
+  if(params.q)query.set("q",params.q);
+  const result=await api("/v1/public/knowledge/articles"+(query.size?"?"+query.toString():""));
+  return Array.isArray(result.items)?result.items:[];
+ }
+ function showHome(){
+  $("kbHome").hidden=false;$("kbListing").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=true;
+  setBreadcrumb([]);
+  $("kbCategoryCount").textContent=state.categories.length+" topics";
+  $("kbCategoryGrid").innerHTML=state.categories.length?state.categories.map(categoryCard).join(""):'<p class="kb-status">Help categories are being prepared.</p>';
+ }
+ async function showListing(categorySlug,query){
+  const category=categorySlug?state.categories.find(item=>item.slug===categorySlug):null;
+  if(categorySlug&&!category){showEmpty("This category could not be found.");return;}
+  const title=category?category.name:(query?"Search results":"All help articles");
+  setBreadcrumb([{label:title}]);
+  $("kbHome").hidden=true;$("kbArticle").hidden=true;$("kbListing").hidden=false;$("kbEmpty").hidden=true;
+  $("kbListingEyebrow").textContent=category?"CATEGORY":query?"SEARCH":"HELP ARTICLES";
+  $("kbListingTitle").textContent=title;
+  $("kbListingDescription").textContent=category?(category.description||"Browse articles in this category."):query?'Results for “'+query+'”':"Browse all published support guides and answers.";
+  $("kbListingArticles").innerHTML='<p class="kb-status">Loading articles…</p>';
+  const articles=await loadArticles({category:categorySlug,q:query});
+  $("kbListingCount").textContent=articles.length+" "+(articles.length===1?"article":"articles");
+  $("kbListingArticles").innerHTML=articles.length?articles.map(articleCard).join(""):'<div class="kb-empty"><h2>No articles found</h2><p>Try a different search or browse another category.</p></div>';
+ }
+ function inlineMarkdown(text){
+  let out=esc(text);
+  out=out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,(_,label,url)=>'<a href="'+url.replace(/&amp;/g,"&")+'" target="_blank" rel="noopener noreferrer">'+label+'</a>');
+  out=out.replace(/`([^`]+)`/g,"<code>$1</code>");
+  out=out.replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+  out=out.replace(/\*([^*]+)\*/g,"<em>$1</em>");
+  out=out.replace(/~~([^~]+)~~/g,"<del>$1</del>");
+  return out;
+ }
+ function renderMarkdown(markdown){
+  const lines=String(markdown||"").replace(/\r/g,"").split("\n");let html="",paragraph=[],list=null,code=false,codeLines=[];
+  const flushParagraph=()=>{if(paragraph.length){html+="<p>"+paragraph.map(inlineMarkdown).join("<br>")+"</p>";paragraph=[];}};
+  const flushList=()=>{if(list){html+="</"+list+">";list=null;}};
+  for(const line of lines){
+   if(line.trim().startsWith("```")){
+    flushParagraph();flushList();
+    if(code){html+="<pre><code>"+esc(codeLines.join("\n"))+"</code></pre>";codeLines=[];code=false;}else code=true;
+    continue;
+   }
+   if(code){codeLines.push(line);continue;}
+   if(!line.trim()){flushParagraph();flushList();continue;}
+   const heading=/^(#{1,3})\s+(.+)$/.exec(line);
+   if(heading){flushParagraph();flushList();const level=heading[1].length;html+="<h"+level+">"+inlineMarkdown(heading[2])+"</h"+level+">";continue;}
+   const quote=/^>\s?(.*)$/.exec(line);
+   if(quote){flushParagraph();flushList();html+="<blockquote>"+inlineMarkdown(quote[1])+"</blockquote>";continue;}
+   const unordered=/^\s*[-*+]\s+(.+)$/.exec(line),ordered=/^\s*\d+[.)]\s+(.+)$/.exec(line);
+   if(unordered||ordered){flushParagraph();const kind=unordered?"ul":"ol";if(list!==kind){flushList();list=kind;html+="<"+kind+">";}html+="<li>"+inlineMarkdown((unordered||ordered)[1])+"</li>";continue;}
+   flushList();paragraph.push(line);
+  }
+  flushParagraph();flushList();
+  if(code)html+="<pre><code>"+esc(codeLines.join("\n"))+"</code></pre>";
+  return html||"<p>This article has no content yet.</p>";
+ }
+ async function showArticle(slug){
+  const article=await api("/v1/public/knowledge/articles/"+encodeURIComponent(slug));
+  state.currentArticle=article;
+  const cats=(article.categoryIds||[]).map(categoryById).filter(Boolean);
+  setBreadcrumb(cats.length?[{label:cats[0].name,href:"/knowledge.html?category="+encodeURIComponent(cats[0].slug)},{label:article.title}]:[{label:article.title}]);
+  $("kbHome").hidden=true;$("kbListing").hidden=true;$("kbEmpty").hidden=true;$("kbArticle").hidden=false;
+  $("kbArticleCategory").textContent=cats.map(item=>item.name).join(" · ")||article.category||"HELP ARTICLE";
+  $("kbArticleTitle").textContent=article.title;
+  $("kbArticleSummary").textContent=article.summary||"";
+  $("kbArticleSummary").hidden=!article.summary;
+  $("kbArticleMeta").textContent="Updated "+(article.updatedAt?new Date(article.updatedAt).toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}):"recently");
+  $("kbArticleBody").innerHTML=renderMarkdown(article.bodyMarkdown);
+  document.title=(article.metaTitle||article.title)+" · HelpCenter";
+  const description=article.metaDescription||article.summary||"HelpCenter support article.";
+  let meta=document.querySelector('meta[name="description"]');if(meta)meta.content=description;
+  const relatedCategory=cats[0];
+  if(relatedCategory){
+   const related=await loadArticles({category:relatedCategory.slug});
+   const items=related.filter(item=>item.articleId!==article.articleId).slice(0,3);
+   $("kbRelated").hidden=!items.length;$("kbRelatedList").innerHTML=items.map(articleCard).join("");
+  }else $("kbRelated").hidden=true;
+ }
+ function showEmpty(message){
+  $("kbHome").hidden=true;$("kbListing").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=false;
+  $("kbEmpty").querySelector("p").textContent=message||"Try another search or browse the available categories.";
+ }
+ $("kbSearchForm").addEventListener("submit",event=>{
+  event.preventDefault();const query=$("kbSearch").value.trim();
+  if(!query){location.href="/knowledge.html";return;}
+  location.href="/knowledge.html?q="+encodeURIComponent(query);
+ });
+ $("kbShare").addEventListener("click",async()=>{
+  const url=location.href;
+  try{if(navigator.share)await navigator.share({title:state.currentArticle?.title||"HelpCenter article",url});else{await navigator.clipboard.writeText(url);$("kbFeedbackStatus").textContent="Article link copied.";}}
+  catch(error){if(error.name!=="AbortError")$("kbFeedbackStatus").textContent="Could not share this link on this device.";}
+ });
+ $("kbPrint").addEventListener("click",()=>window.print());
+ document.querySelectorAll("[data-feedback]").forEach(button=>button.addEventListener("click",()=>{
+  document.querySelectorAll("[data-feedback]").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));
+  $("kbFeedbackStatus").textContent="Thank you. Your feedback has been noted for this visit.";
+ }));
+ async function init(){
+  const params=new URLSearchParams(location.search);
+  const article=params.get("article"),category=params.get("category"),query=(params.get("q")||"").slice(0,300);
+  if(query)$("kbSearch").value=query;
+  try{
+   setStatus("Loading help articles…");
+   await loadCategories();
+   setStatus("");
+   if(article)await showArticle(article);
+   else if(category||query)await showListing(category,query);
+   else{
+    showHome();
+    const articles=await loadArticles({});
+    $("kbArticleList").innerHTML=articles.length?articles.slice(0,6).map(articleCard).join(""):'<p class="kb-status">New help articles will appear here.</p>';
+   }
+  }catch(error){setStatus("");showEmpty(error.message||"Help articles are temporarily unavailable.");}
+ }
+ init();
+})();
