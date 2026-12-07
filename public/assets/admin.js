@@ -574,6 +574,30 @@ $("knowledgeFaqRows").addEventListener("click",async event=>{
  }
 });
 
+async function refreshKnowledgeAnalytics(){
+ const topRows=$("knowledgeAnalyticsTopRows"),dailyRows=$("knowledgeAnalyticsDailyRows");
+ const days=Number($("knowledgeAnalyticsDays").value||30);
+ try{
+  const result=await api("/v1/admin/knowledge/analytics?days="+days);
+  const summary=result.summary||{};
+  $("knowledgeAnalyticsViews").textContent=String(summary.articleViews||0);
+  $("knowledgeAnalyticsSearches").textContent=String(summary.searchSessions||0);
+  $("knowledgeAnalyticsZero").textContent=String(summary.zeroResultSearches||0);
+  $("knowledgeAnalyticsZeroRate").textContent=Number(summary.zeroResultRate||0)+"%";
+  $("knowledgeAnalyticsPeriod").textContent="Last "+days+" days";
+  const top=Array.isArray(result.topArticles)?result.topArticles:[];
+  topRows.innerHTML=top.length?top.map(item=>'<tr><td><a href="/knowledge.html?article='+encodeURIComponent(item.slug)+'" target="_blank" rel="noopener">'+esc(item.title)+'</a></td><td>'+Number(item.views||0)+'</td></tr>').join(""):'<tr><td colspan="2" class="empty">No article views recorded for this period.</td></tr>';
+  const daily=Array.isArray(result.daily)?result.daily:[];
+  dailyRows.innerHTML=daily.length?daily.slice().reverse().map(item=>'<tr><td>'+esc(date(item.date))+'</td><td>'+Number(item.searchSessions||0)+'</td><td>'+Number(item.zeroResultSearches||0)+'</td><td>'+Number(item.articleViews||0)+'</td></tr>').join(""):'<tr><td colspan="4" class="empty">No activity recorded for this period.</td></tr>';
+ }catch(error){
+  $("knowledgeAnalyticsPeriod").textContent="Unavailable";
+  topRows.innerHTML='<tr><td colspan="2" class="empty">'+esc(error.message)+'</td></tr>';
+  dailyRows.innerHTML='<tr><td colspan="4" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+$("knowledgeAnalyticsRefresh").addEventListener("click",refreshKnowledgeAnalytics);
+$("knowledgeAnalyticsDays").addEventListener("change",refreshKnowledgeAnalytics);
+
 async function refreshKnowledgeFeedback(){
  const rows=$("knowledgeFeedbackRows");
  try{
@@ -667,7 +691,7 @@ if(signOutButton){
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
-refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();await refreshKnowledgeFeedback();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();refreshKnowledgeFeedback();});
+refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();await refreshKnowledgeFeedback();await refreshKnowledgeAnalytics();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();refreshKnowledgeFeedback();refreshKnowledgeAnalytics();});
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
 window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer);},{once:true});

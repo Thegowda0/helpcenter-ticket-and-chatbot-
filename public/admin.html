@@ -116,6 +116,25 @@
     <div class="knowledge-actions"><button id="knowledgeFeedbackRefresh" type="button" class="replay">Refresh feedback</button></div>
     <div class="table-wrap"><table><thead><tr><th>Article</th><th>Vote</th><th>Comment</th><th>Last updated</th></tr></thead><tbody id="knowledgeFeedbackRows"><tr><td colspan="4" class="empty">Loading customer feedback…</td></tr></tbody></table></div>
   </section>
+  <section class="knowledge-taxonomy" id="knowledgeAnalyticsPanel">
+    <div class="panel-head"><div><h3>Knowledge Base usage analytics</h3><p>Unique article views and deduplicated search activity for published content.</p></div><span id="knowledgeAnalyticsPeriod">Last 30 days</span></div>
+    <div class="knowledge-actions analytics-controls">
+      <label for="knowledgeAnalyticsDays">Reporting period</label>
+      <select id="knowledgeAnalyticsDays"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
+      <button id="knowledgeAnalyticsRefresh" type="button" class="replay">Refresh analytics</button>
+    </div>
+    <div class="ledger">
+      <div><span>Unique article views</span><strong id="knowledgeAnalyticsViews">—</strong></div>
+      <div><span>Search sessions</span><strong id="knowledgeAnalyticsSearches">—</strong></div>
+      <div><span>Zero-result searches</span><strong id="knowledgeAnalyticsZero">—</strong></div>
+      <div><span>Zero-result rate</span><strong id="knowledgeAnalyticsZeroRate">—</strong></div>
+    </div>
+    <div class="panel-head analytics-table-head"><div><h3>Most viewed articles</h3><p>Ranked by unique browser-day views.</p></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Article</th><th>Unique views</th></tr></thead><tbody id="knowledgeAnalyticsTopRows"><tr><td colspan="2" class="empty">Loading analytics…</td></tr></tbody></table></div>
+    <div class="panel-head analytics-table-head"><div><h3>Daily search activity</h3><p>Search sessions are deduplicated per browser in 15-minute windows.</p></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Date</th><th>Search sessions</th><th>Zero results</th><th>Article views</th></tr></thead><tbody id="knowledgeAnalyticsDailyRows"><tr><td colspan="4" class="empty">Loading analytics…</td></tr></tbody></table></div>
+    <p class="scan-footnote">Analytics use a rotating daily anonymous browser key. Search text, IP addresses and customer identities are not stored. Article views count once per browser, per article, per UTC day.</p>
+  </section>
 </section>
 <div class="metrics">
 <article><span>Pending events</span><strong id="pending">—</strong><small>Waiting to publish</small></article>
