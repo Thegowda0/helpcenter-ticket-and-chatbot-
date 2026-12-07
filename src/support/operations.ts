@@ -1,5 +1,6 @@
 import { HttpError } from "../http/errors";
 import { assertAgentTicketCapacity, readAgentTicketCapacity } from "./ticket-capacity";
+import { readAgentPresence } from "./agent-presence";
 
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
@@ -9,6 +10,7 @@ export interface TicketAssignmentInput {
   agentPrincipalId: string;
   actorPrincipalId: string | null;
   onlyIfUnassigned?: boolean;
+  requireEffectiveAvailability?: boolean;
   assignmentType: "manual" | "automatic" | "claim" | "transfer" | "restore";
   assignedAt?: string;
 }
@@ -65,6 +67,13 @@ export async function assignSupportTicket(
   ).bind(input.agentPrincipalId).first<{ principal_id: string }>();
   if (!agent) throw new HttpError(400, "assignment_target_not_agent", "The selected account is not an active support agent.");
 
+  const availability = input.requireEffectiveAvailability
+    ? await readAgentPresence(database, input.agentPrincipalId, new Date(assignedAt))
+    : null;
+  if (input.requireEffectiveAvailability && !availability?.effectiveAvailable) {
+    throw new HttpError(409, "agent_not_available", "The selected agent is not currently available for automatic assignment.");
+  }
+
   // Preflight returns a clear capacity error; the UPDATE below repeats the
   // check inside the atomic D1 batch to prevent concurrent over-allocation.
   const capacity = await readAgentTicketCapacity(database, input.agentPrincipalId);
@@ -107,10 +116,26 @@ export async function assignSupportTicket(
             AND (SELECT COUNT(*) FROM support_tickets workload
               WHERE workload.assigned_agent_principal_id = ?
                 AND workload.status NOT IN ('closed','archived','converted'))
-              < COALESCE((SELECT max_active_tickets FROM support_agent_ticket_settings WHERE principal_id = ?), 1)`,
+              < COALESCE((SELECT max_active_tickets FROM support_agent_ticket_settings WHERE principal_id = ?), 1)
+            AND (? = 0 OR EXISTS (
+              SELECT 1 FROM support_agent_presence presence
+               WHERE presence.principal_id = ? AND presence.is_available = 1
+                 AND presence.force_logged_out = 0
+                 AND (presence.cooldown_until IS NULL OR julianday(presence.cooldown_until) <= julianday(?))
+                 AND julianday(presence.last_seen_at) BETWEEN julianday(?) - (120.0 / 86400.0)
+                                                          AND julianday(?) + (30.0 / 86400.0)
+                 AND presence.daily_available_from IS ?
+                 AND presence.daily_available_until IS ?
+                 AND presence.timezone = ?
+            ))`,
       ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId,
         ticket.assignedAgentPrincipalId, input.onlyIfUnassigned ? 1 : 0,
-        input.agentPrincipalId, input.agentPrincipalId, input.agentPrincipalId),
+        input.agentPrincipalId, input.agentPrincipalId, input.agentPrincipalId,
+        input.requireEffectiveAvailability ? 1 : 0, input.agentPrincipalId,
+        assignedAt, assignedAt, assignedAt,
+        availability?.dailyAvailableFrom ?? null,
+        availability?.dailyAvailableUntil ?? null,
+        availability?.timezone ?? "UTC"),
       database.prepare(
         `UPDATE support_ticket_assignments
             SET ended_at = ?
