@@ -112,6 +112,7 @@ export async function assignSupportTicket(
                 assigned_agent_name_snapshot = (
                   SELECT display_name FROM support_principals WHERE principal_id = ?
                 ),
+                status = CASE WHEN status = 'queued' THEN 'active' ELSE status END,
                 updated_at = ?
           WHERE ticket_id = ?
             AND status NOT IN ('closed', 'archived', 'converted')
