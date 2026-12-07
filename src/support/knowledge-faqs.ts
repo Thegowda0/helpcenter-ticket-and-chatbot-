@@ -253,7 +253,7 @@ export async function archiveKnowledgeFaq(
     database.prepare(`UPDATE support_knowledge_faqs SET status='archived',version=version+1,
       updated_by_principal_id=?,updated_at=? WHERE faq_id=? AND version=? AND status<>'archived'`)
       .bind(actorPrincipalId,now,faqId,current.version),
-    revisionInsert(database, faqId, actorPrincipalId, now),
+    revisionInsert(database, faqId, actorPrincipalId, now, current.version + 1),
   ]);
   if (results.some(result => !result.success) || results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
     throw new HttpError(409, "knowledge_faq_archive_conflict", "The FAQ changed while it was being archived. Reload and retry.");
