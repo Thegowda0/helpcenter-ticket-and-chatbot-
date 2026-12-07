@@ -5,7 +5,7 @@ const hasSession=Boolean(boot.principalId);
 const recentRealtimeEvents=new Set();
 let sessionExpired=false;
 window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const workspace=$("workspace"),auth=$("auth"),availability=$("availability");if(workspace)workspace.hidden=true;if(availability)availability.hidden=true;if(auth){auth.hidden=false;auth.querySelector("strong").textContent="Your support session has expired";auth.querySelector("p").textContent="Please sign in again to continue. No further ticket or live-chat updates will be loaded.";} });
-const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0,messageRequestId:0};
+const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],ticketTransferTargets:[],listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0,messageRequestId:0};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -91,7 +91,7 @@ async function loadChats(){
 }
 async function openChat(id){
   const requestId=++state.chatDetailRequestId;
-  $("assignTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
+  $("assignTicket").hidden=true;$("transferTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}
@@ -122,6 +122,68 @@ async function openChat(id){
   }
   $("composer").hidden=c.status!=="accepted";
   $("internal").checked=false;$("mode").textContent="Public reply";
+}
+async function openTicketTransferDialog(){
+  if(!state.selected||!state.ticket)return;
+  const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
+  const dialog=$("ticketTransferDialog"),select=$("ticketTransferAgent"),confirm=$("confirmTicketTransfer");
+  dialog.hidden=false;select.disabled=true;confirm.disabled=true;
+  select.innerHTML='<option value="">Loading available agents…</option>';
+  $("ticketTransferWorkload").textContent="Only currently available support agents can receive a transferred ticket.";
+  try{
+    const page=await api("/v1/agent/ticket-transfer-targets");
+    state.ticketTransferTargets=page.items||[];
+    const options=state.ticketTransferTargets.map(agent=>'<option value="'+esc(agent.principalId)+'">'+esc(agent.displayName)+' · '+esc(agent.openTickets)+' open tickets + '+esc(agent.activeLiveChats)+' live chats</option>').join("");
+    select.innerHTML=(elevated?'<option value="">Select an action…</option><option value="__unassign__">Return to unassigned queue</option>':'<option value="">Select an available agent…</option>')+options;
+    select.disabled=false;
+    updateTicketTransferWorkload();
+  }catch(error){
+    select.innerHTML='<option value="">Could not load agents</option>';
+    $("ticketTransferWorkload").textContent=error.message;
+  }
+}
+function updateTicketTransferWorkload(){
+  const value=$("ticketTransferAgent").value;
+  const agent=state.ticketTransferTargets.find(item=>item.principalId===value);
+  const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
+  $("ticketTransferWorkload").textContent=value==="__unassign__"&&elevated
+    ?"The ticket will return to the unassigned queue for another available agent."
+    :agent?agent.displayName+" · Available now · "+agent.openTickets+" open tickets · "+agent.activeLiveChats+" live chats · workload "+agent.workload
+    :"Select an available agent to receive this ticket.";
+  $("confirmTicketTransfer").disabled=!(agent||(value==="__unassign__"&&elevated));
+}
+function closeTicketTransferDialog(){
+  $("ticketTransferDialog").hidden=true;
+  $("ticketTransferAgent").value="";
+  $("confirmTicketTransfer").disabled=true;
+}
+async function confirmTicketTransfer(){
+  if(!state.selected||!state.ticket)return;
+  const selectedTicket=state.selected;
+  const value=$("ticketTransferAgent").value;
+  const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
+  if(!value||(!state.ticketTransferTargets.some(item=>item.principalId===value)&&!(value==="__unassign__"&&elevated)))return;
+  const target=value==="__unassign__"?null:value;
+  const button=$("confirmTicketTransfer");button.disabled=true;button.textContent="Transferring…";
+  try{
+    await api("/v1/tickets/"+encodeURIComponent(selectedTicket)+"/transfer",{method:"POST",body:JSON.stringify({agentPrincipalId:target})});
+    closeTicketTransferDialog();
+    toast(target?"Ticket transferred successfully":"Ticket returned to the unassigned queue");
+    await load(false);
+    if(elevated){await open(selectedTicket);}
+    else{
+      state.selected=null;state.ticket=null;state.conversationId=null;state.messageRequestId++;
+      $("detail").hidden=true;$("empty").hidden=false;
+      $("empty").querySelector("h2").textContent="Ticket transferred";
+      $("empty").querySelector("p").textContent="The ticket has been handed over. It is no longer assigned to your queue.";
+    }
+  }catch(error){
+    toast(error.message);
+    await openTicketTransferDialog();
+  }finally{
+    button.textContent="Confirm transfer";
+    updateTicketTransferWorkload();
+  }
 }
 async function openTransferDialog(){
   if(!state.selectedChat)return;
@@ -173,6 +235,12 @@ async function confirmChatTransfer(){
   }
 }
 $("assignTicket").addEventListener("click",openAssignmentDialog);
+$("transferTicket").addEventListener("click",openTicketTransferDialog);
+$("closeTicketTransfer").addEventListener("click",closeTicketTransferDialog);
+$("cancelTicketTransfer").addEventListener("click",closeTicketTransferDialog);
+$("ticketTransferDialog").addEventListener("click",event=>{if(event.target===$("ticketTransferDialog"))closeTicketTransferDialog();});
+$("ticketTransferAgent").addEventListener("change",updateTicketTransferWorkload);
+$("confirmTicketTransfer").addEventListener("click",confirmTicketTransfer);
 $("closeAssignment").addEventListener("click",closeAssignmentDialog);
 $("cancelAssignment").addEventListener("click",closeAssignmentDialog);
 $("assignmentDialog").addEventListener("click",e=>{if(e.target===$("assignmentDialog"))closeAssignmentDialog();});
@@ -313,6 +381,7 @@ $("confirmRetention").addEventListener("click",confirmRetentionHold);
 async function open(id){
   const requestId=++state.detailRequestId;
   $("waitCustomer").hidden=true;
+  $("transferTicket").hidden=true;
   $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
   $("archiveTicket").hidden=true;
   $("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];
@@ -325,7 +394,8 @@ async function open(id){
     $("closeTicket").hidden=["closed","archived","converted"].includes(t.status);
     $("archiveTicket").hidden=t.status!=="closed"||!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
     const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");$("retentionHold").hidden=!elevated;$("retentionHold").textContent=t.retentionHoldAt?"Release retention hold":"Place retention hold";$("retentionHold").title=t.retentionHoldAt?"Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded"):"Preserve this ticket from future purge workflows";
-    $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
+    $("assignTicket").hidden=!elevated;
+    $("transferTicket").hidden=(["closed","archived","converted"].includes(t.status))||!(elevated||t.assignedAgentPrincipalId===boot.principalId);
     $("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;
     $("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);
     $("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("assignee").textContent=t.assignedAgentName||"Unassigned";

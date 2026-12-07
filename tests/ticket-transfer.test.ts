@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import { transferSupportTicket } from "../src/support/ticket-transfer";
+import { SQLiteD1 } from "./sqlite-d1";
+
+describe("support ticket transfer", () => {
+  let database: SQLiteD1 | undefined;
+  afterEach(() => database?.close());
+
+  async function seed(targetAvailable = true) {
+    database = new SQLiteD1();
+    const d1 = database as unknown as D1Database;
+    await applyMigrations(d1, migrations);
+    const at = "2026-12-07T12:00:00.000Z";
+    await database.prepare(
+      "INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?),('agent-1','agent','active','Agent One',?,?),('agent-2','agent','active','Agent Two',?,?),('supervisor-1','admin','active','Supervisor',?,?)",
+    ).bind(at,at,at,at,at,at,at,at).run();
+    await database.prepare(
+      "INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES ('role-agent-1','agent-1','agent',?),('role-agent-2','agent-2','agent',?),('role-supervisor','supervisor-1','supervisor',?)",
+    ).bind(at,at,at).run();
+    await database.prepare(
+      "INSERT INTO support_agent_presence (principal_id,is_available,last_seen_at,cooldown_until,force_logged_out,daily_available_from,daily_available_until,updated_at,timezone) VALUES ('agent-2',?,?,NULL,0,NULL,NULL,?,'UTC')",
+    ).bind(targetAvailable ? 1 : 0, at, at).run();
+    await database.prepare(
+      "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv-1','customer-1','human','active','Ticket conversation',?,?)",
+    ).bind(at,at).run();
+    await database.prepare(
+      "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conv-1','customer-1','customer',?),('conv-1','agent-1','agent',?)",
+    ).bind(at,at).run();
+    await database.prepare(
+      "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,human_conversation_id,subject,status,assigned_agent_principal_id,assigned_agent_name_snapshot,last_activity_at,created_at,updated_at) VALUES ('ticket-1','HC-2026-000001','customer-1','conv-1','Order issue','active','agent-1','Agent One',?,?,?)",
+    ).bind(at,at,at).run();
+    await database.prepare(
+      "INSERT INTO support_ticket_assignments (assignment_id,ticket_id,agent_principal_id,assigned_by_principal_id,assignment_type,assigned_at) VALUES ('assignment-1','ticket-1','agent-1','supervisor-1','manual',?)",
+    ).bind(at).run();
+    return { d1, at };
+  }
+
+  it("transfers ownership and updates membership, history, audit and outbox atomically", async () => {
+    const { d1, at } = await seed();
+    const result = await transferSupportTicket(d1, {
+      ticketId: "ticket-1", targetAgentPrincipalId: "agent-2",
+      actorPrincipalId: "agent-1", canTransferAny: false,
+    }, new Date(at));
+    expect(result).toMatchObject({
+      ticketId: "ticket-1", previousAgentPrincipalId: "agent-1",
+      assignedAgentPrincipalId: "agent-2", assignedAt: at,
+    });
+    expect(await database!.prepare("SELECT assigned_agent_principal_id,status,assigned_agent_name_snapshot FROM support_tickets WHERE ticket_id='ticket-1'").first())
+      .toMatchObject({assigned_agent_principal_id:"agent-2",status:"active",assigned_agent_name_snapshot:"Agent Two"});
+    expect(await database!.prepare("SELECT ended_at FROM support_ticket_assignments WHERE assignment_id='assignment-1'").first())
+      .toMatchObject({ended_at:at});
+    expect(await database!.prepare("SELECT agent_principal_id,ended_at FROM support_ticket_assignments WHERE ticket_id='ticket-1' AND ended_at IS NULL").first())
+      .toMatchObject({agent_principal_id:"agent-2",ended_at:null});
+    expect(await database!.prepare("SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-1'").first())
+      .toMatchObject({left_at:at});
+    expect(await database!.prepare("SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-2'").first())
+      .toMatchObject({left_at:null});
+    expect(Number((await database!.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_id='ticket-1' AND action='ticket.transferred'").first<{total:number}>())?.total)).toBe(1);
+    expect(await database!.prepare("SELECT event_type,payload_json FROM support_outbox WHERE aggregate_id='ticket-1'").first())
+      .toMatchObject({event_type:"ticket.transferred"});
+  });
+
+  it("rejects a transfer initiated by an agent who does not own the ticket", async () => {
+    const { d1 } = await seed();
+    await expect(transferSupportTicket(d1, {
+      ticketId:"ticket-1", targetAgentPrincipalId:"agent-2",
+      actorPrincipalId:"agent-2", canTransferAny:false,
+    })).rejects.toMatchObject({status:403,code:"ticket_transfer_forbidden"});
+    expect((await database!.prepare("SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-1'").first<{assigned_agent_principal_id:string}>())?.assigned_agent_principal_id).toBe("agent-1");
+  });
+
+  it("rejects transfers to an unavailable agent", async () => {
+    const { d1 } = await seed(false);
+    await expect(transferSupportTicket(d1, {
+      ticketId:"ticket-1", targetAgentPrincipalId:"agent-2",
+      actorPrincipalId:"agent-1", canTransferAny:false,
+    })).rejects.toMatchObject({status:409,code:"transfer_target_unavailable"});
+  });
+
+  it("allows an elevated actor to return a ticket to the unassigned queue", async () => {
+    const { d1, at } = await seed();
+    const result = await transferSupportTicket(d1, {
+      ticketId:"ticket-1", targetAgentPrincipalId:null,
+      actorPrincipalId:"supervisor-1", canTransferAny:true,
+    }, new Date(at));
+    expect(result.assignedAgentPrincipalId).toBeNull();
+    expect(await database!.prepare("SELECT assigned_agent_principal_id,status FROM support_tickets WHERE ticket_id='ticket-1'").first())
+      .toMatchObject({assigned_agent_principal_id:null,status:"queued"});
+    expect(await database!.prepare("SELECT ended_at FROM support_ticket_assignments WHERE assignment_id='assignment-1'").first())
+      .toMatchObject({ended_at:at});
+  });
+});
