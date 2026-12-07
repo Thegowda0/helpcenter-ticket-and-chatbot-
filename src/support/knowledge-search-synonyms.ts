@@ -62,7 +62,7 @@ function validateInput(input: { canonicalTerm?: unknown; synonyms?: unknown; sta
   if (status !== "active" && status !== "inactive") {
     throw new HttpError(400, "knowledge_synonym_status_invalid", "Choose whether this synonym rule is active or inactive.");
   }
-  return { canonicalTerm: canonical.display, normalizedTerm: canonical.normalized, synonyms, status };
+  return { canonicalTerm: canonical.display, normalizedTerm: canonical.normalized, synonyms, status: status as "active" | "inactive" };
 }
 
 export async function listKnowledgeSearchSynonyms(database: D1Database): Promise<KnowledgeSearchSynonym[]> {
