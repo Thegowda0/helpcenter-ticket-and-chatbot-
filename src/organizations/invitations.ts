@@ -51,10 +51,8 @@ export async function createOrganizationInvitation(
     database.prepare(`UPDATE support_organization_invitations SET revoked_at=?
       WHERE organization_id=? AND email_normalized=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at<=?`)
       .bind(nowSeconds,input.organizationId,email,nowSeconds),
-    database.prepare(`INSERT INTO support_organization_invitations
-      (invitation_id,organization_id,email_normalized,role,token_hash,invited_by_principal_id,expires_at,created_at)
-      VALUES (?,?,?,?,?,?,?,?)`)
-      .bind(invitationId,input.organizationId,email,role,tokenHash,input.actorPrincipalId,expiresAt,createdAt),
+    database.prepare(`undefined`)
+       .bind(invitationId,input.organizationId,email,role,tokenHash,input.actorPrincipalId,expiresAt,createdAt,input.organizationId,input.actorPrincipalId),
     database.prepare(`INSERT INTO support_organization_audit_events
       (event_id,organization_id,actor_principal_id,event_type,target_principal_id,metadata_json,created_at)
       VALUES (?,?,?,'organization.invitation_created',NULL,?,?)`)
@@ -77,8 +75,8 @@ export async function listOrganizationInvitations(database:D1Database,organizati
 export async function revokeOrganizationInvitation(database:D1Database,input:{organizationId:string;invitationId:string;actorPrincipalId:string},nowSeconds=Math.floor(Date.now()/1000)){
   await requireOrganizationManager(database,input.organizationId,input.actorPrincipalId);
   const result=await database.prepare(`UPDATE support_organization_invitations SET revoked_at=?
-    WHERE invitation_id=? AND organization_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?`)
-    .bind(nowSeconds,input.invitationId,input.organizationId,nowSeconds).run();
+    undefined`)
+    .bind(nowSeconds,input.invitationId,input.organizationId,nowSeconds,input.actorPrincipalId).run();
   if(!result.success) throw new HttpError(503,"organization_invitation_revoke_failed","The invitation could not be revoked.");
   if(result.meta.changes!==1) throw new HttpError(409,"organization_invitation_not_revocable","The invitation is already accepted, expired, revoked or unavailable.");
   await database.prepare(`INSERT INTO support_organization_audit_events
@@ -107,7 +105,8 @@ export async function acceptOrganizationInvitation(
  }
  const results=await database.batch([
   database.prepare(`UPDATE support_organization_invitations SET accepted_at=?,accepted_by_principal_id=?,claim_id=?
-    WHERE invitation_id=? AND token_hash=? AND email_normalized=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?`)
+    WHERE invitation_id=? AND token_hash=? AND email_normalized=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?
+      AND EXISTS (SELECT 1 FROM support_organizations o WHERE o.organization_id=support_organization_invitations.organization_id AND o.status='active')`)
     .bind(nowSeconds,input.principalId,claimId,invite.invitation_id,tokenHash,identity.email,nowSeconds),
   database.prepare(`INSERT INTO support_organization_memberships
     (organization_id,principal_id,role,status,invited_by_principal_id,joined_at,created_at,updated_at)
