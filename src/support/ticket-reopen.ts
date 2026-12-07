@@ -28,11 +28,33 @@ export async function reopenSupportTicket(
           WHERE ticket_id=? AND status='active' AND updated_at=?)
           AND status='closed'`,
     ).bind(reopenedAt, input.ticketId, reopenedAt),
+    // Reopen access only for the ticket customer and its current assignee.
+    // Historical agents/supervisors detached at closure must not regain access.
     database.prepare(
-      `UPDATE support_conversation_participants SET left_at=NULL
-        WHERE conversation_id=(SELECT human_conversation_id FROM support_tickets
-          WHERE ticket_id=? AND status='active' AND updated_at=?)`,
-    ).bind(input.ticketId, reopenedAt),
+      `INSERT INTO support_conversation_participants
+        (conversation_id,principal_id,participant_role,joined_at,left_at)
+       SELECT human_conversation_id,customer_principal_id,'customer',?,NULL
+         FROM support_tickets
+        WHERE ticket_id=? AND status='active' AND updated_at=?
+          AND human_conversation_id IS NOT NULL AND customer_principal_id IS NOT NULL
+       ON CONFLICT(conversation_id,principal_id) DO UPDATE SET
+         participant_role='customer',joined_at=excluded.joined_at,left_at=NULL`,
+    ).bind(reopenedAt, input.ticketId, reopenedAt),
+    database.prepare(
+      `INSERT INTO support_conversation_participants
+        (conversation_id,principal_id,participant_role,joined_at,left_at)
+       SELECT t.human_conversation_id,t.assigned_agent_principal_id,
+              CASE WHEN EXISTS (
+                SELECT 1 FROM principal_roles r
+                 WHERE r.principal_id=t.assigned_agent_principal_id
+                   AND r.revoked_at IS NULL AND r.role IN ('supervisor','admin')
+              ) THEN 'supervisor' ELSE 'agent' END,?,NULL
+         FROM support_tickets t
+        WHERE t.ticket_id=? AND t.status='active' AND t.updated_at=?
+          AND t.human_conversation_id IS NOT NULL AND t.assigned_agent_principal_id IS NOT NULL
+       ON CONFLICT(conversation_id,principal_id) DO UPDATE SET
+         participant_role=excluded.participant_role,joined_at=excluded.joined_at,left_at=NULL`,
+    ).bind(reopenedAt, input.ticketId, reopenedAt),
     database.prepare(
       `INSERT INTO support_audit_events
         (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
