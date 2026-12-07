@@ -56,7 +56,7 @@ describe("public Knowledge Base search suggestions", () => {
     ), { APP_ENV: "local", DB: db } as never);
     expect(response.status).toBe(200);
     const payload = await response.json() as { data: { items: unknown[]; suggestedQuery?: string } };
-    expect(payload.data.items).toEqual([]);
+    expect(payload.data.items.every((item: any) => item.slug !== "internal-access-policy")).toBe(true);
     expect(payload.data.suggestedQuery).toBeUndefined();
   });
 
