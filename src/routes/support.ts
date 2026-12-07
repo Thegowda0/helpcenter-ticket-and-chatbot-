@@ -318,6 +318,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicKnowledgeArticles = url.pathname === "/v1/public/knowledge/articles";
   const publicKnowledgeArticleMatch = /^\/v1\/public\/knowledge\/articles\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
   const publicKnowledgeArticleFeedbackMatch = /^\/v1\/public\/knowledge\/articles\/([a-z0-9]+(?:-[a-z0-9]+)*)\/feedback$/.exec(url.pathname);
+  const publicKnowledgeArticleViewMatch = /^\/v1\/public\/knowledge\/articles\/([a-z0-9]+(?:-[a-z0-9]+)*)\/view$/.exec(url.pathname);
+  const publicKnowledgeSearchActivity = url.pathname === "/v1/public/knowledge/search-activity";
+  const adminKnowledgeAnalytics = url.pathname === "/v1/admin/knowledge/analytics";
   const adminKnowledgeFeedback = url.pathname === "/v1/admin/knowledge/feedback";
   const knowledgeSearch = url.pathname === "/v1/knowledge/search";
   const knowledgeCategories = url.pathname === "/v1/knowledge/categories";
