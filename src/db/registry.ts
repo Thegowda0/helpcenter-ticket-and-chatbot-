@@ -808,5 +808,25 @@ export const migrations: readonly Migration[] = [
         FROM support_knowledge_articles a
         JOIN support_knowledge_categories c ON lower(trim(c.name))=lower(trim(a.category))`
     ]
+  },
+  {
+    id: "0034_knowledge_article_tags",
+    statements: [
+      `CREATE TABLE support_knowledge_tags (
+        tag_id TEXT PRIMARY KEY NOT NULL,
+        slug TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 1 AND 80),
+        name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE support_knowledge_article_tags (
+        article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        tag_id TEXT NOT NULL REFERENCES support_knowledge_tags(tag_id) ON DELETE RESTRICT,
+        assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (article_id, tag_id)
+      )`,
+      "CREATE INDEX idx_support_knowledge_article_tags_tag_article ON support_knowledge_article_tags (tag_id, article_id)"
+    ]
   }
+
 ];
