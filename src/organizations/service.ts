@@ -13,7 +13,7 @@ export interface OrganizationSummary {
 export function normalizeOrganizationSlug(value: unknown): string {
   if (typeof value !== "string") throw new HttpError(400, "organization_slug_invalid", "Use a valid organization URL slug.");
   const slug = value.trim().toLowerCase();
-  if (!/^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/.test(slug)) {
+  if (!/^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){1,61}[a-z0-9]$/.test(slug)) {
     throw new HttpError(400, "organization_slug_invalid", "The organization slug must be 3–63 characters and use lowercase letters, numbers and single hyphens.");
   }
   return slug;
