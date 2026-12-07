@@ -260,7 +260,7 @@ describe("live-chat decline and rerouting against SQLite", () => {
     expect(endedCustomerRequest?.status).toBe("expired");
 
     const customerEndOutbox = await database.prepare(
-      "SELECT COUNT(*) AS total FROM support_outbox WHERE event_key='live_chat.customer_ended:chat-capacity-wait'",
+      "SELECT COUNT(*) AS total FROM support_outbox WHERE event_key='live_chat.ended:chat-capacity-wait'",
     ).first<{ total: number }>();
     expect(Number(customerEndOutbox?.total)).toBe(1);
 
