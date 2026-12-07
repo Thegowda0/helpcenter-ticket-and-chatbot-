@@ -1,4 +1,5 @@
 import { HttpError } from "../http/errors";
+import { assertAgentTicketCapacity, readAgentTicketCapacity } from "./ticket-capacity";
 
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
@@ -61,6 +62,11 @@ export async function assignSupportTicket(
   ).bind(input.agentPrincipalId).first<{ principal_id: string }>();
   if (!agent) throw new HttpError(400, "assignment_target_not_agent", "The selected account is not an active support agent.");
 
+  // Preflight returns a clear capacity error; the UPDATE below repeats the
+  // check inside the atomic D1 batch to prevent concurrent over-allocation.
+  const capacity = await readAgentTicketCapacity(database, input.agentPrincipalId);
+  assertAgentTicketCapacity(capacity);
+
   const assignmentId = crypto.randomUUID();
   const eventId = crypto.randomUUID();
   const auditId = crypto.randomUUID();
@@ -113,8 +119,13 @@ export async function assignSupportTicket(
               WHERE p.principal_id = ? AND p.status = 'active'
                 AND p.principal_type IN ('agent', 'admin')
                 AND r.role IN ('agent', 'supervisor', 'admin') AND r.revoked_at IS NULL
-            )`,
-      ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId, input.onlyIfUnassigned ? 1 : 0, input.agentPrincipalId),
+            )
+            AND (SELECT COUNT(*) FROM support_tickets workload
+              WHERE workload.assigned_agent_principal_id = ?
+                AND workload.status NOT IN ('closed','archived','converted'))
+              < COALESCE((SELECT max_active_tickets FROM support_agent_ticket_settings WHERE principal_id = ?), 1)`,
+      ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId,
+        input.onlyIfUnassigned ? 1 : 0, input.agentPrincipalId, input.agentPrincipalId, input.agentPrincipalId),
       database.prepare(
         `UPDATE support_ticket_assignments
             SET ended_at = ?
@@ -183,7 +194,11 @@ export async function assignSupportTicket(
        FROM support_ticket_assignments
       WHERE assignment_id = ? AND ended_at IS NULL LIMIT 1`,
   ).bind(assignmentId).first<TicketAssignment>();
-  if (!saved) throw new HttpError(409, "ticket_not_assignable", "The ticket is closed, unavailable, or changed during assignment.");
+  if (!saved) {
+    const latestCapacity = await readAgentTicketCapacity(database, input.agentPrincipalId);
+    assertAgentTicketCapacity(latestCapacity);
+    throw new HttpError(409, "ticket_not_assignable", "The ticket is closed, unavailable, or changed during assignment.");
+  }
   return saved;
 }
 
