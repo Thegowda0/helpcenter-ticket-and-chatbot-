@@ -598,6 +598,69 @@ async function refreshKnowledgeAnalytics(){
 $("knowledgeAnalyticsRefresh").addEventListener("click",refreshKnowledgeAnalytics);
 $("knowledgeAnalyticsDays").addEventListener("change",refreshKnowledgeAnalytics);
 
+let editingKnowledgeSynonymId="";
+function resetKnowledgeSynonymForm(){
+ editingKnowledgeSynonymId="";
+ $("knowledgeSynonymCanonical").value="";
+ $("knowledgeSynonymAliases").value="";
+ $("knowledgeSynonymStatus").value="active";
+ $("knowledgeSynonymSave").textContent="Add synonym rule";
+}
+async function refreshKnowledgeSynonyms(){
+ const rows=$("knowledgeSynonymRows");
+ try{
+  const result=await api("/v1/admin/knowledge/search-synonyms");
+  const items=Array.isArray(result.items)?result.items:[];
+  $("knowledgeSynonymsCount").textContent=items.length+" rules";
+  rows.innerHTML=items.length?items.map(item=>'<tr><td><strong>'+esc(item.canonicalTerm)+'</strong></td><td>'+esc((item.synonyms||[]).join(", ")||"—")+'</td><td><span class="presence-pill '+(item.status==="active"?"effective-on":"effective-off")+'">'+esc(item.status)+'</span></td><td>'+esc(date(item.updatedAt))+'</td><td><button type="button" class="replay" data-knowledge-synonym-edit="'+esc(item.synonymId)+'">Edit</button> <button type="button" class="replay" data-knowledge-synonym-delete="'+esc(item.synonymId)+'">Delete</button></td></tr>').join(""):'<tr><td colspan="5" class="empty">No synonym rules configured. Add a canonical term and its alternatives above.</td></tr>';
+  window.__HC_KNOWLEDGE_SYNONYMS__=items;
+ }catch(error){
+  $("knowledgeSynonymsCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+$("knowledgeSynonymForm").addEventListener("submit",async event=>{
+ event.preventDefault();
+ const button=$("knowledgeSynonymSave");button.disabled=true;
+ const payload={
+  canonicalTerm:$("knowledgeSynonymCanonical").value.trim(),
+  synonyms:$("knowledgeSynonymAliases").value.split(",").map(value=>value.trim()).filter(Boolean),
+  status:$("knowledgeSynonymStatus").value
+ };
+ try{
+  const path=editingKnowledgeSynonymId?"/v1/admin/knowledge/search-synonyms/"+encodeURIComponent(editingKnowledgeSynonymId):"/v1/admin/knowledge/search-synonyms";
+  await api(path,{method:editingKnowledgeSynonymId?"PUT":"POST",body:JSON.stringify(payload)});
+  toast(editingKnowledgeSynonymId?"Search synonym rule updated.":"Search synonym rule added.");
+  resetKnowledgeSynonymForm();await refreshKnowledgeSynonyms();
+ }catch(error){toast(error.message);}
+ finally{button.disabled=false;}
+});
+$("knowledgeSynonymReset").addEventListener("click",resetKnowledgeSynonymForm);
+$("knowledgeSynonymRows").addEventListener("click",async event=>{
+ const edit=event.target.closest("[data-knowledge-synonym-edit]");
+ const remove=event.target.closest("[data-knowledge-synonym-delete]");
+ const items=window.__HC_KNOWLEDGE_SYNONYMS__||[];
+ if(edit){
+  const item=items.find(value=>value.synonymId===edit.dataset.knowledgeSynonymEdit);
+  if(!item)return;
+  editingKnowledgeSynonymId=item.synonymId;
+  $("knowledgeSynonymCanonical").value=item.canonicalTerm;
+  $("knowledgeSynonymAliases").value=(item.synonyms||[]).join(", ");
+  $("knowledgeSynonymStatus").value=item.status;
+  $("knowledgeSynonymSave").textContent="Update synonym rule";
+  $("knowledgeSynonymCanonical").focus();
+  return;
+ }
+ if(remove){
+  const item=items.find(value=>value.synonymId===remove.dataset.knowledgeSynonymDelete);
+  if(!item||!window.confirm("Delete the synonym rule for "+item.canonicalTerm+"?"))return;
+  try{
+   await api("/v1/admin/knowledge/search-synonyms/"+encodeURIComponent(item.synonymId),{method:"DELETE",body:"{}"});
+   if(editingKnowledgeSynonymId===item.synonymId)resetKnowledgeSynonymForm();
+   toast("Search synonym rule deleted.");await refreshKnowledgeSynonyms();
+  }catch(error){toast(error.message);}
+ }
+});
 async function refreshKnowledgeFeedback(){
  const rows=$("knowledgeFeedbackRows");
  try{
@@ -691,7 +754,7 @@ if(signOutButton){
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
-refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();await refreshKnowledgeFeedback();await refreshKnowledgeAnalytics();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();refreshKnowledgeFeedback();refreshKnowledgeAnalytics();});
+refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();await refreshKnowledgeFeedback();await refreshKnowledgeAnalytics();await refreshKnowledgeSynonyms();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();refreshKnowledgeFeedback();refreshKnowledgeAnalytics();});
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
 window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer);},{once:true});
