@@ -55,6 +55,7 @@ export async function transferSupportTicket(
     throw new HttpError(409, "ticket_already_assigned", "This ticket is already assigned to the selected agent.");
   }
 
+  let targetPresence: Awaited<ReturnType<typeof readAgentPresence>> | null = null;
   if (input.targetAgentPrincipalId) {
     const target = await database.prepare(
       `SELECT p.principal_id FROM support_principals p
@@ -64,8 +65,8 @@ export async function transferSupportTicket(
          LIMIT 1`,
     ).bind(input.targetAgentPrincipalId).first<{ principal_id: string }>();
     if (!target) throw new HttpError(400, "transfer_target_not_agent", "Choose an active support agent.");
-    const presence = await readAgentPresence(database, input.targetAgentPrincipalId, now);
-    if (!presence.effectiveAvailable) {
+    targetPresence = await readAgentPresence(database, input.targetAgentPrincipalId, now);
+    if (!targetPresence.effectiveAvailable) {
       throw new HttpError(409, "transfer_target_unavailable", "The selected agent is not currently available.");
     }
     const capacity = await readAgentTicketCapacity(database, input.targetAgentPrincipalId);
@@ -102,11 +103,33 @@ export async function transferSupportTicket(
           AND (? IS NULL OR (SELECT COUNT(*) FROM support_tickets workload
             WHERE workload.assigned_agent_principal_id = ?
               AND workload.status NOT IN ('closed','archived','converted'))
-            < COALESCE((SELECT max_active_tickets FROM support_agent_ticket_settings WHERE principal_id = ?), 1))`,
+            < COALESCE((SELECT max_active_tickets FROM support_agent_ticket_settings WHERE principal_id = ?), 1))
+          AND (? IS NULL OR (
+            EXISTS (SELECT 1 FROM support_principals p
+                     WHERE p.principal_id=? AND p.status='active'
+                       AND p.principal_type IN ('agent','admin')
+                       AND EXISTS (SELECT 1 FROM principal_roles r
+                                    WHERE r.principal_id=p.principal_id AND r.revoked_at IS NULL
+                                      AND r.role IN ('agent','supervisor','admin')))
+            AND EXISTS (SELECT 1 FROM support_agent_presence presence
+                         WHERE presence.principal_id=? AND presence.is_available=1
+                           AND presence.force_logged_out=0
+                           AND (presence.cooldown_until IS NULL OR julianday(presence.cooldown_until) <= julianday(?))
+                           AND julianday(presence.last_seen_at) BETWEEN julianday(?) - (120.0 / 86400.0)
+                                                                    AND julianday(?) + (30.0 / 86400.0)
+                           AND presence.daily_available_from IS ?
+                           AND presence.daily_available_until IS ?
+                           AND presence.timezone=?)
+          ))`,
     ).bind(input.targetAgentPrincipalId, input.targetAgentPrincipalId,
       input.targetAgentPrincipalId, input.targetAgentPrincipalId, assignedAt,
       input.ticketId, ticket.assignedAgentPrincipalId,
-      input.targetAgentPrincipalId, input.targetAgentPrincipalId, input.targetAgentPrincipalId),
+      input.targetAgentPrincipalId, input.targetAgentPrincipalId, input.targetAgentPrincipalId,
+      input.targetAgentPrincipalId, input.targetAgentPrincipalId, input.targetAgentPrincipalId,
+      assignedAt, assignedAt, assignedAt,
+      targetPresence?.dailyAvailableFrom ?? null,
+      targetPresence?.dailyAvailableUntil ?? null,
+      targetPresence?.timezone ?? "UTC"),
     // This event row is the operation marker for all following statements.
     // changes() refers to the conditional ticket update immediately above.
     database.prepare(
@@ -165,6 +188,10 @@ export async function transferSupportTicket(
     }
     if ((results[1].meta.changes ?? 0) !== 1) {
       if (input.targetAgentPrincipalId) {
+        const latestPresence = await readAgentPresence(database, input.targetAgentPrincipalId, now);
+        if (!latestPresence.effectiveAvailable) {
+          throw new HttpError(409, "transfer_target_unavailable", "The selected agent is no longer available.");
+        }
         const latestCapacity = await readAgentTicketCapacity(database, input.targetAgentPrincipalId);
         if (latestCapacity.openTickets >= latestCapacity.maxActiveTickets) {
           throw new HttpError(409, "transfer_target_at_capacity",
