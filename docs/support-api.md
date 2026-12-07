@@ -59,6 +59,10 @@ Supervisor/admin only. JSON body: `{"agentPrincipalId":"...","assignmentType":"m
 
 Manual assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch. Each agent has an administrator-configured maximum active-ticket capacity from 1 to 100; agents without a saved setting default to 1. Capacity counts tickets assigned to the agent whose status is not `closed`, `archived` or `converted`. Live chats use a separate concurrency limit and are not counted as tickets. Capacity is checked during manual assignment and again in the atomic ownership update.
 
+`POST /v1/tickets/{ticketId}/claim`
+
+An agent, supervisor or administrator may claim an unassigned ticket for themselves. The caller must be effectively available, the ticket must still be unassigned, and the caller must have remaining ticket capacity. The ownership update is conditional, so concurrent claims cannot both succeed.
+
 `GET /v1/agent/ticket-transfer-targets`
 
 Available to agents, supervisors and administrators. Returns only other effectively available active support agents who have at least one ticket-capacity slot remaining, with open-ticket count, configured ticket limit, remaining ticket slots and live-chat workload. It does not expose customer details.
