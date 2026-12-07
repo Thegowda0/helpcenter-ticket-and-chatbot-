@@ -39,7 +39,7 @@ import { listStaffNotifications, markStaffNotificationRead, markAllStaffNotifica
 import { uploadSupportAttachment, readSupportAttachment } from "../support/attachments";
 import { getSupportAttachmentScanSummary, rescanSupportAttachment } from "../support/attachment-scan-admin";
 import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
-import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKnowledge, getPublishedKnowledgeArticleBySlug, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle } from "../support/knowledge-base";
+import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKnowledge, listPublishedKnowledgeArticles, getPublishedKnowledgeArticleBySlug, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle } from "../support/knowledge-base";
 import { listKnowledgeCategories, listPublishedKnowledgeCategories, createKnowledgeCategory, updateKnowledgeCategory, archiveKnowledgeCategory, type KnowledgeCategoryInput } from "../support/knowledge-categories";
 import { getIntegrationReadiness } from "../support/integration-readiness";
 
@@ -344,7 +344,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       if (!category) return jsonResponse({ data: { items: [], total: 0 } }, { headers: { "Cache-Control": "public, max-age=30" } });
       categoryId = category.category_id;
     }
-    const items = await searchPublishedKnowledge(env.DB, query, 50, categoryId);
+    const items = query ? await searchPublishedKnowledge(env.DB, query, 50, categoryId)
+      : categoryId ? await searchPublishedKnowledge(env.DB, "", 50, categoryId)
+      : await listPublishedKnowledgeArticles(env.DB, 50);
     return jsonResponse({ data: { items, total: items.length } }, { headers: { "Cache-Control": "public, max-age=30" } });
   }
 
