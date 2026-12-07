@@ -105,6 +105,7 @@ async function openChat(id){
   $("status").textContent=label(c.status);
   $("number").textContent="Live chat";
   $("priority").textContent="—";
+  $("priority").hidden=false;$("prioritySelect").hidden=true;
   $("assignee").textContent=c.assignedAgentPrincipalId===boot.principalId?"You":(c.assignedAgentPrincipalId||"—");
   $("firstDue").textContent="—";$("resolveDue").textContent="—";
   $("concern").hidden=true;
