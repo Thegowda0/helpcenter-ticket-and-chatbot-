@@ -39,7 +39,7 @@ import { listStaffNotifications, markStaffNotificationRead, markAllStaffNotifica
 import { uploadSupportAttachment, readSupportAttachment } from "../support/attachments";
 import { getSupportAttachmentScanSummary, rescanSupportAttachment } from "../support/attachment-scan-admin";
 import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
-import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKnowledge, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle } from "../support/knowledge-base";
+import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKnowledge, listPublishedKnowledgeArticles, getPublishedKnowledgeArticleBySlug, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle } from "../support/knowledge-base";
 import { listKnowledgeCategories, listPublishedKnowledgeCategories, createKnowledgeCategory, updateKnowledgeCategory, archiveKnowledgeCategory, type KnowledgeCategoryInput } from "../support/knowledge-categories";
 import { getIntegrationReadiness } from "../support/integration-readiness";
 
@@ -308,6 +308,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
   const integrationReadiness = url.pathname === "/v1/admin/system/integrations";
+  const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
+  const publicKnowledgeArticles = url.pathname === "/v1/public/knowledge/articles";
+  const publicKnowledgeArticleMatch = /^\/v1\/public\/knowledge\/articles\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
   const knowledgeSearch = url.pathname === "/v1/knowledge/search";
   const knowledgeCategories = url.pathname === "/v1/knowledge/categories";
   const adminKnowledgeArticles = url.pathname === "/v1/admin/knowledge/articles";
@@ -315,7 +318,37 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+
+  if (publicKnowledgeCategories || publicKnowledgeArticles || publicKnowledgeArticleMatch) {
+    if (request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    if (publicKnowledgeCategories) {
+      const data = await listPublishedKnowledgeCategories(env.DB);
+      return jsonResponse({ data }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } });
+    }
+    if (publicKnowledgeArticleMatch) {
+      const slug = publicKnowledgeArticleMatch[1];
+      const article = await getPublishedKnowledgeArticleBySlug(env.DB, slug);
+      if (!article) throw new HttpError(404, "knowledge_article_not_found", "This article could not be found.");
+      return jsonResponse({ data: article }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } });
+    }
+    const query = url.searchParams.get("q") ?? "";
+    if (query.length > 300) throw new HttpError(400, "knowledge_search_invalid", "Search must be 300 characters or fewer.");
+    const categorySlug = url.searchParams.get("category") ?? "";
+    let categoryId: string | undefined;
+    if (categorySlug) {
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
+      const category = await env.DB.prepare("SELECT category_id FROM support_knowledge_categories WHERE slug=? AND status='published' LIMIT 1")
+        .bind(categorySlug).first<{ category_id: string }>();
+      if (!category) return jsonResponse({ data: { items: [], total: 0 } }, { headers: { "Cache-Control": "public, max-age=30" } });
+      categoryId = category.category_id;
+    }
+    const items = query ? await searchPublishedKnowledge(env.DB, query, 50, categoryId)
+      : categoryId ? await searchPublishedKnowledge(env.DB, "", 50, categoryId)
+      : await listPublishedKnowledgeArticles(env.DB, 50);
+    return jsonResponse({ data: { items, total: items.length } }, { headers: { "Cache-Control": "public, max-age=30" } });
+  }
 
   if (sessionInfo && request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
 

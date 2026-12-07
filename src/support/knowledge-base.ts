@@ -267,6 +267,27 @@ export async function searchPublishedKnowledge(
   return await Promise.all(result.results.map(mapArticleRow));
 }
 
+export async function listPublishedKnowledgeArticles(
+  database: D1Database,
+  limit = 50,
+): Promise<KnowledgeArticle[]> {
+  const result = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
+    WHERE status='published' ORDER BY sort_order ASC, updated_at DESC
+    LIMIT ?`).bind(Math.max(1, Math.min(50, limit))).all<ArticleRow>();
+  if (!result.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
+  return await Promise.all(result.results.map(mapArticleRow));
+}
+
+export async function getPublishedKnowledgeArticleBySlug(
+  database: D1Database,
+  slug: string,
+): Promise<KnowledgeArticle | null> {
+  if (!SLUG.test(slug)) return null;
+  const row = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
+    WHERE slug=? AND status='published' LIMIT 1`).bind(slug).first<ArticleRow>();
+  return row ? await mapArticleRow(row) : null;
+}
+
 export async function createKnowledgeArticle(
   database: D1Database,
   input: KnowledgeArticleInput,

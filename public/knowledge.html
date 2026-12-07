@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102c63">
+  <meta name="description" content="Browse HelpCenter support guides, answers and troubleshooting articles.">
+  <title>Help articles · HelpCenter</title>
+  <link rel="stylesheet" href="/assets/knowledge.css">
+</head>
+<body>
+  <header class="kb-topbar">
+    <a class="kb-brand" href="/"><span class="kb-mark">H</span> HelpCenter</a>
+    <nav><a href="/">Support portal</a><a href="/#createTicketPanel">Contact support</a></nav>
+  </header>
+  <main class="kb-shell">
+    <section class="kb-hero">
+      <p class="kb-eyebrow">HELP CENTER</p>
+      <h1>How can we help?</h1>
+      <p>Find answers, step-by-step guides and useful information.</p>
+      <form id="kbSearchForm" class="kb-search"><label class="sr-only" for="kbSearch">Search help articles</label><span aria-hidden="true">⌕</span><input id="kbSearch" type="search" maxlength="300" placeholder="Search for answers, topics or keywords"><button type="submit">Search</button></form>
+    </section>
+    <div class="kb-breadcrumbs" id="kbBreadcrumbs"><a href="/knowledge.html">Help Center</a></div>
+    <div id="kbStatus" class="kb-status" role="status" aria-live="polite">Loading help articles…</div>
+    <section id="kbHome" class="kb-home" hidden>
+      <div class="kb-section-heading"><div><p class="kb-eyebrow">EXPLORE TOPICS</p><h2>Browse by category</h2></div><span id="kbCategoryCount"></span></div>
+      <div id="kbCategoryGrid" class="kb-category-grid"></div>
+      <div class="kb-section-heading kb-article-heading"><div><p class="kb-eyebrow">POPULAR HELP</p><h2>Helpful articles</h2></div></div>
+      <div id="kbArticleList" class="kb-article-list"></div>
+    </section>
+    <section id="kbListing" hidden>
+      <div class="kb-section-heading"><div><p class="kb-eyebrow" id="kbListingEyebrow">CATEGORY</p><h1 id="kbListingTitle">Articles</h1><p id="kbListingDescription"></p></div><span id="kbListingCount"></span></div>
+      <div id="kbListingArticles" class="kb-article-list"></div>
+    </section>
+    <article id="kbArticle" class="kb-article" hidden>
+      <div class="kb-article-top"><div><p class="kb-eyebrow" id="kbArticleCategory"></p><h1 id="kbArticleTitle"></h1><p id="kbArticleSummary" class="kb-article-summary"></p><p id="kbArticleMeta" class="kb-article-meta"></p></div><div class="kb-article-tools"><button type="button" id="kbShare">Share</button><button type="button" id="kbPrint">Print</button></div></div>
+      <div id="kbArticleBody" class="kb-markdown"></div>
+      <p id="kbFeedbackStatus" class="kb-share-status" role="status" aria-live="polite"></p>
+      <section class="kb-related" id="kbRelated" hidden><h2>Related articles</h2><div id="kbRelatedList" class="kb-article-list"></div></section>
+    </article>
+    <section id="kbEmpty" class="kb-empty" hidden><h2>No articles found</h2><p>Try another search or browse the available categories.</p><a href="/knowledge.html">Browse all help articles</a></section>
+    <footer class="kb-footer"><a href="/">HelpCenter Support</a><span>Need more help? <a href="/#createTicketPanel">Contact our team</a></span></footer>
+  </main>
+  <script src="/assets/knowledge.js" defer></script>
+</body>
+</html>
