@@ -828,6 +828,36 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_article_tags_tag_article ON support_knowledge_article_tags (tag_id, article_id)"
     ]
+  },
+  {
+    id: "0035_knowledge_faqs",
+    statements: [
+      `CREATE TABLE support_knowledge_faqs (
+        faq_id TEXT PRIMARY KEY NOT NULL,
+        question TEXT NOT NULL CHECK (length(question) BETWEEN 5 AND 240),
+        answer_markdown TEXT NOT NULL CHECK (length(answer_markdown) BETWEEN 10 AND 12000),
+        category_id TEXT REFERENCES support_knowledge_categories(category_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
+        sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 100000),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_knowledge_faq_status_order ON support_knowledge_faqs (status, sort_order, updated_at DESC)",
+      "CREATE INDEX idx_support_knowledge_faq_category_status ON support_knowledge_faqs (category_id, status, sort_order)",
+      `CREATE TABLE support_knowledge_faq_revisions (
+        revision_id TEXT PRIMARY KEY NOT NULL,
+        faq_id TEXT NOT NULL REFERENCES support_knowledge_faqs(faq_id) ON DELETE RESTRICT,
+        faq_version INTEGER NOT NULL CHECK (faq_version >= 1),
+        snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+        actor_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        UNIQUE(faq_id, faq_version)
+      )`,
+      "CREATE INDEX idx_support_knowledge_faq_revisions_history ON support_knowledge_faq_revisions (faq_id, faq_version DESC, created_at DESC)"
+    ]
   }
 
 ];
