@@ -88,14 +88,20 @@ async function ensureCategory(database: D1Database, categoryId: string | null): 
   }
 }
 
-function revisionInsert(database: D1Database, faqId: string, actorPrincipalId: string, now: string): D1PreparedStatement {
+function revisionInsert(
+  database: D1Database,
+  faqId: string,
+  actorPrincipalId: string,
+  now: string,
+  expectedVersion: number,
+): D1PreparedStatement {
   return database.prepare(`INSERT INTO support_knowledge_faq_revisions
     (revision_id,faq_id,faq_version,snapshot_json,actor_principal_id,created_at)
     SELECT ?,faq_id,version,json_object(
       'question',question,'answerMarkdown',answer_markdown,'categoryId',category_id,
       'status',status,'sortOrder',sort_order,'version',version
-    ),?,? FROM support_knowledge_faqs WHERE faq_id=?`)
-    .bind(crypto.randomUUID(), actorPrincipalId, now, faqId);
+    ),?,? FROM support_knowledge_faqs WHERE faq_id=? AND version=?`)
+    .bind(crypto.randomUUID(), actorPrincipalId, now, faqId, expectedVersion);
 }
 
 async function readFaq(database: D1Database, faqId: string): Promise<KnowledgeFaq | null> {
@@ -183,7 +189,7 @@ export async function createKnowledgeFaq(
       VALUES (?,?,?,?,?,?,1,?,?,?,?)`)
       .bind(faqId,value.question,value.answerMarkdown,value.categoryId,value.status,value.sortOrder,
         actorPrincipalId,actorPrincipalId,now,now),
-    revisionInsert(database, faqId, actorPrincipalId, now),
+    revisionInsert(database, faqId, actorPrincipalId, now, 1),
   ]);
   if (results.some(result => !result.success) || results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
     throw new HttpError(503, "knowledge_faq_save_failed", "The FAQ could not be saved.");
@@ -220,7 +226,7 @@ export async function updateKnowledgeFaq(
       sort_order=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE faq_id=? AND version=? AND status<>'archived'`)
       .bind(value.question,value.answerMarkdown,value.categoryId,value.status,value.sortOrder,
         actorPrincipalId,now,faqId,current.version),
-    revisionInsert(database, faqId, actorPrincipalId, now),
+    revisionInsert(database, faqId, actorPrincipalId, now, current.version + 1),
   ]);
   if (results.some(result => !result.success) || results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
     throw new HttpError(409, "knowledge_faq_version_conflict", "The FAQ changed while it was being saved. Reload and retry.");
