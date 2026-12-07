@@ -27,3 +27,5 @@
 .kb-feedback button:disabled{opacity:.55;cursor:wait}
 .kb-feedback-status{min-height:15px;margin-top:10px;color:#54709a;font-size:10px}
 @media print{.kb-article-feedback{display:none!important}}
+
+.kb-search-suggestion{margin:0 0 14px;padding:11px 14px;border:1px solid #cbdcf5;border-radius:9px;background:#edf4ff;color:#526783;font-size:12px;line-height:1.5}.kb-search-suggestion p{margin:0}.kb-search-suggestion a{font-weight:800;color:#1e55a5;text-decoration:underline}
