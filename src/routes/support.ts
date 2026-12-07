@@ -320,8 +320,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeArticles = url.pathname === "/v1/admin/knowledge/articles";
   const adminKnowledgeCategories = url.pathname === "/v1/admin/knowledge/categories";
   const adminKnowledgeFaqs = url.pathname === "/v1/admin/knowledge/faqs";
-  const adminKnowledgeFaqRevisionsMatch = /^\\/v1\\/admin\\/knowledge\\/faqs\\/([A-Za-z0-9._:-]{1,128})\\/revisions$/.exec(url.pathname);
-  const adminKnowledgeFaqMatch = /^\\/v1\\/admin\\/knowledge\\/faqs\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const adminKnowledgeFaqRevisionsMatch = /^\/v1\/admin\/knowledge\/faqs\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
+  const adminKnowledgeFaqMatch = /^\/v1\/admin\/knowledge\/faqs\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
