@@ -305,5 +305,22 @@ describe("recipient-scoped realtime outbox delivery", () => {
     expect(published.flat().every(message => message.data.data.actorPrincipalId === "customer-1")).toBe(true);
   });
 
+  it("does not broadcast an assigned agent-ended chat to the entire staff inbox", async () => {
+    const now = new Date("2026-12-05T10:00:00.000Z");
+    const { database, deliveries, outbox } = makeDatabase(now, false, false, false, false, false, {
+      type: "live_chat.ended",
+      aggregateType: "conversation",
+      payload: { conversation_id: "conversation-1", live_chat_id: "chat-1", ended_by_principal_id: "agent-a", assigned_agent_principal_id: "agent-a" },
+    });
+    const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
+    const result = await flushSupportOutbox(
+      { DB: database, ABLY_API_KEY: "app:secret" },
+      { now, fetcher },
+    );
+    expect(result).toMatchObject({ claimed: 1, delivered: 1, retried: 0, dead: 0 });
+    expect(deliveries.map(row => row.principal_id).sort()).toEqual(["principal-a", "principal-b"]);
+    expect(outbox.status).toBe("delivered");
+  });
+
 
 });
