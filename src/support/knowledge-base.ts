@@ -267,6 +267,16 @@ export async function searchPublishedKnowledge(
   return await Promise.all(result.results.map(mapArticleRow));
 }
 
+export async function getPublishedKnowledgeArticleBySlug(
+  database: D1Database,
+  slug: string,
+): Promise<KnowledgeArticle | null> {
+  if (!SLUG.test(slug)) return null;
+  const row = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
+    WHERE slug=? AND status='published' LIMIT 1`).bind(slug).first<ArticleRow>();
+  return row ? await mapArticleRow(row) : null;
+}
+
 export async function createKnowledgeArticle(
   database: D1Database,
   input: KnowledgeArticleInput,
