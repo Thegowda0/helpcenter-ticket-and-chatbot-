@@ -1,0 +1,14 @@
+(() => {
+"use strict";
+const boot=window.__HC_ORGANIZATIONS_BOOTSTRAP__||{},$=id=>document.getElementById(id),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const admin=boot.roles?.includes("admin")===true;
+async function api(path,options={}){const response=await fetch(path,{...options,credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(options.headers||{})}});const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||"Request failed ("+response.status+")");return body.data;}
+function showError(error){$("pageError").hidden=false;$("pageError").textContent=error.message||"Unable to complete the request.";}
+function render(items){$("orgCount").textContent=items.length+" organizations";$("organizationRows").innerHTML=items.length?items.map(org=>'<tr><td><strong>'+esc(org.name)+'</strong></td><td>'+esc(org.slug)+'</td><td>'+esc(org.status)+'</td><td>'+Number(org.memberCount||0)+'</td><td>'+esc(new Date(org.createdAt).toLocaleString())+'</td></tr>').join(""):'<tr><td colspan="5">No organizations have been created yet.</td></tr>';}
+async function load(){const data=await api("/v1/admin/organizations?limit=200");render(data.items||[]);}
+$("createOrganization").addEventListener("submit",async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;$("createStatus").textContent="Creating organization…";$("pageError").hidden=true;try{const result=await api("/v1/admin/organizations",{method:"POST",body:JSON.stringify({name:$("orgName").value.trim(),slug:$("orgSlug").value.trim().toLowerCase()})});$("createStatus").textContent="Created "+result.name+". Your account is the initial owner.";event.currentTarget.reset();await load();}catch(error){$("createStatus").textContent=error.message;}finally{button.disabled=false;}});
+$("refreshOrganizations").addEventListener("click",async()=>{const button=$("refreshOrganizations");button.disabled=true;try{await load();}catch(error){showError(error);}finally{button.disabled=false;}});
+document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
+async function start(){if(!boot.principalId)return;$("auth").hidden=true;if(!admin){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Platform administrator access required";$("auth").querySelector("p").textContent="Organization management is restricted to platform administrators.";return;}$("workspace").hidden=false;try{await load();}catch(error){showError(error);}}
+start();
+})();
