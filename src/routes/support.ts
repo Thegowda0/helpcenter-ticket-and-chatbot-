@@ -350,9 +350,6 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const organizationInvitationCollection = new RegExp("^/v1/organizations/([A-Za-z0-9-]{36})/invitations$").exec(url.pathname);
   const organizationInvitationItem = new RegExp("^/v1/organizations/([A-Za-z0-9-]{36})/invitations/([A-Za-z0-9-]{36})$").exec(url.pathname);
   const organizationInvitationAccept = url.pathname === "/v1/organization-invitations/accept";
-  const organizationInvitationCollection = /^\\/v1\\/organizations\\/([A-Za-z0-9-]{36})\\/invitations$/.exec(url.pathname);
-  const organizationInvitationItem = /^\\/v1\\/organizations\\/([A-Za-z0-9-]{36})\\/invitations\\/([A-Za-z0-9-]{36})$/.exec(url.pathname);
-  const organizationInvitationAccept = url.pathname === "/v1/organization-invitations/accept";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
   const integrationReadiness = url.pathname === "/v1/admin/system/integrations";
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
