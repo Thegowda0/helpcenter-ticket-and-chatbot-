@@ -41,3 +41,14 @@
 
 .ai-handoff-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:520px){.ai-handoff-row{align-items:flex-start;flex-direction:column}.ai-handoff-actions{width:100%}.ai-handoff-actions button{flex:1}}
+
+.satisfaction-form{margin:0 18px 16px;padding:15px 16px;border:1px solid #dce7f7;border-radius:12px;background:#f7faff;display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.satisfaction-copy{display:flex;flex-direction:column;gap:5px;min-width:150px}
+.satisfaction-copy strong{font-size:12px;color:#263b5c}
+.satisfaction-copy span{font-size:10px;line-height:1.5;color:#7b8aa2}
+.satisfaction-fields{display:grid;grid-template-columns:auto minmax(140px,1fr);align-items:center;gap:7px 10px;min-width:0;flex:1}
+.satisfaction-fields label{font-size:10px;font-weight:700;color:#526783}
+.satisfaction-fields select,.satisfaction-fields textarea{width:100%;min-width:0;border:1px solid #dfe6f1;border-radius:8px;padding:8px 10px;background:#fff;color:#263750;font:inherit;font-size:11px}
+.satisfaction-fields textarea{grid-column:1/-1;resize:vertical;min-height:48px}
+.satisfaction-fields button{grid-column:2;justify-self:end}
+@media(max-width:600px){.satisfaction-form{margin:0 12px 14px;flex-direction:column;gap:10px}.satisfaction-fields{width:100%;grid-template-columns:1fr}.satisfaction-fields label{margin-top:4px}.satisfaction-fields textarea,.satisfaction-fields button{grid-column:1}.satisfaction-fields button{width:100%}}

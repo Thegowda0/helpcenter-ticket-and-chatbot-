@@ -94,6 +94,23 @@
             </div>
             <div id="initialConcern" class="initial-concern" hidden></div>
             <div id="messageList" class="message-list" aria-live="polite"></div>
+            <form id="satisfactionForm" class="satisfaction-form" hidden>
+              <div class="satisfaction-copy"><strong>How was your support experience?</strong><span id="satisfactionStatus">Your feedback helps us improve.</span></div>
+              <div class="satisfaction-fields">
+                <label for="satisfactionRating">Your rating</label>
+                <select id="satisfactionRating" required>
+                  <option value="">Choose a rating</option>
+                  <option value="5">5 — Excellent</option>
+                  <option value="4">4 — Good</option>
+                  <option value="3">3 — Average</option>
+                  <option value="2">2 — Poor</option>
+                  <option value="1">1 — Very poor</option>
+                </select>
+                <label for="satisfactionComment">Optional comment</label>
+                <textarea id="satisfactionComment" rows="2" maxlength="2000" placeholder="Tell us what went well or what we could improve…"></textarea>
+                <button id="satisfactionSubmit" class="send-button" type="submit">Submit feedback</button>
+              </div>
+            </form>
             <form id="replyForm" class="reply-form">
               <label class="sr-only" for="replyInput">Write a message</label>
               <textarea id="replyInput" rows="2" maxlength="12000" placeholder="Write a message…"></textarea><div class="attachment-picker"><label for="replyFiles">Attach files (PDF, JPG, PNG, GIF, WebP, TXT · max 5 files, 10 MB each)</label><input id="replyFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain"><span id="attachmentStatus" role="status"></span></div>

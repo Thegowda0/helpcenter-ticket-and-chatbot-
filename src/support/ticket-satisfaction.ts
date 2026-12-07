@@ -37,19 +37,29 @@ export async function submitTicketSatisfaction(
     database.prepare(`
       INSERT INTO support_ticket_satisfaction
         (satisfaction_id,ticket_id,customer_principal_id,rating,comment,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?)
+      SELECT ?,t.ticket_id,?, ?, ?, ?, ?
+        FROM support_tickets t
+       WHERE t.ticket_id=? AND t.customer_principal_id=?
+         AND t.status IN ('closed','archived')
       ON CONFLICT(ticket_id) DO UPDATE SET
         rating=excluded.rating, comment=excluded.comment, updated_at=excluded.updated_at
       WHERE support_ticket_satisfaction.customer_principal_id=excluded.customer_principal_id
-    `).bind(satisfactionId, input.ticketId, input.customerPrincipalId, input.rating, comment, now, now),
+    `).bind(satisfactionId, input.customerPrincipalId, input.rating, comment, now, now,
+      input.ticketId, input.customerPrincipalId),
     database.prepare(`
       INSERT INTO support_audit_events
         (audit_event_id,actor_principal_id,target_type,target_id,action,details_json,created_at)
-      VALUES (?,?, 'ticket', ?, 'ticket.satisfaction.submitted', json_object('rating',?), ?)
-    `).bind(crypto.randomUUID(), input.actorPrincipalId, input.ticketId, input.rating, now),
+      SELECT ?,?,'ticket',?,'ticket.satisfaction.submitted',json_object('rating',?),?
+       WHERE EXISTS (SELECT 1 FROM support_ticket_satisfaction
+         WHERE ticket_id=? AND customer_principal_id=? AND updated_at=?)
+    `).bind(crypto.randomUUID(), input.actorPrincipalId, input.ticketId, input.rating, now,
+      input.ticketId, input.customerPrincipalId, now),
   ]);
   if (results.some(result => !result.success)) {
     throw new HttpError(503, "ticket_satisfaction_unavailable", "Feedback could not be saved right now.");
+  }
+  if ((results[0].meta.changes ?? 0) !== 1) {
+    throw new HttpError(409, "ticket_satisfaction_not_available", "Feedback is no longer available for this ticket.");
   }
   const saved = await database.prepare(`
     SELECT satisfaction_id AS satisfactionId,ticket_id AS ticketId,rating,comment,created_at AS createdAt,updated_at AS updatedAt
