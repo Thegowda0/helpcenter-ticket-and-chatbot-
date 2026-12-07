@@ -2,8 +2,10 @@
   "use strict";
   const page = document.currentScript?.dataset?.page || "customer";
   const portalScripts = {
-    customer: true, ticket: true,
-    agent: true, admin: true, dashboard: true
+    customer: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/app.js"],
+    ticket: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/customer/ticket.js"],
+    agent: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/agent.js"],
+    admin: ["/assets/admin.js"], dashboard: ["/assets/dashboard.js"]
   };
   const customerPage = page === "customer" || page === "ticket";
   const notice = document.getElementById(customerPage ? "authNotice" : "auth");
@@ -60,8 +62,8 @@
         await loadScript("/assets/notifications.js");
         await loadScript("/assets/attachments.js");
       }
-      const apps = {customer:"/assets/app.js",ticket:"/assets/customer/ticket.js",agent:"/assets/agent.js",admin:"/assets/admin.js",dashboard:"/assets/dashboard.js"};
-      await loadScript(apps[page]);
+      const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : "/assets/admin.js";
+      await loadScript(app);
     } catch (error) {
       showNotice("Sign-in required", error instanceof Error ? error.message : "Please sign in through your account.");
     }
