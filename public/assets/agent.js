@@ -100,6 +100,7 @@ async function openChat(id){
   state.selectedChat=id;state.selected=id;state.ticket=null;state.conversationId=c.conversationId;state.messageRequestId++;
   $("empty").hidden=true;$("detail").hidden=false;$("composer").hidden=false;
   $("detailType").textContent="LIVE CUSTOMER CHAT";$("endChat").hidden=c.status!=="accepted";$("transferChat").hidden=c.status!=="accepted";
+  $("customerInfoPanel").hidden=true;
   $("factsHeading").textContent="Live chat details";
   $("subject").textContent="Live chat · "+(c.customerName||"Customer");
   $("meta").textContent="Requested "+date(c.requestedAt)+" · Accepted "+date(c.acceptedAt);
@@ -428,6 +429,33 @@ async function saveCurrentTicketTags(){
 }
 $("saveTicketTags")?.addEventListener("click",saveCurrentTicketTags);
 
+function slaMetric(dueAt,completedAt,pausedAt){
+  if(completedAt)return {state:"met",label:"Met · "+date(completedAt)};
+  if(!dueAt)return {state:"unset",label:"Not set"};
+  const due=Date.parse(dueAt),now=Date.now();
+  if(pausedAt)return {state:"paused",label:"Paused · due "+date(dueAt)};
+  if(!Number.isFinite(due))return {state:"unset",label:"Not set"};
+  const delta=due-now,minutes=Math.max(1,Math.ceil(Math.abs(delta)/60000));
+  const duration=minutes>=1440?Math.floor(minutes/1440)+"d "+Math.floor(minutes%1440/60)+"h":minutes>=60?Math.floor(minutes/60)+"h "+minutes%60+"m":minutes+"m";
+  if(delta<=0)return {state:"breached",label:"Breached · "+duration+" overdue"};
+  if(delta<=3600000)return {state:"soon",label:"Due soon · "+duration+" left"};
+  return {state:"on-track",label:"On track · "+duration+" left"};
+}
+function renderSlaValue(element,metric){
+  element.innerHTML='<span class="sla-state sla-'+esc(metric.state)+'">'+esc(metric.label)+'</span>';
+}
+function renderCustomerInfo(customer){
+  const panel=$("customerInfoPanel");
+  if(!panel)return;
+  panel.hidden=false;
+  $("customerName").textContent=customer?.displayName||"Customer";
+  $("customerEmail").textContent=customer?.email||"No email on file";
+  const previous=customer?.previousTickets||[];
+  $("customerTicketCount").textContent=String(customer?.previousTicketCount??previous.length);
+  $("customerTicketHistory").innerHTML=previous.length?previous.map(item=>
+    '<article><strong>'+esc(item.ticketNumber)+'</strong><span>'+esc(item.subject)+'</span><small>'+esc(label(item.status))+' · '+esc(date(item.createdAt))+'</small></article>'
+  ).join(""):'<span class="customer-history-empty">No previous tickets.</span>';
+}
 async function open(id){
   const requestId=++state.detailRequestId;
   $("ticketTagsPanel").hidden=false;
@@ -455,7 +483,9 @@ async function open(id){
     const canEditPriority=!["closed","archived","converted"].includes(t.status)&&(elevated||t.assignedAgentPrincipalId===boot.principalId);
     $("priority").hidden=canEditPriority;$("prioritySelect").hidden=!canEditPriority;
     $("assignee").textContent=t.assignedAgentName||"Unassigned";
-    $("firstDue").textContent=date(t.firstResponseDueAt);$("resolveDue").textContent=date(t.resolutionDueAt);
+    renderCustomerInfo(t.customer);
+    renderSlaValue($("firstDue"),slaMetric(t.firstResponseDueAt,t.firstResponseAt,t.slaPausedAt));
+    renderSlaValue($("resolveDue"),slaMetric(t.resolutionDueAt,t.resolvedAt,t.slaPausedAt));
     if(t.slaPausedAt){$("status").textContent=label(t.status)+" · SLA PAUSED";}
     if(t.retentionHoldAt){$("status").textContent=label(t.status)+(t.slaPausedAt?" · SLA PAUSED":"")+" · RETENTION HOLD";$("status").title="Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded");}else{$("status").title="";}
     $("concern").hidden=!t.initialConcern;$("concern").textContent=t.initialConcern||"";

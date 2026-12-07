@@ -22,6 +22,24 @@ describe("customer ticket creation HTTP endpoint", () => {
     return { db, token };
   }
 
+  it("does not expose staff-only customer profile metadata to the customer ticket detail API", async () => {
+    const { db, token } = await customerSession();
+    await database?.prepare("UPDATE support_principals SET display_name='Customer One',email_normalized='customer@example.test' WHERE principal_id='customer-1'").run();
+    const create = await handleRequest(new Request("https://support.test/v1/tickets", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "idempotency-key": "customer-ticket-request-privacy-0001" },
+      body: JSON.stringify({ subject: "Order issue", initialConcern: "Package is late" }),
+    }), { DB: db } as never);
+    const created = await create?.json() as { data: { ticketId: string } };
+    const detail = await handleRequest(new Request("https://support.test/v1/tickets/"+created.data.ticketId, {
+      headers: { authorization: `Bearer ${token}` },
+    }), { DB: db } as never);
+    const body = await detail?.json() as { data: Record<string, unknown> };
+    expect(detail?.status).toBe(200);
+    expect(body.data).not.toHaveProperty("customer");
+    expect(body.data).not.toHaveProperty("customerPrincipalId");
+  });
+
   it("requires the idempotency header after authenticating the customer", async () => {
     const { db, token } = await customerSession();
     const response = await handleRequest(new Request("https://support.test/v1/tickets", {

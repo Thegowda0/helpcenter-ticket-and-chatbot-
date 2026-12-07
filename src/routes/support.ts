@@ -264,7 +264,39 @@ async function ticketDetail(
     await canReadConversation(database, ticket.humanConversationId, context.principalId, context.roles);
   }
   const { customerPrincipalId: _owner, ...safeTicket } = ticket;
-  return jsonResponse({ data: safeTicket });
+  let customer: {
+    displayName: string | null;
+    email: string | null;
+    previousTicketCount: number;
+    previousTickets: Array<{ ticketNumber: string; subject: string; status: string; createdAt: string }>;
+  } | null = null;
+  // Customer identity and cross-ticket history are staff-only. Customer callers
+  // continue to receive only their own ticket fields, never profile metadata.
+  if (context.principalType !== "customer" && ticket.customerPrincipalId) {
+    const profile = await database.prepare(
+      `SELECT display_name AS displayName, email_normalized AS email
+         FROM support_principals
+        WHERE principal_id = ? AND principal_type = 'customer' AND status != 'closed'
+        LIMIT 1`,
+    ).bind(ticket.customerPrincipalId).first<{ displayName: string | null; email: string | null }>();
+    const [count, history] = await Promise.all([
+      database.prepare("SELECT COUNT(*) AS total FROM support_tickets WHERE customer_principal_id = ? AND ticket_id != ?")
+        .bind(ticket.customerPrincipalId, ticketId).first<{ total: number }>(),
+      database.prepare(
+        `SELECT ticket_number AS ticketNumber, subject, status, created_at AS createdAt
+           FROM support_tickets
+          WHERE customer_principal_id = ? AND ticket_id != ?
+          ORDER BY created_at DESC, ticket_id DESC LIMIT 5`,
+      ).bind(ticket.customerPrincipalId, ticketId).all<{ ticketNumber: string; subject: string; status: string; createdAt: string }>(),
+    ]);
+    customer = {
+      displayName: profile?.displayName ?? null,
+      email: profile?.email ?? null,
+      previousTicketCount: count?.total ?? 0,
+      previousTickets: history.success ? history.results : [],
+    };
+  }
+  return jsonResponse({ data: { ...safeTicket, ...(context.principalType === "customer" ? {} : { customer }) } });
 }
 
 export async function supportApiRoute(request: Request, env: Env): Promise<Response | null> {
