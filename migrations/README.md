@@ -145,3 +145,8 @@ Creates the administrator-managed Knowledge Base search synonym dictionary. Appl
 ### 0040_ticket_satisfaction
 
 Adds one customer satisfaction response per ticket, with a 1–5 score and optional bounded comment. Customers can submit feedback only for their own closed or archived tickets; supervisors and administrators receive aggregate and searchable reporting. The migration is additive and does not change ticket lifecycle or existing customer data. Apply to staging before deploying the API.
+
+
+### 0041_canned_responses
+
+Adds administrator-managed reusable agent replies with title, category, plain-text body, active/archived lifecycle, optimistic version checks and audit events. Agents can read active responses and insert the text into the composer; insertion never sends a message automatically. Archiving preserves the saved response record and history. The migration is additive and does not alter existing tickets or conversations.
