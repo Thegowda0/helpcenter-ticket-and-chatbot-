@@ -152,6 +152,15 @@ The Worker scheduled handler drains due support_outbox events and publishes opaq
 `POST /v1/admin/outbox/{eventId}/replay` is restricted to supervisors and administrators. It only requeues an event currently in the dead state. Dead recipient rows are reset to pending while already-delivered recipient rows remain delivered, so replay does not intentionally resend successful recipients. The operation writes an audit event identifying the actor and event. Delivery remains at-least-once if a provider accepts a publish but the Worker fails before acknowledgement.
 
 
+## Agent presence heartbeat lease
+
+- Authenticated staff renew their presence with `POST /v1/agent/presence`; the request has an empty JSON body and does not change the manual availability toggle, schedule, cooldown or forced-logout state.
+- The agent workspace sends a heartbeat immediately, every 30 seconds, and when the tab becomes visible or focused.
+- The server considers an agent effectively available only when the manual toggle is on, the schedule permits work, no cooldown or forced logout applies, and `last_seen_at` is no older than 120 seconds.
+- If the browser closes, loses connectivity or stops renewing the lease, the agent automatically becomes ineligible for new routing after the lease expires. Existing ticket/chat assignments are not automatically removed.
+- A recovered browser renews its lease again; the scheduled ticket queue dispatcher can then allocate waiting tickets within the agent's configured capacity.
+- Heartbeats are authenticated server-side and are scoped to the current staff principal. They cannot enable availability or override administrator restrictions.
+
 ## Supervisor agent presence
 
 `GET /v1/admin/agents/presence` is restricted to supervisors and administrators. It returns up to 200 active staff principals with current manual/effective availability, configured daily schedule and timezone, last presence update, active live-chat count and open-ticket count. The response excludes email addresses and customer data. Effective availability is calculated using the server clock, schedule, cooldown and forced-logout state; this endpoint is read-only.
