@@ -17,7 +17,24 @@
     <label>Sort order<input id="knowledgeSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
     <label class="wide">Article tags<input id="knowledgeTags" type="text" maxlength="500" placeholder="refunds, delivery, account access"><small>Separate tags with commas. Tags improve article discovery and AI retrieval.</small></label>
     <label class="wide">Short summary<textarea id="knowledgeSummary" rows="2" maxlength="500" placeholder="A short description used to help retrieve this article"></textarea></label>
-    <label class="wide">Article content (Markdown)<textarea id="knowledgeBody" rows="9" minlength="20" maxlength="20000" required placeholder="Write the approved policy, steps, conditions and exceptions…"></textarea></label>
+    <div class="wide knowledge-markdown-editor">
+      <label for="knowledgeBody">Article content (Markdown)</label>
+      <div class="markdown-editor-toolbar" role="toolbar" aria-label="Markdown formatting">
+        <button type="button" data-md-target="knowledgeBody" data-md-action="bold" title="Bold"><strong>B</strong></button>
+        <button type="button" data-md-target="knowledgeBody" data-md-action="italic" title="Italic"><em>I</em></button>
+        <button type="button" data-md-target="knowledgeBody" data-md-action="heading" title="Heading">H2</button>
+        <button type="button" data-md-target="knowledgeBody" data-md-action="bullet" title="Bulleted list">• List</button>
+        <button type="button" data-md-target="knowledgeBody" data-md-action="numbered" title="Numbered list">1. List</button>
+        <button type="button" data-md-target="knowledgeBody" data-md-action="quote" title="Block quote">Quote</button>
+        <button type="button" data-md-target="knowledgeBody" data-md-action="code" title="Inline code">{ }</button>
+        <button type="button" data-md-target="knowledgeBody" data-md-action="link" title="Link">Link</button>
+      </div>
+      <div class="markdown-editor-grid">
+        <textarea id="knowledgeBody" rows="12" minlength="20" maxlength="20000" required placeholder="Write the approved policy, steps, conditions and exceptions…"></textarea>
+        <div class="markdown-preview"><div class="markdown-preview-title">Live preview</div><div id="knowledgeBodyPreview" class="markdown-preview-content"><p>Your formatted article will appear here as you type.</p></div></div>
+      </div>
+      <small>Use the toolbar or write Markdown directly. Raw HTML is displayed as text and is never executed.</small>
+    </div>
     <label>Status<select id="knowledgeStatus"><option value="draft">Draft — not used by AI</option><option value="published">Published — available to AI</option></select></label>
     <details class="knowledge-editor-meta">
       <summary>SEO, search appearance and structured data</summary>
@@ -58,7 +75,24 @@
       <label>Category<select id="knowledgeFaqCategoryId"><option value="">No category</option></select></label>
       <label>Status<select id="knowledgeFaqStatus"><option value="draft">Draft — hidden from customers</option><option value="published">Published — visible in Help Center</option></select></label>
       <label>Sort order<input id="knowledgeFaqSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
-      <label class="wide">Answer (Markdown)<textarea id="knowledgeFaqAnswer" rows="5" minlength="10" maxlength="12000" required placeholder="Write a clear answer with any conditions or next steps."></textarea></label>
+      <div class="wide knowledge-markdown-editor">
+        <label for="knowledgeFaqAnswer">Answer (Markdown)</label>
+        <div class="markdown-editor-toolbar" role="toolbar" aria-label="Markdown formatting">
+        <button type="button" data-md-target="knowledgeFaqAnswer" data-md-action="bold" title="Bold"><strong>B</strong></button>
+        <button type="button" data-md-target="knowledgeFaqAnswer" data-md-action="italic" title="Italic"><em>I</em></button>
+        <button type="button" data-md-target="knowledgeFaqAnswer" data-md-action="heading" title="Heading">H2</button>
+        <button type="button" data-md-target="knowledgeFaqAnswer" data-md-action="bullet" title="Bulleted list">• List</button>
+        <button type="button" data-md-target="knowledgeFaqAnswer" data-md-action="numbered" title="Numbered list">1. List</button>
+        <button type="button" data-md-target="knowledgeFaqAnswer" data-md-action="quote" title="Block quote">Quote</button>
+        <button type="button" data-md-target="knowledgeFaqAnswer" data-md-action="code" title="Inline code">{ }</button>
+        <button type="button" data-md-target="knowledgeFaqAnswer" data-md-action="link" title="Link">Link</button>
+      </div>
+        <div class="markdown-editor-grid">
+          <textarea id="knowledgeFaqAnswer" rows="8" minlength="10" maxlength="12000" required placeholder="Write a clear answer with any conditions or next steps."></textarea>
+          <div class="markdown-preview"><div class="markdown-preview-title">Live preview</div><div id="knowledgeFaqAnswerPreview" class="markdown-preview-content"><p>Your formatted answer will appear here as you type.</p></div></div>
+        </div>
+        <small>Preview the answer before publishing. Raw HTML is displayed as text and is never executed.</small>
+      </div>
       <div class="knowledge-actions"><button id="knowledgeFaqSave" type="submit" class="replay">Save FAQ</button><button id="knowledgeFaqReset" type="button" class="replay">Clear form</button></div>
     </form>
     <div class="retention-filters knowledge-filters"><label>Search FAQs<input id="knowledgeFaqSearch" type="search" maxlength="120" placeholder="Question or answer"></label><label>Status<select id="knowledgeFaqFilterStatus"><option value="all">All FAQs</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><button id="knowledgeFaqFilter" type="button" class="replay">Apply filters</button></div>
