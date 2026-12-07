@@ -50,6 +50,7 @@ describe("support domain migration", () => {
       "0041_canned_responses",
       "0042_ticket_tags",
       "0043_organizations_and_memberships",
+      "0044_session_active_organization",
     ]);
     expect(support).toBeDefined();
   });
