@@ -269,6 +269,190 @@ export async function listKnowledgeArticles(
   return { items: await Promise.all(rows.results.map(mapArticleRow)), total: count.total };
 }
 
+const SEARCH_STOP_WORDS = new Set([
+  "a","about","after","all","an","and","are","as","at","be","can","could","do","does","for","from",
+  "get","how","i","in","is","it","me","my","of","on","or","our","please","the","this","that","to",
+  "was","we","what","when","where","which","who","why","with","would","you","your",
+]);
+
+function normalizeKnowledgeSearchText(value: string): string {
+  return value.normalize("NFKD").replace(/\\p{M}/gu, "").toLowerCase()
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim().replace(/\\s+/g, " ");
+}
+
+function knowledgeSearchTokens(value: string): string[] {
+  return [...new Set(normalizeKnowledgeSearchText(value).split(" ")
+    .filter(token => token.length >= 2 && !SEARCH_STOP_WORDS.has(token)))].slice(0, 8);
+}
+
+function editDistanceWithin(left: string, right: string, maximum: number): number {
+  if (Math.abs(left.length - right.length) > maximum) return maximum + 1;
+  if (left === right) return 0;
+  if (maximum >= 1 && left.length === right.length) {
+    const differences = Array.from({ length: left.length }, (_, index) => index)
+      .filter(index => left[index] !== right[index]);
+    if (differences.length === 2 && differences[1] === differences[0] + 1 &&
+        left[differences[0]] === right[differences[1]] && left[differences[1]] === right[differences[0]]) return 1;
+  }
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= left.length; row++) {
+    const current = [row];
+    let minimum = row;
+    for (let column = 1; column <= right.length; column++) {
+      const cost = left[row - 1] === right[column - 1] ? 0 : 1;
+      current[column] = Math.min(current[column - 1] + 1, previous[column] + 1, previous[column - 1] + cost);
+      minimum = Math.min(minimum, current[column]);
+    }
+    if (minimum > maximum) return maximum + 1;
+    previous = current;
+  }
+  return previous[right.length];
+}
+
+type SearchField = { text: string; exact: number; prefix: number; fuzzy: number; allowFuzzy: boolean };
+
+function fieldMatchScore(term: string, field: SearchField): number {
+  const normalized = normalizeKnowledgeSearchText(field.text);
+  if (!normalized) return 0;
+  const words = [...new Set(normalized.split(" "))];
+  if (words.includes(term)) return field.exact;
+  if (words.some(word => word.startsWith(term))) return field.prefix;
+  if (!field.allowFuzzy || term.length < 4) return 0;
+  const maximum = term.length >= 7 ? 2 : 1;
+  return words.some(word => word.length >= 4 && editDistanceWithin(term, word, maximum) <= maximum)
+    ? field.fuzzy : 0;
+}
+
+function scoreKnowledgeArticle(article: KnowledgeArticle, terms: string[], phrase: string): number {
+  const title = { text: article.title, exact: 38, prefix: 29, fuzzy: 23, allowFuzzy: true };
+  const summary = { text: article.summary, exact: 18, prefix: 13, fuzzy: 10, allowFuzzy: true };
+  const taxonomy = { text: [article.category, ...article.tags].join(" "), exact: 15, prefix: 11, fuzzy: 9, allowFuzzy: true };
+  const keywords = { text: article.metaKeywords, exact: 14, prefix: 10, fuzzy: 8, allowFuzzy: true };
+  const body = { text: article.bodyMarkdown.slice(0, 6000), exact: 4, prefix: 2, fuzzy: 0, allowFuzzy: false };
+  const normalizedPhrase = normalizeKnowledgeSearchText(phrase);
+  const normalizedTitle = normalizeKnowledgeSearchText(article.title);
+  const normalizedSummary = normalizeKnowledgeSearchText(article.summary);
+  let score = 0;
+  if (normalizedPhrase && normalizedTitle.includes(normalizedPhrase)) score += 120;
+  else if (normalizedPhrase && normalizedTitle.startsWith(normalizedPhrase)) score += 80;
+  if (normalizedPhrase && normalizedSummary.includes(normalizedPhrase)) score += 42;
+  let matched = 0;
+  for (const term of terms) {
+    const best = Math.max(
+      fieldMatchScore(term, title), fieldMatchScore(term, summary), fieldMatchScore(term, taxonomy),
+      fieldMatchScore(term, keywords), fieldMatchScore(term, body),
+    );
+    if (best > 0) matched++;
+    score += best;
+  }
+  if (matched) score += Math.round((matched / terms.length) * 24);
+  return matched ? score : 0;
+}
+
+function suggestCorrectedKnowledgeQuery(query: string, articles: KnowledgeArticle[], terms: string[]): string | undefined {
+  const frequencies = new Map<string, number>();
+  for (const article of articles) {
+    const vocabulary = [article.title, article.summary, article.category, article.metaKeywords, ...article.tags].join(" ");
+    for (const token of normalizeKnowledgeSearchText(vocabulary).split(" ")) {
+      if (token.length >= 3) frequencies.set(token, (frequencies.get(token) ?? 0) + 1);
+    }
+  }
+  if (!frequencies.size) return undefined;
+  let changed = false;
+  const corrected = normalizeKnowledgeSearchText(query).split(" ").map(token => {
+    if (!terms.includes(token)) return token;
+    if (frequencies.has(token) || [...frequencies.keys()].some(word => word.startsWith(token))) return token;
+    const maximum = token.length >= 7 ? 2 : token.length >= 4 ? 1 : 0;
+    if (!maximum) return token;
+    const matches = [...frequencies.entries()]
+      .map(([word, frequency]) => ({ word, frequency, distance: editDistanceWithin(token, word, maximum) }))
+      .filter(item => item.distance <= maximum)
+      .sort((left, right) => left.distance - right.distance || right.frequency - left.frequency || left.word.length - right.word.length);
+    if (!matches.length) return token;
+    changed = true;
+    return matches[0].word;
+  }).join(" ");
+  return changed && corrected !== normalizeKnowledgeSearchText(query) ? corrected : undefined;
+}
+
+async function hydrateKnowledgeSearchRows(database: D1Database, candidateRows: ArticleRow[], limit: number): Promise<KnowledgeArticle[]> {
+  const ids = candidateRows.slice(0, Math.max(1, Math.min(50, limit))).map(row => row.articleId);
+  if (!ids.length) return [];
+  const placeholders = ids.map(() => "?").join(",");
+  const result = await database.prepare("SELECT " + SELECT_COLUMNS + " FROM support_knowledge_articles " +
+    "WHERE status='published' AND article_id IN (" + placeholders + ")").bind(...ids).all<ArticleRow>();
+  if (!result.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
+  const byId = new Map<string, KnowledgeArticle>();
+  for (const row of result.results) byId.set(row.articleId, await mapArticleRow(row));
+  return ids.map(id => byId.get(id)).filter((article): article is KnowledgeArticle => Boolean(article));
+}
+
+export async function searchPublishedKnowledgeWithSuggestions(
+  database: D1Database,
+  query: string,
+  limit = 4,
+  categoryId?: string,
+  tagSlug?: string,
+): Promise<{ items: KnowledgeArticle[]; suggestedQuery?: string }> {
+  const normalizedQuery = query.trim().slice(0, 300);
+  const normalized = normalizeKnowledgeSearchText(normalizedQuery);
+  const terms = knowledgeSearchTokens(normalizedQuery);
+  if (!terms.length && !categoryId && !tagSlug) return { items: [] };
+  if (categoryId) {
+    if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
+    const category = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1")
+      .bind(categoryId).first<{ category_id: string }>();
+    if (!category) return { items: [] };
+  }
+  if (tagSlug && !SLUG.test(tagSlug)) throw new HttpError(400, "knowledge_tag_invalid", "Choose a valid article tag.");
+  const categoryClause = categoryId
+    ? " AND EXISTS (SELECT 1 FROM support_knowledge_article_categories ac WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?)" : "";
+  const tagClause = tagSlug
+    ? " AND EXISTS (SELECT 1 FROM support_knowledge_article_tags at JOIN support_knowledge_tags tg ON tg.tag_id=at.tag_id WHERE at.article_id=support_knowledge_articles.article_id AND tg.slug=?)" : "";
+  const bindings: unknown[] = [];
+  if (categoryId) bindings.push(categoryId);
+  if (tagSlug) bindings.push(tagSlug);
+  const abbreviatedColumns = SELECT_COLUMNS.replace("body_markdown AS bodyMarkdown", "substr(body_markdown,1,6000) AS bodyMarkdown");
+  let candidateRows: ArticleRow[] = [];
+  if (terms.length) {
+    const clauses = terms.map(() => "(title LIKE ? OR summary LIKE ? OR body_markdown LIKE ? OR category LIKE ? OR meta_keywords LIKE ? " +
+      "OR EXISTS (SELECT 1 FROM support_knowledge_article_tags at JOIN support_knowledge_tags tg ON tg.tag_id=at.tag_id " +
+      "WHERE at.article_id=support_knowledge_articles.article_id AND tg.name LIKE ?) " +
+      "OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac JOIN support_knowledge_categories c ON c.category_id=ac.category_id " +
+      "WHERE ac.article_id=support_knowledge_articles.article_id AND c.status='published' AND c.name LIKE ?))").join(" OR ");
+    const exactBindings = terms.flatMap(term => {
+      const pattern = "%" + term.replace(/[\\%_]/g, "\\$&") + "%";
+      return [pattern, pattern, pattern, pattern, pattern, pattern, pattern];
+    });
+    const exact = await database.prepare("SELECT " + abbreviatedColumns + " FROM support_knowledge_articles " +
+      "WHERE status='published'" + categoryClause + tagClause + " AND (" + clauses + ") " +
+      "ORDER BY updated_at DESC,sort_order ASC LIMIT 300")
+      .bind(...bindings, ...exactBindings).all<ArticleRow>();
+    if (!exact.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
+    candidateRows = exact.results;
+  }
+  if (!candidateRows.length) {
+    const order = terms.length ? "updated_at DESC,sort_order ASC" : "sort_order ASC,updated_at DESC";
+    const fallback = await database.prepare("SELECT " + abbreviatedColumns + " FROM support_knowledge_articles " +
+      "WHERE status='published'" + categoryClause + tagClause + " ORDER BY " + order + " LIMIT 500")
+      .bind(...bindings).all<ArticleRow>();
+    if (!fallback.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
+    candidateRows = fallback.results;
+  }
+  const candidates = await Promise.all(candidateRows.map(mapArticleRow));
+  if (!terms.length) return { items: await hydrateKnowledgeSearchRows(database, candidateRows, limit) };
+  const ranked = candidates
+    .map((article, index) => ({ article, row: candidateRows[index], score: scoreKnowledgeArticle(article, terms, normalized) }))
+    .filter(item => item.score > 0)
+    .sort((left, right) => right.score - left.score
+      || left.article.sortOrder - right.article.sortOrder
+      || right.article.updatedAt.localeCompare(left.article.updatedAt));
+  const selectedRows = ranked.slice(0, Math.max(1, Math.min(50, limit))).map(item => item.row);
+  const items = await hydrateKnowledgeSearchRows(database, selectedRows, limit);
+  const suggestedQuery = suggestCorrectedKnowledgeQuery(normalizedQuery, candidates, terms);
+  return { items, ...(suggestedQuery ? { suggestedQuery } : {}) };
+}
+
 export async function searchPublishedKnowledge(
   database: D1Database,
   query: string,
@@ -276,34 +460,7 @@ export async function searchPublishedKnowledge(
   categoryId?: string,
   tagSlug?: string,
 ): Promise<KnowledgeArticle[]> {
-  const normalized = query.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").slice(0, 300);
-  const terms = [...new Set(normalized.split(" ").filter(term => term.length >= 3))].slice(0, 8);
-  if (!terms.length && !categoryId && !tagSlug) return [];
-  if (categoryId) {
-    if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
-    const category = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1")
-      .bind(categoryId).first<{ category_id: string }>();
-    if (!category) return [];
-  }
-  const where = terms.map(() => "(title LIKE ? OR summary LIKE ? OR body_markdown LIKE ? OR category LIKE ? OR meta_keywords LIKE ? OR EXISTS (SELECT 1 FROM support_knowledge_article_tags at JOIN support_knowledge_tags tg ON tg.tag_id=at.tag_id WHERE at.article_id=support_knowledge_articles.article_id AND tg.name LIKE ?) OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac JOIN support_knowledge_categories c ON c.category_id=ac.category_id WHERE ac.article_id=support_knowledge_articles.article_id AND c.status='published' AND c.name LIKE ?))").join(" OR ");
-  const bindings = terms.flatMap(term => {
-    const pattern = `%${term.replace(/[\\\\%_]/g, "\\\\$&")}%`;
-    return [pattern, pattern, pattern, pattern, pattern, pattern, pattern];
-  });
-  const categoryClause = categoryId ? " AND EXISTS (SELECT 1 FROM support_knowledge_article_categories ac WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?)" : "";
-  if (tagSlug && !SLUG.test(tagSlug)) throw new HttpError(400, "knowledge_tag_invalid", "Choose a valid article tag.");
-  const tagClause = tagSlug ? " AND EXISTS (SELECT 1 FROM support_knowledge_article_tags at JOIN support_knowledge_tags tg ON tg.tag_id=at.tag_id WHERE at.article_id=support_knowledge_articles.article_id AND tg.slug=?)" : "";
-  const searchClause = terms.length ? ` AND (${where})` : "";
-  const orderClause = terms.length
-    ? "CASE WHEN title LIKE ? THEN 0 WHEN summary LIKE ? THEN 1 ELSE 2 END, "
-    : "";
-  const orderBindings = terms.length ? [`%${terms[0]}%`, `%${terms[0]}%`] : [];
-  const result = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
-    WHERE status='published'${categoryClause}${tagClause}${searchClause}
-    ORDER BY ${orderClause}sort_order ASC, updated_at DESC
-    LIMIT ?`).bind(...(categoryId ? [categoryId] : []), ...(tagSlug ? [tagSlug] : []), ...bindings, ...orderBindings, Math.max(1, Math.min(50, limit))).all<ArticleRow>();
-  if (!result.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
-  return await Promise.all(result.results.map(mapArticleRow));
+  return (await searchPublishedKnowledgeWithSuggestions(database, query, limit, categoryId, tagSlug)).items;
 }
 
 export async function listPublishedKnowledgeArticles(
