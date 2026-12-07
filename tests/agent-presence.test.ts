@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWithinAgentSchedule, updateAgentPresence } from "../src/support/agent-presence";
+import { isAgentPresenceLeaseFresh, isWithinAgentSchedule, updateAgentPresence } from "../src/support/agent-presence";
 
 function fakeDb(agentExists = true, saveSuccess = true): D1Database {
   const statement = {
@@ -11,6 +11,20 @@ function fakeDb(agentExists = true, saveSuccess = true): D1Database {
 }
 
 describe("agent presence", () => {
+  it("treats a recent authenticated heartbeat as an active presence lease", () => {
+    const now = new Date("2026-12-07T12:00:00.000Z");
+    expect(isAgentPresenceLeaseFresh("2026-12-07T11:59:00.000Z", now)).toBe(true);
+  });
+  it("expires an agent presence lease after two minutes", () => {
+    const now = new Date("2026-12-07T12:02:01.000Z");
+    expect(isAgentPresenceLeaseFresh("2026-12-07T12:00:00.000Z", now)).toBe(false);
+  });
+  it("does not treat missing, invalid, or materially future heartbeat timestamps as fresh", () => {
+    const now = new Date("2026-12-07T12:00:00.000Z");
+    expect(isAgentPresenceLeaseFresh(null, now)).toBe(false);
+    expect(isAgentPresenceLeaseFresh("not-a-date", now)).toBe(false);
+    expect(isAgentPresenceLeaseFresh("2026-12-07T12:01:00.000Z", now)).toBe(false);
+  });
   it("rejects an incomplete daily schedule", async () => {
     await expect(updateAgentPresence({} as D1Database, "agent_1", { isAvailable: true, dailyAvailableFrom: "09:00" })).rejects.toMatchObject({ status: 400, code: "invalid_agent_presence" });
   });
