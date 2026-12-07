@@ -14,6 +14,7 @@ export interface KnowledgeArticleInput {
   category?: string;
   /** Category IDs assigned to this article; omitted preserves existing assignments on update. */
   categoryIds?: string[];
+  tags?: string[];
   status?: "draft" | "published";
   metaTitle?: string;
   metaDescription?: string;
@@ -33,6 +34,7 @@ export interface KnowledgeArticle {
   bodyMarkdown: string;
   category: string;
   categoryIds: string[];
+  tags: string[];
   status: "draft" | "published" | "archived";
   publishedAt: string | null;
   metaTitle: string;
@@ -55,7 +57,7 @@ export interface KnowledgeArticleRevision {
   snapshot: Omit<KnowledgeArticle, "articleId" | "createdAt" | "updatedAt">;
 }
 
-interface ArticleRow extends Omit<KnowledgeArticle, "categoryIds"> { categoryIdsCsv: string }
+interface ArticleRow extends Omit<KnowledgeArticle, "categoryIds" | "tags"> { categoryIdsCsv: string; tagsCsv: string }
 
 function cleanText(value: unknown, field: string, min: number, max: number): string {
   if (typeof value !== "string") {
@@ -104,11 +106,12 @@ function validateInput(input: KnowledgeArticleInput) {
     }
     return [...new Set(input.categoryIds)];
   })();
+  const tags = input.tags === undefined ? [] : (() => { if (!Array.isArray(input.tags) || input.tags.length > 20 || input.tags.some(tag => typeof tag !== "string")) throw new HttpError(400, "knowledge_tags_invalid", "Choose up to 20 valid article tags."); return [...new Set(input.tags.map(tag => cleanText(tag, "tag", 1, 60).replace(/\s+/g, " ")))]; })();
   const sortOrder = input.sortOrder ?? 0;
   if (!Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 100000) {
     throw new HttpError(400, "knowledge_sort_order_invalid", "Sort order must be a whole number between 0 and 100000.");
   }
-  return { title, slug, summary, bodyMarkdown, category, categoryIds, status, metaTitle, metaDescription, metaKeywords, schemaType, robotsMeta, sortOrder };
+  return { title, slug, summary, bodyMarkdown, category, categoryIds, tags, status, metaTitle, metaDescription, metaKeywords, schemaType, robotsMeta, sortOrder };
 }
 
 const SELECT_COLUMNS = `article_id AS articleId, slug, title, summary,
@@ -119,14 +122,15 @@ const SELECT_COLUMNS = `article_id AS articleId, slug, title, summary,
   COALESCE((SELECT group_concat(category_id, ',') FROM (
     SELECT ac.category_id FROM support_knowledge_article_categories ac
     WHERE ac.article_id=support_knowledge_articles.article_id ORDER BY ac.sort_order,ac.category_id
-  )), '') AS categoryIdsCsv`;
+  )), '') AS categoryIdsCsv,
+  COALESCE((SELECT group_concat(t.name, char(31)) FROM support_knowledge_article_tags at JOIN support_knowledge_tags t ON t.tag_id=at.tag_id WHERE at.article_id=support_knowledge_articles.article_id), '') AS tagsCsv`;
 
-function snapshot(value: {
+function snapshot(value: { tags?: string[];
   slug: string; title: string; summary: string; bodyMarkdown: string; category: string; categoryIds?: string[];
   status: KnowledgeArticle["status"]; metaTitle: string; metaDescription: string; metaKeywords: string;
   schemaType: KnowledgeArticle["schemaType"]; robotsMeta: KnowledgeArticle["robotsMeta"]; sortOrder: number;
 }, publishedAt: string | null, version: number) {
-  return JSON.stringify({ ...value, categoryIds: value.categoryIds ?? [], publishedAt, version });
+  return JSON.stringify({ ...value, categoryIds: value.categoryIds ?? [], tags: value.tags ?? [], publishedAt, version });
 }
 
 function mapRevision(row: {
@@ -146,7 +150,8 @@ function mapRevision(row: {
     actorPrincipalId: row.actorPrincipalId, createdAt: row.createdAt,
     snapshot: { ...(parsed as KnowledgeArticleRevision["snapshot"]),
       categoryIds: Array.isArray((parsed as { categoryIds?: unknown }).categoryIds)
-        ? (parsed as { categoryIds: string[] }).categoryIds : [] } };
+        ? (parsed as { categoryIds: string[] }).categoryIds : [],
+      tags: Array.isArray((parsed as { tags?: unknown }).tags) ? (parsed as { tags: string[] }).tags : [] } };
 }
 
 async function duplicateSlug(database: D1Database, slug: string, exceptId?: string): Promise<boolean> {
@@ -157,8 +162,8 @@ async function duplicateSlug(database: D1Database, slug: string, exceptId?: stri
 }
 
 async function mapArticleRow(row: ArticleRow): Promise<KnowledgeArticle> {
-  const { categoryIdsCsv, ...article } = row;
-  return { ...article, categoryIds: categoryIdsCsv ? categoryIdsCsv.split(",").filter(Boolean) : [] };
+  const { categoryIdsCsv, tagsCsv, ...article } = row;
+  return { ...article, categoryIds: categoryIdsCsv ? categoryIdsCsv.split(",").filter(Boolean) : [], tags: tagsCsv ? tagsCsv.split(String.fromCharCode(31)).filter(Boolean) : [] };
 }
 
 async function readArticle(database: D1Database, articleId: string): Promise<KnowledgeArticle | null> {
@@ -184,6 +189,16 @@ async function validateCategoryIds(database: D1Database, ids: string[] | undefin
   }
 }
 
+function tagAssignmentStatements(database: D1Database, articleId: string, tags: string[], actorPrincipalId: string, now: string): D1PreparedStatement[] {
+  const statements: D1PreparedStatement[] = [];
+  for (const name of tags) {
+    const slug = slugify(name).slice(0, 80);
+    if (!slug) throw new HttpError(400, "knowledge_tag_invalid", "Each tag must contain letters or numbers.");
+    statements.push(database.prepare("INSERT OR IGNORE INTO support_knowledge_tags (tag_id,slug,name,created_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),slug,name,now));
+    statements.push(database.prepare("INSERT OR IGNORE INTO support_knowledge_article_tags (article_id,tag_id,assigned_by_principal_id,created_at) SELECT ?,tag_id,?,? FROM support_knowledge_tags WHERE slug=?").bind(articleId,actorPrincipalId,now,slug));
+  }
+  return statements;
+}
 function categoryAssignmentStatements(database: D1Database, articleId: string, ids: string[], actorPrincipalId: string, now: string): D1PreparedStatement[] {
   return ids.map(categoryId => database.prepare(`INSERT INTO support_knowledge_article_categories
     (article_id,category_id,assigned_by_principal_id,sort_order,created_at) VALUES (?,?,?,?,?)`)
@@ -313,6 +328,7 @@ export async function createKnowledgeArticle(
         SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=1`)
         .bind(crypto.randomUUID(), snapshot({ ...value, categoryIds: value.categoryIds ?? [] }, publishedAt, 1), actorPrincipalId, now, articleId),
       ...categoryAssignmentStatements(database, articleId, value.categoryIds ?? [], actorPrincipalId, now),
+      ...tagAssignmentStatements(database, articleId, value.tags, actorPrincipalId, now),
     ];
     const results = await database.batch(statements);
     if (!results[0]?.success || results[0].meta.changes !== 1 || !results[1]?.success || results[1].meta.changes !== 1) {
@@ -347,13 +363,14 @@ export async function updateKnowledgeArticle(
   await validateCategoryIds(database, value.categoryIds);
   await syncLegacyCategory(database, value.categoryIds, value);
   const targetCategoryIds = value.categoryIds ?? current.categoryIds;
+  const tagsChanged = value.tags.length !== current.tags.length || value.tags.some(tag => !current.tags.includes(tag));
   const categoryIdsChanged = targetCategoryIds.length !== current.categoryIds.length || targetCategoryIds.some(id => !current.categoryIds.includes(id));
   const publishedAt = value.status === "published" ? current.publishedAt ?? now : null;
   const changed = value.slug !== current.slug || value.title !== current.title || value.summary !== current.summary ||
     value.bodyMarkdown !== current.bodyMarkdown || value.category !== current.category || value.status !== current.status ||
     publishedAt !== current.publishedAt || value.metaTitle !== current.metaTitle || value.metaDescription !== current.metaDescription ||
     value.metaKeywords !== current.metaKeywords || value.schemaType !== current.schemaType || value.robotsMeta !== current.robotsMeta ||
-    value.sortOrder !== current.sortOrder || categoryIdsChanged;
+    value.sortOrder !== current.sortOrder || categoryIdsChanged || tagsChanged;
   if (!changed) return current;
   if (await duplicateSlug(database, value.slug, articleId)) {
     throw new HttpError(409, "knowledge_slug_conflict", "An article with this slug already exists. Choose a different slug.");
@@ -372,11 +389,15 @@ export async function updateKnowledgeArticle(
     database.prepare(`INSERT INTO support_knowledge_article_revisions
       (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
       SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=?`)
-      .bind(revisionId, snapshot({ ...value, categoryIds: targetCategoryIds }, publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
+      .bind(revisionId, snapshot({ ...value, categoryIds: targetCategoryIds, tags: value.tags }, publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
   ];
   if (categoryIdsChanged) {
     statements.push(database.prepare("DELETE FROM support_knowledge_article_categories WHERE article_id=?").bind(articleId));
     statements.push(...categoryAssignmentStatements(database, articleId, targetCategoryIds, actorPrincipalId, now));
+  }
+  if (tagsChanged) {
+    statements.push(database.prepare("DELETE FROM support_knowledge_article_tags WHERE article_id=?").bind(articleId));
+    statements.push(...tagAssignmentStatements(database, articleId, value.tags, actorPrincipalId, now));
   }
   const results = await database.batch(statements);
   if (!results[0]?.success || results[0].meta.changes !== 1) {
@@ -402,7 +423,7 @@ export async function archiveKnowledgeArticle(
   const nextVersion = current.version + 1;
   const snapshotValue = {
     title: current.title, slug: current.slug, summary: current.summary, bodyMarkdown: current.bodyMarkdown,
-    category: current.category, status: "archived" as const, metaTitle: current.metaTitle,
+    category: current.category, status: "archived" as const, metaTitle: current.metaTitle, tags: current.tags,
     metaDescription: current.metaDescription, metaKeywords: current.metaKeywords,
     schemaType: current.schemaType, robotsMeta: current.robotsMeta, sortOrder: current.sortOrder, categoryIds: current.categoryIds,
   };
