@@ -1,7 +1,7 @@
 (() => {
  "use strict";
  const $=id=>document.getElementById(id);
- const state={categories:[],articles:[],currentArticle:null,faqs:[]};
+ const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null};
  const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
  async function api(path,options={}){
   const response=await fetch(path,{method:options.method||"GET",headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{})},body:options.body,credentials:"omit",cache:"no-store"});
@@ -70,6 +70,7 @@
   $("kbListingDescription").textContent=category?(category.description||"Browse articles in this category."):query?'Results for “'+query+'”':"Browse all published support guides and answers.";
   $("kbListingArticles").innerHTML='<p class="kb-status">Loading articles…</p>';
   const articles=await loadArticles({category:categorySlug,q:query,tag:tagSlug});
+  if(query)recordKnowledgeAnalytics("/v1/public/knowledge/search-activity",{resultCount:articles.length});
   $("kbListingCount").textContent=articles.length+" "+(articles.length===1?"article":"articles");
   $("kbListingArticles").innerHTML=articles.length?articles.map(articleCard).join(""):'<div class="kb-empty"><h2>No articles found</h2><p>Try a different search or browse another category.</p></div>';
   if(categorySlug||query)await showFaqs({category:categorySlug,q:query});else renderFaqs([]);
@@ -119,6 +120,25 @@
    return state.feedbackVisitorKey;
   }
  }
+ function analyticsVisitorKey(){
+  const today=new Date().toISOString().slice(0,10);
+  try{
+   const saved=JSON.parse(localStorage.getItem("hc-kb-analytics-visitor-v1")||"null");
+   if(saved&&saved.day===today&&typeof saved.key==="string"&&saved.key.length>=16)return saved.key;
+   const key=crypto.randomUUID();
+   localStorage.setItem("hc-kb-analytics-visitor-v1",JSON.stringify({day:today,key}));
+   return key;
+  }catch{
+   if(state.analyticsDate!==today||!state.analyticsKey){
+    state.analyticsDate=today;state.analyticsKey=crypto.randomUUID();
+   }
+   return state.analyticsKey;
+  }
+ }
+ function recordKnowledgeAnalytics(path,payload){
+  const body=JSON.stringify({visitorKey:analyticsVisitorKey(),...payload});
+  void api(path,{method:"POST",body}).catch(()=>{});
+ }
  async function refreshArticleFeedback(slug){
   try{
    const summary=await api("/v1/public/knowledge/articles/"+encodeURIComponent(slug)+"/feedback");
@@ -137,6 +157,7 @@
  async function showArticle(slug){
   const article=await api("/v1/public/knowledge/articles/"+encodeURIComponent(slug));
   state.currentArticle=article;
+  recordKnowledgeAnalytics("/v1/public/knowledge/articles/"+encodeURIComponent(article.slug)+"/view",{});
   renderFaqs([]);
   const cats=(article.categoryIds||[]).map(categoryById).filter(Boolean);
   setBreadcrumb(cats.length?[{label:cats[0].name,href:"/knowledge.html?category="+encodeURIComponent(cats[0].slug)},{label:article.title}]:[{label:article.title}]);
