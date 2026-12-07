@@ -274,6 +274,24 @@ async function refreshSlaEscalations(){
  $("slaEscalationRows").innerHTML=items.length?items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.subject)+'</small></td><td>'+(item.metric==="first_response"?"First response":"Resolution")+'</td><td>'+esc(item.stage==="due_soon"?"Due soon":"Breached")+'</td><td>'+esc(date(item.dueAt))+'</td><td>'+esc(date(item.triggeredAt))+'</td><td>'+esc(item.assignedAgentName||"Unassigned")+'</td><td>'+deliverySummary(item)+'</td><td>'+((item.followUpLevels||[]).map(level=>"L"+level.level+" · "+deliverySummary(level)).join("<br>")||"No follow-ups yet")+'</td></tr>').join(""):'<tr><td colspan="8" class="empty">No SLA escalations recorded.</td></tr>';
  }catch(error){$("slaEscalationRows").innerHTML='<tr><td colspan="7" class="empty">'+esc(error.message)+'</td></tr>';}
 }
+async function refreshTicketSatisfaction(){
+ const params=new URLSearchParams({rating:$("ticketSatisfactionRating").value,search:$("ticketSatisfactionSearch").value.trim(),limit:"100"});
+ try{
+  const data=await api("/v1/admin/ticket-satisfaction?"+params.toString());
+  const summary=data.summary||{},distribution=Array.isArray(summary.distribution)?summary.distribution:[];
+  $("ticketSatisfactionCount").textContent=Number(summary.total||0)+" responses";
+  $("ticketSatisfactionTotal").textContent=Number(summary.total||0);
+  $("ticketSatisfactionAverage").textContent=Number(summary.averageRating||0).toFixed(2)+" / 5";
+  $("ticketSatisfactionFiveStar").textContent=Number(distribution.find(item=>Number(item.rating)===5)?.count||0);
+  $("ticketSatisfactionOneStar").textContent=Number(distribution.find(item=>Number(item.rating)===1)?.count||0);
+  $("ticketSatisfactionDistribution").innerHTML=distribution.map(item=>'<div class="satisfaction-bar-row"><span>'+Number(item.rating)+' star</span><div class="satisfaction-bar-track"><i style="width:'+((Number(item.count||0)/Math.max(1,Number(summary.total||0)))*100)+'%"></i></div><strong>'+Number(item.count||0)+'</strong></div>').join("");
+  const items=Array.isArray(data.items)?data.items:[];
+  $("ticketSatisfactionRows").innerHTML=items.length?items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.subject)+'</small></td><td><strong>'+Number(item.rating)+'/5</strong></td><td class="satisfaction-comment">'+esc(item.comment||"No comment provided")+'</td><td>'+esc(date(item.updatedAt))+'</td></tr>').join(""):'<tr><td colspan="4" class="empty">No ticket satisfaction responses match these filters.</td></tr>';
+ }catch(error){
+  $("ticketSatisfactionCount").textContent="Unavailable";
+  $("ticketSatisfactionRows").innerHTML='<tr><td colspan="4" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
 async function refreshQualityReviews(){
  const params=new URLSearchParams({status:$("qualityReviewStatus").value,search:$("qualityReviewSearch").value.trim(),limit:"100"});
  try{const data=await api("/v1/admin/ticket-quality-reviews?"+params.toString());const items=Array.isArray(data.items)?data.items:[];
@@ -298,7 +316,7 @@ async function refreshRetentionHistory(append){
  }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
  finally{retentionHistoryLoading=false;}
 }
-async function refresh(silent){if(loading||!hasSession)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAttachmentScans();await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refresh(silent){if(loading||!hasSession)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAttachmentScans();await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshTicketSatisfaction();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refreshAttachmentScans").addEventListener("click",refreshAttachmentScans);
 $("attachmentScanRows").addEventListener("click",async event=>{
   const button=event.target.closest("[data-attachment-rescan]");
@@ -322,6 +340,9 @@ $("retentionHistoryMore").addEventListener("click",()=>refreshRetentionHistory(t
 $("retentionPolicyForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveRetentionPolicy");button.disabled=true;try{const days=Number($("retentionDays").value);await api("/v1/admin/tickets/retention-policy",{method:"PUT",body:JSON.stringify({retentionDays:days})});toast("Retention policy saved.");await refreshRetentionPolicy();await refreshRetentionPreview();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("refreshRetentionPreview").addEventListener("click",refreshRetentionPreview);
 $("qualityReviewFilter").addEventListener("click",refreshQualityReviews);
+ $("ticketSatisfactionRefresh").addEventListener("click",refreshTicketSatisfaction);
+ $("ticketSatisfactionRating").addEventListener("change",refreshTicketSatisfaction);
+ $("ticketSatisfactionSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshTicketSatisfaction();});
 $("slaBreachFilter").addEventListener("click",refreshSlaBreaches);
 $("slaPolicyForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveSlaPolicy");button.disabled=true;try{const targets=Array.from($("slaPolicyRows").querySelectorAll("tr[data-sla-priority]")).map(row=>({priority:row.dataset.slaPriority,firstResponseMinutes:Number(row.querySelector("[data-sla-response]").value),resolutionMinutes:Number(row.querySelector("[data-sla-resolution]").value)}));await api("/v1/admin/tickets/sla-policy",{method:"PUT",body:JSON.stringify({targets})});toast("SLA policy saved. New tickets will use the updated targets.");await refreshSlaPolicy();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("slaPolicyHistoryRefresh").addEventListener("click",refreshSlaPolicyHistory);
