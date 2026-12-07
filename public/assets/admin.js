@@ -304,7 +304,7 @@ async function refreshKnowledge(){
 function resetKnowledgeForm(){
  $("knowledgeArticleId").value="";$("knowledgeVersion").value="";
  $("knowledgeTitle").value="";$("knowledgeSlug").value="";$("knowledgeSummary").value="";
- $("knowledgeCategory").value="General";$("knowledgeSortOrder").value="0";Array.from($("knowledgeCategoryIds").options).forEach(option=>option.selected=false);
+ $("knowledgeCategory").value="General";$("knowledgeTags").value="";$("knowledgeSortOrder").value="0";Array.from($("knowledgeCategoryIds").options).forEach(option=>option.selected=false);
  $("knowledgeBody").value="";$("knowledgeStatus").value="draft";
  $("knowledgeMetaTitle").value="";$("knowledgeMetaDescription").value="";$("knowledgeMetaKeywords").value="";
  $("knowledgeSchemaType").value="inherit";$("knowledgeRobotsMeta").value="inherit";
@@ -313,7 +313,7 @@ function resetKnowledgeForm(){
 function fillKnowledgeForm(item){
  $("knowledgeArticleId").value=item.articleId;$("knowledgeVersion").value=String(item.version||1);
  $("knowledgeTitle").value=item.title;$("knowledgeSlug").value=item.slug;
- $("knowledgeSummary").value=item.summary;$("knowledgeCategory").value=item.category;Array.from($("knowledgeCategoryIds").options).forEach(option=>option.selected=(item.categoryIds||[]).includes(option.value));
+ $("knowledgeSummary").value=item.summary;$("knowledgeCategory").value=item.category;$("knowledgeTags").value=(item.tags||[]).join(", ");Array.from($("knowledgeCategoryIds").options).forEach(option=>option.selected=(item.categoryIds||[]).includes(option.value));
  $("knowledgeSortOrder").value=String(item.sortOrder||0);
  $("knowledgeBody").value=item.bodyMarkdown;$("knowledgeStatus").value=item.status;
  $("knowledgeMetaTitle").value=item.metaTitle||"";
@@ -412,6 +412,7 @@ $("knowledgeForm").addEventListener("submit",async event=>{
   title:$("knowledgeTitle").value,slug:$("knowledgeSlug").value,
   summary:$("knowledgeSummary").value,category:$("knowledgeCategory").value,
   categoryIds:Array.from($("knowledgeCategoryIds").selectedOptions).map(option=>option.value),
+  tags:$("knowledgeTags").value.split(",").map(tag=>tag.trim()).filter(Boolean),
   bodyMarkdown:$("knowledgeBody").value,status:$("knowledgeStatus").value,
   sortOrder:Number($("knowledgeSortOrder").value||0),
   metaTitle:$("knowledgeMetaTitle").value,metaDescription:$("knowledgeMetaDescription").value,
