@@ -93,6 +93,17 @@ jobs:
               throw new Error(`Production Knowledge Base API returned an invalid payload: ${path}`);
             }
           }
-          console.log("Production health, all 5 portal pages and 4 public Knowledge Base API checks passed.");
+          const articleResponse = await fetch(base + "/v1/public/knowledge/articles", { headers: { Accept: "application/json" } });
+          const articlePayload = await articleResponse.json();
+          const firstPublishedArticle = articlePayload.data?.items?.[0];
+          if (firstPublishedArticle?.slug) {
+            const feedbackResponse = await fetch(base + "/v1/public/knowledge/articles/" + encodeURIComponent(firstPublishedArticle.slug) + "/feedback");
+            const feedbackPayload = await feedbackResponse.json();
+            if (!feedbackResponse.ok || !Number.isInteger(feedbackPayload.data?.total) ||
+                !Number.isInteger(feedbackPayload.data?.helpful) || !Number.isInteger(feedbackPayload.data?.notHelpful)) {
+              throw new Error(`Production public article feedback smoke test failed: HTTP ${feedbackResponse.status} ${JSON.stringify(feedbackPayload)}`);
+            }
+          }
+          console.log("Production health, all 5 portal pages, 4 public Knowledge Base APIs and article feedback summary passed.");
           console.log(JSON.stringify(health, null, 2));
           NODE
