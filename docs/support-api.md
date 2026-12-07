@@ -246,3 +246,11 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - Administrators manage the library through `GET/POST /v1/admin/canned-responses`, `PUT /v1/admin/canned-responses/{responseId}`, and `DELETE /v1/admin/canned-responses/{responseId}`. Delete archives a response; it does not erase it.
 - Each response has a title, category and plain-text body (maximum 4,000 characters). Agents insert the selected text into the composer and can edit it before sending. Selecting a canned response never sends a message automatically and never bypasses normal conversation authorization.
 - Updates use optimistic version checks. Every create, update and archive action is audited. Migration `0041_canned_responses` is additive.
+
+
+## Ticket tags
+
+- `GET /v1/admin/ticket-tags` is available to support staff and returns active tags. Administrators may add `?includeArchived=true` to include archived tags.
+- Administrators manage tags with `POST /v1/admin/ticket-tags`, `PUT /v1/admin/ticket-tags/{tagId}` and `DELETE /v1/admin/ticket-tags/{tagId}`. Names are 2–60 characters; colors are six-digit hex values. Updates use `expectedVersion`; delete archives tags and preserves historical associations.
+- The assigned agent, supervisor or administrator reads tags with `GET /v1/tickets/{ticketId}/tags` and replaces the selected set with `PUT /v1/tickets/{ticketId}/tags` using `{ "tagIds": ["..."] }`. Up to 10 distinct active tags may be applied. Customers cannot manage tags. Closed, archived and converted tickets are immutable.
+- Tag changes are audited and emitted through the transactional outbox as `ticket.tags_changed`. Migration `0042_ticket_tags` is additive.

@@ -20,6 +20,7 @@ import { createLiveChatRequest } from "../support/live-chat-create";
 import { createSupportTicket } from "../support/tickets";
 import { closeSupportTicket } from "../support/ticket-lifecycle";
 import { updateSupportTicketPriority } from "../support/ticket-priority";
+import { listSupportTicketTags, createSupportTicketTag, updateSupportTicketTag, archiveSupportTicketTag, getSupportTicketTags, setSupportTicketTags } from "../support/ticket-tags";
 import { listSupportCannedResponses, createSupportCannedResponse, updateSupportCannedResponse, archiveSupportCannedResponse } from "../support/canned-responses";
 import { reopenSupportTicket } from "../support/ticket-reopen";
 import { archiveSupportTicket } from "../support/ticket-archive";
@@ -261,6 +262,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const attachmentDownloadMatch = /^\/v1\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketPriorityMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/priority$/.exec(url.pathname);
+  const ticketTagsMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/tags$/.exec(url.pathname);
+  const adminTicketTags = url.pathname === "/v1/admin/ticket-tags";
+  const adminTicketTagMatch = /^\/v1\/admin\/ticket-tags\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketCloseMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.exec(url.pathname);
   const ticketReopenMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.exec(url.pathname);
   const ticketArchiveMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.exec(url.pathname);
@@ -349,7 +353,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -1367,6 +1371,42 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const data = await markStaffNotificationRead(database, context.principalId, customerNotificationRead[1]);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+
+  if (adminTicketTags && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const includeArchived = context.roles.includes("admin") && url.searchParams.get("includeArchived") === "true";
+    return jsonResponse({ data: { items: await listSupportTicketTags(database, includeArchived) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminTicketTags && request.method === "POST") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{name?:unknown;color?:unknown}>(request, 2048);
+    return jsonResponse({ data: await createSupportTicketTag(database, { name: body.name, color: body.color, actorPrincipalId: context.principalId }) }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminTicketTagMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{name?:unknown;color?:unknown;expectedVersion?:unknown}>(request, 2048);
+    return jsonResponse({ data: await updateSupportTicketTag(database, { tagId: adminTicketTagMatch[1], name: body.name, color: body.color, expectedVersion: body.expectedVersion, actorPrincipalId: context.principalId }) }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminTicketTagMatch && request.method === "DELETE") {
+    requireAnyRole(context as never, ["admin"]);
+    return jsonResponse({ data: await archiveSupportTicketTag(database, adminTicketTagMatch[1], context.principalId) }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (ticketTagsMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const ticket = await database.prepare("SELECT assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=?")
+      .bind(ticketTagsMatch[1]).first<{assignedAgentPrincipalId:string|null}>();
+    if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+    const elevated = context.roles.some(role => ["supervisor", "admin"].includes(role));
+    if (!elevated && ticket.assignedAgentPrincipalId !== context.principalId) throw new HttpError(403, "ticket_assignment_required", "Only the assigned agent or an elevated support user can view ticket tags.");
+    return jsonResponse({ data: { items: await getSupportTicketTags(database, ticketTagsMatch[1]) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (ticketTagsMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{tagIds?:unknown}>(request, 4096);
+    const elevated = context.roles.some(role => ["supervisor", "admin"].includes(role));
+    return jsonResponse({ data: await setSupportTicketTags(database, { ticketId: ticketTagsMatch[1], tagIds: body.tagIds, actorPrincipalId: context.principalId, canManageAny: elevated }) }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (ticketListMatch && request.method === "POST") {
