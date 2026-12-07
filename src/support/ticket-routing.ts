@@ -1,5 +1,5 @@
 import { HttpError } from "../http/errors";
-import { listSupervisorAgentPresence, readAgentPresence } from "./agent-presence";
+import { listSupervisorAgentPresence } from "./agent-presence";
 import { assignSupportTicket, type TicketAssignment } from "./operations";
 
 export interface TicketRoutingResult {
@@ -32,10 +32,6 @@ export async function routeWaitingSupportTicket(
       || a.principalId.localeCompare(b.principalId));
 
   for (const candidate of candidates) {
-    // Re-check manual availability, schedule, cooldown and forced logout immediately
-    // before attempting the conditional assignment.
-    const presence = await readAgentPresence(database, candidate.principalId, now);
-    if (!presence.effectiveAvailable) continue;
     try {
       const assignment = await assignSupportTicket(database, {
         ticketId,
@@ -43,6 +39,7 @@ export async function routeWaitingSupportTicket(
         actorPrincipalId: null,
         assignmentType: "automatic",
         onlyIfUnassigned: true,
+        requireEffectiveAvailability: true,
         assignedAt: now.toISOString(),
       });
       return { status: "assigned", assignedAgentPrincipalId: assignment.agentPrincipalId, assignment };
