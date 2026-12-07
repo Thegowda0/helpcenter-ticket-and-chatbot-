@@ -1,7 +1,7 @@
 (() => {
  "use strict";
  const $=id=>document.getElementById(id);
- const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null};
+ const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null,searchSuggestedQuery:""};
  const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
  async function api(path,options={}){
   const response=await fetch(path,{method:options.method||"GET",headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{})},body:options.body,credentials:"omit",cache:"no-store"});
@@ -33,6 +33,7 @@
   if(params.q)query.set("q",params.q);
   if(params.tag)query.set("tag",params.tag);
   const result=await api("/v1/public/knowledge/articles"+(query.size?"?"+query.toString():""));
+  state.searchSuggestedQuery=params.q&&typeof result.suggestedQuery==="string"?result.suggestedQuery:"";
   return Array.isArray(result.items)?result.items:[];
  }
  async function loadFaqs(params={}){
@@ -71,6 +72,14 @@
   $("kbListingArticles").innerHTML='<p class="kb-status">Loading articles…</p>';
   const articles=await loadArticles({category:categorySlug,q:query,tag:tagSlug});
   if(query)recordKnowledgeAnalytics("/v1/public/knowledge/search-activity",{resultCount:articles.length});
+  const suggestion=$("kbSearchSuggestion");
+  if(query&&state.searchSuggestedQuery){
+   suggestion.innerHTML='<p>Showing the closest matches. Did you mean <a href="/knowledge.html?q='+esc(encodeURIComponent(state.searchSuggestedQuery))+'">'+esc(state.searchSuggestedQuery)+'</a>?</p>';
+   suggestion.hidden=false;
+  }else{
+   suggestion.textContent="";
+   suggestion.hidden=true;
+  }
   $("kbListingCount").textContent=articles.length+" "+(articles.length===1?"article":"articles");
   $("kbListingArticles").innerHTML=articles.length?articles.map(articleCard).join(""):'<div class="kb-empty"><h2>No articles found</h2><p>Try a different search or browse another category.</p></div>';
   if(categorySlug||query)await showFaqs({category:categorySlug,q:query});else renderFaqs([]);
