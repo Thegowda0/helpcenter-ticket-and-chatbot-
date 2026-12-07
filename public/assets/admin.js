@@ -506,6 +506,25 @@ $("knowledgeFaqRows").addEventListener("click",async event=>{
  }
 });
 
+async function refreshKnowledgeFeedback(){
+ const rows=$("knowledgeFeedbackRows");
+ try{
+  const result=await api("/v1/admin/knowledge/feedback?limit=200");
+  const items=Array.isArray(result.items)?result.items:[];
+  const total=Number(result.total||0),helpful=Number(result.helpful||0),notHelpful=Number(result.notHelpful||0);
+  $("knowledgeFeedbackCount").textContent=total+" responses";
+  $("knowledgeFeedbackTotal").textContent=String(total);
+  $("knowledgeFeedbackHelpful").textContent=String(helpful);
+  $("knowledgeFeedbackNotHelpful").textContent=String(notHelpful);
+  $("knowledgeFeedbackRate").textContent=total?Math.round(helpful/total*100)+"%":"—";
+  rows.innerHTML=items.length?items.map(item=>'<tr><td><a href="/knowledge.html?article='+encodeURIComponent(item.articleSlug)+'" target="_blank" rel="noopener">'+esc(item.articleTitle)+'</a></td><td><span class="presence-pill '+(item.helpful?"effective-on":"effective-off")+'">'+(item.helpful?"Helpful":"Not helpful")+'</span></td><td class="event">'+esc(item.comment||"—")+'</td><td>'+esc(date(item.updatedAt))+'</td></tr>').join(""):'<tr><td colspan="4" class="empty">No customer feedback has been submitted yet.</td></tr>';
+ }catch(error){
+  $("knowledgeFeedbackCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="4" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+$("knowledgeFeedbackRefresh").addEventListener("click",refreshKnowledgeFeedback);
+
 $("knowledgeForm").addEventListener("submit",async event=>{
  event.preventDefault();const button=$("knowledgeSave");button.disabled=true;
  const id=$("knowledgeArticleId").value;
@@ -568,7 +587,7 @@ if(signOutButton){
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
-refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();});
+refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();await refreshKnowledgeFeedback();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();refreshKnowledgeFeedback();});
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
 window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer);},{once:true});

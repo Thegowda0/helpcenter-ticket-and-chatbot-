@@ -39,7 +39,20 @@
     <article id="kbArticle" class="kb-article" hidden>
       <div class="kb-article-top"><div><p class="kb-eyebrow" id="kbArticleCategory"></p><h1 id="kbArticleTitle"></h1><p id="kbArticleSummary" class="kb-article-summary"></p><p id="kbArticleMeta" class="kb-article-meta"></p><div id="kbArticleTags" class="kb-tags" hidden></div></div><div class="kb-article-tools"><button type="button" id="kbShare">Share</button><button type="button" id="kbPrint">Print</button></div></div>
       <div id="kbArticleBody" class="kb-markdown"></div>
-      <p id="kbFeedbackStatus" class="kb-share-status" role="status" aria-live="polite"></p>
+      <section class="kb-feedback" id="kbArticleFeedback" aria-labelledby="kbFeedbackHeading">
+        <h2 id="kbFeedbackHeading">Was this article helpful?</h2>
+        <p id="kbFeedbackSummary">Your feedback helps us improve our support guides.</p>
+        <div class="kb-feedback-votes">
+          <button type="button" id="kbFeedbackYes" aria-pressed="false">Yes, it helped</button>
+          <button type="button" id="kbFeedbackNo" aria-pressed="false">Not quite</button>
+        </div>
+        <form id="kbFeedbackForm" hidden>
+          <label for="kbFeedbackComment">What could we improve? <span>(optional)</span></label>
+          <textarea id="kbFeedbackComment" rows="3" maxlength="1000" placeholder="Share a suggestion about this article"></textarea>
+          <div class="kb-feedback-actions"><button type="submit" id="kbFeedbackSubmit">Send feedback</button><button type="button" id="kbFeedbackCancel">Cancel</button></div>
+        </form>
+        <p id="kbFeedbackStatus" class="kb-share-status" role="status" aria-live="polite"></p>
+      </section>
       <section class="kb-related" id="kbRelated" hidden><h2>Related articles</h2><div id="kbRelatedList" class="kb-article-list"></div></section>
     </article>
     <section id="kbEmpty" class="kb-empty" hidden><h2>No articles found</h2><p>Try another search or browse the available categories.</p><a href="/knowledge.html">Browse all help articles</a></section>
