@@ -30,7 +30,7 @@ async function loadNotifications(append=false){
  }finally{notificationLoading=false;if(notificationRefreshPending){notificationRefreshPending=false;queueMicrotask(()=>loadNotifications(false).catch(()=>{}));}}
 }
 const notificationReadChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-notification-read-state-v1"):null;
-const notificationPrincipal=String(bootstrap.principalId||"");
+const notificationPrincipal=String(boot.principalId||"");
 function announceNotificationRead(){const signal={principalId:notificationPrincipal,at:Date.now(),nonce:Math.random().toString(36).slice(2)};notificationReadChannel?.postMessage(signal);try{localStorage.setItem("hc_notification_read_signal_v1",JSON.stringify(signal));}catch{}}
 function syncNotificationRead(signal){if(!signal||signal.principalId!==notificationPrincipal)return;loadNotifications().catch(()=>{});
 loadCannedResponses().catch(()=>{});}
