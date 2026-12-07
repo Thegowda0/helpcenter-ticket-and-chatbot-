@@ -5,6 +5,8 @@ import {
   archiveKnowledgeArticle,
   createKnowledgeArticle,
   listKnowledgeArticles,
+  listPublishedKnowledgeArticles,
+  getPublishedKnowledgeArticleBySlug,
   listKnowledgeArticleRevisions,
   searchPublishedKnowledge,
   updateKnowledgeArticle,
@@ -32,6 +34,17 @@ describe("support knowledge base", () => {
     bodyMarkdown: "Customers may request a return within the published return window. Refunds are processed after the returned item is inspected.",
     category: "Orders and refunds",
   };
+
+  it("serves only published articles through the public slug and listing readers", async () => {
+    const { db, at } = await setup();
+    const published = await createKnowledgeArticle(db, { ...article, status: "published" }, "admin-1", at);
+    const draft = await createKnowledgeArticle(db, { ...article, title: "Private draft guide", slug: "private-draft-guide", status: "draft" }, "admin-1", at);
+    expect(await getPublishedKnowledgeArticleBySlug(db, published.slug)).toMatchObject({ articleId: published.articleId, status: "published" });
+    expect(await getPublishedKnowledgeArticleBySlug(db, draft.slug)).toBeNull();
+    expect(await getPublishedKnowledgeArticleBySlug(db, "../private-draft-guide")).toBeNull();
+    const publicItems = await listPublishedKnowledgeArticles(db);
+    expect(publicItems.map(item => item.articleId)).toEqual([published.articleId]);
+  });
 
   it("creates drafts and only returns published articles to customer search", async () => {
     const { db, at } = await setup();
