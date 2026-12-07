@@ -132,8 +132,8 @@ async function openTicketTransferDialog(){
   $("ticketTransferWorkload").textContent="Only currently available support agents can receive a transferred ticket.";
   try{
     const page=await api("/v1/agent/ticket-transfer-targets");
-    state.ticketTransferTargets=page.items||[];
-    const options=state.ticketTransferTargets.map(agent=>'<option value="'+esc(agent.principalId)+'">'+esc(agent.displayName)+' · '+esc(agent.openTickets)+' open tickets + '+esc(agent.activeLiveChats)+' live chats</option>').join("");
+    state.ticketTransferTargets=(page.items||[]).filter(agent=>Number(agent.openTickets)<Number(agent.maxActiveTickets));
+    const options=state.ticketTransferTargets.map(agent=>'<option value="'+esc(agent.principalId)+'">'+esc(agent.displayName)+' · tickets '+esc(agent.openTickets)+'/'+esc(agent.maxActiveTickets)+' + '+esc(agent.activeLiveChats)+' live chats</option>').join("");
     select.innerHTML=(elevated?'<option value="">Select an action…</option><option value="__unassign__">Return to unassigned queue</option>':'<option value="">Select an available agent…</option>')+options;
     select.disabled=false;
     updateTicketTransferWorkload();
@@ -148,7 +148,7 @@ function updateTicketTransferWorkload(){
   const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
   $("ticketTransferWorkload").textContent=value==="__unassign__"&&elevated
     ?"The ticket will return to the unassigned queue for another available agent."
-    :agent?agent.displayName+" · Available now · "+agent.openTickets+" open tickets · "+agent.activeLiveChats+" live chats · workload "+agent.workload
+    :agent?agent.displayName+" · Available now · tickets "+agent.openTickets+"/"+agent.maxActiveTickets+" · "+agent.activeLiveChats+" live chats · workload "+agent.workload
     :"Select an available agent to receive this ticket.";
   $("confirmTicketTransfer").disabled=!(agent||(value==="__unassign__"&&elevated));
 }
