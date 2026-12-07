@@ -43,8 +43,21 @@ describe("support domain migration", () => {
       "0034_knowledge_article_tags",
       "0035_knowledge_faqs",
       "0036_knowledge_article_feedback",
+      "0037_knowledge_usage_analytics",
     ]);
     expect(support).toBeDefined();
+  });
+
+  it("adds privacy-conscious Knowledge Base analytics tables without storing search text or identity", () => {
+    const migration = migrations.find(item => item.id === "0037_knowledge_usage_analytics");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("support_knowledge_article_views");
+    expect(migrationSql).toContain("UNIQUE(article_id,visitor_key_hash,view_date)");
+    expect(migrationSql).toContain("support_knowledge_search_activity");
+    expect(migrationSql).toContain("UNIQUE(visitor_key_hash,bucket_start)");
+    expect(migrationSql).not.toMatch(/search_query|ip_address|customer_principal_id/i);
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("adds a bounded, non-destructive retention policy default", () => {
