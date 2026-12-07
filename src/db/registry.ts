@@ -875,7 +875,31 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_knowledge_feedback_article_updated ON support_knowledge_article_feedback (article_id, updated_at DESC)",
       "CREATE INDEX idx_support_knowledge_feedback_updated ON support_knowledge_article_feedback (updated_at DESC)"
     ]
+  },
+  {
+    id: "0037_knowledge_usage_analytics",
+    statements: [
+      `CREATE TABLE support_knowledge_article_views (
+        view_id TEXT PRIMARY KEY NOT NULL,
+        article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        visitor_key_hash TEXT NOT NULL CHECK (length(visitor_key_hash)=64),
+        view_date TEXT NOT NULL CHECK (length(view_date)=10),
+        created_at TEXT NOT NULL,
+        UNIQUE(article_id,visitor_key_hash,view_date)
+      )`,
+      "CREATE INDEX idx_support_knowledge_views_date_article ON support_knowledge_article_views (view_date, article_id)",
+      `CREATE TABLE support_knowledge_search_activity (
+        activity_id TEXT PRIMARY KEY NOT NULL,
+        visitor_key_hash TEXT NOT NULL CHECK (length(visitor_key_hash)=64),
+        bucket_start TEXT NOT NULL,
+        event_date TEXT NOT NULL CHECK (length(event_date)=10),
+        had_results INTEGER NOT NULL CHECK (had_results IN (0,1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(visitor_key_hash,bucket_start)
+      )`,
+      "CREATE INDEX idx_support_knowledge_search_date_results ON support_knowledge_search_activity (event_date, had_results)"
+    ]
   }
-
 
 ];
