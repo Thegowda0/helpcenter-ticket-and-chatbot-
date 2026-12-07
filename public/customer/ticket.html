@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102c63"><title>Ticket details · HelpCenter</title>
+  <link rel="stylesheet" href="/assets/customer/ticket.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/">HelpCenter <span>SUPPORT</span></a><nav><a href="/">My requests</a><a href="/knowledge.html">Help articles</a></nav><button type="button" data-sign-out>Sign out</button></header>
+  <main>
+    <section id="authNotice" class="notice" hidden><strong>Connecting to your account…</strong><p>Your secure support session is being checked.</p></section>
+    <section id="ticketView" hidden>
+      <a class="back" href="/">← Back to my requests</a>
+      <div class="ticket-heading"><div><p class="eyebrow">CUSTOMER SUPPORT</p><h1 id="subject">Loading ticket…</h1><p id="ticketMeta" class="muted"></p></div><span id="status" class="status">Loading</span></div>
+      <div class="ticket-layout">
+        <section class="conversation panel"><div class="panel-heading"><h2>Conversation</h2><span id="messageCount">Loading messages…</span></div><div id="messages" class="messages" aria-live="polite"><p class="muted">Loading conversation…</p></div>
+          <form id="replyForm"><label for="reply">Your reply</label><textarea id="reply" rows="4" maxlength="12000" placeholder="Write your message to the support team…" required></textarea><div class="composer-footer"><span id="sendStatus" role="status"></span><button id="send" type="submit">Send reply</button></div></form>
+        </section>
+        <aside class="panel details"><h2>Request details</h2><dl><dt>Ticket number</dt><dd id="number">—</dd><dt>Status</dt><dd id="statusDetail">—</dd><dt>Priority</dt><dd id="priority">—</dd><dt>Created</dt><dd id="created">—</dd><dt>Last updated</dt><dd id="updated">—</dd></dl><div id="initialConcern" class="concern" hidden></div></aside>
+      </div>
+      <p id="pageError" class="error" role="alert" hidden></p>
+    </section>
+  </main>
+  <script src="/assets/session-bootstrap.js" data-page="ticket" defer></script>
+</body></html>
