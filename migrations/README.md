@@ -140,3 +140,8 @@ Adds anonymous Knowledge Base usage analytics. Article views are counted once pe
 ### 0038_knowledge_search_synonyms
 
 Creates the administrator-managed Knowledge Base search synonym dictionary. Apply to staging first, verify the migration ledger and table/index, then apply to production before deploying the feature. No existing article content is changed.
+
+
+### 0040_ticket_satisfaction
+
+Adds one customer satisfaction response per ticket, with a 1–5 score and optional bounded comment. Customers can submit feedback only for their own closed or archived tickets; supervisors and administrators receive aggregate and searchable reporting. The migration is additive and does not change ticket lifecycle or existing customer data. Apply to staging before deploying the API.

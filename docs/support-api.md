@@ -224,3 +224,12 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - All routes require the administrator role. Canonical terms are unique after Unicode normalization; duplicate alternatives are collapsed.
 - Active rules expand a public search phrase into its configured canonical/alternative terms for Knowledge Base and AI article retrieval. Inactive rules remain visible in administration but do not affect search.
 - The dictionary stores only administrator-entered terminology, never visitor queries or search histories.
+
+
+## Customer ticket satisfaction (CSAT)
+
+- A customer may submit or update one satisfaction response for a ticket they own after the ticket reaches `closed` or `archived`.
+- `POST /v1/tickets/{ticketId}/satisfaction` accepts `{ "rating": 1..5, "comment": "optional feedback" }`. The authenticated customer identity is taken from the session; browser-supplied customer IDs are ignored.
+- The response is unique per ticket, so retries and edits update the same response rather than inflating survey totals. Ratings are integers from 1 (very dissatisfied) to 5 (very satisfied); comments are limited to 2,000 characters.
+- `GET /v1/admin/ticket-satisfaction?rating=all&search=&limit=100` is restricted to supervisors and administrators. It returns aggregate response count and average rating, a five-point distribution, and a bounded list of ticket-linked feedback. Customer identity and comments are never included in public ticket APIs.
+- Migration `0040_ticket_satisfaction` is additive. It does not alter ticket status, assignment, messages, attachments, or retention records. Apply it to staging before deploying the API.

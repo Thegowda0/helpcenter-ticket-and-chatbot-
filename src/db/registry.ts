@@ -928,6 +928,23 @@ export const migrations: readonly Migration[] = [
         updated_at TEXT NOT NULL
       )`
     ]
+  },
+  {
+    id: "0040_ticket_satisfaction",
+    statements: [
+      `CREATE TABLE support_ticket_satisfaction (
+        satisfaction_id TEXT PRIMARY KEY NOT NULL,
+        ticket_id TEXT NOT NULL UNIQUE REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        customer_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        comment TEXT NOT NULL DEFAULT '' CHECK (length(comment) <= 2000),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_ticket_satisfaction_rating_updated ON support_ticket_satisfaction (rating, updated_at DESC)",
+      "CREATE INDEX idx_support_ticket_satisfaction_customer ON support_ticket_satisfaction (customer_principal_id, updated_at DESC)"
+    ]
   }
 
+];
 ];

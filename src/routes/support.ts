@@ -23,6 +23,7 @@ import { reopenSupportTicket } from "../support/ticket-reopen";
 import { archiveSupportTicket } from "../support/ticket-archive";
 import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSupportTicketRetentionHistory, getSupportRetentionPolicy, updateSupportRetentionPolicy, previewSupportTicketRetention } from "../support/ticket-retention";
 import { createTicketQualityReview, updateTicketQualityReview, listTicketQualityReviews } from "../support/ticket-quality";
+import { submitTicketSatisfaction, listTicketSatisfaction } from "../support/ticket-satisfaction";
 import { listSupportTicketSlaBreaches, getSupportTicketSlaAnalytics } from "../support/ticket-sla";
 import { getSupportSlaEscalationPolicy, updateSupportSlaEscalationPolicy, listSupportTicketSlaEscalations } from "../support/ticket-sla-escalations";
 import { setSupportTicketSlaPause } from "../support/ticket-sla-pause";
@@ -274,6 +275,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const slaPreviewRoute = url.pathname === "/v1/admin/tickets/sla-preview";
   const slaEscalationPolicyRoute = url.pathname === "/v1/admin/tickets/sla-escalation-policy";
   const slaEscalationHistoryRoute = url.pathname === "/v1/admin/tickets/sla-escalations";
+  const customerTicketSatisfactionMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/satisfaction$/.exec(url.pathname);
+  const ticketSatisfactionReport = url.pathname === "/v1/admin/ticket-satisfaction";
   const qualityReviewCollection = url.pathname === "/v1/admin/ticket-quality-reviews";
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
@@ -340,7 +343,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -756,6 +759,35 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const result=await listSupportTicketSlaBreaches(database,{metric:url.searchParams.get("metric")??"all",search:url.searchParams.get("search")??"",limit:Number(url.searchParams.get("limit")??"50")});
     return jsonResponse({data:result},{headers:{"Cache-Control":"no-store"}});
   }
+  if (customerTicketSatisfactionMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    if (context.principalType !== "customer") throw new HttpError(403, "customer_only", "Only customers can submit ticket satisfaction feedback.");
+    const body = await readJson<{ rating?: unknown; comment?: unknown }>(request, 4096);
+    if (typeof body.rating !== "number" || !Number.isInteger(body.rating) || body.rating < 1 || body.rating > 5) {
+      throw new HttpError(400, "ticket_satisfaction_rating_invalid", "Choose a rating from 1 to 5.");
+    }
+    if (body.comment !== undefined && (typeof body.comment !== "string" || body.comment.trim().length > 2000)) {
+      throw new HttpError(400, "ticket_satisfaction_comment_invalid", "Feedback comments must be 2,000 characters or fewer.");
+    }
+    const result = await submitTicketSatisfaction(database, {
+      ticketId: customerTicketSatisfactionMatch[1],
+      customerPrincipalId: context.principalId,
+      rating: body.rating,
+      comment: body.comment as string | undefined,
+      actorPrincipalId: context.principalId,
+    });
+    return jsonResponse({ data: result }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (ticketSatisfactionReport && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const result = await listTicketSatisfaction(database, {
+      rating: url.searchParams.get("rating") ?? "all",
+      search: url.searchParams.get("search") ?? "",
+      limit: Number(url.searchParams.get("limit") ?? "100"),
+    });
+    return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (qualityReviewCollection && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     const result=await listTicketQualityReviews(database,{status:url.searchParams.get("status")??"all",search:url.searchParams.get("search")??"",limit:Number(url.searchParams.get("limit")??"50")});
