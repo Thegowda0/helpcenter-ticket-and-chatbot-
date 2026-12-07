@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { endLiveChat } from "../src/support/live-chat-lifecycle";
 
 function fakeDb(changes = 1) {
@@ -81,7 +81,6 @@ describe("live-chat acceptance concurrency guard", () => {
 });
 
 
-import { afterEach } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { endCustomerLiveChat } from "../src/support/live-chat-lifecycle";
