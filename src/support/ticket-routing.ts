@@ -1,3 +1,4 @@
+import { HttpError } from "../http/errors";
 import { listSupervisorAgentPresence, readAgentPresence } from "./agent-presence";
 import { assignSupportTicket, type TicketAssignment } from "./operations";
 
@@ -59,4 +60,51 @@ export async function routeWaitingSupportTicket(
     }
   }
   return { status: "unassigned", assignedAgentPrincipalId: null, assignment: null };
+}
+
+
+export interface TicketQueueDispatchResult {
+  scanned: number;
+  assigned: number;
+  remaining: number;
+}
+
+/**
+ * Dispatches the oldest/highest-priority unassigned queue items after an
+ * agent becomes available or an administrator raises ticket capacity.
+ * Each assignment uses the same conditional D1 write and capacity guard as a
+ * direct claim, so simultaneous dispatchers cannot overfill an agent.
+ */
+export async function dispatchWaitingSupportTickets(
+  database: D1Database,
+  now = new Date(),
+  limit = 40,
+): Promise<TicketQueueDispatchResult> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new HttpError(400, "invalid_queue_dispatch_limit", "Queue dispatch limit must be between 1 and 100.");
+  }
+  const queued = await database.prepare(
+    `SELECT ticket_id AS ticketId
+       FROM support_tickets
+      WHERE assigned_agent_principal_id IS NULL
+        AND status IN ('queued','pending_email')
+      ORDER BY CASE priority
+        WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
+        created_at ASC, ticket_id ASC
+      LIMIT ?`,
+  ).bind(limit).all<{ ticketId: string }>();
+  if (!queued.success) {
+    throw new HttpError(503, "ticket_queue_unavailable", "The unassigned ticket queue could not be loaded.");
+  }
+
+  let assigned = 0;
+  for (const item of queued.results) {
+    const outcome = await routeWaitingSupportTicket(database, item.ticketId, now);
+    if (outcome.status === "assigned") assigned++;
+  }
+  return {
+    scanned: queued.results.length,
+    assigned,
+    remaining: queued.results.length - assigned,
+  };
 }
