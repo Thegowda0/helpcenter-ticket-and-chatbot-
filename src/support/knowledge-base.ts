@@ -359,6 +359,8 @@ export async function updateKnowledgeArticle(
   const value = validateInput(input);
   const current = await readArticle(database, articleId);
   if (!current || current.status === "archived") throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
+  // Omitted tags from older or partial clients preserve existing assignments; [] explicitly clears them.
+  if (input.tags === undefined) value.tags = current.tags;
   if (input.expectedVersion !== undefined &&
       (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion !== current.version)) {
     throw new HttpError(409, "knowledge_article_version_conflict", "This article has a newer version. Reload it before saving your changes.");
