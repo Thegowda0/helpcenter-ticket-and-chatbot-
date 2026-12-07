@@ -44,3 +44,12 @@ Support sessions now carry an optional `active_organization_id` (migration `0044
 The update is constrained to the authenticated session and principal, and succeeds only if that principal has an active membership in an active organization. The selection is stored server-side; a client-supplied organization identifier is never treated as proof of membership.
 
 This is session context only, not a completed tenant authorization boundary. Existing ticket, conversation, knowledge-base, reporting, routing and background-worker queries still require explicit organization scoping before tenant data can safely be served.
+
+
+## Ticket and conversation ownership schema
+
+Migration `0045_support_domain_organization_scope` adds nullable `organization_id` foreign keys and tenant lookup indexes to support tickets and conversations. Legacy records remain unassigned (`organization_id IS NULL`); no automatic ownership inference, backfill, movement or deletion is performed. New tenant-owned tickets must reference a conversation already owned by the same organization; database triggers reject mismatched ticket/conversation ownership.
+
+The new `src/organizations/tenant-context.ts` service resolves the selected organization from the authenticated session and rechecks active organization and membership status on every call. Missing selection returns a conflict; missing, suspended or mismatched membership is denied. Tenant record lookup helpers return not-found for IDs outside the selected organization.
+
+**Isolation is still not complete.** Existing ticket, conversation, message, realtime, attachment, SLA, reporting and queue-worker routes have not yet all been converted to use this guard and tenant predicates. The legacy unscoped endpoints remain unchanged, and the new nullable columns do not make those endpoints tenant-safe. Do not onboard production tenants or treat the current general ticket APIs as organization-isolated until the remaining paths are migrated and cross-tenant tests cover them.
