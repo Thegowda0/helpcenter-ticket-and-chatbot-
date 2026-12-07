@@ -310,7 +310,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const integrationReadiness = url.pathname === "/v1/admin/system/integrations";
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
   const publicKnowledgeArticles = url.pathname === "/v1/public/knowledge/articles";
-  const publicKnowledgeArticleMatch = /^\\/v1\\/public\\/knowledge\\/articles\\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
+  const publicKnowledgeArticleMatch = /^\/v1\/public\/knowledge\/articles\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
   const knowledgeSearch = url.pathname === "/v1/knowledge/search";
   const knowledgeCategories = url.pathname === "/v1/knowledge/categories";
   const adminKnowledgeArticles = url.pathname === "/v1/admin/knowledge/articles";
