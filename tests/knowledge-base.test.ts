@@ -72,6 +72,23 @@ describe("support knowledge base", () => {
     expect(result.items[0].title).toBe("Delivery tracking help");
   });
 
+
+  it("normalizes article tags, preserves them in revisions and includes them in AI retrieval", async () => {
+    const { db, at } = await setup();
+    const created = await createKnowledgeArticle(db, {
+      ...article, status: "published", tags: ["Refunds", "order status", "Refunds"],
+    }, "admin-1", at);
+    expect(created.tags).toEqual(["Refunds", "order status"]);
+    expect((await searchPublishedKnowledge(db, "order status")).map(item => item.articleId)).toContain(created.articleId);
+    const updated = await updateKnowledgeArticle(db, created.articleId, {
+      ...article, status: "published", tags: ["returns"], expectedVersion: created.version,
+    }, "admin-1", "2026-12-08T00:00:00.000Z");
+    expect(updated.tags).toEqual(["returns"]);
+    const history = await listKnowledgeArticleRevisions(db, created.articleId);
+    expect(history[0].snapshot.tags).toEqual(["returns"]);
+    expect(history[1].snapshot.tags).toEqual(["Refunds", "order status"]);
+  });
+
   it("archives articles without deleting the content and excludes them from retrieval", async () => {
     const { db, at } = await setup();
     const saved = await createKnowledgeArticle(db, { ...article, status: "published" }, "admin-1", at);
