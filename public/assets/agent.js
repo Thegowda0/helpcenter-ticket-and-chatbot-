@@ -91,7 +91,7 @@ async function loadChats(){
 }
 async function openChat(id){
   const requestId=++state.chatDetailRequestId;
-  $("assignTicket").hidden=true;$("transferTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
+  $("claimTicket").hidden=true;$("assignTicket").hidden=true;$("transferTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}
@@ -234,6 +234,19 @@ async function confirmChatTransfer(){
     confirm.disabled=!$("transferAgent").value;
   }
 }
+async function claimSelectedTicket(){
+  if(!state.selected||!state.ticket||state.ticket.assignedAgentPrincipalId)return;
+  const ticketId=state.selected,button=$("claimTicket");
+  button.disabled=true;button.textContent="Claiming…";
+  try{
+    await api("/v1/tickets/"+encodeURIComponent(ticketId)+"/claim",{method:"POST",body:"{}"});
+    toast("Ticket claimed successfully.");
+    await load(false);
+    await open(ticketId);
+  }catch(error){toast(error.message);}
+  finally{button.disabled=false;button.textContent="Claim ticket";}
+}
+$("claimTicket").addEventListener("click",claimSelectedTicket);
 $("assignTicket").addEventListener("click",openAssignmentDialog);
 $("transferTicket").addEventListener("click",openTicketTransferDialog);
 $("closeTicketTransfer").addEventListener("click",closeTicketTransferDialog);
@@ -381,6 +394,7 @@ $("confirmRetention").addEventListener("click",confirmRetentionHold);
 async function open(id){
   const requestId=++state.detailRequestId;
   $("waitCustomer").hidden=true;
+  $("claimTicket").hidden=true;
   $("transferTicket").hidden=true;
   $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
   $("archiveTicket").hidden=true;
@@ -395,6 +409,7 @@ async function open(id){
     $("archiveTicket").hidden=t.status!=="closed"||!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
     const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");$("retentionHold").hidden=!elevated;$("retentionHold").textContent=t.retentionHoldAt?"Release retention hold":"Place retention hold";$("retentionHold").title=t.retentionHoldAt?"Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded"):"Preserve this ticket from future purge workflows";
     $("assignTicket").hidden=!elevated;
+    $("claimTicket").hidden=Boolean(t.assignedAgentPrincipalId)||["closed","archived","converted"].includes(t.status);
     $("transferTicket").hidden=(["closed","archived","converted"].includes(t.status))||!(elevated||t.assignedAgentPrincipalId===boot.principalId);
     $("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;
     $("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);
