@@ -1,5 +1,6 @@
 import { HttpError } from "../http/errors";
 import { readAgentPresence } from "./agent-presence";
+import { readAgentTicketCapacity } from "./ticket-capacity";
 
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 
@@ -67,6 +68,11 @@ export async function transferSupportTicket(
     if (!presence.effectiveAvailable) {
       throw new HttpError(409, "transfer_target_unavailable", "The selected agent is not currently available.");
     }
+    const capacity = await readAgentTicketCapacity(database, input.targetAgentPrincipalId);
+    if (capacity.openTickets >= capacity.maxActiveTickets) {
+      throw new HttpError(409, "transfer_target_at_capacity",
+        `The selected agent has reached the configured active-ticket limit (${capacity.maxActiveTickets}). Choose another agent or return the ticket to the queue.`);
+    }
   }
 
   const assignedAt = now.toISOString();
@@ -92,10 +98,15 @@ export async function transferSupportTicket(
                 ELSE status END,
               updated_at=?
         WHERE ticket_id=? AND assigned_agent_principal_id IS ?
-          AND status NOT IN ('closed','archived','converted')`,
+          AND status NOT IN ('closed','archived','converted')
+          AND (? IS NULL OR (SELECT COUNT(*) FROM support_tickets workload
+            WHERE workload.assigned_agent_principal_id = ?
+              AND workload.status NOT IN ('closed','archived','converted'))
+            < COALESCE((SELECT max_active_tickets FROM support_agent_ticket_settings WHERE principal_id = ?), 1))`,
     ).bind(input.targetAgentPrincipalId, input.targetAgentPrincipalId,
       input.targetAgentPrincipalId, input.targetAgentPrincipalId, assignedAt,
-      input.ticketId, ticket.assignedAgentPrincipalId),
+      input.ticketId, ticket.assignedAgentPrincipalId,
+      input.targetAgentPrincipalId, input.targetAgentPrincipalId, input.targetAgentPrincipalId),
     // This event row is the operation marker for all following statements.
     // changes() refers to the conditional ticket update immediately above.
     database.prepare(
@@ -153,6 +164,13 @@ export async function transferSupportTicket(
       throw new Error("Ticket transfer batch failed");
     }
     if ((results[1].meta.changes ?? 0) !== 1) {
+      if (input.targetAgentPrincipalId) {
+        const latestCapacity = await readAgentTicketCapacity(database, input.targetAgentPrincipalId);
+        if (latestCapacity.openTickets >= latestCapacity.maxActiveTickets) {
+          throw new HttpError(409, "transfer_target_at_capacity",
+            `The selected agent has reached the configured active-ticket limit (${latestCapacity.maxActiveTickets}). Choose another agent or return the ticket to the queue.`);
+        }
+      }
       throw new HttpError(409, "ticket_transfer_race", "The ticket changed before the transfer could be saved. Refresh and try again.");
     }
   } catch (error) {
