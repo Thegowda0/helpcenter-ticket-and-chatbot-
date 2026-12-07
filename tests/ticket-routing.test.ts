@@ -93,7 +93,7 @@ describe("automatic ticket routing", () => {
       const result = await dispatchWaitingSupportTickets(d1, new Date("2026-12-07T12:00:00.000Z"));
       expect(result).toEqual({ scanned: 1, assigned: 1, remaining: 0 });
       expect(await database!.prepare(
-        "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'",
+        "SELECT assigned_agent_principal_id,status FROM support_tickets WHERE ticket_id='ticket-queued'",
       ).first()).toMatchObject({ assigned_agent_principal_id: "agent-cap", status: "active" });
     });
   });
