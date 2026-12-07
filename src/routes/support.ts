@@ -14,6 +14,7 @@ import { assignSupportTicket, listSupportMessages, markSupportConversationRead }
 import { transferSupportTicket } from "../support/ticket-transfer";
 import { listSupervisorAgentPresence, readAgentPresence, updateAgentPresence } from "../support/agent-presence";
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
+import { dispatchWaitingSupportTickets } from "../support/ticket-routing";
 import { acceptLiveChat } from "../support/live-chat-accept";
 import { createLiveChatRequest } from "../support/live-chat-create";
 import { createSupportTicket } from "../support/tickets";
@@ -834,6 +835,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const body = await readJson<{ role?: "agent"|"supervisor"|"admin"; status?: "active"|"suspended"; maxActiveTickets?: number }>(request, 4096);
     if (!body.role || !body.status) throw new HttpError(400,"agent_update_required","Role and account status are required.");
     await updateAdminAgent(database,{targetPrincipalId:adminAgentMatch[1],actorPrincipalId:context.principalId,role:body.role,status:body.status,maxActiveTickets:body.maxActiveTickets});
+    try { await dispatchWaitingSupportTickets(database); }
+    catch { console.error("Ticket queue dispatch failed after an administrator changed agent capacity or access."); }
     return jsonResponse({ data: { updated: true } });
   }
   if (adminAgentPresence && request.method === "GET") {
@@ -1198,6 +1201,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const body = await readJson<{ isAvailable?: boolean; dailyAvailableFrom?: string | null; dailyAvailableUntil?: string | null; timezone?: string }>(request, 4096);
     if (typeof body.isAvailable !== "boolean") throw new HttpError(400, "availability_required", "Choose whether you are available.");
     const data = await updateAgentPresence(database, context.principalId, { isAvailable: body.isAvailable, dailyAvailableFrom: body.dailyAvailableFrom, dailyAvailableUntil: body.dailyAvailableUntil, timezone: body.timezone });
+    if (data.effectiveAvailable) {
+      try { await dispatchWaitingSupportTickets(database); }
+      catch { console.error("Ticket queue dispatch failed after an agent became available."); }
+    }
     return jsonResponse({ data });
   }
 
