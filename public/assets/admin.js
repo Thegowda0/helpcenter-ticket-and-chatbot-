@@ -30,36 +30,36 @@ async function signOut(button) {
 }
 function inlineKnowledgeMarkdown(text){
  let out=esc(text);
- out=out.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g,(_,label,url)=>'<a href="'+url.replace(/&amp;/g,"&")+'" target="_blank" rel="noopener noreferrer">'+label+'</a>');
- out=out.replace(/`([^`]+)`/g,"<code>$1</code>");
- out=out.replace(/\\*\\*([^*]+)\\*\\*/g,"<strong>$1</strong>");
- out=out.replace(/\\*([^*]+)\\*/g,"<em>$1</em>");
+ out=out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,(_,label,url)=>'<a href="'+url.replace(/&amp;/g,"&")+'" target="_blank" rel="noopener noreferrer">'+label+'</a>');
+ out=out.replace(/\x60([^\x60]+)\x60/g,"<code>$1</code>");
+ out=out.replace(/\*\*([^*]+)\*\*/g,"<strong>$1</strong>");
+ out=out.replace(/\*([^*]+)\*/g,"<em>$1</em>");
  out=out.replace(/~~([^~]+)~~/g,"<del>$1</del>");
  return out;
 }
 function renderKnowledgeMarkdown(markdown){
- const lines=String(markdown||"").replace(/\\r/g,"").split("\\n");
+ const lines=String(markdown||"").replace(/\r/g,"").split("\n");
  let html="",paragraph=[],list=null,code=false,codeLines=[];
  const flushParagraph=()=>{if(paragraph.length){html+="<p>"+paragraph.map(inlineKnowledgeMarkdown).join("<br>")+"</p>";paragraph=[];}};
  const flushList=()=>{if(list){html+="</"+list+">";list=null;}};
  for(const line of lines){
-  if(line.trim().startsWith("```")){
+  if(line.trim().startsWith("\x60\x60\x60")){
    flushParagraph();flushList();
-   if(code){html+="<pre><code>"+esc(codeLines.join("\\n"))+"</code></pre>";codeLines=[];code=false;}else code=true;
+   if(code){html+="<pre><code>"+esc(codeLines.join("\n"))+"</code></pre>";codeLines=[];code=false;}else code=true;
    continue;
   }
   if(code){codeLines.push(line);continue;}
   if(!line.trim()){flushParagraph();flushList();continue;}
-  const heading=/^(#{1,3})\\s+(.+)$/.exec(line);
+  const heading=/^(#{1,3})\s+(.+)$/.exec(line);
   if(heading){flushParagraph();flushList();const level=heading[1].length;html+="<h"+level+">"+inlineKnowledgeMarkdown(heading[2])+"</h"+level+">";continue;}
-  const quote=/^>\\s?(.*)$/.exec(line);
+  const quote=/^>\s?(.*)$/.exec(line);
   if(quote){flushParagraph();flushList();html+="<blockquote>"+inlineKnowledgeMarkdown(quote[1])+"</blockquote>";continue;}
-  const unordered=/^\\s*[-*+]\\s+(.+)$/.exec(line),ordered=/^\\s*\\d+[.)]\\s+(.+)$/.exec(line);
+  const unordered=/^\s*[-*+]\s+(.+)$/.exec(line),ordered=/^\s*\d+[.)]\s+(.+)$/.exec(line);
   if(unordered||ordered){flushParagraph();const kind=unordered?"ul":"ol";if(list!==kind){flushList();list=kind;html+="<"+kind+">";}html+="<li>"+inlineKnowledgeMarkdown((unordered||ordered)[1])+"</li>";continue;}
   flushList();paragraph.push(line);
  }
  flushParagraph();flushList();
- if(code)html+="<pre><code>"+esc(codeLines.join("\\n"))+"</code></pre>";
+ if(code)html+="<pre><code>"+esc(codeLines.join("\n"))+"</code></pre>";
  return html||"<p>Nothing to preview yet.</p>";
 }
 function refreshKnowledgeMarkdownPreview(textareaId,previewId){
@@ -75,7 +75,7 @@ function applyKnowledgeMarkdownAction(textarea,action){
  const selected=value.slice(start,end),fallback=selected||"text";
  let insertion="",selectionOffset=0,selectionLength=0;
  if(action==="bold"||action==="italic"||action==="code"){
-  const left=action==="bold"?"**":action==="italic"?"*":"`",right=left;
+  const left=action==="bold"?"**":action==="italic"?"*":"\x60",right=left;
   insertion=left+fallback+right;selectionOffset=left.length;selectionLength=fallback.length;
  }else if(action==="link"){
   const label=selected||"link text",url="https://example.com";
@@ -83,9 +83,9 @@ function applyKnowledgeMarkdownAction(textarea,action){
  }else if(action==="heading"){
   insertion="## "+(selected||"Heading");selectionOffset=3;selectionLength=(selected||"Heading").length;
  }else if(action==="bullet"||action==="numbered"||action==="quote"){
-  const lines=(selected||"List item").split("\\n");
+  const lines=(selected||"List item").split("\n");
   const prefix=action==="bullet"?"- ":action==="numbered"?"1. ":"> ";
-  insertion=lines.map(line=>prefix+line).join("\\n");selectionOffset=0;selectionLength=insertion.length;
+  insertion=lines.map(line=>prefix+line).join("\n");selectionOffset=0;selectionLength=insertion.length;
  }else return;
  textarea.setRangeText(insertion,start,end,"end");
  textarea.focus();
