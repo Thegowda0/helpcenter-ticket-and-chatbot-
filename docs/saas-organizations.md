@@ -21,4 +21,17 @@ Creation writes the organization, initial owner membership and audit event in on
 
 This is the organization registry and membership foundation, not a claim that all existing support records are tenant-isolated yet. Existing tickets, conversations, knowledge content and operational policies remain on their current schema and behavior. They must not be exposed as organization-scoped data until their owning organization is explicitly represented and every read/write path enforces that scope. Migration 0043 does not backfill, move or delete legacy records.
 
-Organization invitation acceptance, native passwordless/password login, organization-aware session claims and per-organization data scoping are subsequent increments. The current WordPress-backed identity exchange remains supported and unchanged.
+## Organization invitation workflow
+
+Organization owners and organization admins can manage invitations through authenticated, organization-scoped endpoints:
+
+- `GET /v1/organizations/:organizationId/invitations` lists invitation status without exposing token hashes.
+- `POST /v1/organizations/:organizationId/invitations` accepts an email and one of the organization roles `admin`, `agent` or `customer`. The raw token is returned only in the one-time acceptance link.
+- `DELETE /v1/organizations/:organizationId/invitations/:invitationId` revokes a pending invitation.
+- `POST /v1/organization-invitations/accept` accepts an invitation for the currently authenticated principal.
+
+Invitations expire after 72 hours. Tokens are stored as SHA-256 hashes, acceptance is claimed once inside a D1 batch, and create/accept/revoke actions write organization audit events. The invited email must match the authenticated principal's stored email. Staff roles require an existing active staff identity; customer invitations require an existing active customer identity. Organization admin membership does not grant platform administrator privileges.
+
+The platform Organizations page includes invitation creation, listing and revocation. Acceptance links keep the token in the URL fragment so it is not sent in the HTTP request path. Invitation delivery is not yet connected to an email provider; administrators must securely send the generated link.
+
+This remains a staged foundation. Organization membership is not yet enforced by ticket, conversation, knowledge-base, analytics or background-worker APIs, and existing support records are not tenant-isolated. The current WordPress-backed identity exchange remains supported and unchanged.
