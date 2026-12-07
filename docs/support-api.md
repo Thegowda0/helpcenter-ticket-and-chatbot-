@@ -233,3 +233,8 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - The response is unique per ticket, so retries and edits update the same response rather than inflating survey totals. Ratings are integers from 1 (very dissatisfied) to 5 (very satisfied); comments are limited to 2,000 characters.
 - `GET /v1/admin/ticket-satisfaction?rating=all&search=&limit=100` is restricted to supervisors and administrators. It returns aggregate response count and average rating, a five-point distribution, and a bounded list of ticket-linked feedback. Customer identity and comments are never included in public ticket APIs.
 - Migration `0040_ticket_satisfaction` is additive. It does not alter ticket status, assignment, messages, attachments, or retention records. Apply it to staging before deploying the API.
+
+
+## Ticket priority changes
+
+`PUT /v1/tickets/{ticketId}/priority` accepts `{ "priority": "low|normal|high|urgent" }`. The assigned agent may update their own active ticket; supervisors and administrators may update any active ticket. Customers cannot change priority, and closed, archived or converted tickets are immutable. The operation conditionally updates the ticket, writes an audit event and emits a `ticket.priority_changed` outbox event in one D1 batch. Existing SLA deadline snapshots are intentionally not recalculated when priority changes; priority changes affect queue ordering and reporting but do not silently rewrite a ticket's promised deadlines.

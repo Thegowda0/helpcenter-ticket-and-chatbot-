@@ -1,7 +1,7 @@
 import { HttpError } from "../http/errors";
 
 const STAFF_EVENTS = [
- "message.created","ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived",
+ "message.created","ticket.created","ticket.assigned","ticket.priority_changed","ticket.closed","ticket.reopened","ticket.archived",
  "live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired",
  "ticket.sla_escalated","ticket.sla_escalation_level",
 ] as const;
@@ -11,6 +11,7 @@ function eventCopy(eventType:string){
   "message.created":{title:"New support message",body:"A new message was added to a support conversation."},
   "ticket.created":{title:"New support ticket",body:"A customer support ticket needs attention."},
   "ticket.assigned":{title:"Ticket assignment updated",body:"A support ticket assignment has changed."},
+  "ticket.priority_changed":{title:"Ticket priority updated",body:"A support ticket priority has changed."},
   "ticket.closed":{title:"Ticket closed",body:"A support ticket has been closed."},
   "ticket.reopened":{title:"Ticket reopened",body:"A support ticket has been reopened."},
   "ticket.archived":{title:"Ticket archived",body:"A support ticket has been archived."},

@@ -413,7 +413,10 @@ async function open(id){
     $("transferTicket").hidden=(["closed","archived","converted"].includes(t.status))||!(elevated||t.assignedAgentPrincipalId===boot.principalId);
     $("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;
     $("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);
-    $("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("assignee").textContent=t.assignedAgentName||"Unassigned";
+    $("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("prioritySelect").value=t.priority;
+    const canEditPriority=!["closed","archived","converted"].includes(t.status)&&(elevated||t.assignedAgentPrincipalId===boot.principalId);
+    $("priority").hidden=canEditPriority;$("prioritySelect").hidden=!canEditPriority;
+    $("assignee").textContent=t.assignedAgentName||"Unassigned";
     $("firstDue").textContent=date(t.firstResponseDueAt);$("resolveDue").textContent=date(t.resolutionDueAt);
     if(t.slaPausedAt){$("status").textContent=label(t.status)+" · SLA PAUSED";}
     if(t.retentionHoldAt){$("status").textContent=label(t.status)+(t.slaPausedAt?" · SLA PAUSED":"")+" · RETENTION HOLD";$("status").title="Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded");}else{$("status").title="";}
@@ -429,6 +432,19 @@ async function open(id){
 $("tickets").addEventListener("click",e=>{const a=e.target.closest("[data-chat-accept]");if(a){acceptChat(a.dataset.chatAccept);return;}const c=e.target.closest("[data-chat-open]");if(c){openChat(c.dataset.chatOpen);return;}const b=e.target.closest("[data-id]");if(b)open(b.dataset.id).catch(e=>toast(e.message));});
 $("more").addEventListener("click",()=>load(true).catch(e=>toast(e.message)));
 $("refresh").addEventListener("click",()=>{const task=state.mode==="chats"?loadChats():load(false);task.then(()=>toast("Inbox refreshed")).catch(e=>toast(e.message));});
+$("prioritySelect").addEventListener("change",async()=>{
+  if(!state.selected||!state.ticket)return;
+  const select=$("prioritySelect"),previous=state.ticket.priority,next=select.value;
+  select.disabled=true;
+  try{
+    const result=await api("/v1/tickets/"+encodeURIComponent(state.selected)+"/priority",{method:"PUT",body:JSON.stringify({priority:next})});
+    state.ticket.priority=result.priority;
+    $("priority").textContent=label(result.priority);
+    toast("Ticket priority updated.");
+    await load(false);
+  }catch(error){select.value=previous;toast(error.message);}
+  finally{select.disabled=false;}
+});
 $("closeTicket").addEventListener("click",async()=>{
   if(!state.selected||!state.ticket)return;
   const ticketId=state.selected;
