@@ -35,3 +35,12 @@ Invitations expire after 72 hours. Tokens are stored as SHA-256 hashes, acceptan
 The platform Organizations page includes invitation creation, listing and revocation. Acceptance links keep the token in the URL fragment so it is not sent in the HTTP request path. Invitation delivery is not yet connected to an email provider; administrators must securely send the generated link.
 
 This remains a staged foundation. Organization membership is not yet enforced by ticket, conversation, knowledge-base, analytics or background-worker APIs, and existing support records are not tenant-isolated. The current WordPress-backed identity exchange remains supported and unchanged.
+
+
+## Session organization context
+
+Support sessions now carry an optional `active_organization_id` (migration `0044_session_active_organization`). The authenticated `GET /v1/session` response returns the principal's active organization and up to 100 active organization memberships. Clients can change or clear the active organization with `PUT /v1/session/organization` and a JSON body containing `organizationId` (an organization UUID or `null`).
+
+The update is constrained to the authenticated session and principal, and succeeds only if that principal has an active membership in an active organization. The selection is stored server-side; a client-supplied organization identifier is never treated as proof of membership.
+
+This is session context only, not a completed tenant authorization boundary. Existing ticket, conversation, knowledge-base, reporting, routing and background-worker queries still require explicit organization scoping before tenant data can safely be served.
