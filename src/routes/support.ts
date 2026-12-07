@@ -1480,7 +1480,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (ticketTransferMatch && request.method === "POST") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const body = await readJson<{ agentPrincipalId?: string | null }>(request, 4096);
-    if (!Object.prototype.hasOwnProperty.call(body, "agentPrincipalId") ||
+    if (body.agentPrincipalId === undefined ||
         (body.agentPrincipalId !== null && typeof body.agentPrincipalId !== "string")) {
       throw new HttpError(400, "transfer_target_required", "Specify a target agent or null to return the ticket to the unassigned queue.");
     }
