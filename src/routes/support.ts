@@ -39,7 +39,7 @@ import { listStaffNotifications, markStaffNotificationRead, markAllStaffNotifica
 import { uploadSupportAttachment, readSupportAttachment } from "../support/attachments";
 import { getSupportAttachmentScanSummary, rescanSupportAttachment } from "../support/attachment-scan-admin";
 import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
-import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKnowledgeWithSuggestions, listPublishedKnowledgeArticles, getPublishedKnowledgeArticleBySlug, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle } from "../support/knowledge-base";
+import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKnowledge, searchPublishedKnowledgeWithSuggestions, listPublishedKnowledgeArticles, getPublishedKnowledgeArticleBySlug, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle } from "../support/knowledge-base";
 import { listKnowledgeCategories, listPublishedKnowledgeCategories, createKnowledgeCategory, updateKnowledgeCategory, archiveKnowledgeCategory, type KnowledgeCategoryInput } from "../support/knowledge-categories";
 import { listKnowledgeFaqs, listPublishedKnowledgeFaqs, listKnowledgeFaqRevisions, createKnowledgeFaq, updateKnowledgeFaq, archiveKnowledgeFaq, type KnowledgeFaqInput } from "../support/knowledge-faqs";
 import { submitKnowledgeArticleFeedback, getPublishedKnowledgeArticleFeedback, listKnowledgeArticleFeedback } from "../support/knowledge-feedback";
