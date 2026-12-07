@@ -253,10 +253,11 @@ export async function searchPublishedKnowledge(
   query: string,
   limit = 4,
   categoryId?: string,
+  tagSlug?: string,
 ): Promise<KnowledgeArticle[]> {
   const normalized = query.trim().replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/\s+/g, " ").slice(0, 300);
   const terms = [...new Set(normalized.split(" ").filter(term => term.length >= 3))].slice(0, 8);
-  if (!terms.length && !categoryId) return [];
+  if (!terms.length && !categoryId && !tagSlug) return [];
   if (categoryId) {
     if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
     const category = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1")
@@ -269,15 +270,17 @@ export async function searchPublishedKnowledge(
     return [pattern, pattern, pattern, pattern, pattern, pattern, pattern];
   });
   const categoryClause = categoryId ? " AND EXISTS (SELECT 1 FROM support_knowledge_article_categories ac WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?)" : "";
+  if (tagSlug && !SLUG.test(tagSlug)) throw new HttpError(400, "knowledge_tag_invalid", "Choose a valid article tag.");
+  const tagClause = tagSlug ? " AND EXISTS (SELECT 1 FROM support_knowledge_article_tags at JOIN support_knowledge_tags tg ON tg.tag_id=at.tag_id WHERE at.article_id=support_knowledge_articles.article_id AND tg.slug=?)" : "";
   const searchClause = terms.length ? ` AND (${where})` : "";
   const orderClause = terms.length
     ? "CASE WHEN title LIKE ? THEN 0 WHEN summary LIKE ? THEN 1 ELSE 2 END, "
     : "";
   const orderBindings = terms.length ? [`%${terms[0]}%`, `%${terms[0]}%`] : [];
   const result = await database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
-    WHERE status='published'${categoryClause}${searchClause}
+    WHERE status='published'${categoryClause}${tagClause}${searchClause}
     ORDER BY ${orderClause}sort_order ASC, updated_at DESC
-    LIMIT ?`).bind(...(categoryId ? [categoryId] : []), ...bindings, ...orderBindings, Math.max(1, Math.min(50, limit))).all<ArticleRow>();
+    LIMIT ?`).bind(...(categoryId ? [categoryId] : []), ...(tagSlug ? [tagSlug] : []), ...bindings, ...orderBindings, Math.max(1, Math.min(50, limit))).all<ArticleRow>();
   if (!result.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
   return await Promise.all(result.results.map(mapArticleRow));
 }
