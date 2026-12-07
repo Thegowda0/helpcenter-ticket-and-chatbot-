@@ -106,7 +106,23 @@ function validateInput(input: KnowledgeArticleInput) {
     }
     return [...new Set(input.categoryIds)];
   })();
-  const tags = input.tags === undefined ? [] : (() => { if (!Array.isArray(input.tags) || input.tags.length > 20 || input.tags.some(tag => typeof tag !== "string")) throw new HttpError(400, "knowledge_tags_invalid", "Choose up to 20 valid article tags."); return [...new Set(input.tags.map(tag => cleanText(tag, "tag", 1, 60).replace(/\s+/g, " ")))]; })();
+  const tags = input.tags === undefined ? [] : (() => {
+    if (!Array.isArray(input.tags) || input.tags.length > 20 || input.tags.some(tag => typeof tag !== "string")) {
+      throw new HttpError(400, "knowledge_tags_invalid", "Choose up to 20 valid article tags.");
+    }
+    const normalized: string[] = [];
+    const seenSlugs = new Set<string>();
+    for (const tag of input.tags) {
+      const name = cleanText(tag, "tag", 1, 60).replace(/\s+/g, " ");
+      const tagSlug = slugify(name).slice(0, 80);
+      if (!tagSlug) throw new HttpError(400, "knowledge_tag_invalid", "Each tag must contain letters or numbers.");
+      if (!seenSlugs.has(tagSlug)) {
+        seenSlugs.add(tagSlug);
+        normalized.push(name);
+      }
+    }
+    return normalized;
+  })();
   const sortOrder = input.sortOrder ?? 0;
   if (!Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 100000) {
     throw new HttpError(400, "knowledge_sort_order_invalid", "Sort order must be a whole number between 0 and 100000.");
