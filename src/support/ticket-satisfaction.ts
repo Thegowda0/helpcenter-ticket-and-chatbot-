@@ -70,6 +70,30 @@ export async function submitTicketSatisfaction(
   return saved;
 }
 
+export async function getTicketSatisfaction(
+  database: D1Database,
+  ticketId: string,
+  customerPrincipalId: string,
+) {
+  const ticket = await database.prepare(`
+    SELECT ticket_id AS ticketId,customer_principal_id AS customerPrincipalId,status
+      FROM support_tickets WHERE ticket_id=? LIMIT 1
+  `).bind(ticketId).first<{ticketId:string;customerPrincipalId:string|null;status:string}>();
+  if (!ticket || ticket.customerPrincipalId !== customerPrincipalId) {
+    throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+  }
+  if (ticket.status !== "closed" && ticket.status !== "archived") {
+    throw new HttpError(409, "ticket_satisfaction_not_available", "Feedback is available after the ticket has been closed.");
+  }
+  return database.prepare(`
+    SELECT satisfaction_id AS satisfactionId,ticket_id AS ticketId,rating,comment,
+      created_at AS createdAt,updated_at AS updatedAt
+      FROM support_ticket_satisfaction
+     WHERE ticket_id=? AND customer_principal_id=? LIMIT 1
+  `).bind(ticketId,customerPrincipalId)
+    .first<{satisfactionId:string;ticketId:string;rating:number;comment:string;createdAt:string;updatedAt:string}>();
+}
+
 export async function listTicketSatisfaction(
   database: D1Database,
   input: { rating?: string; search?: string; limit?: number } = {},

@@ -23,7 +23,7 @@ import { reopenSupportTicket } from "../support/ticket-reopen";
 import { archiveSupportTicket } from "../support/ticket-archive";
 import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSupportTicketRetentionHistory, getSupportRetentionPolicy, updateSupportRetentionPolicy, previewSupportTicketRetention } from "../support/ticket-retention";
 import { createTicketQualityReview, updateTicketQualityReview, listTicketQualityReviews } from "../support/ticket-quality";
-import { submitTicketSatisfaction, listTicketSatisfaction } from "../support/ticket-satisfaction";
+import { getTicketSatisfaction, submitTicketSatisfaction, listTicketSatisfaction } from "../support/ticket-satisfaction";
 import { listSupportTicketSlaBreaches, getSupportTicketSlaAnalytics } from "../support/ticket-sla";
 import { getSupportSlaEscalationPolicy, updateSupportSlaEscalationPolicy, listSupportTicketSlaEscalations } from "../support/ticket-sla-escalations";
 import { setSupportTicketSlaPause } from "../support/ticket-sla-pause";
@@ -758,6 +758,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["supervisor", "admin"]);
     const result=await listSupportTicketSlaBreaches(database,{metric:url.searchParams.get("metric")??"all",search:url.searchParams.get("search")??"",limit:Number(url.searchParams.get("limit")??"50")});
     return jsonResponse({data:result},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (customerTicketSatisfactionMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["customer"]);
+    if (context.principalType !== "customer") throw new HttpError(403, "customer_only", "Only customers can view their ticket satisfaction response.");
+    const result = await getTicketSatisfaction(database, customerTicketSatisfactionMatch[1], context.principalId);
+    return jsonResponse({ data: result ?? null }, { headers: { "Cache-Control": "no-store" } });
   }
   if (customerTicketSatisfactionMatch && request.method === "POST") {
     requireAnyRole(context as never, ["customer"]);

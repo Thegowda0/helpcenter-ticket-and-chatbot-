@@ -4,7 +4,7 @@
   const hasSession=Boolean(bootstrap.principalId);
   let sessionExpired=false;
   window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const portal=$("portal"),notice=$("authNotice");if(portal)portal.hidden=true;if(notice){notice.hidden=false;notice.querySelector("strong").textContent="Your support session has expired";notice.querySelector("p").textContent="Please sign in again to continue. Your conversation history remains saved.";} });
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],satisfactionSubmittedFor:null,sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
+  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],satisfactionSubmittedFor:null,ticketSatisfaction:null,sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -63,8 +63,22 @@
       if(!ticket.humanConversationId){state.messages=[];$("messageList").innerHTML='<div class="empty-conversation"><h3>Conversation not available</h3><p>This request does not currently have an active support conversation.</p></div>';$("replyForm").hidden=true;return;}
       const terminalForFeedback=["closed","archived"].includes(ticket.status);
       $("satisfactionForm").hidden=!terminalForFeedback;
-      $("satisfactionStatus").textContent=state.satisfactionSubmittedFor===ticket.ticketId?"Thank you for your feedback. You can update it below.":"How was your support experience?";
-      $("satisfactionSubmit").textContent=state.satisfactionSubmittedFor===ticket.ticketId?"Update feedback":"Submit feedback";
+      state.ticketSatisfaction=null;
+      $("satisfactionRating").value="";
+      $("satisfactionComment").value="";
+      if(terminalForFeedback){
+        try{
+          state.ticketSatisfaction=await api("/v1/tickets/"+encodeURIComponent(ticket.ticketId)+"/satisfaction");
+          if(state.ticketSatisfaction){
+            state.satisfactionSubmittedFor=ticket.ticketId;
+            $("satisfactionRating").value=String(state.ticketSatisfaction.rating);
+            $("satisfactionComment").value=state.ticketSatisfaction.comment||"";
+          }else if(state.satisfactionSubmittedFor===ticket.ticketId){state.satisfactionSubmittedFor=null;}
+        }catch(error){toast(error.message);}
+      }
+      const hasFeedback=state.ticketSatisfaction?.ticketId===ticket.ticketId;
+      $("satisfactionStatus").textContent=hasFeedback?"Thank you for your feedback. You can update it below.":"How was your support experience?";
+      $("satisfactionSubmit").textContent=hasFeedback?"Update feedback":"Submit feedback";
       $("replyForm").hidden=["closed","archived","converted"].includes(ticket.status);await refreshMessages();
     }catch(error){toast(error.message);}
   }
@@ -340,6 +354,7 @@
         body:JSON.stringify({rating,comment:$("satisfactionComment").value.trim()})
       });
       state.satisfactionSubmittedFor=state.ticket.ticketId;
+      state.ticketSatisfaction={ticketId:state.ticket.ticketId,rating,comment:$("satisfactionComment").value.trim()};
       $("satisfactionStatus").textContent="Thank you. Your feedback helps us improve our support.";
       submit.textContent="Update feedback";
       toast("Feedback saved");
