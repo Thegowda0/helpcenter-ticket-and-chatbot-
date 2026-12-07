@@ -2,7 +2,7 @@
 
 This repository is the new, isolated implementation of HelpCenter and HCK for Cloudflare Workers.
 
-**Status:** foundation scaffold only. Not connected to Cloudflare, WordPress, production databases, Ably, R2, Queues, or AI providers. No production deployment is configured.
+**Status:** active application implementation on feature branches. The repository contains support identity/session APIs, tickets, conversations, assignment and routing, live chat, agent presence, SLA workflows, retention controls, knowledge base, notifications, attachments, canned responses, satisfaction reporting and operational outbox tooling. External production integrations and deployment remain separately gated.
 
 ## Architecture boundaries
 
@@ -37,7 +37,7 @@ npm run check
 ## Current API
 
 - `GET /health`: liveness response only; does not claim D1, R2, Queue, Ably or AI connectivity.
-- All other routes currently return a structured 404/501 response. Business APIs will be implemented only after their contracts and authorization rules are approved.
+- Authenticated `/v1/*` routes are implemented across the support domains documented in `docs/support-api.md`. This is not a statement of production readiness; each integration and deployment target still requires environment-specific configuration and approval.
 
 ## Deployment
 

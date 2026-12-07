@@ -135,6 +135,9 @@ async function listTickets(
     throw new HttpError(400, "invalid_ticket_status_filter", "The ticket status filter is invalid.");
   }
   const search = (url.searchParams.get("q") ?? "").trim();
+  const tagSlug = (url.searchParams.get("tag") ?? "").trim().toLowerCase();
+  if (tagSlug && !/^[a-z0-9-]{1,80}$/.test(tagSlug)) throw new HttpError(400, "invalid_ticket_tag_filter", "The ticket tag filter is invalid.");
+  if (customer && tagSlug) throw new HttpError(403, "staff_filter_only", "Tag filters are available to support staff only.");
   if (search.length > 100) throw new HttpError(400, "invalid_ticket_search", "Ticket search must be 100 characters or fewer.");
   const queue = url.searchParams.get("queue") ?? "all";
   if (!["all", "assigned", "unassigned", "closed_by_me", "archived"].includes(queue)) {
@@ -165,11 +168,18 @@ async function listTickets(
             t.unread_agent_count AS unreadAgentCount,
             (SELECT m.content FROM support_messages m
               WHERE m.ticket_id = t.ticket_id AND m.visibility = 'public' AND m.deleted_at IS NULL
-              ORDER BY m.ticket_sequence DESC LIMIT 1) AS latestMessage
+              ORDER BY m.ticket_sequence DESC LIMIT 1) AS latestMessage,
+            (SELECT json_group_array(json_object('tagId',g.tag_id,'slug',g.slug,'name',g.name,'color',g.color))
+               FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
+              WHERE l.ticket_id=t.ticket_id) AS tagsJson
        FROM support_tickets t
       WHERE (? IS NULL OR t.customer_principal_id = ?)
         AND (? IS NULL OR t.status = ?)
         AND (? = '' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%')
+        AND (? = '' OR EXISTS (
+          SELECT 1 FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
+          WHERE l.ticket_id=t.ticket_id AND g.slug=? AND g.status='active'
+        ))
         AND (
           ? = 'all'
           OR (? = 'assigned' AND t.assigned_agent_principal_id = ? AND t.status NOT IN ('closed', 'archived', 'converted'))
@@ -182,7 +192,7 @@ async function listTickets(
       LIMIT ?`,
   ).bind(
     customer ? context.principalId : null, customer ? context.principalId : null,
-    status, status, search, search, search,
+    status, status, search, search, search, tagSlug, tagSlug,
     customer ? 'all' : queue,
     customer ? '' : queue, context.principalId,
     customer ? '' : queue, customer ? '' : queue, context.principalId,
@@ -192,11 +202,14 @@ async function listTickets(
     ticketId: string; ticketNumber: string; subject: string; status: string; priority: string;
     retentionHoldAt: string | null; retentionHoldReason: string | null;
     assignedAgentName: string | null; lastActivityAt: string; createdAt: string;
-    unreadCustomerCount: number; unreadAgentCount: number; latestMessage: string | null;
+    unreadCustomerCount: number; unreadAgentCount: number; latestMessage: string | null; tagsJson: string | null;
   }>();
   if (!rows.success) throw new HttpError(503, "ticket_list_unavailable", "Tickets could not be loaded.");
   const hasMore = rows.results.length > limit;
-  const items = rows.results.slice(0, limit);
+  const items = rows.results.slice(0, limit).map(({ tagsJson, ...ticket }) => ({
+    ...ticket,
+    tags: tagsJson ? JSON.parse(tagsJson) as Array<{tagId:string;slug:string;name:string;color:string}> : [],
+  }));
   const last = items.at(-1);
   return jsonResponse({
     data: {

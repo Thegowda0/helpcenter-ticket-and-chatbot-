@@ -393,6 +393,38 @@ $("closeRetention").addEventListener("click",closeRetentionDialog);
 $("cancelRetention").addEventListener("click",closeRetentionDialog);
 $("confirmRetention").addEventListener("click",confirmRetentionHold);
 
+async function loadTicketTags(ticketId,ticket){
+  const panel=$("ticketTagSelect"),chips=$("ticketTagChips"),save=$("saveTicketTags");
+  if(!panel||!chips||!save)return;
+  const editable=!["closed","archived","converted"].includes(ticket.status)&&((boot.roles||[]).some(r=>r==="supervisor"||r==="admin")||ticket.assignedAgentPrincipalId===boot.principalId);
+  save.hidden=!editable;panel.disabled=!editable;
+  const [available,current]=await Promise.all([
+    api("/v1/admin/ticket-tags"),
+    api("/v1/tickets/"+encodeURIComponent(ticketId)+"/tags")
+  ]);
+  if(state.selected!==ticketId||state.ticket?.ticketId!==ticketId)return;
+  const selected=new Set((current.items||[]).map(tag=>tag.tagId));
+  const all=available.items||[];
+  panel.innerHTML=all.map(tag=>'<option value="'+esc(tag.tagId)+'" '+(selected.has(tag.tagId)?"selected":"")+'>'+esc(tag.name)+'</option>').join("");
+  chips.innerHTML=(current.items||[]).length?(current.items||[]).map(tag=>'<span class="ticket-tag-chip" style="--tag-color:'+esc(tag.color)+'">'+esc(tag.name)+(tag.status==="archived"?' · archived':'')+'</span>').join(""):'<span class="ticket-tags-empty">No tags assigned</span>';
+  save.disabled=!editable;
+}
+async function saveCurrentTicketTags(){
+  if(!state.selected||!state.ticket)return;
+  const select=$("ticketTagSelect"),button=$("saveTicketTags");
+  const tagIds=Array.from(select.selectedOptions).map(option=>option.value);
+  if(tagIds.length>10){toast("Choose no more than 10 tags.");return;}
+  button.disabled=true;
+  try{
+    await api("/v1/tickets/"+encodeURIComponent(state.selected)+"/tags",{method:"PUT",body:JSON.stringify({tagIds})});
+    toast("Ticket tags saved");
+    await loadTicketTags(state.selected,state.ticket);
+    await load(false);
+  }catch(error){toast(error.message);}
+  finally{button.disabled=false;}
+}
+$("saveTicketTags")?.addEventListener("click",saveCurrentTicketTags);
+
 async function open(id){
   const requestId=++state.detailRequestId;
   $("waitCustomer").hidden=true;
@@ -405,7 +437,7 @@ async function open(id){
   try{
     const t=await api("/v1/tickets/"+encodeURIComponent(id));
     if(requestId!==state.detailRequestId||state.selected!==id)return;
-    state.ticket=t;state.conversationId=t.humanConversationId||null;loadTicketAssignmentHistory(id);
+    state.ticket=t;state.conversationId=t.humanConversationId||null;loadTicketAssignmentHistory(id);loadTicketTags(id,t).catch(error=>toast("Could not load ticket tags: "+error.message));
     $("detailType").textContent="SUPPORT TICKET";$("transferChat").hidden=true;
     $("closeTicket").hidden=["closed","archived","converted"].includes(t.status);
     $("archiveTicket").hidden=t.status!=="closed"||!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
