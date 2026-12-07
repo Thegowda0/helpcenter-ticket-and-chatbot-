@@ -944,9 +944,7 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_ticket_satisfaction_rating_updated ON support_ticket_satisfaction (rating, updated_at DESC)",
       "CREATE INDEX idx_support_ticket_satisfaction_customer ON support_ticket_satisfaction (customer_principal_id, updated_at DESC)"
     ]
-  }
-
-];,
+  },
   {
     id: "0041_canned_responses",
     statements: [
