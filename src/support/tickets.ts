@@ -171,13 +171,9 @@ export async function createSupportTicket(
   if (!created?.ticketNumber || !created.humanConversationId) throw new HttpError(503, "ticket_confirmation_failed", "The saved ticket could not be confirmed.");
   // Ticket persistence is authoritative. A transient routing failure must not
   // make the caller retry creation and accidentally open a duplicate ticket.
-  let assignedAgentPrincipalId: string | null = created.assignedAgentPrincipalId;
   const isNew = key.resourceId === ticketId;
   try {
-    if (isNew) {
-    const routing = await routeWaitingSupportTicket(database, ticketId);
-    assignedAgentPrincipalId = routing.assignedAgentPrincipalId;
-    }
+    if (isNew) await routeWaitingSupportTicket(database, ticketId);
   } catch {
     // The ticket.created outbox event remains available for later queue recovery.
   }
@@ -185,5 +181,5 @@ export async function createSupportTicket(
     .bind(created.ticketId).first<{ status: string; assignedAgentPrincipalId: string | null }>();
   if (!finalState) throw new HttpError(503, "ticket_confirmation_failed", "The saved ticket could not be confirmed.");
   return { ticketId: created.ticketId, ticketNumber: created.ticketNumber, humanConversationId: created.humanConversationId, status: finalState.status, createdAt: created.createdAt,
-    assignedAgentPrincipalId: finalState.assignedAgentPrincipalId ?? assignedAgentPrincipalId, created: isNew };
+    assignedAgentPrincipalId: finalState.assignedAgentPrincipalId, created: isNew };
 }
