@@ -9,6 +9,7 @@ import {
   getPublishedKnowledgeArticleBySlug,
   listKnowledgeArticleRevisions,
   searchPublishedKnowledge,
+  searchPublishedKnowledgeWithSuggestions,
   updateKnowledgeArticle,
 } from "../src/support/knowledge-base";
 import { SQLiteD1 } from "./sqlite-d1";
@@ -57,6 +58,69 @@ describe("support knowledge base", () => {
     expect(published.publishedAt).toBe(at);
     const results = await searchPublishedKnowledge(db, "refund return");
     expect(results.map(item => item.articleId)).toEqual([draft.articleId]);
+  });
+
+  it("ranks title and summary matches above body-only matches", async () => {
+    const { db, at } = await setup();
+    const bodyMatch = await createKnowledgeArticle(db, {
+      title: "Order details guide",
+      summary: "Find the latest information about your purchase.",
+      bodyMarkdown: "This guide contains a section about refund policy requirements and the customer return process.",
+      category: "Orders",
+      status: "published",
+      sortOrder: 0,
+    }, "admin-1", at);
+    const titleMatch = await createKnowledgeArticle(db, {
+      title: "Refund policy overview",
+      summary: "Understand the refund policy and return conditions.",
+      bodyMarkdown: "Review the required steps before requesting assistance from the support team.",
+      category: "Refunds",
+      status: "published",
+      sortOrder: 50,
+    }, "admin-1", at);
+    const results = await searchPublishedKnowledge(db, "refund policy", 10);
+    expect(results.map(item => item.articleId)).toEqual([titleMatch.articleId, bodyMatch.articleId]);
+  });
+
+  it("supports short support terms, ignores query stop words and ranks typo-tolerant matches", async () => {
+    const { db, at } = await setup();
+    const otp = await createKnowledgeArticle(db, {
+      title: "OTP login help",
+      summary: "Troubleshoot one-time password delivery.",
+      bodyMarkdown: "Check your registered phone number and request a fresh one-time password.",
+      status: "published",
+    }, "admin-1", at);
+    const refund = await createKnowledgeArticle(db, {
+      title: "Refund policy and return rules",
+      summary: "Learn how to request a refund for an eligible order.",
+      bodyMarkdown: "Review the return window and submit the required details.",
+      status: "published",
+    }, "admin-1", at);
+
+    expect((await searchPublishedKnowledge(db, "otp", 10)).map(item => item.articleId)).toContain(otp.articleId);
+    expect((await searchPublishedKnowledge(db, "how do I get a refund", 10)).map(item => item.articleId)).toContain(refund.articleId);
+    const fuzzy = await searchPublishedKnowledgeWithSuggestions(db, "refnd policy", 10);
+    expect(fuzzy.items.map(item => item.articleId)).toContain(refund.articleId);
+    expect(fuzzy.suggestedQuery).toBe("refund policy");
+  });
+
+  it("supports adjacent-letter typing errors and accent-insensitive search", async () => {
+    const { db, at } = await setup();
+    const customer = await createKnowledgeArticle(db, {
+      title: "Customer care guide",
+      summary: "Contact the customer support team for help.",
+      bodyMarkdown: "Use the customer care options to get assistance with your account.",
+      status: "published",
+    }, "admin-1", at);
+    const transposed = await searchPublishedKnowledgeWithSuggestions(db, "custoemr", 10);
+    expect(transposed.items.map(item => item.articleId)).toContain(customer.articleId);
+    const cafe = await createKnowledgeArticle(db, {
+      title: "Cafe account access",
+      summary: "Get help signing in to your account.",
+      bodyMarkdown: "Use the account access steps to restore sign-in.",
+      status: "published",
+    }, "admin-1", at);
+    expect((await searchPublishedKnowledge(db, "café", 10)).map(item => item.articleId)).toContain(cafe.articleId);
   });
 
   it("lists articles with status and text filters", async () => {
