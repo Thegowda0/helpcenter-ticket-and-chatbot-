@@ -90,6 +90,18 @@ describe("support knowledge base", () => {
     expect(history[1].snapshot.tags).toEqual(["Refunds", "order status"]);
   });
 
+  it("persists article tag reordering", async () => {
+    const { db, at } = await setup();
+    const created = await createKnowledgeArticle(db, {
+      ...article, status: "published", tags: ["refunds", "returns"],
+    }, "admin-1", at);
+    const reordered = await updateKnowledgeArticle(db, created.articleId, {
+      ...article, status: "published", tags: ["returns", "refunds"],
+      expectedVersion: created.version,
+    }, "admin-1", "2026-12-08T00:00:00.000Z");
+    expect(reordered.tags).toEqual(["returns", "refunds"]);
+  });
+
   it("preserves existing tags when an update omits the optional tags field", async () => {
     const { db, at } = await setup();
     const created = await createKnowledgeArticle(db, {
