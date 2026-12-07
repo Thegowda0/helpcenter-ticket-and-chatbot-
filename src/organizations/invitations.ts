@@ -51,7 +51,14 @@ export async function createOrganizationInvitation(
     database.prepare(`UPDATE support_organization_invitations SET revoked_at=?
       WHERE organization_id=? AND email_normalized=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at<=?`)
       .bind(nowSeconds,input.organizationId,email,nowSeconds),
-    database.prepare(`undefined`)
+    database.prepare(`INSERT INTO support_organization_invitations
+      (invitation_id,organization_id,email_normalized,role,token_hash,invited_by_principal_id,expires_at,created_at)
+      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (
+        SELECT 1 FROM support_organizations o JOIN support_organization_memberships m
+          ON m.organization_id=o.organization_id
+        WHERE o.organization_id=? AND o.status='active' AND m.principal_id=?
+          AND m.status='active' AND m.role IN ('owner','admin')
+      )`)
        .bind(invitationId,input.organizationId,email,role,tokenHash,input.actorPrincipalId,expiresAt,createdAt,input.organizationId,input.actorPrincipalId),
     database.prepare(`INSERT INTO support_organization_audit_events
       (event_id,organization_id,actor_principal_id,event_type,target_principal_id,metadata_json,created_at)
@@ -75,7 +82,10 @@ export async function listOrganizationInvitations(database:D1Database,organizati
 export async function revokeOrganizationInvitation(database:D1Database,input:{organizationId:string;invitationId:string;actorPrincipalId:string},nowSeconds=Math.floor(Date.now()/1000)){
   await requireOrganizationManager(database,input.organizationId,input.actorPrincipalId);
   const result=await database.prepare(`UPDATE support_organization_invitations SET revoked_at=?
-    undefined`)
+    WHERE invitation_id=? AND organization_id=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>?
+      AND EXISTS (SELECT 1 FROM support_organization_memberships m
+        WHERE m.organization_id=support_organization_invitations.organization_id AND m.principal_id=?
+          AND m.status='active' AND m.role IN ('owner','admin'))`)
     .bind(nowSeconds,input.invitationId,input.organizationId,nowSeconds,input.actorPrincipalId).run();
   if(!result.success) throw new HttpError(503,"organization_invitation_revoke_failed","The invitation could not be revoked.");
   if(result.meta.changes!==1) throw new HttpError(409,"organization_invitation_not_revocable","The invitation is already accepted, expired, revoked or unavailable.");
