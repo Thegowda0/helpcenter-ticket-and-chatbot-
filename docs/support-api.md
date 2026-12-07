@@ -63,6 +63,10 @@ Manual assignment validates that the target is an active support agent. Assignme
 
 An agent, supervisor or administrator may claim an unassigned ticket for themselves. The caller must be effectively available, the ticket must still be unassigned, and the caller must have remaining ticket capacity. The ownership update is conditional, so concurrent claims cannot both succeed.
 
+`PUT /v1/admin/agents/{principalId}`
+
+Administrator only. The existing `role` and `status` fields remain required; `maxActiveTickets` is an optional integer from 1 to 100. Saving an agent access or capacity change also attempts to dispatch eligible queued tickets in priority/creation order. When an agent turns availability on, the same queue dispatcher runs.
+
 `GET /v1/agent/ticket-transfer-targets`
 
 Available to agents, supervisors and administrators. Returns only other effectively available active support agents who have at least one ticket-capacity slot remaining, with open-ticket count, configured ticket limit, remaining ticket slots and live-chat workload. It does not expose customer details.
