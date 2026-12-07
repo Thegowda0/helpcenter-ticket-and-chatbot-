@@ -75,7 +75,9 @@ export async function listSupervisorAgentPresence(database: D1Database, now = ne
         WHERE lc.assigned_agent_principal_id = p.principal_id AND lc.status = 'accepted') AS activeLiveChats,
       (SELECT COUNT(*) FROM support_tickets t
         WHERE t.assigned_agent_principal_id = p.principal_id
-          AND t.status NOT IN ('closed','archived','converted')) AS openTickets
+          AND t.status NOT IN ('closed','archived','converted')) AS openTickets,
+      COALESCE((SELECT s.max_active_tickets FROM support_agent_ticket_settings s
+        WHERE s.principal_id = p.principal_id), 1) AS maxActiveTickets
     FROM support_principals p LEFT JOIN support_agent_presence ap ON ap.principal_id = p.principal_id
     WHERE p.status = 'active' AND p.principal_type IN ('agent','admin')
       AND EXISTS (SELECT 1 FROM principal_roles pr
@@ -86,7 +88,7 @@ export async function listSupervisorAgentPresence(database: D1Database, now = ne
     principalId:string; displayName:string; roles:string|null; isAvailable:number|null;
     lastSeenAt:string|null; cooldownUntil:string|null; forceLoggedOut:number|null;
     dailyAvailableFrom:string|null; dailyAvailableUntil:string|null; timezone:string;
-    updatedAt:string|null; activeLiveChats:number; openTickets:number;
+    updatedAt:string|null; activeLiveChats:number; openTickets:number; maxActiveTickets:number;
   }>();
   if (!result.success) throw new HttpError(503, "agent_presence_list_unavailable", "Agent presence could not be loaded.");
   return result.results.map(row => {
@@ -100,6 +102,7 @@ export async function listSupervisorAgentPresence(database: D1Database, now = ne
       lastSeenAt: row.lastSeenAt, dailyAvailableFrom: row.dailyAvailableFrom,
       dailyAvailableUntil: row.dailyAvailableUntil, timezone: row.timezone,
       activeLiveChats: Number(row.activeLiveChats || 0), openTickets: Number(row.openTickets || 0),
+      maxActiveTickets: Number(row.maxActiveTickets || 1),
       updatedAt: row.updatedAt,
     };
   });
