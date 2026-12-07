@@ -44,8 +44,21 @@ describe("support domain migration", () => {
       "0035_knowledge_faqs",
       "0036_knowledge_article_feedback",
       "0037_knowledge_usage_analytics",
+      "0038_knowledge_search_synonyms",
     ]);
     expect(support).toBeDefined();
+  });
+
+  it("adds an administrator-owned search synonym dictionary without changing article content", () => {
+    const migration = migrations.find(item => item.id === "0038_knowledge_search_synonyms");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("support_knowledge_search_synonyms");
+    expect(migrationSql).toContain("normalized_term TEXT NOT NULL UNIQUE");
+    expect(migrationSql).toContain("synonyms_json TEXT NOT NULL CHECK (json_valid(synonyms_json))");
+    expect(migrationSql).toContain("created_by_principal_id");
+    expect(migrationSql).toContain("updated_by_principal_id");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_knowledge_articles/i);
   });
 
   it("adds privacy-conscious Knowledge Base analytics tables without storing search text or identity", () => {

@@ -135,6 +135,17 @@
     <div class="table-wrap"><table><thead><tr><th>Date</th><th>Search sessions</th><th>Zero results</th><th>Article views</th></tr></thead><tbody id="knowledgeAnalyticsDailyRows"><tr><td colspan="4" class="empty">Loading analytics…</td></tr></tbody></table></div>
     <p class="scan-footnote">Analytics use a rotating daily anonymous browser key. Search text, IP addresses and customer identities are not stored. Article views count once per browser, per article, per UTC day.</p>
   </section>
+  <section class="knowledge-taxonomy" id="knowledgeSynonymsPanel">
+    <div class="panel-head"><div><h3>Search synonym dictionary</h3><p>Connect customer wording, abbreviations and common support phrases to a canonical search term.</p></div><span id="knowledgeSynonymsCount">Loading rules…</span></div>
+    <form id="knowledgeSynonymForm" class="knowledge-synonym-form">
+      <label>Canonical term<input id="knowledgeSynonymCanonical" type="text" maxlength="80" required placeholder="e.g. OTP"></label>
+      <label>Alternative terms<input id="knowledgeSynonymAliases" type="text" maxlength="800" required placeholder="one-time password, verification code"><small>Separate alternatives with commas. Up to 10 per rule.</small></label>
+      <label>Rule status<select id="knowledgeSynonymStatus"><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+      <div class="knowledge-actions"><button id="knowledgeSynonymSave" type="submit" class="replay">Add synonym rule</button><button id="knowledgeSynonymReset" type="button" class="replay">Clear</button></div>
+    </form>
+    <div class="table-wrap"><table><thead><tr><th>Canonical term</th><th>Alternative search terms</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeSynonymRows"><tr><td colspan="5" class="empty">Loading synonym rules…</td></tr></tbody></table></div>
+    <p class="scan-footnote">Only active rules affect public Knowledge Base and AI article retrieval. Rules expand search terms; they do not rewrite customer queries or article content.</p>
+  </section>
 </section>
 <div class="metrics">
 <article><span>Pending events</span><strong id="pending">—</strong><small>Waiting to publish</small></article>

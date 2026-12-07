@@ -1,4 +1,5 @@
 import { HttpError } from "../http/errors";
+import { expandKnowledgeSearchTerms } from "./knowledge-search-synonyms";
 
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -396,7 +397,8 @@ export async function searchPublishedKnowledgeWithSuggestions(
 ): Promise<{ items: KnowledgeArticle[]; suggestedQuery?: string }> {
   const normalizedQuery = query.trim().slice(0, 300);
   const normalized = normalizeKnowledgeSearchText(normalizedQuery);
-  const terms = knowledgeSearchTokens(normalizedQuery);
+  const baseTerms = knowledgeSearchTokens(normalizedQuery);
+  const terms = await expandKnowledgeSearchTerms(database, normalized, baseTerms);
   if (!terms.length && !categoryId && !tagSlug) return { items: [] };
   if (categoryId) {
     if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");

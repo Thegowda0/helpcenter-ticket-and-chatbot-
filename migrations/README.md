@@ -135,3 +135,8 @@ The migration is additive and preserves article content. Apply to staging first,
 ### 0037_knowledge_usage_analytics
 
 Adds anonymous Knowledge Base usage analytics. Article views are counted once per article, per browser-day; search activity is deduplicated per browser in 15-minute windows. Browser identifiers are day-scoped on the client and stored only as SHA-256 hashes. Search terms, IP addresses and customer identities are not stored. The administrator report provides period totals, daily trends and the most-viewed published-article records. The migration is additive and does not change existing article, feedback, ticket or conversation records. Apply to staging first, verify article view/search event collection and admin reporting, then apply to production. D1 migrations remain operator-applied and are not run by CI or deployment workflows.
+
+
+### 0038_knowledge_search_synonyms
+
+Creates the administrator-managed Knowledge Base search synonym dictionary. Apply to staging first, verify the migration ledger and table/index, then apply to production before deploying the feature. No existing article content is changed.
