@@ -85,27 +85,6 @@ export async function assignSupportTicket(
 
   try {
     const results = await database.batch([
-      // End only the previous assigned agent's participation. Supervisors who
-      // independently joined the conversation retain their access.
-      database.prepare(
-        `UPDATE support_conversation_participants
-            SET left_at = ?
-          WHERE conversation_id = (
-            SELECT human_conversation_id FROM support_tickets WHERE ticket_id = ?
-          )
-            AND principal_id = (
-              SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id = ?
-            )
-            AND principal_id <> ?
-            AND participant_role = 'agent'
-            AND left_at IS NULL
-            AND EXISTS (
-              SELECT 1 FROM support_tickets t
-               WHERE t.ticket_id = ? AND t.status NOT IN ('closed','archived','converted')
-                 AND COALESCE(t.assigned_agent_principal_id, '') <> ?
-                 AND (? = 0 OR t.assigned_agent_principal_id IS NULL)
-            )`,
-      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId, input.ticketId, input.agentPrincipalId, input.onlyIfUnassigned ? 1 : 0),
       database.prepare(
         `UPDATE support_tickets
             SET assigned_agent_principal_id = ?,
@@ -150,6 +129,28 @@ export async function assignSupportTicket(
             AND status NOT IN ('closed', 'archived', 'converted')`,
       ).bind(assignmentId, input.agentPrincipalId, input.actorPrincipalId, input.assignmentType,
         assignedAt, input.ticketId, input.agentPrincipalId),
+      // Only detach the previous assignee after the new assignment row exists.
+      // This prevents a failed capacity/claim race from removing the current
+      // agent's conversation access while leaving the ticket unchanged.
+      database.prepare(
+        `UPDATE support_conversation_participants
+            SET left_at = ?
+          WHERE conversation_id = (
+            SELECT human_conversation_id FROM support_tickets WHERE ticket_id = ?
+          )
+            AND principal_id = (
+              SELECT agent_principal_id FROM support_ticket_assignments
+               WHERE assignment_id = ?
+            )
+            AND principal_id <> ?
+            AND participant_role = 'agent'
+            AND left_at IS NULL
+            AND EXISTS (
+              SELECT 1 FROM support_ticket_assignments
+               WHERE assignment_id = ? AND ticket_id = ? AND agent_principal_id = ?
+            )`,
+      ).bind(assignedAt, input.ticketId, assignmentId, input.agentPrincipalId,
+        assignmentId, input.ticketId, input.agentPrincipalId),
       // Assignment grants conversation membership so the agent can load
       // messages and write a read cursor without a separate, racy operation.
       database.prepare(
