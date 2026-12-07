@@ -42,7 +42,8 @@ describe("live-chat rerouting after decline", () => {
     const result = await routeWaitingLiveChat(db, "chat-after-supervisor-decline", new Date("2026-12-05T12:00:00.000Z"));
 
     expect(result).toEqual({ status: "waiting", assignedAgentPrincipalId: null });
-    expect(sql[0]).toContain("NOT EXISTS (SELECT 1 FROM support_live_chat_declines");
+    expect(sql[0]).toContain("NOT EXISTS (");
+    expect(sql[0]).toContain("FROM support_live_chat_declines d");
     expect(sql[0]).toContain("d.live_chat_id = ? AND d.agent_principal_id = p.principal_id");
     expect((db.prepare as unknown as ReturnType<typeof vi.fn>).mock.results[0].value.bind).toHaveBeenCalledWith("chat-after-supervisor-decline");
   });
