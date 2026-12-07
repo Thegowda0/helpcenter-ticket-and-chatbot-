@@ -43,6 +43,7 @@ import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKn
 import { listKnowledgeCategories, listPublishedKnowledgeCategories, createKnowledgeCategory, updateKnowledgeCategory, archiveKnowledgeCategory, type KnowledgeCategoryInput } from "../support/knowledge-categories";
 import { listKnowledgeFaqs, listPublishedKnowledgeFaqs, listKnowledgeFaqRevisions, createKnowledgeFaq, updateKnowledgeFaq, archiveKnowledgeFaq, type KnowledgeFaqInput } from "../support/knowledge-faqs";
 import { submitKnowledgeArticleFeedback, getPublishedKnowledgeArticleFeedback, listKnowledgeArticleFeedback } from "../support/knowledge-feedback";
+import { recordKnowledgeArticleView, recordKnowledgeSearchActivity, getKnowledgeAnalytics } from "../support/knowledge-analytics";
 import { getIntegrationReadiness } from "../support/integration-readiness";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
@@ -328,7 +329,27 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !adminKnowledgeFeedback && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+
+  if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
+    if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const body = await readJson<{ visitorKey?: unknown; resultCount?: unknown }>(request, 1024);
+    if (typeof body.visitorKey !== "string" || body.visitorKey.length < 16 || body.visitorKey.length > 128) {
+      throw new HttpError(400, "knowledge_analytics_key_invalid", "A valid anonymous analytics key is required.");
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.visitorKey));
+    const visitorKeyHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    if (publicKnowledgeArticleViewMatch) {
+      const data = await recordKnowledgeArticleView(env.DB, publicKnowledgeArticleViewMatch[1], visitorKeyHash);
+      return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (typeof body.resultCount !== "number") {
+      throw new HttpError(400, "knowledge_analytics_result_count_invalid", "Search result count must be a whole number between 0 and 50.");
+    }
+    const data = await recordKnowledgeSearchActivity(env.DB, visitorKeyHash, body.resultCount);
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   if (publicKnowledgeArticleFeedbackMatch) {
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -582,6 +603,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (adminKnowledgeFeedback && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);
     const data = await listKnowledgeArticleFeedback(database, Number(url.searchParams.get("limit") ?? 200));
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgeAnalytics && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    const days = Number(url.searchParams.get("days") ?? 30);
+    const data = await getKnowledgeAnalytics(database, days);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
   if (adminKnowledgeArticles && request.method === "GET") {
