@@ -858,8 +858,7 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_faq_revisions_history ON support_knowledge_faq_revisions (faq_id, faq_version DESC, created_at DESC)"
     ]
-  }
-  ,
+  },
   {
     id: "0036_knowledge_article_feedback",
     statements: [
