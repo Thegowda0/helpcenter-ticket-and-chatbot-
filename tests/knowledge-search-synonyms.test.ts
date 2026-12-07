@@ -24,8 +24,8 @@ describe("Knowledge Base search synonym dictionary", () => {
       VALUES ('admin-1','admin','active',?,?)`).bind(at, at).run();
     const article = await createKnowledgeArticle(db, {
       title: "OTP account recovery",
-      summary: "Use a one-time password to verify your account.",
-      bodyMarkdown: "Request a verification code and enter the OTP to restore access to your account.",
+      summary: "Secure your account access with a temporary credential.",
+      bodyMarkdown: "Open the account security page and enter the temporary credential displayed on your device to restore access.",
       status: "published",
     }, "admin-1", at);
     return { db, at, article };
@@ -93,8 +93,8 @@ describe("Knowledge Base search synonym dictionary", () => {
   it("does not expand inactive rules", async () => {
     const { db, at } = await setup();
     await createKnowledgeSearchSynonym(db, {
-      canonicalTerm: "OTP", synonyms: ["verification code"], status: "inactive",
+      canonicalTerm: "OTP", synonyms: ["login token"], status: "inactive",
     }, "admin-1", at);
-    expect(await searchPublishedKnowledge(db, "verification code", 10)).toHaveLength(0);
+    expect(await searchPublishedKnowledge(db, "login token", 10)).toHaveLength(0);
   });
 });
