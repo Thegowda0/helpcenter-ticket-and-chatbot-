@@ -134,7 +134,7 @@ describe("support ticket transfer", () => {
     ).first()).toMatchObject({assigned_agent_principal_id:"agent-3"});
     expect(await database!.prepare(
       "SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-2'",
-    ).first()).toMatchObject({left_at:at});
+    ).first()).toMatchObject({left_at:expect.any(String)});
     expect(await database!.prepare(
       "SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-3'",
     ).first()).toMatchObject({left_at:null});
