@@ -822,6 +822,7 @@ export const migrations: readonly Migration[] = [
         article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
         tag_id TEXT NOT NULL REFERENCES support_knowledge_tags(tag_id) ON DELETE RESTRICT,
         assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 20),
         created_at TEXT NOT NULL,
         PRIMARY KEY (article_id, tag_id)
       )`,
