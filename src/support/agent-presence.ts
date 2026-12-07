@@ -56,7 +56,7 @@ export interface SupervisorAgentPresence {
   principalId: string; displayName: string; roles: string[];
   isAvailable: boolean; effectiveAvailable: boolean; lastSeenAt: string | null;
   dailyAvailableFrom: string | null; dailyAvailableUntil: string | null;
-  timezone: string; activeLiveChats: number; openTickets: number; updatedAt: string | null;
+  timezone: string; activeLiveChats: number; openTickets: number; maxActiveTickets: number; updatedAt: string | null;
 }
 
 export async function listSupervisorAgentPresence(database: D1Database, now = new Date()): Promise<SupervisorAgentPresence[]> {
