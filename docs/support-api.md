@@ -57,17 +57,17 @@ The caller must be an active conversation participant. The stored cursor is mono
 
 Supervisor/admin only. JSON body: `{"agentPrincipalId":"...","assignmentType":"manual"}`
 
-Manual assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch.
+Manual assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch. Each agent has an administrator-configured maximum active-ticket capacity from 1 to 100; agents without a saved setting default to 1. Capacity counts tickets assigned to the agent whose status is not `closed`, `archived` or `converted`. Live chats use a separate concurrency limit and are not counted as tickets. Capacity is checked during manual assignment and again in the atomic ownership update.
 
 `GET /v1/agent/ticket-transfer-targets`
 
-Available to agents, supervisors and administrators. Returns only other effectively available active support agents, with open-ticket and live-chat workload summaries. It does not expose customer details.
+Available to agents, supervisors and administrators. Returns only other effectively available active support agents who have at least one ticket-capacity slot remaining, with open-ticket count, configured ticket limit, remaining ticket slots and live-chat workload. It does not expose customer details.
 
 `POST /v1/tickets/{ticketId}/transfer`
 
 The currently assigned agent, supervisor or administrator may transfer an active ticket. JSON body: `{"agentPrincipalId":"..."}`. The target must be an active support agent whose server-calculated availability is currently effective. A supervisor/administrator may send `{"agentPrincipalId":null}` to return the ticket to the unassigned queue; ordinary agents cannot unassign tickets. Closed, archived and converted tickets cannot be transferred.
 
-The ticket row is the conditional concurrency gate. The previous assignment is ended, the new assignment and conversation membership are recorded, and the audit/outbox event is committed atomically. The old assigned agent loses active conversation membership; independently joined supervisors retain theirs. A ticket returned to the queue retains its original conversation and history.
+The ticket row is the conditional concurrency gate. The previous assignment is ended, the new assignment and conversation membership are recorded, and the audit/outbox event is committed atomically. The target agent must have remaining configured ticket capacity; this is rechecked in the same conditional D1 update to prevent concurrent transfers from exceeding the limit. The old assigned agent loses active conversation membership; independently joined supervisors retain theirs. A ticket returned to the queue retains its original conversation and history.
 
 ## Customer HelpCenter frontend
 
