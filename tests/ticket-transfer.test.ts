@@ -91,4 +91,20 @@ describe("support ticket transfer", () => {
     expect(await database!.prepare("SELECT ended_at FROM support_ticket_assignments WHERE assignment_id='assignment-1'").first())
       .toMatchObject({ended_at:at});
   });
+
+  it("rejects transfers when the receiving agent has reached the configured ticket limit", async () => {
+    const { d1, at } = await seed();
+    await database!.prepare(
+      "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,assigned_agent_principal_id,last_activity_at,created_at,updated_at) VALUES ('ticket-2','HC-2026-000002','customer-1','Existing ticket','active','agent-2',?,?,?)",
+    ).bind(at, at, at).run();
+
+    await expect(transferSupportTicket(d1, {
+      ticketId: "ticket-1", targetAgentPrincipalId: "agent-2",
+      actorPrincipalId: "agent-1", canTransferAny: false,
+    }, new Date(at))).rejects.toMatchObject({ status: 409, code: "transfer_target_at_capacity" });
+
+    expect(await database!.prepare(
+      "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-1'",
+    ).first()).toMatchObject({ assigned_agent_principal_id: "agent-1" });
+  });
 });
