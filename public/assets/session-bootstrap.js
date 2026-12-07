@@ -4,7 +4,7 @@
   const portalScripts = {
     customer: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/app.js"],
     agent: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/agent.js"],
-    admin: ["/assets/admin.js"]
+    admin: ["/assets/admin.js"], dashboard: ["/assets/dashboard.js"]
   };
   const notice = document.getElementById(page === "customer" ? "authNotice" : "auth");
 
@@ -78,13 +78,14 @@
         showNotice("Staff access required", "This WordPress account does not have an active HelpCenter staff role.");
         return;
       }
-      if (page === "admin" && !session.roles?.some(role => ["supervisor", "admin"].includes(role))) {
+      if ((page === "admin" || page === "dashboard") && !session.roles?.some(role => ["supervisor", "admin"].includes(role))) {
         showNotice("Administrator access required", "This account does not have supervisor or administrator permissions.");
         return;
       }
       window.__HC_BOOTSTRAP__ = session;
       if (page === "agent") window.__HC_AGENT_BOOTSTRAP__ = session;
       if (page === "admin") window.__HC_ADMIN_BOOTSTRAP__ = session;
+      if (page === "dashboard") window.__HC_DASHBOARD_BOOTSTRAP__ = session;
 
       if (page !== "admin") {
         await loadScript("https://cdn.ably.com/lib/ably.min-2.js").catch(() => {});
