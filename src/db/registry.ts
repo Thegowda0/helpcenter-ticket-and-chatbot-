@@ -900,9 +900,8 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_search_date_results ON support_knowledge_search_activity (event_date, had_results)"
     ]
-  }
-
-  ,{
+  },
+  {
     id: "0038_knowledge_search_synonyms",
     statements: [
       `CREATE TABLE support_knowledge_search_synonyms (
