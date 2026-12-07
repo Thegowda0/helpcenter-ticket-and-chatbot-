@@ -1044,7 +1044,7 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_org_audit_org_created ON support_organization_audit_events (organization_id, created_at DESC)"
     ]
-  }
+  },
   {
     id: "0044_session_active_organization",
     statements: [
