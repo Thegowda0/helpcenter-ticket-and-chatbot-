@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { SQLiteD1 } from "./sqlite-d1";
-import { routeWaitingSupportTicket } from "../src/support/ticket-routing";
+import { dispatchWaitingSupportTickets, routeWaitingSupportTicket } from "../src/support/ticket-routing";
 
 describe("automatic ticket routing", () => {
   it("leaves the ticket unassigned when there are no effectively available agents", async () => {
@@ -74,8 +74,8 @@ describe("automatic ticket routing", () => {
 
     it("auto-assigns when the agent has capacity remaining", async () => {
       const d1 = await seedCapacity(2);
-      const result = await routeWaitingSupportTicket(d1, "ticket-queued", new Date("2026-12-07T12:00:00.000Z"));
-      expect(result).toMatchObject({ status: "assigned", assignedAgentPrincipalId: "agent-cap" });
+      const result = await dispatchWaitingSupportTickets(d1, new Date("2026-12-07T12:00:00.000Z"));
+      expect(result).toEqual({ scanned: 1, assigned: 1, remaining: 0 });
       expect(await database!.prepare(
         "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'",
       ).first()).toMatchObject({ assigned_agent_principal_id: "agent-cap" });
