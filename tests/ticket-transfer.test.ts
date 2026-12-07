@@ -191,4 +191,39 @@ describe("support ticket transfer", () => {
       "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-1'",
     ).first()).toMatchObject({ assigned_agent_principal_id: "agent-1" });
   });
+
+  it.each([
+    ["manual availability", "UPDATE support_agent_presence SET is_available=0 WHERE principal_id='agent-2'"],
+    ["forced logout", "UPDATE support_agent_presence SET force_logged_out=1 WHERE principal_id='agent-2'"],
+    ["cooldown", "UPDATE support_agent_presence SET cooldown_until='2026-12-07T12:10:00.000Z' WHERE principal_id='agent-2'"],
+    ["expired heartbeat", "UPDATE support_agent_presence SET last_seen_at='2026-12-07T11:57:59.000Z' WHERE principal_id='agent-2'"],
+    ["daily schedule", "UPDATE support_agent_presence SET daily_available_from='13:00',daily_available_until='14:00' WHERE principal_id='agent-2'"],
+  ])("rejects transfer when receiving agent %s changes after availability preflight", async (_condition, mutationSql) => {
+    const { d1, at } = await seed();
+    const raw = database!;
+    const racingDatabase = {
+      prepare: raw.prepare.bind(raw),
+      batch: async (statements: D1PreparedStatement[]) => {
+        await raw.prepare(mutationSql).run();
+        return raw.batch(statements);
+      },
+    } as unknown as D1Database;
+
+    await expect(transferSupportTicket(racingDatabase, {
+      ticketId: "ticket-1",
+      targetAgentPrincipalId: "agent-2",
+      actorPrincipalId: "agent-1",
+      canTransferAny: false,
+    }, new Date(at))).rejects.toMatchObject({ status: 409, code: "transfer_target_unavailable" });
+
+    expect(await raw.prepare("SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-1'").first())
+      .toMatchObject({ assigned_agent_principal_id: "agent-1" });
+    expect(await raw.prepare("SELECT ended_at FROM support_ticket_assignments WHERE assignment_id='assignment-1'").first())
+      .toMatchObject({ ended_at: null });
+    expect(await raw.prepare("SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-1'").first())
+      .toMatchObject({ left_at: null });
+    expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_ticket_assignments WHERE ticket_id='ticket-1' AND ended_at IS NULL").first<{total:number}>())?.total)).toBe(1);
+    expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE aggregate_id='ticket-1' AND event_type='ticket.transferred'").first<{total:number}>())?.total)).toBe(0);
+    expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_id='ticket-1' AND action='ticket.transferred'").first<{total:number}>())?.total)).toBe(0);
+  });
 });
