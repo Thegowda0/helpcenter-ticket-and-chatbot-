@@ -107,7 +107,9 @@ describe("knowledge category taxonomy", () => {
       VALUES ('legacy-article','legacy-policy','Legacy returns policy','',
         'Existing legacy category content should be preserved during taxonomy migration.','Returns','published',
         'admin-1','admin-1',?,?,?)`).bind(at, at, at).run();
-    await applyMigrations(db, [migrations[migrations.length - 1]]);
+    const categoryMigration = migrations.find(migration => migration.id === "0033_knowledge_categories");
+    expect(categoryMigration).toBeDefined();
+    await applyMigrations(db, [categoryMigration!]);
     const categories = await listKnowledgeCategories(db);
     expect(categories.items).toHaveLength(1);
     expect(categories.items[0].name).toBe("Returns");
