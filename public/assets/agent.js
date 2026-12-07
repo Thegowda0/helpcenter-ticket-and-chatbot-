@@ -92,6 +92,7 @@ async function loadChats(){
 }
 async function openChat(id){
   const requestId=++state.chatDetailRequestId;
+  $("ticketTagsPanel").hidden=true;
   $("claimTicket").hidden=true;$("assignTicket").hidden=true;$("transferTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
@@ -396,6 +397,8 @@ $("confirmRetention").addEventListener("click",confirmRetentionHold);
 async function loadTicketTags(ticketId,ticket){
   const panel=$("ticketTagSelect"),chips=$("ticketTagChips"),save=$("saveTicketTags");
   if(!panel||!chips||!save)return;
+  const canView=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin")||ticket.assignedAgentPrincipalId===boot.principalId;
+  if(!canView){$("ticketTagsPanel").hidden=true;return;}
   const editable=!["closed","archived","converted"].includes(ticket.status)&&((boot.roles||[]).some(r=>r==="supervisor"||r==="admin")||ticket.assignedAgentPrincipalId===boot.principalId);
   save.hidden=!editable;panel.disabled=!editable;
   const [available,current]=await Promise.all([
@@ -427,6 +430,7 @@ $("saveTicketTags")?.addEventListener("click",saveCurrentTicketTags);
 
 async function open(id){
   const requestId=++state.detailRequestId;
+  $("ticketTagsPanel").hidden=false;
   $("waitCustomer").hidden=true;
   $("claimTicket").hidden=true;
   $("transferTicket").hidden=true;
