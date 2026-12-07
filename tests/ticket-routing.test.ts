@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import { SQLiteD1 } from "./sqlite-d1";
 import { routeWaitingSupportTicket } from "../src/support/ticket-routing";
 
 describe("automatic ticket routing", () => {
@@ -31,5 +34,51 @@ describe("automatic ticket routing", () => {
     const result = await routeWaitingSupportTicket(db, "ticket-1");
     expect(result).toMatchObject({ status: "assigned", assignedAgentPrincipalId: "agent-manual", assignment: null });
     expect(db.batch).not.toHaveBeenCalled();
+  });
+
+  describe("per-agent ticket capacity", () => {
+    let database: SQLiteD1 | undefined;
+    afterEach(() => database?.close());
+
+    async function seedCapacity(maxActiveTickets: number): Promise<D1Database> {
+      database = new SQLiteD1();
+      const d1 = database as unknown as D1Database;
+      await applyMigrations(d1, migrations);
+      const at = "2026-12-07T12:00:00.000Z";
+      await database.prepare(
+        "INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-cap','customer','active','Customer',?,?),('agent-cap','agent','active','Available agent',?,?),('admin-cap','admin','active','Administrator',?,?)",
+      ).bind(at, at, at, at, at, at).run();
+      await database.prepare(
+        "INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES ('role-cap-agent','agent-cap','agent',?),('role-cap-admin','admin-cap','admin',?)",
+      ).bind(at, at).run();
+      await database.prepare(
+        "INSERT INTO support_agent_presence (principal_id,is_available,last_seen_at,cooldown_until,force_logged_out,daily_available_from,daily_available_until,updated_at,timezone) VALUES ('agent-cap',1,?,NULL,0,NULL,NULL,?,'UTC')",
+      ).bind(at, at).run();
+      await database.prepare(
+        "INSERT INTO support_agent_ticket_settings (principal_id,max_active_tickets,updated_by_principal_id,updated_at) VALUES ('agent-cap',?,'admin-cap',?)",
+      ).bind(maxActiveTickets, at).run();
+      await database.prepare(
+        "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,assigned_agent_principal_id,last_activity_at,created_at,updated_at) VALUES ('ticket-active','HC-2026-000101','customer-cap','Existing ticket','active','agent-cap',?,?,?),('ticket-queued','HC-2026-000102','customer-cap','New ticket','queued',NULL,?,?,?)",
+      ).bind(at, at, at, at, at, at).run();
+      return d1;
+    }
+
+    it("does not auto-assign a new ticket when an agent has reached capacity", async () => {
+      const d1 = await seedCapacity(1);
+      const result = await routeWaitingSupportTicket(d1, "ticket-queued", new Date("2026-12-07T12:00:00.000Z"));
+      expect(result).toEqual({ status: "unassigned", assignedAgentPrincipalId: null, assignment: null });
+      expect(await database!.prepare(
+        "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'",
+      ).first()).toMatchObject({ assigned_agent_principal_id: null });
+    });
+
+    it("auto-assigns when the agent has capacity remaining", async () => {
+      const d1 = await seedCapacity(2);
+      const result = await routeWaitingSupportTicket(d1, "ticket-queued", new Date("2026-12-07T12:00:00.000Z"));
+      expect(result).toMatchObject({ status: "assigned", assignedAgentPrincipalId: "agent-cap" });
+      expect(await database!.prepare(
+        "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'",
+      ).first()).toMatchObject({ assigned_agent_principal_id: "agent-cap" });
+    });
   });
 });
