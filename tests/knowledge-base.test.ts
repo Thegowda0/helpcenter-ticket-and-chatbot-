@@ -106,15 +106,21 @@ describe("support knowledge base", () => {
 
   it("supports adjacent-letter typing errors and accent-insensitive search", async () => {
     const { db, at } = await setup();
-    const article = await createKnowledgeArticle(db, {
+    const customer = await createKnowledgeArticle(db, {
+      title: "Customer care guide",
+      summary: "Contact the customer support team for help.",
+      bodyMarkdown: "Use the customer care options to get assistance with your account.",
+      status: "published",
+    }, "admin-1", at);
+    const transposed = await searchPublishedKnowledgeWithSuggestions(db, "custoemr", 10);
+    expect(transposed.items.map(item => item.articleId)).toContain(customer.articleId);
+    const cafe = await createKnowledgeArticle(db, {
       title: "Cafe account access",
       summary: "Get help signing in to your account.",
       bodyMarkdown: "Use the account access steps to restore sign-in.",
       status: "published",
     }, "admin-1", at);
-    const transposed = await searchPublishedKnowledgeWithSuggestions(db, "acces", 10);
-    expect(transposed.items.map(item => item.articleId)).toContain(article.articleId);
-    expect((await searchPublishedKnowledge(db, "café", 10)).map(item => item.articleId)).toContain(article.articleId);
+    expect((await searchPublishedKnowledge(db, "café", 10)).map(item => item.articleId)).toContain(cafe.articleId);
   });
 
   it("lists articles with status and text filters", async () => {
