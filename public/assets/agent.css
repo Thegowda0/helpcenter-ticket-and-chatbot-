@@ -40,3 +40,5 @@
 .staff-notification-item p{font-size:10px;color:#71809a;margin:5px 0}
 .staff-notification-item time{font-size:9px;color:#98a4b5}
 .staff-notification-empty{font-size:11px;color:#7b8799;padding:12px 5px}
+
+.quick-reply-label{display:flex;align-items:center;gap:6px;font-size:10px;color:#64748b;font-weight:700}.quick-reply-label select{max-width:210px;min-width:120px;border:1px solid #d8e1ef;border-radius:7px;padding:6px 8px;background:#fff;color:#33445e;font:inherit;font-size:10px}.quick-reply-label select:disabled{opacity:.5}@media(max-width:620px){.quick-reply-label{width:100%;justify-content:space-between}.quick-reply-label select{max-width:70%;flex:1}}

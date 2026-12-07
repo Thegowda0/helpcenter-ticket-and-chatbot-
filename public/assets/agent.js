@@ -32,7 +32,8 @@ async function loadNotifications(append=false){
 const notificationReadChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-notification-read-state-v1"):null;
 const notificationPrincipal=String(bootstrap.principalId||"");
 function announceNotificationRead(){const signal={principalId:notificationPrincipal,at:Date.now(),nonce:Math.random().toString(36).slice(2)};notificationReadChannel?.postMessage(signal);try{localStorage.setItem("hc_notification_read_signal_v1",JSON.stringify(signal));}catch{}}
-function syncNotificationRead(signal){if(!signal||signal.principalId!==notificationPrincipal)return;loadNotifications().catch(()=>{});}
+function syncNotificationRead(signal){if(!signal||signal.principalId!==notificationPrincipal)return;loadNotifications().catch(()=>{});
+loadCannedResponses().catch(()=>{});}
 notificationReadChannel?.addEventListener("message",event=>syncNotificationRead(event.data));
 window.addEventListener("storage",event=>{if(event.key==="hc_notification_read_signal_v1"&&event.newValue){try{syncNotificationRead(JSON.parse(event.newValue));}catch{}}});
 window.addEventListener("focus",()=>loadNotifications().catch(()=>{}));
@@ -497,6 +498,19 @@ document.querySelectorAll("[data-chat-queue]").forEach(b=>b.addEventListener("cl
 
 $("search").addEventListener("input",e=>{state.search=e.target.value.trim();clearTimeout(timer);timer=setTimeout(()=>load(false).catch(x=>toast(x.message)),250);});
 $("internal").addEventListener("change",e=>$("mode").textContent=e.target.checked?"Internal note":"Public reply");
+let cannedResponses=[];
+async function loadCannedResponses(){
+ try{const data=await api("/v1/agent/canned-responses");cannedResponses=Array.isArray(data.items)?data.items:[];const select=$("cannedResponseSelect");select.innerHTML='<option value="">Insert saved reply…</option>'+cannedResponses.map(item=>'<option value="'+esc(item.responseId)+'">'+esc(item.category)+" · "+esc(item.title)+'</option>').join("");select.disabled=!cannedResponses.length;}
+ catch(error){$("cannedResponseSelect").disabled=true;console.warn("Saved replies could not be loaded.",error);}
+}
+$("cannedResponseSelect").addEventListener("change",()=>{
+ const item=cannedResponses.find(x=>x.responseId===$("cannedResponseSelect").value);if(!item)return;
+ const input=$("content"),start=input.selectionStart??input.value.length,end=input.selectionEnd??input.value.length;
+ const before=input.value.slice(0,start),after=input.value.slice(end),separator=before&&!before.endsWith("\n")?"\n\n":"";
+ input.value=before+separator+item.body+after;const cursor=(before+separator+item.body).length;
+ input.focus();input.setSelectionRange(cursor,cursor);$("cannedResponseSelect").value="";
+ toast("Saved reply inserted. Review and personalize it before sending.");
+});
 let pendingMessageAttempt=null;
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
