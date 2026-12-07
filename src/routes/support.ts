@@ -1503,15 +1503,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   if (ticketClaimMatch && request.method === "POST") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
-    const presence = await readAgentPresence(database, context.principalId);
-    if (!presence.effectiveAvailable) {
-      throw new HttpError(409, "ticket_claim_unavailable", "Turn on availability and check your daily schedule before claiming a ticket.");
-    }
     const result = await assignSupportTicket(database, {
       ticketId: ticketClaimMatch[1],
       agentPrincipalId: context.principalId,
       actorPrincipalId: context.principalId,
       onlyIfUnassigned: true,
+      requireEffectiveAvailability: true,
       assignmentType: "claim",
     });
     return jsonResponse({ data: result }, { status: 201 });
