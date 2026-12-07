@@ -26,3 +26,42 @@ export async function routeWaitingLiveChat(database: D1Database, liveChatId: str
   }
   return {status:"waiting",assignedAgentPrincipalId:null};
 }
+
+export interface LiveChatQueueDispatchResult {
+  scanned: number;
+  accepted: number;
+  remaining: number;
+}
+
+/**
+ * Re-evaluates the oldest waiting live chats after an agent becomes available
+ * or an active chat releases capacity. Assignment remains conditional and
+ * idempotent in routeWaitingLiveChat; this scan is only a recovery trigger.
+ */
+export async function dispatchWaitingLiveChats(
+  database: D1Database,
+  now = new Date(),
+  limit = 40,
+): Promise<LiveChatQueueDispatchResult> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error("invalid_live_chat_dispatch_limit");
+  }
+  const queued = await database.prepare(
+    `SELECT live_chat_id AS liveChatId
+       FROM support_live_chat_requests
+      WHERE status = 'waiting' AND assigned_agent_principal_id IS NULL
+      ORDER BY requested_at ASC, live_chat_id ASC
+      LIMIT ?`,
+  ).bind(limit).all<{ liveChatId: string }>();
+  if (!queued.success) throw new Error("live_chat_queue_unavailable");
+  let accepted = 0;
+  for (const item of queued.results) {
+    const result = await routeWaitingLiveChat(database, item.liveChatId, now);
+    if (result.status === "accepted") accepted++;
+  }
+  return {
+    scanned: queued.results.length,
+    accepted,
+    remaining: queued.results.length - accepted,
+  };
+}
