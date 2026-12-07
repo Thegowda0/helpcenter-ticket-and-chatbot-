@@ -14,7 +14,7 @@ import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
 function mayReleaseTicketCapacity(request: Request): boolean {
   if (request.method !== "POST") return false;
   const path = new URL(request.url).pathname;
-  return /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/(close|archive|transfer)$/.test(path);
+  return /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/(close|archive|transfer|assignment)$/.test(path);
 }
 
 function mayCreateOutboxEvent(request: Request): boolean {
