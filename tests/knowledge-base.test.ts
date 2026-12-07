@@ -80,6 +80,7 @@ describe("support knowledge base", () => {
     }, "admin-1", at);
     expect(created.tags).toEqual(["Refunds", "order status"]);
     expect((await searchPublishedKnowledge(db, "order status")).map(item => item.articleId)).toContain(created.articleId);
+    expect((await searchPublishedKnowledge(db, "", 50, undefined, "order-status")).map(item => item.articleId)).toContain(created.articleId);
     const updated = await updateKnowledgeArticle(db, created.articleId, {
       ...article, status: "published", tags: ["returns"], expectedVersion: created.version,
     }, "admin-1", "2026-12-08T00:00:00.000Z");
