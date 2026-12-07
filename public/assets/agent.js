@@ -134,7 +134,7 @@ async function openTicketTransferDialog(){
     const page=await api("/v1/agent/ticket-transfer-targets");
     state.ticketTransferTargets=page.items||[];
     const options=state.ticketTransferTargets.map(agent=>'<option value="'+esc(agent.principalId)+'">'+esc(agent.displayName)+' · '+esc(agent.openTickets)+' open tickets + '+esc(agent.activeLiveChats)+' live chats</option>').join("");
-    select.innerHTML=(elevated?'<option value="__unassign__">Return to unassigned queue</option>':'<option value="">Select an available agent…</option>')+options;
+    select.innerHTML=(elevated?'<option value="">Select an action…</option><option value="__unassign__">Return to unassigned queue</option>':'<option value="">Select an available agent…</option>')+options;
     select.disabled=false;
     updateTicketTransferWorkload();
   }catch(error){
