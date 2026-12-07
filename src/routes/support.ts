@@ -323,7 +323,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicKnowledgeSearchActivity = url.pathname === "/v1/public/knowledge/search-activity";
   const adminKnowledgeAnalytics = url.pathname === "/v1/admin/knowledge/analytics";
   const adminKnowledgeSynonyms = url.pathname === "/v1/admin/knowledge/search-synonyms";
-  const adminKnowledgeSynonymMatch = /^\\/v1\\/admin\\/knowledge\\/search-synonyms\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const adminKnowledgeSynonymMatch = /^\/v1\/admin\/knowledge\/search-synonyms\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeFeedback = url.pathname === "/v1/admin/knowledge/feedback";
   const knowledgeSearch = url.pathname === "/v1/knowledge/search";
   const knowledgeCategories = url.pathname === "/v1/knowledge/categories";
