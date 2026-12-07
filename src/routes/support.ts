@@ -12,16 +12,21 @@ import { appendSupportMessage } from "../support/messages";
 import { getOrCreateActiveAiConversation } from "../support/conversations";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { transferSupportTicket } from "../support/ticket-transfer";
-import { listSupervisorAgentPresence, readAgentPresence, updateAgentPresence } from "../support/agent-presence";
-import { routeWaitingLiveChat } from "../support/live-chat-routing";
+import { listSupervisorAgentPresence, readAgentPresence, touchAgentPresence, updateAgentPresence } from "../support/agent-presence";
+import { dispatchWaitingLiveChats, routeWaitingLiveChat } from "../support/live-chat-routing";
+import { dispatchWaitingSupportTickets } from "../support/ticket-routing";
 import { acceptLiveChat } from "../support/live-chat-accept";
 import { createLiveChatRequest } from "../support/live-chat-create";
 import { createSupportTicket } from "../support/tickets";
 import { closeSupportTicket } from "../support/ticket-lifecycle";
+import { updateSupportTicketPriority } from "../support/ticket-priority";
+import { listSupportTicketTags, createSupportTicketTag, updateSupportTicketTag, archiveSupportTicketTag, getSupportTicketTags, setSupportTicketTags } from "../support/ticket-tags";
+import { listSupportCannedResponses, createSupportCannedResponse, updateSupportCannedResponse, archiveSupportCannedResponse } from "../support/canned-responses";
 import { reopenSupportTicket } from "../support/ticket-reopen";
 import { archiveSupportTicket } from "../support/ticket-archive";
 import { setSupportTicketRetentionHold, listSupportTicketRetentionHolds, listSupportTicketRetentionHistory, getSupportRetentionPolicy, updateSupportRetentionPolicy, previewSupportTicketRetention } from "../support/ticket-retention";
 import { createTicketQualityReview, updateTicketQualityReview, listTicketQualityReviews } from "../support/ticket-quality";
+import { getTicketSatisfaction, submitTicketSatisfaction, listTicketSatisfaction } from "../support/ticket-satisfaction";
 import { listSupportTicketSlaBreaches, getSupportTicketSlaAnalytics } from "../support/ticket-sla";
 import { getSupportSlaEscalationPolicy, updateSupportSlaEscalationPolicy, listSupportTicketSlaEscalations } from "../support/ticket-sla-escalations";
 import { setSupportTicketSlaPause } from "../support/ticket-sla-pause";
@@ -130,6 +135,9 @@ async function listTickets(
     throw new HttpError(400, "invalid_ticket_status_filter", "The ticket status filter is invalid.");
   }
   const search = (url.searchParams.get("q") ?? "").trim();
+  const tagSlug = (url.searchParams.get("tag") ?? "").trim().toLowerCase();
+  if (tagSlug && !/^[a-z0-9-]{1,80}$/.test(tagSlug)) throw new HttpError(400, "invalid_ticket_tag_filter", "The ticket tag filter is invalid.");
+  if (customer && tagSlug) throw new HttpError(403, "staff_filter_only", "Tag filters are available to support staff only.");
   if (search.length > 100) throw new HttpError(400, "invalid_ticket_search", "Ticket search must be 100 characters or fewer.");
   const queue = url.searchParams.get("queue") ?? "all";
   if (!["all", "assigned", "unassigned", "closed_by_me", "archived"].includes(queue)) {
@@ -160,11 +168,18 @@ async function listTickets(
             t.unread_agent_count AS unreadAgentCount,
             (SELECT m.content FROM support_messages m
               WHERE m.ticket_id = t.ticket_id AND m.visibility = 'public' AND m.deleted_at IS NULL
-              ORDER BY m.ticket_sequence DESC LIMIT 1) AS latestMessage
+              ORDER BY m.ticket_sequence DESC LIMIT 1) AS latestMessage,
+            (SELECT json_group_array(json_object('tagId',g.tag_id,'slug',g.slug,'name',g.name,'color',g.color))
+               FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
+              WHERE l.ticket_id=t.ticket_id) AS tagsJson
        FROM support_tickets t
       WHERE (? IS NULL OR t.customer_principal_id = ?)
         AND (? IS NULL OR t.status = ?)
         AND (? = '' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%')
+        AND (? = '' OR EXISTS (
+          SELECT 1 FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
+          WHERE l.ticket_id=t.ticket_id AND g.slug=? AND g.status='active'
+        ))
         AND (
           ? = 'all'
           OR (? = 'assigned' AND t.assigned_agent_principal_id = ? AND t.status NOT IN ('closed', 'archived', 'converted'))
@@ -177,7 +192,7 @@ async function listTickets(
       LIMIT ?`,
   ).bind(
     customer ? context.principalId : null, customer ? context.principalId : null,
-    status, status, search, search, search,
+    status, status, search, search, search, tagSlug, tagSlug,
     customer ? 'all' : queue,
     customer ? '' : queue, context.principalId,
     customer ? '' : queue, customer ? '' : queue, context.principalId,
@@ -187,11 +202,14 @@ async function listTickets(
     ticketId: string; ticketNumber: string; subject: string; status: string; priority: string;
     retentionHoldAt: string | null; retentionHoldReason: string | null;
     assignedAgentName: string | null; lastActivityAt: string; createdAt: string;
-    unreadCustomerCount: number; unreadAgentCount: number; latestMessage: string | null;
+    unreadCustomerCount: number; unreadAgentCount: number; latestMessage: string | null; tagsJson: string | null;
   }>();
   if (!rows.success) throw new HttpError(503, "ticket_list_unavailable", "Tickets could not be loaded.");
   const hasMore = rows.results.length > limit;
-  const items = rows.results.slice(0, limit);
+  const items = rows.results.slice(0, limit).map(({ tagsJson, ...ticket }) => ({
+    ...ticket,
+    tags: tagsJson ? JSON.parse(tagsJson) as Array<{tagId:string;slug:string;name:string;color:string}> : [],
+  }));
   const last = items.at(-1);
   return jsonResponse({
     data: {
@@ -256,6 +274,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const conversationAttachmentMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
   const attachmentDownloadMatch = /^\/v1\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
+  const ticketPriorityMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/priority$/.exec(url.pathname);
+  const ticketTagsMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/tags$/.exec(url.pathname);
+  const adminTicketTags = url.pathname === "/v1/admin/ticket-tags";
+  const adminTicketTagMatch = /^\/v1\/admin\/ticket-tags\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketCloseMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.exec(url.pathname);
   const ticketReopenMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.exec(url.pathname);
   const ticketArchiveMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.exec(url.pathname);
@@ -273,6 +295,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const slaPreviewRoute = url.pathname === "/v1/admin/tickets/sla-preview";
   const slaEscalationPolicyRoute = url.pathname === "/v1/admin/tickets/sla-escalation-policy";
   const slaEscalationHistoryRoute = url.pathname === "/v1/admin/tickets/sla-escalations";
+  const customerTicketSatisfactionMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/satisfaction$/.exec(url.pathname);
+  const ticketSatisfactionReport = url.pathname === "/v1/admin/ticket-satisfaction";
   const qualityReviewCollection = url.pathname === "/v1/admin/ticket-quality-reviews";
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
@@ -299,6 +323,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketAssignmentTargets = url.pathname === "/v1/agent/ticket-assignment-targets";
   const ticketTransferTargets = url.pathname === "/v1/agent/ticket-transfer-targets";
   const ticketTransferMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/transfer$/.exec(url.pathname);
+  const ticketClaimMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/claim$/.exec(url.pathname);
   const ticketAssignmentHistoryMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignments$/.exec(url.pathname);
   const liveChatTransferHistoryMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/transfers$/.exec(url.pathname);
   const liveChatHandoffMatch = /^\/v1\/agent\/live-chats\/([A-Za-z0-9._:-]{1,128})\/handoff$/.exec(url.pathname);
@@ -311,6 +336,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const aiJobRetryMatch = /^\/v1\/admin\/ai-response-jobs\/([A-Za-z0-9._:-]{1,128})\/retry$/.exec(url.pathname);
   const aiJobMetrics = url.pathname === "/v1/admin/ai-response-jobs";
   const adminAgentPresence = url.pathname === "/v1/admin/agents/presence";
+  const agentCannedResponses = url.pathname === "/v1/agent/canned-responses";
+  const adminCannedResponses = url.pathname === "/v1/admin/canned-responses";
+  const adminCannedResponseMatch = /^\/v1\/admin\/canned-responses\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminAgentList = url.pathname === "/v1/admin/agents";
   const adminAgentMatch = /^\/v1\/admin\/agents\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
@@ -338,7 +366,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!messageMatch && !readMatch && !assignmentMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -754,6 +782,41 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const result=await listSupportTicketSlaBreaches(database,{metric:url.searchParams.get("metric")??"all",search:url.searchParams.get("search")??"",limit:Number(url.searchParams.get("limit")??"50")});
     return jsonResponse({data:result},{headers:{"Cache-Control":"no-store"}});
   }
+  if (customerTicketSatisfactionMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["customer"]);
+    if (context.principalType !== "customer") throw new HttpError(403, "customer_only", "Only customers can view their ticket satisfaction response.");
+    const result = await getTicketSatisfaction(database, customerTicketSatisfactionMatch[1], context.principalId);
+    return jsonResponse({ data: result ?? null }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (customerTicketSatisfactionMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["customer"]);
+    if (context.principalType !== "customer") throw new HttpError(403, "customer_only", "Only customers can submit ticket satisfaction feedback.");
+    const body = await readJson<{ rating?: unknown; comment?: unknown }>(request, 4096);
+    if (typeof body.rating !== "number" || !Number.isInteger(body.rating) || body.rating < 1 || body.rating > 5) {
+      throw new HttpError(400, "ticket_satisfaction_rating_invalid", "Choose a rating from 1 to 5.");
+    }
+    if (body.comment !== undefined && (typeof body.comment !== "string" || body.comment.trim().length > 2000)) {
+      throw new HttpError(400, "ticket_satisfaction_comment_invalid", "Feedback comments must be 2,000 characters or fewer.");
+    }
+    const result = await submitTicketSatisfaction(database, {
+      ticketId: customerTicketSatisfactionMatch[1],
+      customerPrincipalId: context.principalId,
+      rating: body.rating,
+      comment: body.comment as string | undefined,
+      actorPrincipalId: context.principalId,
+    });
+    return jsonResponse({ data: result }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (ticketSatisfactionReport && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    const result = await listTicketSatisfaction(database, {
+      rating: url.searchParams.get("rating") ?? "all",
+      search: url.searchParams.get("search") ?? "",
+      limit: Number(url.searchParams.get("limit") ?? "100"),
+    });
+    return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (qualityReviewCollection && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     const result=await listTicketQualityReviews(database,{status:url.searchParams.get("status")??"all",search:url.searchParams.get("search")??"",limit:Number(url.searchParams.get("limit")??"50")});
@@ -824,15 +887,42 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: { revoked: true } });
   }
 
+  if (agentCannedResponses && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    return jsonResponse({ data: { items: await listSupportCannedResponses(database, false) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminCannedResponses && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: { items: await listSupportCannedResponses(database, true) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminCannedResponses && request.method === "POST") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{title?:unknown;category?:unknown;body?:unknown}>(request, 8192);
+    return jsonResponse({ data: await createSupportCannedResponse(database, {title:body.title,category:body.category,body:body.body,actorPrincipalId:context.principalId}) }, { status: 201 });
+  }
+  if (adminCannedResponseMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{title?:unknown;category?:unknown;body?:unknown;expectedVersion?:unknown}>(request, 8192);
+    return jsonResponse({ data: await updateSupportCannedResponse(database, {responseId:adminCannedResponseMatch[1],title:body.title,category:body.category,body:body.body,expectedVersion:body.expectedVersion,actorPrincipalId:context.principalId}) });
+  }
+  if (adminCannedResponseMatch && request.method === "DELETE") {
+    requireAnyRole(context as never, ["admin"]);
+    return jsonResponse({ data: await archiveSupportCannedResponse(database,adminCannedResponseMatch[1],context.principalId) });
+  }
+
   if (adminAgentList && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);
     return jsonResponse({ data: { items: await listAdminAgents(database) } });
   }
   if (adminAgentMatch && request.method === "PUT") {
     requireAnyRole(context as never, ["admin"]);
-    const body = await readJson<{ role?: "agent"|"supervisor"|"admin"; status?: "active"|"suspended" }>(request, 4096);
+    const body = await readJson<{ role?: "agent"|"supervisor"|"admin"; status?: "active"|"suspended"; maxActiveTickets?: number }>(request, 4096);
     if (!body.role || !body.status) throw new HttpError(400,"agent_update_required","Role and account status are required.");
-    await updateAdminAgent(database,{targetPrincipalId:adminAgentMatch[1],actorPrincipalId:context.principalId,role:body.role,status:body.status});
+    await updateAdminAgent(database,{targetPrincipalId:adminAgentMatch[1],actorPrincipalId:context.principalId,role:body.role,status:body.status,maxActiveTickets:body.maxActiveTickets});
+    try { await dispatchWaitingSupportTickets(database); }
+    catch { console.error("Ticket queue dispatch failed after an administrator changed agent capacity or access."); }
+    try { await dispatchWaitingLiveChats(database, new Date(), 40); }
+    catch { console.error("Live-chat queue dispatch failed after an administrator changed agent access."); }
     return jsonResponse({ data: { updated: true } });
   }
   if (adminAgentPresence && request.method === "GET") {
@@ -1099,9 +1189,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (ticketAssignmentTargets && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     const agents = await listSupervisorAgentPresence(database);
-    return jsonResponse({ data: { items: agents.map(agent => ({
+    return jsonResponse({ data: { items: agents.filter(agent => agent.openTickets < agent.maxActiveTickets).map(agent => ({
       principalId: agent.principalId, displayName: agent.displayName, roles: agent.roles,
       effectiveAvailable: agent.effectiveAvailable, openTickets: agent.openTickets,
+      maxActiveTickets: agent.maxActiveTickets, capacityRemaining: agent.maxActiveTickets - agent.openTickets,
       activeLiveChats: agent.activeLiveChats, workload: agent.openTickets + agent.activeLiveChats,
     })).sort((a,b) => Number(a.effectiveAvailable !== b.effectiveAvailable) * (a.effectiveAvailable ? -1 : 1) ||
       a.workload - b.workload || a.displayName.localeCompare(b.displayName)) } });
@@ -1111,10 +1202,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const agents = await listSupervisorAgentPresence(database);
     const items = agents
-      .filter(agent => agent.principalId !== context.principalId && agent.effectiveAvailable)
+      .filter(agent => agent.principalId !== context.principalId && agent.effectiveAvailable && agent.openTickets < agent.maxActiveTickets)
       .map(agent => ({
         principalId: agent.principalId, displayName: agent.displayName, roles: agent.roles,
-        openTickets: agent.openTickets, activeLiveChats: agent.activeLiveChats,
+        openTickets: agent.openTickets, maxActiveTickets: agent.maxActiveTickets,
+        capacityRemaining: agent.maxActiveTickets - agent.openTickets,
+        activeLiveChats: agent.activeLiveChats,
         workload: agent.openTickets + agent.activeLiveChats,
       }))
       .sort((a,b) => a.workload - b.workload || a.displayName.localeCompare(b.displayName));
@@ -1188,12 +1281,29 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: result });
   }
 
-  if (presenceMatch && (request.method === "GET" || request.method === "PUT")) {
+  if (presenceMatch && (request.method === "GET" || request.method === "PUT" || request.method === "POST")) {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     if (request.method === "GET") return jsonResponse({ data: await readAgentPresence(database, context.principalId) });
+    if (request.method === "POST") {
+      const before = await readAgentPresence(database, context.principalId);
+      const data = await touchAgentPresence(database, context.principalId);
+      if (data.effectiveAvailable && !before.effectiveAvailable) {
+        try { await dispatchWaitingLiveChats(database, new Date(), 40); }
+        catch (error) { console.error("Live-chat queue dispatch failed after agent presence recovery.", error instanceof Error ? error.message : "unknown_error"); }
+        try { await dispatchWaitingSupportTickets(database); }
+        catch (error) { console.error("Ticket queue dispatch failed after agent presence recovery.", error instanceof Error ? error.message : "unknown_error"); }
+      }
+      return jsonResponse({ data });
+    }
     const body = await readJson<{ isAvailable?: boolean; dailyAvailableFrom?: string | null; dailyAvailableUntil?: string | null; timezone?: string }>(request, 4096);
     if (typeof body.isAvailable !== "boolean") throw new HttpError(400, "availability_required", "Choose whether you are available.");
     const data = await updateAgentPresence(database, context.principalId, { isAvailable: body.isAvailable, dailyAvailableFrom: body.dailyAvailableFrom, dailyAvailableUntil: body.dailyAvailableUntil, timezone: body.timezone });
+    if (data.effectiveAvailable) {
+      try { await dispatchWaitingLiveChats(database, new Date(), 40); }
+      catch (error) { console.error("Live-chat queue dispatch failed after an agent became available.", error instanceof Error ? error.message : "unknown_error"); }
+      try { await dispatchWaitingSupportTickets(database); }
+      catch (error) { console.error("Ticket queue dispatch failed after an agent became available.", error instanceof Error ? error.message : "unknown_error"); }
+    }
     return jsonResponse({ data });
   }
 
@@ -1274,6 +1384,42 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const data = await markStaffNotificationRead(database, context.principalId, customerNotificationRead[1]);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+
+  if (adminTicketTags && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const includeArchived = context.roles.includes("admin") && url.searchParams.get("includeArchived") === "true";
+    return jsonResponse({ data: { items: await listSupportTicketTags(database, includeArchived) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminTicketTags && request.method === "POST") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{name?:unknown;color?:unknown}>(request, 2048);
+    return jsonResponse({ data: await createSupportTicketTag(database, { name: body.name, color: body.color, actorPrincipalId: context.principalId }) }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminTicketTagMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{name?:unknown;color?:unknown;expectedVersion?:unknown}>(request, 2048);
+    return jsonResponse({ data: await updateSupportTicketTag(database, { tagId: adminTicketTagMatch[1], name: body.name, color: body.color, expectedVersion: body.expectedVersion, actorPrincipalId: context.principalId }) }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminTicketTagMatch && request.method === "DELETE") {
+    requireAnyRole(context as never, ["admin"]);
+    return jsonResponse({ data: await archiveSupportTicketTag(database, adminTicketTagMatch[1], context.principalId) }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (ticketTagsMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const ticket = await database.prepare("SELECT assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=?")
+      .bind(ticketTagsMatch[1]).first<{assignedAgentPrincipalId:string|null}>();
+    if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+    const elevated = context.roles.some(role => ["supervisor", "admin"].includes(role));
+    if (!elevated && ticket.assignedAgentPrincipalId !== context.principalId) throw new HttpError(403, "ticket_assignment_required", "Only the assigned agent or an elevated support user can view ticket tags.");
+    return jsonResponse({ data: { items: await getSupportTicketTags(database, ticketTagsMatch[1]) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (ticketTagsMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{tagIds?:unknown}>(request, 4096);
+    const elevated = context.roles.some(role => ["supervisor", "admin"].includes(role));
+    return jsonResponse({ data: await setSupportTicketTags(database, { ticketId: ticketTagsMatch[1], tagIds: body.tagIds, actorPrincipalId: context.principalId, canManageAny: elevated }) }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (ticketListMatch && request.method === "POST") {
@@ -1427,6 +1573,20 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: result });
   }
 
+  if (ticketPriorityMatch && request.method === "PUT") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ priority?: unknown }>(request, 2048);
+    if (typeof body.priority !== "string" || !["low","normal","high","urgent"].includes(body.priority)) {
+      throw new HttpError(400, "invalid_ticket_priority", "Choose low, normal, high or urgent priority.");
+    }
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+    const result = await updateSupportTicketPriority(database, {
+      ticketId: ticketPriorityMatch[1], priority: body.priority as "low"|"normal"|"high"|"urgent",
+      actorPrincipalId: context.principalId, canUpdateAny: elevated,
+    });
+    return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (ticketSlaPauseMatch && request.method === "POST") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const elevated=context.roles.some(role=>role==="supervisor"||role==="admin");
@@ -1475,6 +1635,30 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       canCloseAny: context.roles.some((role) => role === "supervisor" || role === "admin"),
     });
     return jsonResponse({ data: result });
+  }
+
+  if (ticketClaimMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const presence = await readAgentPresence(database, context.principalId);
+    if (!presence.effectiveAvailable) {
+      throw new HttpError(409, "ticket_claim_unavailable", "Turn on availability and check your daily schedule before claiming a ticket.");
+    }
+    try {
+      const result = await assignSupportTicket(database, {
+        ticketId: ticketClaimMatch[1],
+        agentPrincipalId: context.principalId,
+        actorPrincipalId: context.principalId,
+        onlyIfUnassigned: true,
+        requireEffectiveAvailability: true,
+        assignmentType: "claim",
+      });
+      return jsonResponse({ data: result }, { status: 201 });
+    } catch (error) {
+      if (error instanceof HttpError && error.code === "agent_not_available") {
+        throw new HttpError(409, "ticket_claim_unavailable", "Turn on availability and check your daily schedule before claiming a ticket.");
+      }
+      throw error;
+    }
   }
 
   if (ticketTransferMatch && request.method === "POST") {

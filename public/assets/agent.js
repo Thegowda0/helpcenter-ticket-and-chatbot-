@@ -30,9 +30,10 @@ async function loadNotifications(append=false){
  }finally{notificationLoading=false;if(notificationRefreshPending){notificationRefreshPending=false;queueMicrotask(()=>loadNotifications(false).catch(()=>{}));}}
 }
 const notificationReadChannel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-notification-read-state-v1"):null;
-const notificationPrincipal=String(bootstrap.principalId||"");
+const notificationPrincipal=String(boot.principalId||"");
 function announceNotificationRead(){const signal={principalId:notificationPrincipal,at:Date.now(),nonce:Math.random().toString(36).slice(2)};notificationReadChannel?.postMessage(signal);try{localStorage.setItem("hc_notification_read_signal_v1",JSON.stringify(signal));}catch{}}
-function syncNotificationRead(signal){if(!signal||signal.principalId!==notificationPrincipal)return;loadNotifications().catch(()=>{});}
+function syncNotificationRead(signal){if(!signal||signal.principalId!==notificationPrincipal)return;loadNotifications().catch(()=>{});
+loadCannedResponses().catch(()=>{});}
 notificationReadChannel?.addEventListener("message",event=>syncNotificationRead(event.data));
 window.addEventListener("storage",event=>{if(event.key==="hc_notification_read_signal_v1"&&event.newValue){try{syncNotificationRead(JSON.parse(event.newValue));}catch{}}});
 window.addEventListener("focus",()=>loadNotifications().catch(()=>{}));
@@ -91,7 +92,8 @@ async function loadChats(){
 }
 async function openChat(id){
   const requestId=++state.chatDetailRequestId;
-  $("assignTicket").hidden=true;$("transferTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
+  $("ticketTagsPanel").hidden=true;
+  $("claimTicket").hidden=true;$("assignTicket").hidden=true;$("transferTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
   if(!c)return;
   if(c.status==="waiting"){toast("Accept this chat before opening the conversation.");return;}
@@ -104,6 +106,7 @@ async function openChat(id){
   $("status").textContent=label(c.status);
   $("number").textContent="Live chat";
   $("priority").textContent="—";
+  $("priority").hidden=false;$("prioritySelect").hidden=true;
   $("assignee").textContent=c.assignedAgentPrincipalId===boot.principalId?"You":(c.assignedAgentPrincipalId||"—");
   $("firstDue").textContent="—";$("resolveDue").textContent="—";
   $("concern").hidden=true;
@@ -132,8 +135,8 @@ async function openTicketTransferDialog(){
   $("ticketTransferWorkload").textContent="Only currently available support agents can receive a transferred ticket.";
   try{
     const page=await api("/v1/agent/ticket-transfer-targets");
-    state.ticketTransferTargets=page.items||[];
-    const options=state.ticketTransferTargets.map(agent=>'<option value="'+esc(agent.principalId)+'">'+esc(agent.displayName)+' · '+esc(agent.openTickets)+' open tickets + '+esc(agent.activeLiveChats)+' live chats</option>').join("");
+    state.ticketTransferTargets=(page.items||[]).filter(agent=>Number(agent.openTickets)<Number(agent.maxActiveTickets));
+    const options=state.ticketTransferTargets.map(agent=>'<option value="'+esc(agent.principalId)+'">'+esc(agent.displayName)+' · tickets '+esc(agent.openTickets)+'/'+esc(agent.maxActiveTickets)+' + '+esc(agent.activeLiveChats)+' live chats</option>').join("");
     select.innerHTML=(elevated?'<option value="">Select an action…</option><option value="__unassign__">Return to unassigned queue</option>':'<option value="">Select an available agent…</option>')+options;
     select.disabled=false;
     updateTicketTransferWorkload();
@@ -148,7 +151,7 @@ function updateTicketTransferWorkload(){
   const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
   $("ticketTransferWorkload").textContent=value==="__unassign__"&&elevated
     ?"The ticket will return to the unassigned queue for another available agent."
-    :agent?agent.displayName+" · Available now · "+agent.openTickets+" open tickets · "+agent.activeLiveChats+" live chats · workload "+agent.workload
+    :agent?agent.displayName+" · Available now · tickets "+agent.openTickets+"/"+agent.maxActiveTickets+" · "+agent.activeLiveChats+" live chats · workload "+agent.workload
     :"Select an available agent to receive this ticket.";
   $("confirmTicketTransfer").disabled=!(agent||(value==="__unassign__"&&elevated));
 }
@@ -234,6 +237,19 @@ async function confirmChatTransfer(){
     confirm.disabled=!$("transferAgent").value;
   }
 }
+async function claimSelectedTicket(){
+  if(!state.selected||!state.ticket||state.ticket.assignedAgentPrincipalId)return;
+  const ticketId=state.selected,button=$("claimTicket");
+  button.disabled=true;button.textContent="Claiming…";
+  try{
+    await api("/v1/tickets/"+encodeURIComponent(ticketId)+"/claim",{method:"POST",body:"{}"});
+    toast("Ticket claimed successfully.");
+    await load(false);
+    await open(ticketId);
+  }catch(error){toast(error.message);}
+  finally{button.disabled=false;button.textContent="Claim ticket";}
+}
+$("claimTicket").addEventListener("click",claimSelectedTicket);
 $("assignTicket").addEventListener("click",openAssignmentDialog);
 $("transferTicket").addEventListener("click",openTicketTransferDialog);
 $("closeTicketTransfer").addEventListener("click",closeTicketTransferDialog);
@@ -310,7 +326,7 @@ async function openAssignmentDialog(){
   try{
     const page=await api("/v1/agent/ticket-assignment-targets");state.assignmentTargets=page.items||[];
     select.innerHTML='<option value="">Select an agent…</option>'+state.assignmentTargets.map(a=>
-      '<option value="'+esc(a.principalId)+'">'+esc(a.displayName)+' · '+(a.effectiveAvailable?"Available":"Unavailable")+' · '+esc(a.openTickets)+' tickets + '+esc(a.activeLiveChats)+' chats</option>'
+      '<option value="'+esc(a.principalId)+'">'+esc(a.displayName)+' · '+(a.effectiveAvailable?"Available":"Unavailable")+' · tickets '+esc(a.openTickets)+'/'+esc(a.maxActiveTickets)+' · '+esc(a.activeLiveChats)+' chats</option>'
     ).join("");
     select.disabled=false;
     const current=state.ticket.assignedAgentPrincipalId;
@@ -320,7 +336,7 @@ async function openAssignmentDialog(){
 }
 function updateAssignmentWorkload(){
   const a=(state.assignmentTargets||[]).find(x=>x.principalId===$("assignmentAgent").value);
-  $("assignmentWorkload").textContent=a?(a.displayName+" · "+(a.effectiveAvailable?"Available now":"Not currently available")+" · "+a.openTickets+" open tickets · "+a.activeLiveChats+" active live chats · workload "+a.workload):"Workload includes open tickets and active live chats.";
+  $("assignmentWorkload").textContent=a?(a.displayName+" · "+(a.effectiveAvailable?"Available now":"Not currently available")+" · tickets "+a.openTickets+"/"+a.maxActiveTickets+" · "+a.capacityRemaining+" ticket slots remaining · "+a.activeLiveChats+" active live chats · workload "+a.workload):"Ticket capacity is enforced separately from live-chat concurrency.";
   $("confirmAssignment").disabled=!a||a.principalId===state.ticket?.assignedAgentPrincipalId;
 }
 function closeAssignmentDialog(){$("assignmentDialog").hidden=true;}
@@ -378,9 +394,45 @@ $("closeRetention").addEventListener("click",closeRetentionDialog);
 $("cancelRetention").addEventListener("click",closeRetentionDialog);
 $("confirmRetention").addEventListener("click",confirmRetentionHold);
 
+async function loadTicketTags(ticketId,ticket){
+  const panel=$("ticketTagSelect"),chips=$("ticketTagChips"),save=$("saveTicketTags");
+  if(!panel||!chips||!save)return;
+  const canView=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin")||ticket.assignedAgentPrincipalId===boot.principalId;
+  if(!canView){$("ticketTagsPanel").hidden=true;return;}
+  const editable=!["closed","archived","converted"].includes(ticket.status)&&((boot.roles||[]).some(r=>r==="supervisor"||r==="admin")||ticket.assignedAgentPrincipalId===boot.principalId);
+  save.hidden=!editable;panel.disabled=!editable;
+  const [available,current]=await Promise.all([
+    api("/v1/admin/ticket-tags"),
+    api("/v1/tickets/"+encodeURIComponent(ticketId)+"/tags")
+  ]);
+  if(state.selected!==ticketId||state.ticket?.ticketId!==ticketId)return;
+  const selected=new Set((current.items||[]).map(tag=>tag.tagId));
+  const all=available.items||[];
+  panel.innerHTML=all.map(tag=>'<option value="'+esc(tag.tagId)+'" '+(selected.has(tag.tagId)?"selected":"")+'>'+esc(tag.name)+'</option>').join("");
+  chips.innerHTML=(current.items||[]).length?(current.items||[]).map(tag=>'<span class="ticket-tag-chip" style="--tag-color:'+esc(tag.color)+'">'+esc(tag.name)+(tag.status==="archived"?' · archived':'')+'</span>').join(""):'<span class="ticket-tags-empty">No tags assigned</span>';
+  save.disabled=!editable;
+}
+async function saveCurrentTicketTags(){
+  if(!state.selected||!state.ticket)return;
+  const select=$("ticketTagSelect"),button=$("saveTicketTags");
+  const tagIds=Array.from(select.selectedOptions).map(option=>option.value);
+  if(tagIds.length>10){toast("Choose no more than 10 tags.");return;}
+  button.disabled=true;
+  try{
+    await api("/v1/tickets/"+encodeURIComponent(state.selected)+"/tags",{method:"PUT",body:JSON.stringify({tagIds})});
+    toast("Ticket tags saved");
+    await loadTicketTags(state.selected,state.ticket);
+    await load(false);
+  }catch(error){toast(error.message);}
+  finally{button.disabled=false;}
+}
+$("saveTicketTags")?.addEventListener("click",saveCurrentTicketTags);
+
 async function open(id){
   const requestId=++state.detailRequestId;
+  $("ticketTagsPanel").hidden=false;
   $("waitCustomer").hidden=true;
+  $("claimTicket").hidden=true;
   $("transferTicket").hidden=true;
   $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
   $("archiveTicket").hidden=true;
@@ -389,16 +441,20 @@ async function open(id){
   try{
     const t=await api("/v1/tickets/"+encodeURIComponent(id));
     if(requestId!==state.detailRequestId||state.selected!==id)return;
-    state.ticket=t;state.conversationId=t.humanConversationId||null;loadTicketAssignmentHistory(id);
+    state.ticket=t;state.conversationId=t.humanConversationId||null;loadTicketAssignmentHistory(id);loadTicketTags(id,t).catch(error=>toast("Could not load ticket tags: "+error.message));
     $("detailType").textContent="SUPPORT TICKET";$("transferChat").hidden=true;
     $("closeTicket").hidden=["closed","archived","converted"].includes(t.status);
     $("archiveTicket").hidden=t.status!=="closed"||!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
     const elevated=(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");$("retentionHold").hidden=!elevated;$("retentionHold").textContent=t.retentionHoldAt?"Release retention hold":"Place retention hold";$("retentionHold").title=t.retentionHoldAt?"Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded"):"Preserve this ticket from future purge workflows";
     $("assignTicket").hidden=!elevated;
+    $("claimTicket").hidden=Boolean(t.assignedAgentPrincipalId)||["closed","archived","converted"].includes(t.status);
     $("transferTicket").hidden=(["closed","archived","converted"].includes(t.status))||!(elevated||t.assignedAgentPrincipalId===boot.principalId);
     $("factsHeading").textContent="Ticket details";$("subject").textContent=t.subject;
     $("meta").textContent="#"+t.ticketNumber+" · Created "+date(t.createdAt);$("status").textContent=label(t.status);
-    $("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("assignee").textContent=t.assignedAgentName||"Unassigned";
+    $("number").textContent=t.ticketNumber;$("priority").textContent=label(t.priority);$("prioritySelect").value=t.priority;
+    const canEditPriority=!["closed","archived","converted"].includes(t.status)&&(elevated||t.assignedAgentPrincipalId===boot.principalId);
+    $("priority").hidden=canEditPriority;$("prioritySelect").hidden=!canEditPriority;
+    $("assignee").textContent=t.assignedAgentName||"Unassigned";
     $("firstDue").textContent=date(t.firstResponseDueAt);$("resolveDue").textContent=date(t.resolutionDueAt);
     if(t.slaPausedAt){$("status").textContent=label(t.status)+" · SLA PAUSED";}
     if(t.retentionHoldAt){$("status").textContent=label(t.status)+(t.slaPausedAt?" · SLA PAUSED":"")+" · RETENTION HOLD";$("status").title="Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded");}else{$("status").title="";}
@@ -414,6 +470,19 @@ async function open(id){
 $("tickets").addEventListener("click",e=>{const a=e.target.closest("[data-chat-accept]");if(a){acceptChat(a.dataset.chatAccept);return;}const c=e.target.closest("[data-chat-open]");if(c){openChat(c.dataset.chatOpen);return;}const b=e.target.closest("[data-id]");if(b)open(b.dataset.id).catch(e=>toast(e.message));});
 $("more").addEventListener("click",()=>load(true).catch(e=>toast(e.message)));
 $("refresh").addEventListener("click",()=>{const task=state.mode==="chats"?loadChats():load(false);task.then(()=>toast("Inbox refreshed")).catch(e=>toast(e.message));});
+$("prioritySelect").addEventListener("change",async()=>{
+  if(!state.selected||!state.ticket)return;
+  const select=$("prioritySelect"),previous=state.ticket.priority,next=select.value;
+  select.disabled=true;
+  try{
+    const result=await api("/v1/tickets/"+encodeURIComponent(state.selected)+"/priority",{method:"PUT",body:JSON.stringify({priority:next})});
+    state.ticket.priority=result.priority;
+    $("priority").textContent=label(result.priority);
+    toast("Ticket priority updated.");
+    await load(false);
+  }catch(error){select.value=previous;toast(error.message);}
+  finally{select.disabled=false;}
+});
 $("closeTicket").addEventListener("click",async()=>{
   if(!state.selected||!state.ticket)return;
   const ticketId=state.selected;
@@ -466,6 +535,19 @@ document.querySelectorAll("[data-chat-queue]").forEach(b=>b.addEventListener("cl
 
 $("search").addEventListener("input",e=>{state.search=e.target.value.trim();clearTimeout(timer);timer=setTimeout(()=>load(false).catch(x=>toast(x.message)),250);});
 $("internal").addEventListener("change",e=>$("mode").textContent=e.target.checked?"Internal note":"Public reply");
+let cannedResponses=[];
+async function loadCannedResponses(){
+ try{const data=await api("/v1/agent/canned-responses");cannedResponses=Array.isArray(data.items)?data.items:[];const select=$("cannedResponseSelect");select.innerHTML='<option value="">Insert saved reply…</option>'+cannedResponses.map(item=>'<option value="'+esc(item.responseId)+'">'+esc(item.category)+" · "+esc(item.title)+'</option>').join("");select.disabled=!cannedResponses.length;}
+ catch(error){$("cannedResponseSelect").disabled=true;console.warn("Saved replies could not be loaded.",error);}
+}
+$("cannedResponseSelect").addEventListener("change",()=>{
+ const item=cannedResponses.find(x=>x.responseId===$("cannedResponseSelect").value);if(!item)return;
+ const input=$("content"),start=input.selectionStart??input.value.length,end=input.selectionEnd??input.value.length;
+ const before=input.value.slice(0,start),after=input.value.slice(end),separator=before&&!before.endsWith("\n")?"\n\n":"";
+ input.value=before+separator+item.body+after;const cursor=(before+separator+item.body).length;
+ input.focus();input.setSelectionRange(cursor,cursor);$("cannedResponseSelect").value="";
+ toast("Saved reply inserted. Review and personalize it before sending.");
+});
 let pendingMessageAttempt=null;
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
@@ -506,6 +588,17 @@ async function loadPresence(){
   $("scheduleTimezone").value=p.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
   renderPresence(p);
 }
+let presenceHeartbeatBusy=false;
+async function renewPresenceLease(){
+  if(!hasSession||sessionExpired||presenceHeartbeatBusy)return;
+  presenceHeartbeatBusy=true;
+  try{
+    const p=await api("/v1/agent/presence",{method:"POST",body:"{}"});
+    renderPresence(p);
+  }catch(error){
+    if(!sessionExpired)console.warn("Agent presence heartbeat failed; server lease will expire safely.",error);
+  }finally{presenceHeartbeatBusy=false;}
+}
 function renderPresence(p){
   const enabled=!!p.isAvailable,effective=!!p.effectiveAvailable;
   $("availabilityDot").classList.toggle("on",effective);
@@ -527,6 +620,10 @@ $("availabilityEnabled").addEventListener("change",()=>{const on=$("availability
 if(!hasSession){$("auth").hidden=false;return;}
 $("auth").hidden=true;$("workspace").hidden=false;$("availability").hidden=false;
 loadPresence().catch(error=>{toast("Could not load availability: "+error.message);$("availabilityHint").textContent="Availability settings could not be loaded.";});
+renewPresenceLease().catch(()=>{});
+window.setInterval(renewPresenceLease,30000);
+window.addEventListener("focus",()=>renewPresenceLease().catch(()=>{}));
+document.addEventListener("visibilitychange",()=>renewPresenceLease().catch(()=>{}));
 loadNotifications().catch(()=>{});
 const realtime = window.HCRealtime?.connect({
   principalId: boot.principalId,

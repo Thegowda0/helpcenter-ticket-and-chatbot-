@@ -4,7 +4,7 @@
   const hasSession=Boolean(bootstrap.principalId);
   let sessionExpired=false;
   window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const portal=$("portal"),notice=$("authNotice");if(portal)portal.hidden=true;if(notice){notice.hidden=false;notice.querySelector("strong").textContent="Your support session has expired";notice.querySelector("p").textContent="Please sign in again to continue. Your conversation history remains saved.";} });
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
+  const state={tickets:[],cursor:null,ticketSearch:"",ticketStatus:"",ticketListRequest:0,selected:null,ticket:null,messages:[],satisfactionSubmittedFor:null,ticketSatisfaction:null,sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -61,6 +61,24 @@
       $("ticketStatus").textContent=statusLabel(ticket.status);$("ticketStatus").className=`status-pill status-${ticket.status}`;
       const concern=$("initialConcern");concern.hidden=!ticket.initialConcern;concern.textContent=ticket.initialConcern||"";
       if(!ticket.humanConversationId){state.messages=[];$("messageList").innerHTML='<div class="empty-conversation"><h3>Conversation not available</h3><p>This request does not currently have an active support conversation.</p></div>';$("replyForm").hidden=true;return;}
+      const terminalForFeedback=["closed","archived"].includes(ticket.status);
+      $("satisfactionForm").hidden=!terminalForFeedback;
+      state.ticketSatisfaction=null;
+      $("satisfactionRating").value="";
+      $("satisfactionComment").value="";
+      if(terminalForFeedback){
+        try{
+          state.ticketSatisfaction=await api("/v1/tickets/"+encodeURIComponent(ticket.ticketId)+"/satisfaction");
+          if(state.ticketSatisfaction){
+            state.satisfactionSubmittedFor=ticket.ticketId;
+            $("satisfactionRating").value=String(state.ticketSatisfaction.rating);
+            $("satisfactionComment").value=state.ticketSatisfaction.comment||"";
+          }else if(state.satisfactionSubmittedFor===ticket.ticketId){state.satisfactionSubmittedFor=null;}
+        }catch(error){toast(error.message);}
+      }
+      const hasFeedback=state.ticketSatisfaction?.ticketId===ticket.ticketId;
+      $("satisfactionStatus").textContent=hasFeedback?"Thank you for your feedback. You can update it below.":"How was your support experience?";
+      $("satisfactionSubmit").textContent=hasFeedback?"Update feedback":"Submit feedback";
       $("replyForm").hidden=["closed","archived","converted"].includes(ticket.status);await refreshMessages();
     }catch(error){toast(error.message);}
   }
@@ -286,10 +304,36 @@
     catch(error){toast(error.message);}finally{$("endLiveChat").disabled=false;}
   });
 
-  async function loadTickets(append=false){
-    const query=new URLSearchParams({limit:"25"});if(append&&state.cursor){query.set("before",state.cursor.before);query.set("beforeId",state.cursor.beforeId);}
-    const page=await api(`/v1/tickets?${query.toString()}`);state.tickets=append?state.tickets.concat(page.items||[]):page.items||[];state.cursor=page.nextCursor||null;renderTickets();
+  let ticketFilterTimer;
+  function resetTicketSelectionForFilter(){
+    state.selected=null;state.ticket=null;state.messages=[];
+    $("conversationView").hidden=true;$("emptyConversation").hidden=false;
   }
+  async function loadTickets(append=false){
+    const requestId=++state.ticketListRequest;
+    const search=state.ticketSearch,status=state.ticketStatus;
+    const cursor=append?state.cursor:null;
+    const query=new URLSearchParams({limit:"25"});
+    if(search)query.set("q",search);
+    if(status)query.set("status",status);
+    if(cursor){query.set("before",cursor.before);query.set("beforeId",cursor.beforeId);}
+    const page=await api(`/v1/tickets?${query.toString()}`);
+    if(requestId!==state.ticketListRequest||search!==state.ticketSearch||status!==state.ticketStatus)return;
+    state.tickets=append?state.tickets.concat(page.items||[]):page.items||[];
+    state.cursor=page.nextCursor||null;
+    renderTickets();
+  }
+  $("ticketSearch").addEventListener("input",event=>{
+    state.ticketSearch=event.target.value.trim().slice(0,100);
+    resetTicketSelectionForFilter();
+    clearTimeout(ticketFilterTimer);
+    ticketFilterTimer=setTimeout(()=>loadTickets(false).catch(error=>toast(error.message)),250);
+  });
+  $("ticketStatusFilter").addEventListener("change",event=>{
+    state.ticketStatus=event.target.value;
+    resetTicketSelectionForFilter();
+    loadTickets(false).catch(error=>toast(error.message));
+  });
 
   $("createTicketForm").addEventListener("submit",async event=>{
     event.preventDefault();
@@ -323,6 +367,26 @@
   $("ticketList").addEventListener("click",event=>{const button=event.target.closest("[data-ticket]");if(button)openTicket(button.dataset.ticket);});
   $("refreshButton").addEventListener("click",()=>loadTickets().then(()=>toast("Requests refreshed")).catch(e=>toast(e.message)));
   $("loadMore").addEventListener("click",()=>loadTickets(true).catch(e=>toast(e.message)));
+  $("satisfactionForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!state.ticket||!["closed","archived"].includes(state.ticket.status))return;
+    const submit=$("satisfactionSubmit");
+    submit.disabled=true;
+    try{
+      const rating=Number($("satisfactionRating").value);
+      if(!Number.isInteger(rating)||rating<1||rating>5){toast("Choose a rating from 1 to 5.");return;}
+      await api("/v1/tickets/"+encodeURIComponent(state.ticket.ticketId)+"/satisfaction",{
+        method:"POST",
+        body:JSON.stringify({rating,comment:$("satisfactionComment").value.trim()})
+      });
+      state.satisfactionSubmittedFor=state.ticket.ticketId;
+      state.ticketSatisfaction={ticketId:state.ticket.ticketId,rating,comment:$("satisfactionComment").value.trim()};
+      $("satisfactionStatus").textContent="Thank you. Your feedback helps us improve our support.";
+      submit.textContent="Update feedback";
+      toast("Feedback saved");
+    }catch(error){toast(error.message);}
+    finally{submit.disabled=false;}
+  });
   let pendingCustomerAttempt=null;
   $("replyForm").addEventListener("submit",async event=>{
     event.preventDefault();if(state.sending||!state.ticket?.humanConversationId)return;

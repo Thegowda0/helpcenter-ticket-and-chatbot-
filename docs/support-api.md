@@ -57,17 +57,25 @@ The caller must be an active conversation participant. The stored cursor is mono
 
 Supervisor/admin only. JSON body: `{"agentPrincipalId":"...","assignmentType":"manual"}`
 
-Manual assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch.
+Manual assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch. Each agent has an administrator-configured maximum active-ticket capacity from 1 to 100; agents without a saved setting default to 1. Capacity counts tickets assigned to the agent whose status is not `closed`, `archived` or `converted`. Live chats use a separate concurrency limit and are not counted as tickets. Capacity is checked during manual assignment and again in the atomic ownership update.
+
+`POST /v1/tickets/{ticketId}/claim`
+
+An agent, supervisor or administrator may claim an unassigned ticket for themselves. The caller must be effectively available, the ticket must still be unassigned, and the caller must have remaining ticket capacity. The ownership update is conditional, so concurrent claims cannot both succeed.
+
+`PUT /v1/admin/agents/{principalId}`
+
+Administrator only. The existing `role` and `status` fields remain required; `maxActiveTickets` is an optional integer from 1 to 100. Saving an agent access or capacity change also attempts to dispatch eligible queued tickets in priority/creation order. When an agent turns availability on, the same queue dispatcher runs.
 
 `GET /v1/agent/ticket-transfer-targets`
 
-Available to agents, supervisors and administrators. Returns only other effectively available active support agents, with open-ticket and live-chat workload summaries. It does not expose customer details.
+Available to agents, supervisors and administrators. Returns only other effectively available active support agents who have at least one ticket-capacity slot remaining, with open-ticket count, configured ticket limit, remaining ticket slots and live-chat workload. It does not expose customer details.
 
 `POST /v1/tickets/{ticketId}/transfer`
 
 The currently assigned agent, supervisor or administrator may transfer an active ticket. JSON body: `{"agentPrincipalId":"..."}`. The target must be an active support agent whose server-calculated availability is currently effective. A supervisor/administrator may send `{"agentPrincipalId":null}` to return the ticket to the unassigned queue; ordinary agents cannot unassign tickets. Closed, archived and converted tickets cannot be transferred.
 
-The ticket row is the conditional concurrency gate. The previous assignment is ended, the new assignment and conversation membership are recorded, and the audit/outbox event is committed atomically. The old assigned agent loses active conversation membership; independently joined supervisors retain theirs. A ticket returned to the queue retains its original conversation and history.
+The ticket row is the conditional concurrency gate. The previous assignment is ended, the new assignment and conversation membership are recorded, and the audit/outbox event is committed atomically. The target agent must have remaining configured ticket capacity; this is rechecked in the same conditional D1 update to prevent concurrent transfers from exceeding the limit. The old assigned agent loses active conversation membership; independently joined supervisors retain theirs. A ticket returned to the queue retains its original conversation and history.
 
 ## Customer HelpCenter frontend
 
@@ -82,7 +90,7 @@ Static asset paths are `/`, `/assets/app.css`, and `/assets/app.js`. API routes 
 
 `GET /v1/tickets?queue=assigned|unassigned|closed_by_me&limit=50&q=refund`
 
-Staff sessions may filter ticket lists by queue. `assigned` returns active tickets assigned to the authenticated principal; `unassigned` returns active tickets without an assignee; `closed_by_me` returns tickets whose `closed_by_principal_id` is the authenticated principal and whose status is closed or archived. `all` (the default) preserves the general staff history view. Customer sessions may only use the default queue. Queue filtering is performed in D1 before pagination, not in the browser.
+Staff sessions may filter ticket lists by queue. `assigned` returns active tickets assigned to the authenticated principal; `unassigned` returns active tickets without an assignee; `closed_by_me` returns tickets whose `closed_by_principal_id` is the authenticated principal and whose status is closed or archived. `all` (the default) preserves the general staff history view. Customer sessions may only use the default queue. Queue filtering is performed in D1 before pagination, not in the browser. Staff may also add `tag=<slug>` to filter the queue by an active ticket tag. Ticket list items include a `tags` array.
 
 
 ## Agent workspace
@@ -104,6 +112,13 @@ The static agent ticket workspace is available at `/agent.html`. It consumes the
 - Messages use the shared conversation message API. A live chat is not a ticket; conversion to a ticket must be explicit.
 - New requests are automatically offered to an effectively available agent, preferring the lowest active-chat workload and then the longest time since their previous assignment. The initial concurrency cap is three active chats per agent; if no eligible agent is available or all are at capacity, the request remains waiting for manual acceptance. The assignment is conditional and writes the participant, audit event and outbox notification in the same D1 batch. Per-agent decline is supported. The customer portal provides a separate live-chat panel with waiting/connected/ended states, message history and replies, customer-side cancellation, and restoration after refresh. It polls for updates every four seconds while the page is visible and fetches messages incrementally by committed conversation sequence. Ably and Web Push delivery are implemented; queue timeouts and browser-level end-to-end verification remain subject to staging configuration and testing.
 
+
+## Waiting live-chat queue recovery
+
+- Waiting live chats are dispatched in request order when an agent becomes effectively available again, including after an expired presence lease is renewed.
+- The dispatcher also runs after a live chat ends, is declined, is transferred, or is handed off, because those operations can release an agent's concurrent-chat capacity.
+- A scheduled recovery sweep expires overdue waiting requests first, then retries dispatch for the remaining waiting queue. Each individual assignment still uses the conditional D1 assignment transaction and the existing three-active-chat limit.
+- Dispatch batches are bounded; unassigned requests remain waiting when no eligible agent has capacity and are reconsidered by a later trigger or scheduled sweep.
 
 ## Live-chat lifecycle
 
@@ -143,6 +158,15 @@ The Worker scheduled handler drains due support_outbox events and publishes opaq
 
 `POST /v1/admin/outbox/{eventId}/replay` is restricted to supervisors and administrators. It only requeues an event currently in the dead state. Dead recipient rows are reset to pending while already-delivered recipient rows remain delivered, so replay does not intentionally resend successful recipients. The operation writes an audit event identifying the actor and event. Delivery remains at-least-once if a provider accepts a publish but the Worker fails before acknowledgement.
 
+
+## Agent presence heartbeat lease
+
+- Authenticated staff renew their presence with `POST /v1/agent/presence`; the request has an empty JSON body and does not change the manual availability toggle, schedule, cooldown or forced-logout state.
+- The agent workspace sends a heartbeat immediately, every 30 seconds, and when the tab becomes visible or focused.
+- The server considers an agent effectively available only when the manual toggle is on, the schedule permits work, no cooldown or forced logout applies, and `last_seen_at` is no older than 120 seconds.
+- If the browser closes, loses connectivity or stops renewing the lease, the agent automatically becomes ineligible for new routing after the lease expires. Existing ticket/chat assignments are not automatically removed.
+- A recovered browser renews its lease again; the scheduled ticket queue dispatcher can then allocate waiting tickets within the agent's configured capacity.
+- Heartbeats are authenticated server-side and are scoped to the current staff principal. They cannot enable availability or override administrator restrictions.
 
 ## Supervisor agent presence
 
@@ -200,3 +224,33 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - All routes require the administrator role. Canonical terms are unique after Unicode normalization; duplicate alternatives are collapsed.
 - Active rules expand a public search phrase into its configured canonical/alternative terms for Knowledge Base and AI article retrieval. Inactive rules remain visible in administration but do not affect search.
 - The dictionary stores only administrator-entered terminology, never visitor queries or search histories.
+
+
+## Customer ticket satisfaction (CSAT)
+
+- A customer may submit or update one satisfaction response for a ticket they own after the ticket reaches `closed` or `archived`.
+- `POST /v1/tickets/{ticketId}/satisfaction` accepts `{ "rating": 1..5, "comment": "optional feedback" }`. The authenticated customer identity is taken from the session; browser-supplied customer IDs are ignored.
+- The response is unique per ticket, so retries and edits update the same response rather than inflating survey totals. Ratings are integers from 1 (very dissatisfied) to 5 (very satisfied); comments are limited to 2,000 characters.
+- `GET /v1/admin/ticket-satisfaction?rating=all&search=&limit=100` is restricted to supervisors and administrators. It returns aggregate response count and average rating, a five-point distribution, and a bounded list of ticket-linked feedback. Customer identity and comments are never included in public ticket APIs.
+- Migration `0040_ticket_satisfaction` is additive. It does not alter ticket status, assignment, messages, attachments, or retention records. Apply it to staging before deploying the API.
+
+
+## Ticket priority changes
+
+`PUT /v1/tickets/{ticketId}/priority` accepts `{ "priority": "low|normal|high|urgent" }`. The assigned agent may update their own active ticket; supervisors and administrators may update any active ticket. Customers cannot change priority, and closed, archived or converted tickets are immutable. The operation conditionally updates the ticket, writes an audit event and emits a `ticket.priority_changed` outbox event in one D1 batch. Existing SLA deadline snapshots are intentionally not recalculated when priority changes; priority changes affect queue ordering and reporting but do not silently rewrite a ticket's promised deadlines.
+
+
+## Agent canned responses
+
+- Agents, supervisors and administrators can read active saved replies from `GET /v1/agent/canned-responses`.
+- Administrators manage the library through `GET/POST /v1/admin/canned-responses`, `PUT /v1/admin/canned-responses/{responseId}`, and `DELETE /v1/admin/canned-responses/{responseId}`. Delete archives a response; it does not erase it.
+- Each response has a title, category and plain-text body (maximum 4,000 characters). Agents insert the selected text into the composer and can edit it before sending. Selecting a canned response never sends a message automatically and never bypasses normal conversation authorization.
+- Updates use optimistic version checks. Every create, update and archive action is audited. Migration `0041_canned_responses` is additive.
+
+
+## Ticket tags
+
+- `GET /v1/admin/ticket-tags` is available to support staff and returns active tags. Administrators may add `?includeArchived=true` to include archived tags.
+- Administrators manage tags with `POST /v1/admin/ticket-tags`, `PUT /v1/admin/ticket-tags/{tagId}` and `DELETE /v1/admin/ticket-tags/{tagId}`. Names are 2–60 characters; colors are six-digit hex values. Updates use `expectedVersion`; delete archives tags and preserves historical associations.
+- The assigned agent, supervisor or administrator reads tags with `GET /v1/tickets/{ticketId}/tags` and replaces the selected set with `PUT /v1/tickets/{ticketId}/tags` using `{ "tagIds": ["..."] }`. Up to 10 distinct active tags may be applied. Customers cannot manage tags. Closed, archived and converted tickets are immutable.
+- Tag changes are audited and emitted through the transactional outbox as `ticket.tags_changed`. Migration `0042_ticket_tags` is additive.

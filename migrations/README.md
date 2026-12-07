@@ -140,3 +140,18 @@ Adds anonymous Knowledge Base usage analytics. Article views are counted once pe
 ### 0038_knowledge_search_synonyms
 
 Creates the administrator-managed Knowledge Base search synonym dictionary. Apply to staging first, verify the migration ledger and table/index, then apply to production before deploying the feature. No existing article content is changed.
+
+
+### 0040_ticket_satisfaction
+
+Adds one customer satisfaction response per ticket, with a 1–5 score and optional bounded comment. Customers can submit feedback only for their own closed or archived tickets; supervisors and administrators receive aggregate and searchable reporting. The migration is additive and does not change ticket lifecycle or existing customer data. Apply to staging before deploying the API.
+
+
+### 0041_canned_responses
+
+Adds administrator-managed reusable agent replies with title, category, plain-text body, active/archived lifecycle, optimistic version checks and audit events. Agents can read active responses and insert the text into the composer; insertion never sends a message automatically. Archiving preserves the saved response record and history. The migration is additive and does not alter existing tickets or conversations.
+
+
+### 0042_ticket_tags
+
+Adds administrator-managed ticket tags and ticket/tag associations. Tag archival preserves existing ticket labels and historical associations. Active tickets can have up to ten active tags. Changes are recorded in the audit log and transactional outbox. The migration is additive and does not rewrite existing tickets.

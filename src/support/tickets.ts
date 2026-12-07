@@ -18,7 +18,7 @@ export interface CreatedSupportTicket {
   ticketId: string;
   ticketNumber: string;
   humanConversationId: string;
-  status: "queued";
+  status: string;
   createdAt: string;
   assignedAgentPrincipalId: string | null;
   created: boolean;
@@ -74,10 +74,10 @@ export async function createSupportTicket(
     if (priorKey.requestHash !== requestHash || !priorKey.resourceId) {
       throw new HttpError(409, "idempotency_key_conflict", "This Idempotency-Key was already used for a different ticket request.");
     }
-    const prior = await database.prepare("SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,human_conversation_id AS humanConversationId,created_at AS createdAt,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? LIMIT 1")
-      .bind(priorKey.resourceId).first<{ticketId:string;ticketNumber:string;humanConversationId:string;createdAt:string;assignedAgentPrincipalId:string|null}>();
+    const prior = await database.prepare("SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,human_conversation_id AS humanConversationId,created_at AS createdAt,status AS status,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? LIMIT 1")
+      .bind(priorKey.resourceId).first<{ticketId:string;ticketNumber:string;humanConversationId:string;createdAt:string;status:string;assignedAgentPrincipalId:string|null}>();
     if (!prior?.ticketNumber || !prior.humanConversationId) throw new HttpError(503, "ticket_confirmation_failed", "The saved ticket could not be confirmed.");
-    return {ticketId:prior.ticketId,ticketNumber:prior.ticketNumber,humanConversationId:prior.humanConversationId,status:"queued",createdAt:prior.createdAt,assignedAgentPrincipalId:prior.assignedAgentPrincipalId,created:false};
+    return {ticketId:prior.ticketId,ticketNumber:prior.ticketNumber,humanConversationId:prior.humanConversationId,status:prior.status,createdAt:prior.createdAt,assignedAgentPrincipalId:prior.assignedAgentPrincipalId,created:false};
   }
 
   if (input.originAiConversationId) {
@@ -167,20 +167,19 @@ export async function createSupportTicket(
 
   const key = await database.prepare("SELECT request_hash AS requestHash,resource_id AS resourceId FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? LIMIT 1").bind(scope,input.idempotencyKey).first<{requestHash:string;resourceId:string|null}>();
   if (!key || key.requestHash !== requestHash || !key.resourceId) throw new HttpError(409, "idempotency_key_conflict", "This Idempotency-Key was already used for a different ticket request.");
-  const created = await database.prepare("SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,human_conversation_id AS humanConversationId,created_at AS createdAt,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? LIMIT 1").bind(key.resourceId).first<{ticketId:string;ticketNumber:string;humanConversationId:string;createdAt:string;assignedAgentPrincipalId:string|null}>();
+  const created = await database.prepare("SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,human_conversation_id AS humanConversationId,created_at AS createdAt,status AS status,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? LIMIT 1").bind(key.resourceId).first<{ticketId:string;ticketNumber:string;humanConversationId:string;createdAt:string;status:string;assignedAgentPrincipalId:string|null}>();
   if (!created?.ticketNumber || !created.humanConversationId) throw new HttpError(503, "ticket_confirmation_failed", "The saved ticket could not be confirmed.");
   // Ticket persistence is authoritative. A transient routing failure must not
   // make the caller retry creation and accidentally open a duplicate ticket.
-  let assignedAgentPrincipalId: string | null = created.assignedAgentPrincipalId;
   const isNew = key.resourceId === ticketId;
   try {
-    if (isNew) {
-    const routing = await routeWaitingSupportTicket(database, ticketId);
-    assignedAgentPrincipalId = routing.assignedAgentPrincipalId;
-    }
+    if (isNew) await routeWaitingSupportTicket(database, ticketId);
   } catch {
     // The ticket.created outbox event remains available for later queue recovery.
   }
-  return { ticketId: created.ticketId, ticketNumber: created.ticketNumber, humanConversationId: created.humanConversationId, status: "queued", createdAt: created.createdAt,
-    assignedAgentPrincipalId, created: isNew };
+  const finalState = await database.prepare("SELECT status,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? LIMIT 1")
+    .bind(created.ticketId).first<{ status: string; assignedAgentPrincipalId: string | null }>();
+  if (!finalState) throw new HttpError(503, "ticket_confirmation_failed", "The saved ticket could not be confirmed.");
+  return { ticketId: created.ticketId, ticketNumber: created.ticketNumber, humanConversationId: created.humanConversationId, status: finalState.status, createdAt: created.createdAt,
+    assignedAgentPrincipalId: finalState.assignedAgentPrincipalId, created: isNew };
 }

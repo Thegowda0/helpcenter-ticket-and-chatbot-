@@ -83,4 +83,35 @@ describe("live-chat transfer integrity", () => {
     const outbox = await database!.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE event_type='live_chat.transferred'").first<{total:number}>();
     expect(Number(outbox?.total)).toBe(1);
   });
+
+  it.each([
+    ["manual availability", "UPDATE support_agent_presence SET is_available=0 WHERE principal_id='agent-b'"],
+    ["forced logout", "UPDATE support_agent_presence SET force_logged_out=1 WHERE principal_id='agent-b'"],
+    ["cooldown", "UPDATE support_agent_presence SET cooldown_until='2026-12-05T12:10:00.000Z' WHERE principal_id='agent-b'"],
+    ["expired heartbeat lease", "UPDATE support_agent_presence SET last_seen_at='2026-12-05T11:57:59.000Z' WHERE principal_id='agent-b'"],
+    ["daily schedule", "UPDATE support_agent_presence SET daily_available_from='13:00',daily_available_until='14:00' WHERE principal_id='agent-b'"],
+  ])("rejects transfer when target %s changes after preflight", async (_condition, mutationSql) => {
+    const {d1,at} = await fixture();
+    const racingDatabase = {
+      prepare: d1.prepare.bind(d1),
+      batch: async (statements: D1PreparedStatement[]) => {
+        await database!.prepare(mutationSql).run();
+        return d1.batch(statements);
+      },
+    } as unknown as D1Database;
+
+    await expect(transferLiveChat(racingDatabase,{
+      liveChatId:"chat-1",targetAgentPrincipalId:"agent-b",actorPrincipalId:"agent-a",canTransferAny:false,
+    },new Date(at))).rejects.toMatchObject({status:409,code:"live_chat_transfer_conflict"});
+
+    const request = await database!.prepare("SELECT assigned_agent_principal_id AS agent FROM support_live_chat_requests WHERE live_chat_id='chat-1'").first<{agent:string}>();
+    expect(request?.agent).toBe("agent-a");
+    const activeHistory = await database!.prepare("SELECT COUNT(*) AS total FROM support_live_chat_assignments WHERE live_chat_id='chat-1' AND ended_at IS NULL").first<{total:number}>();
+    expect(Number(activeHistory?.total)).toBe(1);
+    const activeParticipants = await database!.prepare("SELECT COUNT(*) AS total FROM support_conversation_participants WHERE conversation_id='conversation-1' AND participant_role='agent' AND left_at IS NULL").first<{total:number}>();
+    expect(Number(activeParticipants?.total)).toBe(1);
+    const outbox = await database!.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE event_type='live_chat.transferred'").first<{total:number}>();
+    expect(Number(outbox?.total)).toBe(0);
+  });
+
 });

@@ -1,4 +1,6 @@
 import { HttpError } from "../http/errors";
+import { assertAgentTicketCapacity, readAgentTicketCapacity } from "./ticket-capacity";
+import { readAgentPresence } from "./agent-presence";
 
 const ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
@@ -8,6 +10,7 @@ export interface TicketAssignmentInput {
   agentPrincipalId: string;
   actorPrincipalId: string | null;
   onlyIfUnassigned?: boolean;
+  requireEffectiveAvailability?: boolean;
   assignmentType: "manual" | "automatic" | "claim" | "transfer" | "restore";
   assignedAt?: string;
 }
@@ -50,6 +53,9 @@ export async function assignSupportTicket(
   if (ticket.assignedAgentPrincipalId === input.agentPrincipalId) {
     throw new HttpError(409, "ticket_already_assigned", "This ticket is already assigned to the selected agent.");
   }
+  if (input.onlyIfUnassigned && ticket.assignedAgentPrincipalId !== null) {
+    throw new HttpError(409, "ticket_already_claimed", "Another support agent has already claimed this ticket.");
+  }
 
   const agent = await database.prepare(
     `SELECT p.principal_id
@@ -60,6 +66,18 @@ export async function assignSupportTicket(
         AND r.revoked_at IS NULL LIMIT 1`,
   ).bind(input.agentPrincipalId).first<{ principal_id: string }>();
   if (!agent) throw new HttpError(400, "assignment_target_not_agent", "The selected account is not an active support agent.");
+
+  const availability = input.requireEffectiveAvailability
+    ? await readAgentPresence(database, input.agentPrincipalId, new Date(assignedAt))
+    : null;
+  if (input.requireEffectiveAvailability && !availability?.effectiveAvailable) {
+    throw new HttpError(409, "agent_not_available", "The selected agent is not currently available for automatic assignment.");
+  }
+
+  // Preflight returns a clear capacity error; the UPDATE below repeats the
+  // check inside the atomic D1 batch to prevent concurrent over-allocation.
+  const capacity = await readAgentTicketCapacity(database, input.agentPrincipalId);
+  assertAgentTicketCapacity(capacity);
 
   const assignmentId = crypto.randomUUID();
   const eventId = crypto.randomUUID();
@@ -76,35 +94,16 @@ export async function assignSupportTicket(
 
   try {
     const results = await database.batch([
-      // End only the previous assigned agent's participation. Supervisors who
-      // independently joined the conversation retain their access.
-      database.prepare(
-        `UPDATE support_conversation_participants
-            SET left_at = ?
-          WHERE conversation_id = (
-            SELECT human_conversation_id FROM support_tickets WHERE ticket_id = ?
-          )
-            AND principal_id = (
-              SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id = ?
-            )
-            AND principal_id <> ?
-            AND participant_role = 'agent'
-            AND left_at IS NULL
-            AND EXISTS (
-              SELECT 1 FROM support_tickets t
-               WHERE t.ticket_id = ? AND t.status NOT IN ('closed','archived','converted')
-                 AND COALESCE(t.assigned_agent_principal_id, '') <> ?
-                 AND (? = 0 OR t.assigned_agent_principal_id IS NULL)
-            )`,
-      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId, input.ticketId, input.agentPrincipalId, input.onlyIfUnassigned ? 1 : 0),
       database.prepare(
         `UPDATE support_tickets
             SET assigned_agent_principal_id = ?,
                 assigned_agent_name_snapshot = (
                   SELECT display_name FROM support_principals WHERE principal_id = ?
                 ),
+                status = CASE WHEN status = 'queued' THEN 'active' ELSE status END,
                 updated_at = ?
           WHERE ticket_id = ?
+            AND assigned_agent_principal_id IS ?
             AND status NOT IN ('closed', 'archived', 'converted')
             AND (? = 0 OR assigned_agent_principal_id IS NULL)
             AND EXISTS (
@@ -113,8 +112,30 @@ export async function assignSupportTicket(
               WHERE p.principal_id = ? AND p.status = 'active'
                 AND p.principal_type IN ('agent', 'admin')
                 AND r.role IN ('agent', 'supervisor', 'admin') AND r.revoked_at IS NULL
-            )`,
-      ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId, input.onlyIfUnassigned ? 1 : 0, input.agentPrincipalId),
+            )
+            AND (SELECT COUNT(*) FROM support_tickets workload
+              WHERE workload.assigned_agent_principal_id = ?
+                AND workload.status NOT IN ('closed','archived','converted'))
+              < COALESCE((SELECT max_active_tickets FROM support_agent_ticket_settings WHERE principal_id = ?), 1)
+            AND (? = 0 OR EXISTS (
+              SELECT 1 FROM support_agent_presence presence
+               WHERE presence.principal_id = ? AND presence.is_available = 1
+                 AND presence.force_logged_out = 0
+                 AND (presence.cooldown_until IS NULL OR julianday(presence.cooldown_until) <= julianday(?))
+                 AND julianday(presence.last_seen_at) BETWEEN julianday(?) - (120.0 / 86400.0)
+                                                          AND julianday(?) + (30.0 / 86400.0)
+                 AND presence.daily_available_from IS ?
+                 AND presence.daily_available_until IS ?
+                 AND presence.timezone = ?
+            ))`,
+      ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId,
+        ticket.assignedAgentPrincipalId, input.onlyIfUnassigned ? 1 : 0,
+        input.agentPrincipalId, input.agentPrincipalId, input.agentPrincipalId,
+        input.requireEffectiveAvailability ? 1 : 0, input.agentPrincipalId,
+        assignedAt, assignedAt, assignedAt,
+        availability?.dailyAvailableFrom ?? null,
+        availability?.dailyAvailableUntil ?? null,
+        availability?.timezone ?? "UTC"),
       database.prepare(
         `UPDATE support_ticket_assignments
             SET ended_at = ?
@@ -135,6 +156,24 @@ export async function assignSupportTicket(
             AND status NOT IN ('closed', 'archived', 'converted')`,
       ).bind(assignmentId, input.agentPrincipalId, input.actorPrincipalId, input.assignmentType,
         assignedAt, input.ticketId, input.agentPrincipalId),
+      // Only detach the previous assignee after the new assignment row exists.
+      // This prevents a failed capacity/claim race from removing the current
+      // agent's conversation access while leaving the ticket unchanged.
+      database.prepare(
+        `UPDATE support_conversation_participants
+            SET left_at = ?
+          WHERE conversation_id = (
+            SELECT human_conversation_id FROM support_tickets WHERE ticket_id = ?
+          )
+            AND principal_id = ?
+            AND principal_id <> ?
+            AND left_at IS NULL
+            AND EXISTS (
+              SELECT 1 FROM support_ticket_assignments
+               WHERE assignment_id = ? AND ticket_id = ? AND agent_principal_id = ?
+            )`,
+      ).bind(assignedAt, input.ticketId, ticket.assignedAgentPrincipalId,
+        input.agentPrincipalId, assignmentId, input.ticketId, input.agentPrincipalId),
       // Assignment grants conversation membership so the agent can load
       // messages and write a read cursor without a separate, racy operation.
       database.prepare(
@@ -183,7 +222,17 @@ export async function assignSupportTicket(
        FROM support_ticket_assignments
       WHERE assignment_id = ? AND ended_at IS NULL LIMIT 1`,
   ).bind(assignmentId).first<TicketAssignment>();
-  if (!saved) throw new HttpError(409, "ticket_not_assignable", "The ticket is closed, unavailable, or changed during assignment.");
+  if (!saved) {
+    if (input.requireEffectiveAvailability) {
+      const latestPresence = await readAgentPresence(database, input.agentPrincipalId, new Date(assignedAt));
+      if (!latestPresence.effectiveAvailable) {
+        throw new HttpError(409, "agent_not_available", "The selected agent is no longer available for ticket assignment.");
+      }
+    }
+    const latestCapacity = await readAgentTicketCapacity(database, input.agentPrincipalId);
+    assertAgentTicketCapacity(latestCapacity);
+    throw new HttpError(409, "ticket_not_assignable", "The ticket is closed, unavailable, or changed during assignment.");
+  }
   return saved;
 }
 

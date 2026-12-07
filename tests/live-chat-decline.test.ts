@@ -23,6 +23,7 @@ describe("live-chat decline", () => {
     expect(sql[0]).toContain("SELECT live_chat_id, assigned_agent_principal_id");
     expect(sql[0]).toContain("(assigned_agent_principal_id=? OR ?=1)");
     expect(sql[1]).toContain("AND changes()=1");
+    expect(sql[2]).toContain("principal_id=(SELECT d.agent_principal_id");
     expect(sql[2]).toContain("participant_role='agent'");
   });
 

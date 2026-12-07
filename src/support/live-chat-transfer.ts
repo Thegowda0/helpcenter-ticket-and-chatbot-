@@ -86,13 +86,23 @@ export async function transferLiveChat(
                             AND r.revoked_at IS NULL AND r.role IN ('agent','supervisor','admin'))
           )
           AND EXISTS (SELECT 1 FROM support_agent_presence presence
-                       WHERE presence.principal_id=? AND presence.is_available=1 AND presence.force_logged_out=0)
+                       WHERE presence.principal_id=?
+                         AND presence.is_available=1
+                         AND presence.force_logged_out=0
+                         AND (presence.cooldown_until IS NULL OR julianday(presence.cooldown_until) <= julianday(?))
+                         AND julianday(presence.last_seen_at) BETWEEN julianday(?) - (120.0 / 86400.0)
+                                                                  AND julianday(?) + (30.0 / 86400.0)
+                         AND presence.daily_available_from IS ?
+                         AND presence.daily_available_until IS ?
+                         AND presence.timezone=?)
           AND (SELECT COUNT(*) FROM support_live_chat_requests active
                 WHERE active.assigned_agent_principal_id=? AND active.status='accepted'
                   AND active.live_chat_id<>?) < 3`,
     ).bind(input.targetAgentPrincipalId, assignedAt, input.liveChatId, current.assignedAgentPrincipalId,
       input.canTransferAny ? 1 : 0, input.actorPrincipalId, input.targetAgentPrincipalId,
-      input.targetAgentPrincipalId, input.targetAgentPrincipalId, input.liveChatId),
+      input.targetAgentPrincipalId, assignedAt, assignedAt, assignedAt,
+      presence.dailyAvailableFrom, presence.dailyAvailableUntil, presence.timezone,
+      input.targetAgentPrincipalId, input.liveChatId),
     database.prepare(
       `UPDATE support_conversation_participants SET left_at=?
         WHERE conversation_id=? AND principal_id=? AND participant_role='agent'

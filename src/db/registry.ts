@@ -917,6 +917,77 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_search_synonyms_status ON support_knowledge_search_synonyms (status, normalized_term)"
     ]
+  },
+  {
+    id: "0039_agent_ticket_capacity",
+    statements: [
+      `CREATE TABLE support_agent_ticket_settings (
+        principal_id TEXT PRIMARY KEY NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        max_active_tickets INTEGER NOT NULL DEFAULT 1 CHECK (max_active_tickets BETWEEN 1 AND 100),
+        updated_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_at TEXT NOT NULL
+      )`
+    ]
+  },
+  {
+    id: "0040_ticket_satisfaction",
+    statements: [
+      `CREATE TABLE support_ticket_satisfaction (
+        satisfaction_id TEXT PRIMARY KEY NOT NULL,
+        ticket_id TEXT NOT NULL UNIQUE REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        customer_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        comment TEXT NOT NULL DEFAULT '' CHECK (length(comment) <= 2000),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_ticket_satisfaction_rating_updated ON support_ticket_satisfaction (rating, updated_at DESC)",
+      "CREATE INDEX idx_support_ticket_satisfaction_customer ON support_ticket_satisfaction (customer_principal_id, updated_at DESC)"
+    ]
+  },
+  {
+    id: "0041_canned_responses",
+    statements: [
+      `CREATE TABLE support_canned_responses (
+        response_id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL CHECK (length(title) BETWEEN 3 AND 100),
+        category TEXT NOT NULL DEFAULT 'General' CHECK (length(category) BETWEEN 1 AND 60),
+        body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 4000),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_canned_responses_status_category ON support_canned_responses (status, category, title)"
+    ]
   }
-
+,
+  {
+    id: "0042_ticket_tags",
+    statements: [
+      `CREATE TABLE support_ticket_tags (
+        tag_id TEXT PRIMARY KEY NOT NULL,
+        slug TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 1 AND 80),
+        name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 2 AND 60),
+        color TEXT NOT NULL DEFAULT '#64748b' CHECK (length(color)=7),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE support_ticket_tag_links (
+        ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        tag_id TEXT NOT NULL REFERENCES support_ticket_tags(tag_id) ON DELETE RESTRICT,
+        assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (ticket_id,tag_id)
+      )`,
+      "CREATE INDEX idx_support_ticket_tag_links_tag_ticket ON support_ticket_tag_links (tag_id,ticket_id)",
+      "CREATE INDEX idx_support_ticket_tags_status_name ON support_ticket_tags (status,name)"
+    ]
+  }
 ];

@@ -9,6 +9,21 @@ import { flushWebPushDeliveries } from "./support/web-push-delivery";
 import { purgeExpiredStagedAttachments } from "./support/attachments";
 import { scanPendingSupportAttachments } from "./support/attachment-scanner";
 import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-worker";
+import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
+import { dispatchWaitingLiveChats } from "./support/live-chat-routing";
+
+function mayReleaseTicketCapacity(request: Request): boolean {
+  if (request.method !== "POST") return false;
+  const path = new URL(request.url).pathname;
+  return /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/(close|archive|transfer|assignment)$/.test(path);
+}
+
+function mayReleaseLiveChatCapacity(request: Request): boolean {
+  if (request.method !== "POST") return false;
+  const path = new URL(request.url).pathname;
+  return /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(end|decline|transfer)$/.test(path) ||
+    /^\/v1\/agent\/live-chats\/[A-Za-z0-9._:-]{1,128}\/handoff$/.test(path);
+}
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -18,7 +33,8 @@ function mayCreateOutboxEvent(request: Request): boolean {
     /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/assignment$/.test(path) ||
-    /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end)$/.test(path) ||
+    /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end|transfer)$/.test(path) ||
+    /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/transfer$/.test(path) ||
     /^\/v1\/agent\/live-chats\/[A-Za-z0-9._:-]{1,128}\/handoff$/.test(path) ||
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.test(path) ||
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.test(path) ||
@@ -30,6 +46,22 @@ export default {
     const response = await handleRequest(request, env);
     // handleRequest resolves only after the route's D1 batch/commit has completed.
     // Dispatch in the background so the client response is not held open.
+    if (response.ok && mayReleaseTicketCapacity(request) && env.DB) {
+      // The lifecycle/transfer route has committed before this background dispatch.
+      // D1 remains authoritative; the scheduled sweep recovers missed wake-ups.
+      context.waitUntil(dispatchWaitingSupportTickets(env.DB, new Date(), 40).then((result) => {
+        if (result.assigned > 0) console.info("support_ticket.capacity_released_dispatch", result);
+      }).catch((error) => {
+        console.error("support_ticket.capacity_released_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }));
+    }
+    if (response.ok && mayReleaseLiveChatCapacity(request) && env.DB) {
+      context.waitUntil(dispatchWaitingLiveChats(env.DB, new Date(), 40).then((result) => {
+        if (result.accepted > 0) console.info("live_chat.capacity_released_dispatch", result);
+      }).catch((error) => {
+        console.error("live_chat.capacity_released_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }));
+    }
     if (response.ok && mayCreateOutboxEvent(request)) {
       context.waitUntil((async () => {
         try {
@@ -48,8 +80,18 @@ export default {
     context.waitUntil((async () => {
       try {
         if (env.DB) {
+          const dispatchResult = await dispatchWaitingSupportTickets(env.DB, new Date(), 40);
+          if (dispatchResult.assigned > 0) console.info("support_ticket.scheduled_queue_dispatch", dispatchResult);
+        }
+      } catch (error) {
+        console.error("support_ticket.scheduled_queue_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      try {
+        if (env.DB) {
           const queueResult = await expireStaleWaitingLiveChats(env.DB, liveChatQueueTimeoutFromEnv(env));
           if (queueResult.expired > 0) console.info("live_chat.queue_expired", queueResult);
+          const dispatchResult = await dispatchWaitingLiveChats(env.DB, new Date(), 40);
+          if (dispatchResult.accepted > 0) console.info("live_chat.scheduled_queue_dispatch", dispatchResult);
         }
       } catch (error) {
         console.error("live_chat.queue_timeout_failed", error instanceof Error ? error.message : "unknown_error");

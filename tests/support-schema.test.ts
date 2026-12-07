@@ -45,6 +45,10 @@ describe("support domain migration", () => {
       "0036_knowledge_article_feedback",
       "0037_knowledge_usage_analytics",
       "0038_knowledge_search_synonyms",
+      "0039_agent_ticket_capacity",
+      "0040_ticket_satisfaction",
+      "0041_canned_responses",
+      "0042_ticket_tags",
     ]);
     expect(support).toBeDefined();
   });

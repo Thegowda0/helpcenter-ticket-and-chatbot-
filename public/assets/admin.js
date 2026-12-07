@@ -163,15 +163,15 @@ async function refreshAgents(){
  $("agentCount").textContent=agents.length+" agents";
  $("agentRows").innerHTML=agents.length?agents.map(agent=>{
   const schedule=agent.dailyAvailableFrom&&agent.dailyAvailableUntil?agent.dailyAvailableFrom+"–"+agent.dailyAvailableUntil+" ("+agent.timezone+")":"No daily restriction";
-  return '<tr><td class="event">'+esc(agent.displayName)+'<br><small>'+esc(agent.principalId)+'</small></td><td>'+esc((agent.roles||[]).join(", "))+'</td><td><span class="presence-pill '+(agent.isAvailable?"manual-on":"manual-off")+'">'+(agent.isAvailable?"On":"Off")+'</span></td><td><span class="presence-pill '+(agent.effectiveAvailable?"effective-on":"effective-off")+'">'+(agent.effectiveAvailable?"Available":"Not routable")+'</span></td><td>'+esc(schedule)+'</td><td>'+esc(agent.activeLiveChats)+'</td><td>'+esc(agent.openTickets)+'</td><td>'+esc(date(agent.updatedAt||agent.lastSeenAt))+'</td></tr>';
+  const ticketLoad=Number(agent.openTickets||0)+" / "+Number(agent.maxActiveTickets||1);
+  return '<tr><td class="event">'+esc(agent.displayName)+'<br><small>'+esc(agent.principalId)+'</small></td><td>'+esc((agent.roles||[]).join(", "))+'</td><td><span class="presence-pill '+(agent.isAvailable?"manual-on":"manual-off")+'">'+(agent.isAvailable?"On":"Off")+'</span></td><td><span class="presence-pill '+(agent.effectiveAvailable?"effective-on":"effective-off")+'">'+(agent.effectiveAvailable?"Available":"Not routable")+'</span></td><td>'+esc(schedule)+'</td><td>'+esc(agent.activeLiveChats)+'</td><td>'+esc(ticketLoad)+'</td><td>'+esc(date(agent.updatedAt||agent.lastSeenAt))+'</td></tr>';
  }).join(""):'<tr><td colspan="8" class="empty">No active support agents found.</td></tr>';
 }
 async function refreshAccounts(){
  const data=await api("/v1/admin/agents");const agents=Array.isArray(data.items)?data.items:[];
  $("accountCount").textContent=agents.length+" accounts";
- $("accountRows").innerHTML=agents.length?agents.map(a=>'<tr><td class="event">'+esc(a.displayName)+'<br><small>'+esc(a.principalId)+'</small></td><td>'+esc(a.email||"—")+'</td><td><select data-role="'+esc(a.principalId)+'"><option value="agent" '+(a.role==="agent"?"selected":"")+'>Agent</option><option value="supervisor" '+(a.role==="supervisor"?"selected":"")+'>Supervisor</option><option value="admin" '+(a.role==="admin"?"selected":"")+'>Admin</option></select></td><td>'+esc(a.status)+'</td><td>'+esc(date(a.createdAt))+'</td><td><button type="button" class="replay" data-save-agent="'+esc(a.principalId)+'">Save</button> <button type="button" class="replay" data-status-agent="'+esc(a.principalId)+'" data-status="'+(a.status==="active"?"suspended":"active")+'">'+(a.status==="active"?"Suspend":"Reactivate")+'</button></td></tr>').join(""):'<tr><td colspan="6" class="empty">No agent accounts found.</td></tr>';
+ $("accountRows").innerHTML=agents.length?agents.map(a=>'<tr><td class="event">'+esc(a.displayName)+'<br><small>'+esc(a.principalId)+'</small></td><td>'+esc(a.email||"—")+'</td><td><select data-role="'+esc(a.principalId)+'"><option value="agent" '+(a.role==="agent"?"selected":"")+'>Agent</option><option value="supervisor" '+(a.role==="supervisor"?"selected":"")+'>Supervisor</option><option value="admin" '+(a.role==="admin"?"selected":"")+'>Admin</option></select></td><td>'+esc(a.status)+'</td><td><input type="number" min="1" max="100" step="1" required value="'+esc(a.maxActiveTickets||1)+'" data-capacity="'+esc(a.principalId)+'" aria-label="Maximum active tickets for '+esc(a.displayName)+'"></td><td>'+esc(date(a.createdAt))+'</td><td><button type="button" class="replay" data-save-agent="'+esc(a.principalId)+'">Save</button> <button type="button" class="replay" data-status-agent="'+esc(a.principalId)+'" data-status="'+(a.status==="active"?"suspended":"active")+'">'+(a.status==="active"?"Suspend":"Reactivate")+'</button></td></tr>').join(""):'<tr><td colspan="7" class="empty">No agent accounts found.</td></tr>';
 }
-
 
 async function refreshInvitations(){
  const data=await api("/v1/admin/invitations");const items=Array.isArray(data.items)?data.items:[];
@@ -274,6 +274,31 @@ async function refreshSlaEscalations(){
  $("slaEscalationRows").innerHTML=items.length?items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.subject)+'</small></td><td>'+(item.metric==="first_response"?"First response":"Resolution")+'</td><td>'+esc(item.stage==="due_soon"?"Due soon":"Breached")+'</td><td>'+esc(date(item.dueAt))+'</td><td>'+esc(date(item.triggeredAt))+'</td><td>'+esc(item.assignedAgentName||"Unassigned")+'</td><td>'+deliverySummary(item)+'</td><td>'+((item.followUpLevels||[]).map(level=>"L"+level.level+" · "+deliverySummary(level)).join("<br>")||"No follow-ups yet")+'</td></tr>').join(""):'<tr><td colspan="8" class="empty">No SLA escalations recorded.</td></tr>';
  }catch(error){$("slaEscalationRows").innerHTML='<tr><td colspan="7" class="empty">'+esc(error.message)+'</td></tr>';}
 }
+async function refreshTicketSatisfaction(){
+ const params=new URLSearchParams({rating:$("ticketSatisfactionRating").value,search:$("ticketSatisfactionSearch").value.trim(),limit:"100"});
+ try{
+  const data=await api("/v1/admin/ticket-satisfaction?"+params.toString());
+  const summary=data.summary||{},distribution=Array.isArray(summary.distribution)?summary.distribution:[];
+  $("ticketSatisfactionCount").textContent=Number(summary.total||0)+" responses";
+  $("ticketSatisfactionTotal").textContent=Number(summary.total||0);
+  $("ticketSatisfactionAverage").textContent=Number(summary.averageRating||0).toFixed(2)+" / 5";
+  $("ticketSatisfactionFiveStar").textContent=Number(distribution.find(item=>Number(item.rating)===5)?.count||0);
+  $("ticketSatisfactionOneStar").textContent=Number(distribution.find(item=>Number(item.rating)===1)?.count||0);
+  $("ticketSatisfactionDistribution").innerHTML=distribution.map(item=>'<div class="satisfaction-bar-row"><span>'+Number(item.rating)+' star</span><div class="satisfaction-bar-track"><i style="width:'+((Number(item.count||0)/Math.max(1,Number(summary.total||0)))*100)+'%"></i></div><strong>'+Number(item.count||0)+'</strong></div>').join("");
+  const items=Array.isArray(data.items)?data.items:[];
+  $("ticketSatisfactionRows").innerHTML=items.length?items.map(item=>'<tr><td class="event">'+esc(item.ticketNumber)+'<br><small>'+esc(item.subject)+'</small></td><td><strong>'+Number(item.rating)+'/5</strong></td><td class="satisfaction-comment">'+esc(item.comment||"No comment provided")+'</td><td>'+esc(date(item.updatedAt))+'</td></tr>').join(""):'<tr><td colspan="4" class="empty">No ticket satisfaction responses match these filters.</td></tr>';
+ }catch(error){
+  $("ticketSatisfactionCount").textContent="Unavailable";
+  $("ticketSatisfactionRows").innerHTML='<tr><td colspan="4" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+async function refreshCannedResponses(){
+ try{const data=await api("/v1/admin/canned-responses"),items=Array.isArray(data.items)?data.items:[];
+ $("cannedResponseCount").textContent=items.filter(x=>x.status==="active").length+" active · "+items.length+" total";window.__HC_CANNED_RESPONSES__=items;
+ $("cannedResponseRows").innerHTML=items.length?items.map(item=>'<tr data-canned-id="'+esc(item.responseId)+'"><td class="event">'+esc(item.title)+'</td><td>'+esc(item.category)+'</td><td class="canned-response-body">'+esc(item.body.slice(0,180))+'</td><td>'+esc(item.status)+'</td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status==="active"?'<button type="button" class="replay" data-canned-edit>Edit</button> <button type="button" class="replay" data-canned-archive>Archive</button>':'Archived')+'</td></tr>').join(""):'<tr><td colspan="6" class="empty">No saved replies have been created.</td></tr>';
+ }catch(error){$("cannedResponseCount").textContent="Unavailable";$("cannedResponseRows").innerHTML='<tr><td colspan="6" class="empty">'+esc(error.message)+'</td></tr>';}
+}
+function resetCannedResponseForm(){$("cannedResponseId").value="";$("cannedResponseVersion").value="";$("cannedResponseTitle").value="";$("cannedResponseCategory").value="General";$("cannedResponseBody").value="";$("cannedResponseSave").textContent="Create saved reply";}
 async function refreshQualityReviews(){
  const params=new URLSearchParams({status:$("qualityReviewStatus").value,search:$("qualityReviewSearch").value.trim(),limit:"100"});
  try{const data=await api("/v1/admin/ticket-quality-reviews?"+params.toString());const items=Array.isArray(data.items)?data.items:[];
@@ -298,7 +323,7 @@ async function refreshRetentionHistory(append){
  }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
  finally{retentionHistoryLoading=false;}
 }
-async function refresh(silent){if(loading||!hasSession)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAttachmentScans();await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refresh(silent){if(loading||!hasSession)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAttachmentScans();await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshTicketSatisfaction();await refreshCannedResponses();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
 $("refreshAttachmentScans").addEventListener("click",refreshAttachmentScans);
 $("attachmentScanRows").addEventListener("click",async event=>{
   const button=event.target.closest("[data-attachment-rescan]");
@@ -321,7 +346,13 @@ $("retentionHistorySearch").addEventListener("keydown",event=>{if(event.key==="E
 $("retentionHistoryMore").addEventListener("click",()=>refreshRetentionHistory(true));
 $("retentionPolicyForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveRetentionPolicy");button.disabled=true;try{const days=Number($("retentionDays").value);await api("/v1/admin/tickets/retention-policy",{method:"PUT",body:JSON.stringify({retentionDays:days})});toast("Retention policy saved.");await refreshRetentionPolicy();await refreshRetentionPreview();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("refreshRetentionPreview").addEventListener("click",refreshRetentionPreview);
+$("cannedResponseReset").addEventListener("click",resetCannedResponseForm);
+$("cannedResponseForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("cannedResponseSave");button.disabled=true;const id=$("cannedResponseId").value;const body={title:$("cannedResponseTitle").value,category:$("cannedResponseCategory").value,body:$("cannedResponseBody").value};if(id)body.expectedVersion=Number($("cannedResponseVersion").value);try{await api(id?"/v1/admin/canned-responses/"+encodeURIComponent(id):"/v1/admin/canned-responses",{method:id?"PUT":"POST",body:JSON.stringify(body)});toast(id?"Saved reply updated.":"Saved reply created.");resetCannedResponseForm();await refreshCannedResponses();}catch(error){toast(error.message);}finally{button.disabled=false;}});
+$("cannedResponseRows").addEventListener("click",async event=>{const edit=event.target.closest("[data-canned-edit]"),archive=event.target.closest("[data-canned-archive]"),row=event.target.closest("tr");if(!row)return;const item=(window.__HC_CANNED_RESPONSES__||[]).find(x=>x.responseId===row.dataset.cannedId);if(!item)return;if(edit){$("cannedResponseId").value=item.responseId;$("cannedResponseVersion").value=String(item.version);$("cannedResponseTitle").value=item.title;$("cannedResponseCategory").value=item.category;$("cannedResponseBody").value=item.body;$("cannedResponseSave").textContent="Update saved reply";$("cannedResponseTitle").focus();return;}if(archive){if(!window.confirm("Archive this saved reply? Agents will no longer see it in their quick-reply list."))return;archive.disabled=true;try{await api("/v1/admin/canned-responses/"+encodeURIComponent(item.responseId),{method:"DELETE"});toast("Saved reply archived.");await refreshCannedResponses();}catch(error){toast(error.message);archive.disabled=false;}}});
 $("qualityReviewFilter").addEventListener("click",refreshQualityReviews);
+ $("ticketSatisfactionRefresh").addEventListener("click",refreshTicketSatisfaction);
+ $("ticketSatisfactionRating").addEventListener("change",refreshTicketSatisfaction);
+ $("ticketSatisfactionSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshTicketSatisfaction();});
 $("slaBreachFilter").addEventListener("click",refreshSlaBreaches);
 $("slaPolicyForm").addEventListener("submit",async event=>{event.preventDefault();const button=$("saveSlaPolicy");button.disabled=true;try{const targets=Array.from($("slaPolicyRows").querySelectorAll("tr[data-sla-priority]")).map(row=>({priority:row.dataset.slaPriority,firstResponseMinutes:Number(row.querySelector("[data-sla-response]").value),resolutionMinutes:Number(row.querySelector("[data-sla-resolution]").value)}));await api("/v1/admin/tickets/sla-policy",{method:"PUT",body:JSON.stringify({targets})});toast("SLA policy saved. New tickets will use the updated targets.");await refreshSlaPolicy();}catch(error){toast(error.message);}finally{button.disabled=false;}});
 $("slaPolicyHistoryRefresh").addEventListener("click",refreshSlaPolicyHistory);
@@ -345,7 +376,7 @@ $("inviteForm").addEventListener("submit",async event=>{event.preventDefault();c
 $("copyInvite").addEventListener("click",async()=>{const value=$("inviteLink").textContent;try{await navigator.clipboard.writeText(value);toast("Activation link copied.");}catch{toast("Copy is unavailable. Select and copy the link manually.");}});
 $("invitationRows").addEventListener("click",async event=>{const button=event.target.closest("[data-revoke-invite]");if(!button)return;if(!window.confirm("Revoke this unused staff invitation?"))return;button.disabled=true;try{await api("/v1/admin/invitations/"+encodeURIComponent(button.dataset.revokeInvite),{method:"DELETE"});toast("Invitation revoked.");await refreshInvitations();}catch(error){toast(error.message);button.disabled=false;}});
 
-$("dashboard").addEventListener("click",async event=>{const save=event.target.closest("[data-save-agent]");const status=event.target.closest("[data-status-agent]");if(save||status){const id=save?save.dataset.saveAgent:status.dataset.statusAgent;const row=(save||status).closest("tr");const role=row.querySelector("[data-role]").value;const nextStatus=status?status.dataset.status:"active";if(!window.confirm("Apply this agent account change?"))return;try{await api("/v1/admin/agents/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify({role,status:nextStatus})});toast("Agent account updated.");await refresh(true);}catch(error){toast(error.message);}return;}});
+$("dashboard").addEventListener("click",async event=>{const save=event.target.closest("[data-save-agent]");const status=event.target.closest("[data-status-agent]");if(save||status){const id=save?save.dataset.saveAgent:status.dataset.statusAgent;const row=(save||status).closest("tr");const role=row.querySelector("[data-role]").value;const nextStatus=status?status.dataset.status:"active";const capacityInput=row.querySelector("[data-capacity]");const maxActiveTickets=Number(capacityInput&&capacityInput.value);if(!Number.isInteger(maxActiveTickets)||maxActiveTickets<1||maxActiveTickets>100){toast("Maximum active tickets must be a whole number between 1 and 100.");if(capacityInput)capacityInput.focus();return;}if(!window.confirm("Apply this agent account and ticket-capacity change?"))return;try{await api("/v1/admin/agents/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify({role,status:nextStatus,maxActiveTickets})});toast("Agent account updated.");await refresh(true);}catch(error){toast(error.message);}return;}});
 $("deadRows").addEventListener("click",async event=>{const button=event.target.closest("[data-replay]");if(!button||button.disabled)return;const id=button.dataset.replay;if(!window.confirm("Replay this dead-letter event? Previously delivered recipients will remain marked delivered."))return;button.disabled=true;try{await api("/v1/admin/outbox/"+encodeURIComponent(id)+"/replay",{method:"POST",body:"{}"});toast("Replay queued. The event will be picked up by the outbox worker.");await refresh(true);}catch(error){toast(error.message);button.disabled=false;}});
 let knowledgeCategoriesCache=[];
 async function refreshKnowledge(){
@@ -747,6 +778,43 @@ $("knowledgeRows").addEventListener("click",async event=>{
   }catch(error){toast(error.message);archive.disabled=false;}
  }
 });
+let editingTicketTag=null;
+let ticketTagCache=[];
+function resetTicketTagForm(){
+ editingTicketTag=null;$("ticketTagName").value="";$("ticketTagColor").value="#64748b";$("ticketTagSave").textContent="Create tag";
+}
+async function refreshTicketTags(){
+ const rows=$("ticketTagRows");
+ try{
+  const data=await api("/v1/admin/ticket-tags?includeArchived=true");
+  ticketTagCache=Array.isArray(data.items)?data.items:[];
+  $("ticketTagCount").textContent=ticketTagCache.length+" tags";
+  rows.innerHTML=ticketTagCache.length?ticketTagCache.map(tag=>'<tr><td><span class="ticket-tag-chip" style="--tag-color:'+esc(tag.color)+'">'+esc(tag.name)+'</span></td><td>'+esc(tag.slug)+'</td><td><span class="presence-pill '+(tag.status==="active"?"effective-on":"effective-off")+'">'+esc(tag.status)+'</span></td><td>'+esc(date(tag.updatedAt))+'</td><td>'+(tag.status==="active"?'<button type="button" class="replay" data-ticket-tag-edit="'+esc(tag.tagId)+'">Edit</button> <button type="button" class="replay" data-ticket-tag-archive="'+esc(tag.tagId)+'">Archive</button>':'Archived')+'</td></tr>').join(""):'<tr><td colspan="5" class="empty">No ticket tags configured.</td></tr>';
+ }catch(error){$("ticketTagCount").textContent="Unavailable";rows.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';}
+}
+$("ticketTagForm").addEventListener("submit",async event=>{
+ event.preventDefault();const button=$("ticketTagSave");button.disabled=true;
+ const payload={name:$("ticketTagName").value.trim(),color:$("ticketTagColor").value};
+ if(editingTicketTag)payload.expectedVersion=editingTicketTag.version;
+ try{
+  await api(editingTicketTag?"/v1/admin/ticket-tags/"+encodeURIComponent(editingTicketTag.tagId):"/v1/admin/ticket-tags",{method:editingTicketTag?"PUT":"POST",body:JSON.stringify(payload)});
+  toast(editingTicketTag?"Ticket tag updated.":"Ticket tag created.");resetTicketTagForm();await refreshTicketTags();
+ }catch(error){toast(error.message);}
+ finally{button.disabled=false;}
+});
+$("ticketTagReset").addEventListener("click",resetTicketTagForm);
+$("ticketTagRows").addEventListener("click",async event=>{
+ const edit=event.target.closest("[data-ticket-tag-edit]"),archive=event.target.closest("[data-ticket-tag-archive]");
+ if(edit){
+  const tag=ticketTagCache.find(item=>item.tagId===edit.dataset.ticketTagEdit);if(!tag)return;
+  editingTicketTag=tag;$("ticketTagName").value=tag.name;$("ticketTagColor").value=tag.color;$("ticketTagSave").textContent="Update tag";$("ticketTagName").focus();return;
+ }
+ if(archive){
+  const tag=ticketTagCache.find(item=>item.tagId===archive.dataset.ticketTagArchive);if(!tag||!window.confirm("Archive the tag '"+tag.name+"'? Existing ticket labels will be preserved."))return;
+  try{await api("/v1/admin/ticket-tags/"+encodeURIComponent(tag.tagId),{method:"DELETE",body:"{}"});toast("Ticket tag archived.");if(editingTicketTag?.tagId===tag.tagId)resetTicketTagForm();await refreshTicketTags();}
+  catch(error){toast(error.message);}
+ }
+});
 if(!hasSession){$("auth").hidden=false;return;}
 const signOutButton=document.querySelector("[data-sign-out]");
 if(signOutButton){
@@ -754,6 +822,7 @@ if(signOutButton){
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
+refreshTicketTags();
 refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();await refreshKnowledgeFeedback();await refreshKnowledgeAnalytics();await refreshKnowledgeSynonyms();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();refreshKnowledgeFeedback();refreshKnowledgeAnalytics();});
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});

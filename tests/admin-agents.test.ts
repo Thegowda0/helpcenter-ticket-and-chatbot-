@@ -26,4 +26,17 @@ describe("admin agent account updates",()=>{
   await expect(updateAdminAgent(mock.database,{targetPrincipalId:"target_1",actorPrincipalId:"admin_1",role:"supervisor",status:"active"})).resolves.toBeUndefined();
   expect(mock.calls.slice(2).every(q=>!q.includes("changes()=1"))).toBe(true);
  });
+
+ it("saves a validated per-agent active-ticket limit with the account update",async()=>{
+  const mock=mockDatabase({targetRole:"agent"});
+  await updateAdminAgent(mock.database,{targetPrincipalId:"target_1",actorPrincipalId:"admin_1",role:"agent",status:"active",maxActiveTickets:7});
+  expect(mock.calls.some(sql=>sql.includes("INSERT INTO support_agent_ticket_settings"))).toBe(true);
+  expect(mock.raw.batch).toHaveBeenCalledTimes(1);
+ });
+ it("rejects ticket capacities outside the supported range",async()=>{
+  const mock=mockDatabase({targetRole:"agent"});
+  await expect(updateAdminAgent(mock.database,{targetPrincipalId:"target_1",actorPrincipalId:"admin_1",role:"agent",status:"active",maxActiveTickets:101}))
+   .rejects.toMatchObject({status:400,code:"invalid_agent_ticket_capacity"});
+  expect(mock.raw.batch).not.toHaveBeenCalled();
+ });
 });

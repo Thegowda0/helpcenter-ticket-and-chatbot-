@@ -80,6 +80,22 @@
       <div class="portal-grid">
         <aside class="ticket-panel">
           <div class="panel-toolbar"><span>All requests</span><button id="refreshButton" class="icon-button" type="button" aria-label="Refresh requests" title="Refresh">↻</button></div>
+          <div class="ticket-filters" aria-label="Filter support requests">
+            <label class="ticket-search-label" for="ticketSearch">Search requests</label>
+            <input id="ticketSearch" type="search" maxlength="100" placeholder="Search by subject or request number">
+            <label class="ticket-search-label" for="ticketStatusFilter">Status</label>
+            <select id="ticketStatusFilter">
+              <option value="">All statuses</option>
+              <option value="queued">Queued</option>
+              <option value="pending_email">Pending email</option>
+              <option value="active">In progress</option>
+              <option value="waiting_agent">Waiting for support</option>
+              <option value="waiting_customer">Waiting for your reply</option>
+              <option value="closed">Closed</option>
+              <option value="archived">Archived</option>
+              <option value="converted">Converted</option>
+            </select>
+          </div>
           <div id="ticketList" class="ticket-list" aria-live="polite"></div>
           <button id="loadMore" class="load-more" type="button" hidden>Load more</button>
         </aside>
@@ -94,6 +110,23 @@
             </div>
             <div id="initialConcern" class="initial-concern" hidden></div>
             <div id="messageList" class="message-list" aria-live="polite"></div>
+            <form id="satisfactionForm" class="satisfaction-form" hidden>
+              <div class="satisfaction-copy"><strong>How was your support experience?</strong><span id="satisfactionStatus">Your feedback helps us improve.</span></div>
+              <div class="satisfaction-fields">
+                <label for="satisfactionRating">Your rating</label>
+                <select id="satisfactionRating" required>
+                  <option value="">Choose a rating</option>
+                  <option value="5">5 — Excellent</option>
+                  <option value="4">4 — Good</option>
+                  <option value="3">3 — Average</option>
+                  <option value="2">2 — Poor</option>
+                  <option value="1">1 — Very poor</option>
+                </select>
+                <label for="satisfactionComment">Optional comment</label>
+                <textarea id="satisfactionComment" rows="2" maxlength="2000" placeholder="Tell us what went well or what we could improve…"></textarea>
+                <button id="satisfactionSubmit" class="send-button" type="submit">Submit feedback</button>
+              </div>
+            </form>
             <form id="replyForm" class="reply-form">
               <label class="sr-only" for="replyInput">Write a message</label>
               <textarea id="replyInput" rows="2" maxlength="12000" placeholder="Write a message…"></textarea><div class="attachment-picker"><label for="replyFiles">Attach files (PDF, JPG, PNG, GIF, WebP, TXT · max 5 files, 10 MB each)</label><input id="replyFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain"><span id="attachmentStatus" role="status"></span></div>
