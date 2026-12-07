@@ -15,6 +15,7 @@ export interface AuthenticatedSession {
   principal_type: "customer" | "agent" | "admin" | "service";
   status: "pending" | "active" | "suspended" | "closed";
   expires_at: number;
+  active_organization_id: string | null;
 }
 
 function unauthorized(): HttpError {
@@ -94,7 +95,7 @@ export async function authenticateSupportSession(
   if (!/^[A-Za-z0-9_-]{40,64}$/.test(token)) throw unauthorized();
   const tokenHash = await sha256(token);
   const session = await database.prepare(
-    `SELECT s.session_id, s.principal_id, s.expires_at,
+    `SELECT s.session_id, s.principal_id, s.expires_at, s.active_organization_id,
             p.principal_type, p.status
        FROM support_sessions s
        JOIN support_principals p ON p.principal_id = s.principal_id
