@@ -24,8 +24,11 @@ export async function routeWaitingSupportTicket(
   }
 
   const staff = await listSupervisorAgentPresence(database, now);
-  const candidates = staff.filter(agent => agent.effectiveAvailable)
-    .sort((a,b) => (a.openTickets + a.activeLiveChats) - (b.openTickets + b.activeLiveChats)
+  const candidates = staff.filter(agent => agent.effectiveAvailable && agent.openTickets < agent.maxActiveTickets)
+    .sort((a,b) => a.openTickets - b.openTickets
+      || (a.openTickets / a.maxActiveTickets) - (b.openTickets / b.maxActiveTickets)
+      || a.activeLiveChats - b.activeLiveChats
+      || (Date.parse(a.lastSeenAt ?? "") || 0) - (Date.parse(b.lastSeenAt ?? "") || 0)
       || a.principalId.localeCompare(b.principalId));
 
   for (const candidate of candidates) {
