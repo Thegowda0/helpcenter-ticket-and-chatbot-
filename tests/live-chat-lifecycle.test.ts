@@ -79,3 +79,45 @@ describe("live-chat acceptance concurrency guard", () => {
       .rejects.toMatchObject({ status: 409, code: "agent_live_chat_capacity_reached" });
   });
 });
+
+
+import { afterEach } from "vitest";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import { endCustomerLiveChat } from "../src/support/live-chat-lifecycle";
+import { SQLiteD1 } from "./sqlite-d1";
+
+describe("live-chat end idempotency across actors", () => {
+  let database: SQLiteD1 | undefined;
+  afterEach(() => database?.close());
+
+  async function seed() {
+    database = new SQLiteD1();
+    const d1 = database as unknown as D1Database;
+    await applyMigrations(d1, migrations);
+    const at = "2026-12-07T12:00:00.000Z";
+    await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?),('agent-1','agent','active','Agent',?,?)").bind(at,at,at,at).run();
+    await database.prepare("INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES ('role-agent','agent-1','agent',?)").bind(at).run();
+    await database.prepare("INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conversation-1','customer-1','human','active','Chat',?,?)").bind(at,at).run();
+    await database.prepare("INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,updated_at) VALUES ('chat-1','conversation-1','customer-1','accepted','agent-1',?,?,?)").bind(at,at,at).run();
+    await database.prepare("INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conversation-1','customer-1','customer',?),('conversation-1','agent-1','agent',?)").bind(at,at).run();
+    return {d1,at};
+  }
+
+  it.each(["agent-first","customer-first"] as const)("emits exactly one terminal event when %s ends race at the same timestamp", async order => {
+    const {d1,at}=await seed();
+    if(order==="agent-first") {
+      await endLiveChat(d1,{liveChatId:"chat-1",actorPrincipalId:"agent-1",canEndAny:false},new Date(at));
+      await expect(endCustomerLiveChat(d1,{liveChatId:"chat-1",customerPrincipalId:"customer-1"},new Date(at)))
+        .rejects.toMatchObject({status:409,code:"live_chat_not_endable"});
+    } else {
+      await endCustomerLiveChat(d1,{liveChatId:"chat-1",customerPrincipalId:"customer-1"},new Date(at));
+      await expect(endLiveChat(d1,{liveChatId:"chat-1",actorPrincipalId:"agent-1",canEndAny:false},new Date(at)))
+        .rejects.toMatchObject({status:409,code:"live_chat_not_endable"});
+    }
+    const events=await database!.prepare("SELECT event_key FROM support_outbox WHERE aggregate_type='conversation' AND event_type='live_chat.ended'").all<{event_key:string}>();
+    expect(events.results).toEqual([{event_key:"live_chat.ended:chat-1"}]);
+    const audit=await database!.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_type='live_chat' AND target_id='chat-1' AND action='live_chat.ended'").first<{total:number}>();
+    expect(Number(audit?.total)).toBe(1);
+  });
+});
