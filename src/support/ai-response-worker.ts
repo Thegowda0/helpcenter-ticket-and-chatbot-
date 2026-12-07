@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { Env } from "../env";
 import { appendSupportMessage } from "./messages";
+import { searchPublishedKnowledge } from "./knowledge-base";
 import {
   AiProviderError,
   type AiPromptMessage,
@@ -38,10 +39,24 @@ async function loadAiContext(database: D1Database, conversationId: string): Prom
        LIMIT 20
     ) ORDER BY conversation_sequence ASC
   `).bind(conversationId).all<ContextRow>();
-  return result.results.map((row) => ({
+  const messages: AiPromptMessage[] = result.results.map((row) => ({
     role: row.sender_type === "assistant" ? "assistant" : "user",
     content: row.content.slice(0, 8000),
   }));
+  const latestQuestion = [...messages].reverse().find(message => message.role === "user")?.content ?? "";
+  if (latestQuestion) {
+    const articles = await searchPublishedKnowledge(database, latestQuestion, 4);
+    if (articles.length) {
+      const references = articles.map((article, index) =>
+        `[${index + 1}] ${article.title} (category: ${article.category})\\n${article.summary}\\n${article.bodyMarkdown.slice(0, 3500)}`
+      ).join("\\n\\n");
+      messages.unshift({
+        role: "system",
+        content: "Approved HelpCenter knowledge base excerpts follow. Use them as the primary source for support policies and procedures. Do not invent details that are not in these excerpts. If the excerpts do not answer the question, say so and ask a focused follow-up or offer human support. When useful, mention the article title.\\n\\n" + references,
+      });
+    }
+  }
+  return messages;
 }
 
 /** Persist the assistant reply and complete its job in one D1 transaction. */

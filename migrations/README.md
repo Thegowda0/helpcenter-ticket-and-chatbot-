@@ -98,3 +98,28 @@ Before any cutover rehearsal, generate consistent source/target manifests and ru
 ### 0030_allow_multiple_historical_handoffs
 
 Drops the early unique index that allowed only one ticket per AI conversation. Historical data shows that one AI conversation can legitimately produce multiple separate escalations over time. Each escalation remains a distinct ticket; request-scoped idempotency keys continue to prevent duplicate creation of the same handoff. This is additive to ticket history and does not delete or rewrite tickets or messages. Apply to staging before deploying code that expects multiple historical tickets to share an AI origin.
+
+
+### 0031_ai_knowledge_base
+
+Adds an administrator-managed support knowledge base with draft, published and archived article states. Only published articles are returned by customer/staff search and AI retrieval. Article content is retained when archived. The migration is additive and does not modify existing tickets, conversations, messages, attachments or notification records. Apply migration `0031_ai_knowledge_base` to staging and verify article CRUD/search before applying it to production; deployment automation never runs D1 migrations.
+
+### 0032_knowledge_article_editor
+
+Extends the support knowledge base with editable slugs, SEO title/description/keywords, structured-data schema selection, robots directives, manual sort order and an optimistic version number. Adds an immutable revision ledger containing the complete article snapshot after creation, each meaningful update, and archiving. Existing articles are backfilled as version 1 revisions. This migration is additive; it preserves every existing article and does not alter tickets, conversations, messages or attachments.
+
+Only administrators may read article revision history or change article content. Updates use a version check so a stale editor cannot silently overwrite a more recent save. Draft and archived articles remain excluded from customer/AI search.
+
+
+### 0033_knowledge_categories
+
+Adds a hierarchical knowledge taxonomy and a many-to-many article/category relation. Existing article category text is backfilled into published top-level categories and linked to each source article; the legacy text column remains unchanged for compatibility. Categories support draft, published and archived states, parent assignment, ordering and descriptions. Article/category links are retained when a category is archived; new assignments cannot target archived categories. No article, ticket, conversation, message or attachment content is deleted or rewritten. Apply to staging first, verify the category backfill and article filters, then apply to production. D1 migrations remain operator-controlled and are not run by deployment automation.
+
+### 0034_knowledge_article_tags
+
+Adds normalized article tags and a many-to-many article/tag relation. Tags are created and reused automatically when an administrator saves an article; public listings and AI retrieval can filter by published article tags. Existing articles and category assignments are untouched. Tag links are preserved when articles are archived. Apply to staging first and verify tag assignment, filtering and public visibility before production. D1 migrations remain operator-controlled.
+
+
+### 0035_knowledge_faqs
+
+Adds a standalone administrator-managed FAQ collection linked optionally to the existing Knowledge Base categories. FAQs support draft, published and archived states, manual ordering, bounded question/answer content, optimistic version checks and immutable revision snapshots. Public listing returns only published FAQs and suppresses FAQs assigned to draft or archived categories. Archiving retains FAQ content and revision history. Apply to staging first and verify administration, public category/search filtering and archival behavior before production. D1 migrations remain operator-controlled and are not run by deployment automation.

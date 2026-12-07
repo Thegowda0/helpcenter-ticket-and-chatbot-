@@ -9,7 +9,7 @@ The installer uses the fork's GitHub Actions workflow to provision and deploy th
 1. Validates the Cloudflare API token and GitHub repository.
 2. Generates unique Worker, D1, R2, Queue and workers.dev names for this WordPress site.
 3. Generates a private WordPress↔Worker HMAC signing secret.
-4. Generates a stable VAPID keypair and a private WordPress↔Worker HMAC key, then encrypts and writes the Cloudflare token, HMAC key, VAPID private key and initial administrator bootstrap details to the selected GitHub repository's Actions secrets. The Cloudflare token is never saved in WordPress.
+4. Generates a stable VAPID keypair and a private WordPress↔Worker HMAC key, then encrypts and writes the Cloudflare token, HMAC key, VAPID private key and initial administrator bootstrap details to the selected GitHub repository's Actions secrets. The GitHub and Cloudflare tokens are encrypted in the WordPress options using AES-256-GCM with keys derived from WordPress salts so the installer can resume without asking for them again. They are never stored as plaintext or displayed again. The Cloudflare token is also stored in the fork's encrypted Actions secret store for deployment.
 5. Writes the generated resource names and WordPress URL as repository Actions variables.
 6. Dispatches `.github/workflows/self-hosted-setup.yml` on the fork's default branch.
 7. The workflow provisions D1, R2 and Queues, deploys the Worker and static portals, binds native Workers AI, applies every registered HelpCenter schema migration, automatically grants the WordPress administrator who clicked Configure the first HelpCenter admin role, installs the HMAC and VAPID private Worker secrets, and verifies customer, agent, admin, database, storage, queue, AI, authentication and push readiness.
@@ -17,7 +17,7 @@ The installer uses the fork's GitHub Actions workflow to provision and deploy th
 
 The workflow is safe to rerun: it reuses the generated resource names and migration ledger. It does not delete Cloudflare resources and it does not import old WordPress or HCK records.
 
-## Values you enter once
+## Configuration values
 
 - **GitHub repository:** your fork in `owner/repository` form.
 - **GitHub fine-grained token:** restricted to that repository, with:
@@ -28,13 +28,18 @@ The workflow is safe to rerun: it reuses the generated resource names and migrat
   - Metadata: Read (automatically included)
 - **Cloudflare Account ID:** the 32-character ID from your Cloudflare account.
 - **Cloudflare API token:** create a custom account token with:
-  - Workers Scripts: Edit / Write
-  - D1: Edit / Write
-  - Workers R2 Storage: Edit / Write
-  - Queues: Edit / Write
-  - Workers AI: Read and Edit
+  - Account scope must include the exact account matching the entered Account ID.
+  - D1: Write.
+  - Workers R2 Storage: Write.
+  - Queues: Write.
+  - Workers Scripts: Write, or Workers Admin at Workers product scope.
+  - Workers AI: Read (or Workers AI Write).
 
-Do not use your Cloudflare Global API Key. Do not paste either credential into a public repository, issue, chat or browser script. Credentials are submitted by the WordPress server; the GitHub token is not retained by the plugin, and the Cloudflare token is stored only in the fork's encrypted Actions secret store.
+Do not use your Cloudflare Global API Key. Do not paste either credential into a public repository, issue, chat or browser script. Both credentials are stored only in encrypted form in WordPress options; the Cloudflare token is also stored in the fork's encrypted Actions secret store for deployment.
+
+## Retrying a failed setup
+
+The WordPress page displays the latest GitHub Actions run and its current or failed stage, including for private repositories when the encrypted GitHub token is available. A Worker URL is shown as a reserved address until readiness checks pass. If setup fails, correct the reported cause and click the retry button; saved encrypted credentials are reused, so token fields can stay blank. Keep the same GitHub repository and Cloudflare Account ID to reuse this installation's resource names. The installer asks GitHub to rerun only failed jobs and their downstream jobs when the failed run matches the current workflow revision and all infrastructure exists. If any resource is missing, it starts a reconciliation run: existing resources are reused and missing resources alone are created.
 
 ## One-time GitHub requirement for forks
 
@@ -60,7 +65,9 @@ Do not publish a one-time staff invitation token on a public page.
 ## Security model
 
 - The plugin generates and stores the WordPress signing secret encrypted in `wp_options`, using WordPress salts and AES-256-GCM.
-- The Cloudflare and GitHub credentials are accepted only in an administrator-only, nonce-protected POST request over HTTPS. They are not written to options, logs or source files.
+- The Cloudflare and GitHub credentials are accepted only in an administrator-only, nonce-protected POST request over HTTPS. WordPress stores them encrypted with AES-256-GCM using key material derived from WordPress salts; plaintext values are never written to options, logs or source files. The password fields stay blank and show only that an encrypted credential is saved.
+- The GitHub token is used only by the WordPress server to read workflow status, update repository Actions secrets/variables, and resume failed Actions jobs. Keep it restricted to the one repository with Actions, Secrets and Variables read/write plus Contents read.
+- The Cloudflare token is sent to GitHub only as an encrypted Actions secret and is used by the deployment workflow to reconcile that installation's Cloudflare resources. Rotate or replace it from the WordPress HelpCenter page when it expires or its permissions change.
 - GitHub encrypts Actions secrets using the repository's LibSodium public key before storage.
 - WordPress assertions are HMAC-SHA256 signed, expire after 60 seconds and contain a cryptographically random one-time nonce.
 - The browser receives only the short-lived assertion in a URL fragment. The assertion is removed from browser history before the Worker exchange.

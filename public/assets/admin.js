@@ -282,6 +282,285 @@ $("invitationRows").addEventListener("click",async event=>{const button=event.ta
 
 $("dashboard").addEventListener("click",async event=>{const save=event.target.closest("[data-save-agent]");const status=event.target.closest("[data-status-agent]");if(save||status){const id=save?save.dataset.saveAgent:status.dataset.statusAgent;const row=(save||status).closest("tr");const role=row.querySelector("[data-role]").value;const nextStatus=status?status.dataset.status:"active";if(!window.confirm("Apply this agent account change?"))return;try{await api("/v1/admin/agents/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify({role,status:nextStatus})});toast("Agent account updated.");await refresh(true);}catch(error){toast(error.message);}return;}});
 $("deadRows").addEventListener("click",async event=>{const button=event.target.closest("[data-replay]");if(!button||button.disabled)return;const id=button.dataset.replay;if(!window.confirm("Replay this dead-letter event? Previously delivered recipients will remain marked delivered."))return;button.disabled=true;try{await api("/v1/admin/outbox/"+encodeURIComponent(id)+"/replay",{method:"POST",body:"{}"});toast("Replay queued. The event will be picked up by the outbox worker.");await refresh(true);}catch(error){toast(error.message);button.disabled=false;}});
+let knowledgeCategoriesCache=[];
+async function refreshKnowledge(){
+ const rows=$("knowledgeRows");
+ try{
+  const query=new URLSearchParams({status:$("knowledgeFilterStatus").value,q:$("knowledgeSearch").value.trim(),limit:"100",categoryId:$("knowledgeFilterCategory").value});
+  const data=await api("/v1/admin/knowledge/articles?"+query.toString());
+  const items=Array.isArray(data.items)?data.items:[];
+  $("knowledgeCount").textContent=Number(data.total||0)+" articles";
+  rows.innerHTML=items.length?items.map(item=>{
+   const names=(item.categoryIds||[]).map(id=>knowledgeCategoriesCache.find(category=>category.categoryId===id)?.name).filter(Boolean);
+   const categoryLabel=names.length?names.join(", "):item.category;
+   return '<tr data-knowledge-id="'+esc(item.articleId)+'"><td class="event">'+esc(item.title)+'<br><small>'+esc(item.slug)+'</small></td><td>'+esc(categoryLabel)+'</td><td><span class="presence-pill '+(item.status==="published"?"effective-on":item.status==="draft"?"effective-off":"manual-off")+'">'+esc(item.status)+'</span></td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status!=="archived"?'<button type="button" class="replay" data-knowledge-edit="'+esc(item.articleId)+'">Edit</button> <button type="button" class="replay" data-knowledge-archive="'+esc(item.articleId)+'">Archive</button> ':'')+'<button type="button" class="replay" data-knowledge-history="'+esc(item.articleId)+'">History</button></td></tr>';
+  }).join(""):'<tr><td colspan="5" class="empty">No knowledge articles match this filter.</td></tr>';
+  window.__HC_KNOWLEDGE_CACHE__=items;
+ }catch(error){
+  $("knowledgeCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+function resetKnowledgeForm(){
+ $("knowledgeArticleId").value="";$("knowledgeVersion").value="";
+ $("knowledgeTitle").value="";$("knowledgeSlug").value="";$("knowledgeSummary").value="";
+ $("knowledgeCategory").value="General";$("knowledgeTags").value="";$("knowledgeSortOrder").value="0";Array.from($("knowledgeCategoryIds").options).forEach(option=>option.selected=false);
+ $("knowledgeBody").value="";$("knowledgeStatus").value="draft";
+ $("knowledgeMetaTitle").value="";$("knowledgeMetaDescription").value="";$("knowledgeMetaKeywords").value="";
+ $("knowledgeSchemaType").value="inherit";$("knowledgeRobotsMeta").value="inherit";
+ $("knowledgeSave").textContent="Save article";$("knowledgeHistory").hidden=true;$("knowledgeHistoryPanel").hidden=true;
+}
+function fillKnowledgeForm(item){
+ $("knowledgeArticleId").value=item.articleId;$("knowledgeVersion").value=String(item.version||1);
+ $("knowledgeTitle").value=item.title;$("knowledgeSlug").value=item.slug;
+ $("knowledgeSummary").value=item.summary;$("knowledgeCategory").value=item.category;$("knowledgeTags").value=(item.tags||[]).join(", ");Array.from($("knowledgeCategoryIds").options).forEach(option=>option.selected=(item.categoryIds||[]).includes(option.value));
+ $("knowledgeSortOrder").value=String(item.sortOrder||0);
+ $("knowledgeBody").value=item.bodyMarkdown;$("knowledgeStatus").value=item.status;
+ $("knowledgeMetaTitle").value=item.metaTitle||"";
+ $("knowledgeMetaDescription").value=item.metaDescription||"";
+ $("knowledgeMetaKeywords").value=item.metaKeywords||"";
+ $("knowledgeSchemaType").value=item.schemaType||"inherit";
+ $("knowledgeRobotsMeta").value=item.robotsMeta||"inherit";
+ $("knowledgeSave").textContent="Update article";$("knowledgeHistory").hidden=false;
+ $("knowledgeTitle").focus();
+}
+async function refreshKnowledgeHistory(articleId){
+ const panel=$("knowledgeHistoryPanel"),rows=$("knowledgeHistoryRows");
+ panel.hidden=false;
+ rows.innerHTML='<tr><td colspan="5" class="empty">Loading revision history…</td></tr>';
+ try{
+  const result=await api("/v1/admin/knowledge/articles/"+encodeURIComponent(articleId)+"/revisions?limit=50");
+  const revisions=Array.isArray(result.items)?result.items:[];
+  $("knowledgeHistoryCount").textContent=revisions.length+" revisions";
+  rows.innerHTML=revisions.length?revisions.map(item=>'<tr><td class="event">v'+esc(item.version)+'</td><td>'+esc(date(item.createdAt))+'</td><td>'+esc(item.actorPrincipalId)+'</td><td>'+esc(item.snapshot?.title||"—")+'</td><td>'+esc(item.snapshot?.status||"—")+'</td></tr>').join(""):'<tr><td colspan="5" class="empty">No revision history was found.</td></tr>';
+ }catch(error){
+  $("knowledgeHistoryCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+async function refreshKnowledgeCategories(){
+ const result=await api("/v1/admin/knowledge/categories?status=all");
+ knowledgeCategoriesCache=Array.isArray(result.items)?result.items:[];
+ const active=knowledgeCategoriesCache.filter(category=>category.status!=="archived");
+ const prefix=category=>"  ".repeat(Math.min(20,Number(category.depth||0)))+(Number(category.depth||0)>0?"↳ ":"");
+ const articleSelect=$("knowledgeCategoryIds");
+ const selected=new Set(Array.from(articleSelect.selectedOptions).map(option=>option.value));
+ articleSelect.innerHTML=active.map(category=>'<option value="'+esc(category.categoryId)+'"'+(selected.has(category.categoryId)?" selected":"")+'>'+esc(prefix(category)+category.name+(category.status==="draft"?" (draft)":""))+'</option>').join("");
+ const faqCategorySelect=$("knowledgeFaqCategoryId");
+ if(faqCategorySelect){
+  const faqSelected=faqCategorySelect.value;
+  faqCategorySelect.innerHTML='<option value="">No category</option>'+active.map(category=>'<option value="'+esc(category.categoryId)+'">'+esc(prefix(category)+category.name+(category.status==="draft"?" (draft)":""))+'</option>').join("");
+  if(active.some(category=>category.categoryId===faqSelected))faqCategorySelect.value=faqSelected;
+ }
+ const editingId=$("knowledgeCategoryId").value;
+ $("knowledgeCategoryParent").innerHTML='<option value="">Top-level category</option>'+active.filter(category=>category.categoryId!==editingId).map(category=>'<option value="'+esc(category.categoryId)+'">'+esc(prefix(category)+category.name)+'</option>').join("");
+ const previousFilter=$("knowledgeFilterCategory").value;
+ $("knowledgeFilterCategory").innerHTML='<option value="">All categories</option>'+active.map(category=>'<option value="'+esc(category.categoryId)+'">'+esc(prefix(category)+category.name)+'</option>').join("");
+ if(active.some(category=>category.categoryId===previousFilter))$("knowledgeFilterCategory").value=previousFilter;
+ $("knowledgeCategoryCount").textContent=knowledgeCategoriesCache.length+" categories";
+ $("knowledgeCategoryRows").innerHTML=knowledgeCategoriesCache.length?knowledgeCategoriesCache.map(category=>{
+  const indent="  ".repeat(Math.min(20,Number(category.depth||0)));
+  return '<tr><td class="event">'+esc(indent+(category.depth?"↳ ":"")+category.name)+'</td><td>'+esc(category.slug)+'</td><td><span class="presence-pill '+(category.status==="published"?"effective-on":category.status==="draft"?"effective-off":"manual-off")+'">'+esc(category.status)+'</span></td><td>'+esc(category.articleCount)+'</td><td>'+esc(category.sortOrder)+'</td><td><button type="button" class="replay" data-knowledge-category-edit="'+esc(category.categoryId)+'">Edit</button> '+(category.status!=="archived"?'<button type="button" class="replay" data-knowledge-category-archive="'+esc(category.categoryId)+'">Archive</button>':"")+'</td></tr>';
+ }).join(""):'<tr><td colspan="6" class="empty">No categories have been created yet.</td></tr>';
+}
+function resetKnowledgeCategoryForm(){
+ $("knowledgeCategoryId").value="";$("knowledgeCategoryName").value="";$("knowledgeCategorySlug").value="";
+ $("knowledgeCategoryDescription").value="";$("knowledgeCategoryParent").value="";
+ $("knowledgeCategoryStatus").value="published";$("knowledgeCategorySortOrder").value="0";
+ $("knowledgeCategorySave").textContent="Save category";
+}
+function fillKnowledgeCategoryForm(category){
+ $("knowledgeCategoryId").value=category.categoryId;$("knowledgeCategoryName").value=category.name;
+ $("knowledgeCategorySlug").value=category.slug;$("knowledgeCategoryDescription").value=category.description||"";
+ $("knowledgeCategoryParent").value=category.parentCategoryId||"";
+ $("knowledgeCategoryStatus").value=category.status==="draft"?"draft":"published";
+ $("knowledgeCategorySortOrder").value=String(category.sortOrder||0);
+ $("knowledgeCategorySave").textContent=category.status==="archived"?"Restore category":"Update category";
+ $("knowledgeCategoryName").focus();
+}
+$("knowledgeCategoryForm").addEventListener("submit",async event=>{
+ event.preventDefault();const button=$("knowledgeCategorySave");button.disabled=true;
+ const id=$("knowledgeCategoryId").value;
+ const payload={name:$("knowledgeCategoryName").value,slug:$("knowledgeCategorySlug").value,
+  description:$("knowledgeCategoryDescription").value,parentCategoryId:$("knowledgeCategoryParent").value||null,
+  status:$("knowledgeCategoryStatus").value,sortOrder:Number($("knowledgeCategorySortOrder").value||0)};
+ try{
+  await api(id?"/v1/admin/knowledge/categories/"+encodeURIComponent(id):"/v1/admin/knowledge/categories",
+   {method:id?"PUT":"POST",body:JSON.stringify(payload)});
+  toast(id?"Knowledge category updated.":"Knowledge category created.");
+  resetKnowledgeCategoryForm();await refreshKnowledgeCategories();await refreshKnowledge();
+ }catch(error){toast(error.message);}
+ finally{button.disabled=false;}
+});
+$("knowledgeCategoryReset").addEventListener("click",resetKnowledgeCategoryForm);
+$("knowledgeCategoryRows").addEventListener("click",async event=>{
+ const edit=event.target.closest("[data-knowledge-category-edit]");
+ const archive=event.target.closest("[data-knowledge-category-archive]");
+ if(edit){
+  const category=knowledgeCategoriesCache.find(item=>item.categoryId===edit.dataset.knowledgeCategoryEdit);
+  if(category){fillKnowledgeCategoryForm(category);await refreshKnowledgeCategories();$("knowledgeCategoryParent").value=category.parentCategoryId||"";}
+  return;
+ }
+ if(archive){
+  if(!window.confirm("Archive this category? Its article links and content will be retained."))return;
+  archive.disabled=true;
+  try{
+   await api("/v1/admin/knowledge/categories/"+encodeURIComponent(archive.dataset.knowledgeCategoryArchive),{method:"DELETE",body:"{}"});
+   toast("Category archived.");resetKnowledgeCategoryForm();await refreshKnowledgeCategories();await refreshKnowledge();
+  }catch(error){toast(error.message);archive.disabled=false;}
+ }
+});
+
+async function refreshKnowledgeFaqs(){
+ const rows=$("knowledgeFaqRows");
+ try{
+  const query=new URLSearchParams({status:$("knowledgeFaqFilterStatus").value,q:$("knowledgeFaqSearch").value.trim(),limit:"100"});
+  const data=await api("/v1/admin/knowledge/faqs?"+query.toString());
+  const items=Array.isArray(data.items)?data.items:[];
+  $("knowledgeFaqCount").textContent=Number(data.total||0)+" FAQs";
+  rows.innerHTML=items.length?items.map(item=>{
+   const statusClass=item.status==="published"?"effective-on":item.status==="draft"?"effective-off":"manual-off";
+   return '<tr><td class="event">'+esc(item.question)+'</td><td>'+esc(item.categoryName||"Uncategorized")+'</td><td><span class="presence-pill '+statusClass+'">'+esc(item.status)+'</span></td><td>'+esc(item.sortOrder)+'</td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status!=="archived"?'<button type="button" class="replay" data-knowledge-faq-edit="'+esc(item.faqId)+'">Edit</button> <button type="button" class="replay" data-knowledge-faq-archive="'+esc(item.faqId)+'">Archive</button> ':'')+'<button type="button" class="replay" data-knowledge-faq-history="'+esc(item.faqId)+'">History</button></td></tr>';
+  }).join(""):'<tr><td colspan="6" class="empty">No FAQs match this filter.</td></tr>';
+  window.__HC_KNOWLEDGE_FAQ_CACHE__=items;
+ }catch(error){
+  $("knowledgeFaqCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="6" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+function resetKnowledgeFaqForm(){
+ $("knowledgeFaqId").value="";$("knowledgeFaqVersion").value="";
+ $("knowledgeFaqQuestion").value="";$("knowledgeFaqAnswer").value="";
+ $("knowledgeFaqCategoryId").value="";$("knowledgeFaqStatus").value="draft";
+ $("knowledgeFaqSortOrder").value="0";$("knowledgeFaqSave").textContent="Save FAQ";
+ $("knowledgeFaqHistoryPanel").hidden=true;
+}
+function fillKnowledgeFaqForm(item){
+ $("knowledgeFaqId").value=item.faqId;$("knowledgeFaqVersion").value=String(item.version||1);
+ $("knowledgeFaqQuestion").value=item.question;$("knowledgeFaqAnswer").value=item.answerMarkdown;
+ $("knowledgeFaqCategoryId").value=item.categoryId||"";$("knowledgeFaqStatus").value=item.status;
+ $("knowledgeFaqSortOrder").value=String(item.sortOrder||0);
+ $("knowledgeFaqSave").textContent="Update FAQ";$("knowledgeFaqQuestion").focus();
+}
+async function refreshKnowledgeFaqHistory(faqId){
+ const panel=$("knowledgeFaqHistoryPanel"),rows=$("knowledgeFaqHistoryRows");
+ panel.hidden=false;rows.innerHTML='<tr><td colspan="5" class="empty">Loading revision history…</td></tr>';
+ try{
+  const result=await api("/v1/admin/knowledge/faqs/"+encodeURIComponent(faqId)+"/revisions?limit=50");
+  const revisions=Array.isArray(result.items)?result.items:[];
+  $("knowledgeFaqHistoryCount").textContent=revisions.length+" revisions";
+  rows.innerHTML=revisions.length?revisions.map(item=>'<tr><td class="event">v'+esc(item.version)+'</td><td>'+esc(date(item.createdAt))+'</td><td>'+esc(item.actorPrincipalId)+'</td><td>'+esc(item.snapshot?.question||"—")+'</td><td>'+esc(item.snapshot?.status||"—")+'</td></tr>').join(""):'<tr><td colspan="5" class="empty">No revision history was found.</td></tr>';
+ }catch(error){
+  $("knowledgeFaqHistoryCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';
+ }
+}
+$("knowledgeFaqForm").addEventListener("submit",async event=>{
+ event.preventDefault();const button=$("knowledgeFaqSave");button.disabled=true;
+ const id=$("knowledgeFaqId").value;
+ const payload={
+  question:$("knowledgeFaqQuestion").value,
+  answerMarkdown:$("knowledgeFaqAnswer").value,
+  categoryId:$("knowledgeFaqCategoryId").value||null,
+  status:$("knowledgeFaqStatus").value,
+  sortOrder:Number($("knowledgeFaqSortOrder").value||0)
+ };
+ if(id)payload.expectedVersion=Number($("knowledgeFaqVersion").value||0);
+ try{
+  const saved=await api(id?"/v1/admin/knowledge/faqs/"+encodeURIComponent(id):"/v1/admin/knowledge/faqs",
+   {method:id?"PUT":"POST",body:JSON.stringify(payload)});
+  toast(id?"FAQ updated.":"FAQ created.");
+  if(id){fillKnowledgeFaqForm(saved);$("knowledgeFaqVersion").value=String(saved.version||1);}
+  else resetKnowledgeFaqForm();
+  await refreshKnowledgeFaqs();
+ }catch(error){toast(error.message);}
+ finally{button.disabled=false;}
+});
+$("knowledgeFaqReset").addEventListener("click",resetKnowledgeFaqForm);
+$("knowledgeFaqFilter").addEventListener("click",refreshKnowledgeFaqs);
+$("knowledgeFaqSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshKnowledgeFaqs();});
+$("knowledgeFaqRows").addEventListener("click",async event=>{
+ const edit=event.target.closest("[data-knowledge-faq-edit]");
+ const archive=event.target.closest("[data-knowledge-faq-archive]");
+ const history=event.target.closest("[data-knowledge-faq-history]");
+ const items=window.__HC_KNOWLEDGE_FAQ_CACHE__||[];
+ if(edit){
+  const item=items.find(value=>value.faqId===edit.dataset.knowledgeFaqEdit);
+  if(item)fillKnowledgeFaqForm(item);
+  await refreshKnowledgeFaqHistory(edit.dataset.knowledgeFaqEdit);return;
+ }
+ if(history){
+  const item=items.find(value=>value.faqId===history.dataset.knowledgeFaqHistory);
+  if(item&&item.status!=="archived")fillKnowledgeFaqForm(item);
+  await refreshKnowledgeFaqHistory(history.dataset.knowledgeFaqHistory);return;
+ }
+ if(archive){
+  if(!window.confirm("Archive this FAQ? It will be hidden from customers, while its content and revision history are retained."))return;
+  archive.disabled=true;
+  try{
+   await api("/v1/admin/knowledge/faqs/"+encodeURIComponent(archive.dataset.knowledgeFaqArchive),{method:"DELETE",body:"{}"});
+   toast("FAQ archived.");
+   if($("knowledgeFaqId").value===archive.dataset.knowledgeFaqArchive)resetKnowledgeFaqForm();
+   await refreshKnowledgeFaqs();
+  }catch(error){toast(error.message);archive.disabled=false;}
+ }
+});
+
+$("knowledgeForm").addEventListener("submit",async event=>{
+ event.preventDefault();const button=$("knowledgeSave");button.disabled=true;
+ const id=$("knowledgeArticleId").value;
+ const payload={
+  title:$("knowledgeTitle").value,slug:$("knowledgeSlug").value,
+  summary:$("knowledgeSummary").value,category:$("knowledgeCategory").value,
+  categoryIds:Array.from($("knowledgeCategoryIds").selectedOptions).map(option=>option.value),
+  tags:$("knowledgeTags").value.split(",").map(tag=>tag.trim()).filter(Boolean),
+  bodyMarkdown:$("knowledgeBody").value,status:$("knowledgeStatus").value,
+  sortOrder:Number($("knowledgeSortOrder").value||0),
+  metaTitle:$("knowledgeMetaTitle").value,metaDescription:$("knowledgeMetaDescription").value,
+  metaKeywords:$("knowledgeMetaKeywords").value,schemaType:$("knowledgeSchemaType").value,
+  robotsMeta:$("knowledgeRobotsMeta").value
+ };
+ if(id)payload.expectedVersion=Number($("knowledgeVersion").value||0);
+ try{
+  const saved=await api(id?"/v1/admin/knowledge/articles/"+encodeURIComponent(id):"/v1/admin/knowledge/articles",{method:id?"PUT":"POST",body:JSON.stringify(payload)});
+  if(id&&saved.version) $("knowledgeVersion").value=String(saved.version);
+  toast(id?"Knowledge article updated.":"Knowledge article created.");
+  if(id){fillKnowledgeForm(saved);await refreshKnowledgeHistory(id);}else resetKnowledgeForm();
+  await refreshKnowledge();
+ }catch(error){toast(error.message);if(error.message.includes("newer version"))await refreshKnowledge();}
+ finally{button.disabled=false;}
+});
+$("knowledgeReset").addEventListener("click",resetKnowledgeForm);
+$("knowledgeHistory").addEventListener("click",()=>{
+ const id=$("knowledgeArticleId").value;if(id)refreshKnowledgeHistory(id);
+});
+$("knowledgeFilter").addEventListener("click",refreshKnowledge);
+$("knowledgeRefresh").addEventListener("click",refreshKnowledge);
+$("knowledgeSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshKnowledge();});
+$("knowledgeRows").addEventListener("click",async event=>{
+ const edit=event.target.closest("[data-knowledge-edit]");
+ const archive=event.target.closest("[data-knowledge-archive]");
+ const history=event.target.closest("[data-knowledge-history]");
+ const items=window.__HC_KNOWLEDGE_CACHE__||[];
+ if(edit){
+  const item=items.find(value=>value.articleId===edit.dataset.knowledgeEdit);if(!item)return;
+  fillKnowledgeForm(item);await refreshKnowledgeHistory(item.articleId);return;
+ }
+ if(history){
+  const item=items.find(value=>value.articleId===history.dataset.knowledgeHistory);
+  if(item&&item.status!=="archived")fillKnowledgeForm(item);
+  await refreshKnowledgeHistory(history.dataset.knowledgeHistory);return;
+ }
+ if(archive){
+  if(!window.confirm("Archive this article? The AI assistant will stop retrieving it, but its content and revision history will be preserved."))return;
+  archive.disabled=true;
+  try{
+   await api("/v1/admin/knowledge/articles/"+encodeURIComponent(archive.dataset.knowledgeArchive),{method:"DELETE",body:"{}"});
+   toast("Article archived.");await refreshKnowledge();
+   if($("knowledgeArticleId").value===archive.dataset.knowledgeArchive)resetKnowledgeForm();
+  }catch(error){toast(error.message);archive.disabled=false;}
+ }
+});
 if(!hasSession){$("auth").hidden=false;return;}
 const signOutButton=document.querySelector("[data-sign-out]");
 if(signOutButton){
@@ -289,6 +568,7 @@ if(signOutButton){
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
+refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();});
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
 window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer);},{once:true});

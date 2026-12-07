@@ -5,6 +5,73 @@
 <section id="auth" class="notice"><strong>Administrator sign-in required</strong><p>This page requires an authenticated supervisor or admin session. No operational data is shown without server authorization.</p></section>
 <section id="dashboard" hidden><div class="section-head"><div><h2>Realtime outbox</h2><p>Transactional events waiting to reach support participants.</p></div><span id="updated">Not yet refreshed</span></div>
 <div id="error" class="error" hidden role="alert"></div>
+<section class="section-head agent-section-head"><div><h2>AI knowledge base</h2><p>Publish approved support guidance. Only published articles can be retrieved by the customer-facing AI assistant.</p></div><span id="knowledgeCount">Loading articles…</span></section>
+<section class="panel knowledge-panel">
+  <form id="knowledgeForm" class="knowledge-form">
+    <input id="knowledgeArticleId" type="hidden">
+    <input id="knowledgeVersion" type="hidden">
+    <label>Article title<input id="knowledgeTitle" type="text" minlength="3" maxlength="160" required placeholder="e.g. Refund and return policy"></label>
+    <label>URL slug<input id="knowledgeSlug" type="text" maxlength="180" placeholder="Auto-generated from title"></label>
+    <label class="wide">Article categories<select id="knowledgeCategoryIds" multiple size="5" aria-describedby="knowledgeCategoryHelp"></select><small id="knowledgeCategoryHelp">Select one or more categories. Use the category manager below to create parent categories and subcategories.</small></label>
+    <label>Legacy category label<input id="knowledgeCategory" type="text" maxlength="80" value="General" required></label>
+    <label>Sort order<input id="knowledgeSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
+    <label class="wide">Article tags<input id="knowledgeTags" type="text" maxlength="500" placeholder="refunds, delivery, account access"><small>Separate tags with commas. Tags improve article discovery and AI retrieval.</small></label>
+    <label class="wide">Short summary<textarea id="knowledgeSummary" rows="2" maxlength="500" placeholder="A short description used to help retrieve this article"></textarea></label>
+    <label class="wide">Article content (Markdown)<textarea id="knowledgeBody" rows="9" minlength="20" maxlength="20000" required placeholder="Write the approved policy, steps, conditions and exceptions…"></textarea></label>
+    <label>Status<select id="knowledgeStatus"><option value="draft">Draft — not used by AI</option><option value="published">Published — available to AI</option></select></label>
+    <details class="knowledge-editor-meta">
+      <summary>SEO, search appearance and structured data</summary>
+      <div class="knowledge-form knowledge-seo-fields">
+        <label>SEO title<input id="knowledgeMetaTitle" type="text" maxlength="160" placeholder="Optional search title"></label>
+        <label>Meta keywords<input id="knowledgeMetaKeywords" type="text" maxlength="500" placeholder="returns, refunds, delivery"></label>
+        <label class="wide">Meta description<textarea id="knowledgeMetaDescription" rows="2" maxlength="320" placeholder="A concise description for search engines"></textarea></label>
+        <label>Schema type<select id="knowledgeSchemaType"><option value="inherit">Inherit from HelpCenter settings</option><option value="Article">Article</option><option value="TechArticle">TechArticle</option><option value="HowTo">HowTo</option><option value="FAQPage">FAQPage</option><option value="none">None</option></select></label>
+        <label>Robots directive<select id="knowledgeRobotsMeta"><option value="inherit">Inherit from settings</option><option value="index,follow">Index, follow</option><option value="noindex,follow">No index, follow</option><option value="noindex,nofollow">No index, no follow</option><option value="noindex,nofollow,noarchive">No index, no follow, no archive</option></select></label>
+      </div>
+    </details>
+    <div class="knowledge-actions"><button id="knowledgeSave" type="submit" class="replay">Save article</button><button id="knowledgeReset" type="button" class="replay">Clear form</button><button id="knowledgeHistory" type="button" class="replay" hidden>Revision history</button></div>
+    <section id="knowledgeHistoryPanel" class="knowledge-history" hidden aria-label="Article revision history">
+      <div class="panel-head"><div><h3>Revision history</h3><p>Immutable versions saved when an article is created, updated or archived.</p></div><span id="knowledgeHistoryCount">0 revisions</span></div>
+      <div class="table-wrap"><table><thead><tr><th>Version</th><th>Saved at</th><th>Saved by</th><th>Title</th><th>Status</th></tr></thead><tbody id="knowledgeHistoryRows"><tr><td colspan="5" class="empty">Choose an article to load its history.</td></tr></tbody></table></div>
+    </section>
+  </form>
+  <section class="knowledge-taxonomy">
+    <div class="panel-head"><div><h3>Categories and subcategories</h3><p>Build a hierarchy and assign multiple categories to each article. Archiving retains category links and article content.</p></div><span id="knowledgeCategoryCount">Loading categories…</span></div>
+    <form id="knowledgeCategoryForm" class="knowledge-category-form">
+      <input id="knowledgeCategoryId" type="hidden">
+      <label>Category name<input id="knowledgeCategoryName" type="text" minlength="1" maxlength="100" required placeholder="e.g. Orders"></label>
+      <label>URL slug<input id="knowledgeCategorySlug" type="text" maxlength="180" placeholder="Auto-generated from name"></label>
+      <label>Parent category<select id="knowledgeCategoryParent"><option value="">Top-level category</option></select></label>
+      <label>Status<select id="knowledgeCategoryStatus"><option value="published">Published</option><option value="draft">Draft — hidden from public browsing</option></select></label>
+      <label>Sort order<input id="knowledgeCategorySortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
+      <label class="wide">Description<textarea id="knowledgeCategoryDescription" rows="2" maxlength="500" placeholder="Optional category description"></textarea></label>
+      <div class="knowledge-actions"><button id="knowledgeCategorySave" type="submit" class="replay">Save category</button><button id="knowledgeCategoryReset" type="button" class="replay">Clear category form</button></div>
+    </form>
+    <div class="table-wrap"><table><thead><tr><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="6" class="empty">Loading categories…</td></tr></tbody></table></div>
+  </section>
+  <section class="knowledge-faq-manager">
+    <div class="panel-head"><div><h3>Frequently asked questions</h3><p>Manage concise customer questions and approved answers. Only published FAQs appear in public Help Center browsing.</p></div><span id="knowledgeFaqCount">Loading FAQs…</span></div>
+    <form id="knowledgeFaqForm" class="knowledge-category-form">
+      <input id="knowledgeFaqId" type="hidden">
+      <input id="knowledgeFaqVersion" type="hidden">
+      <label class="wide">Question<input id="knowledgeFaqQuestion" type="text" minlength="5" maxlength="240" required placeholder="e.g. How can I track my order?"></label>
+      <label>Category<select id="knowledgeFaqCategoryId"><option value="">No category</option></select></label>
+      <label>Status<select id="knowledgeFaqStatus"><option value="draft">Draft — hidden from customers</option><option value="published">Published — visible in Help Center</option></select></label>
+      <label>Sort order<input id="knowledgeFaqSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
+      <label class="wide">Answer (Markdown)<textarea id="knowledgeFaqAnswer" rows="5" minlength="10" maxlength="12000" required placeholder="Write a clear answer with any conditions or next steps."></textarea></label>
+      <div class="knowledge-actions"><button id="knowledgeFaqSave" type="submit" class="replay">Save FAQ</button><button id="knowledgeFaqReset" type="button" class="replay">Clear form</button></div>
+    </form>
+    <div class="retention-filters knowledge-filters"><label>Search FAQs<input id="knowledgeFaqSearch" type="search" maxlength="120" placeholder="Question or answer"></label><label>Status<select id="knowledgeFaqFilterStatus"><option value="all">All FAQs</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><button id="knowledgeFaqFilter" type="button" class="replay">Apply filters</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Question</th><th>Category</th><th>Status</th><th>Sort</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeFaqRows"><tr><td colspan="6" class="empty">Loading FAQs…</td></tr></tbody></table></div>
+    <section id="knowledgeFaqHistoryPanel" class="knowledge-history" hidden aria-label="FAQ revision history">
+      <div class="panel-head"><div><h4>FAQ revision history</h4><p>Immutable snapshots saved when an FAQ is created, updated or archived.</p></div><span id="knowledgeFaqHistoryCount">0 revisions</span></div>
+      <div class="table-wrap"><table><thead><tr><th>Version</th><th>Saved at</th><th>Saved by</th><th>Question</th><th>Status</th></tr></thead><tbody id="knowledgeFaqHistoryRows"><tr><td colspan="5" class="empty">Choose an FAQ to load its history.</td></tr></tbody></table></div>
+    </section>
+  </section>
+  <div class="retention-filters knowledge-filters"><label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label><label>Status<select id="knowledgeFilterStatus"><option value="all">All articles</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><label>Category<select id="knowledgeFilterCategory"><option value="">All categories</option></select></label><button id="knowledgeFilter" type="button" class="replay">Apply filters</button><button id="knowledgeRefresh" type="button" class="replay">Refresh</button></div>
+  <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="5" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
+  <p class="scan-footnote">Drafts and archived articles are excluded from AI retrieval. Archiving preserves the article record. Review policy accuracy before publishing.</p>
+</section>
 <div class="metrics">
 <article><span>Pending events</span><strong id="pending">—</strong><small>Waiting to publish</small></article>
 <article><span>Processing</span><strong id="processing">—</strong><small>Currently leased</small></article>

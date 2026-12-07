@@ -709,5 +709,155 @@ export const migrations: readonly Migration[] = [
     statements: [
       "DROP INDEX idx_support_ticket_one_handoff_per_ai_conversation"
     ]
+  },
+  {
+    id: "0031_ai_knowledge_base",
+    statements: [
+      `CREATE TABLE support_knowledge_articles (
+        article_id TEXT PRIMARY KEY NOT NULL,
+        slug TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL CHECK (length(title) BETWEEN 3 AND 160),
+        summary TEXT NOT NULL DEFAULT '' CHECK (length(summary) <= 500),
+        body_markdown TEXT NOT NULL CHECK (length(body_markdown) BETWEEN 20 AND 20000),
+        category TEXT NOT NULL DEFAULT 'General' CHECK (length(category) BETWEEN 1 AND 80),
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        published_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_knowledge_status_updated ON support_knowledge_articles (status, updated_at DESC)",
+      "CREATE INDEX idx_support_knowledge_category_status ON support_knowledge_articles (category, status, title)"
+    ]
+  },
+  {
+    id: "0032_knowledge_article_editor",
+    statements: [
+      "ALTER TABLE support_knowledge_articles ADD COLUMN meta_title TEXT NOT NULL DEFAULT '' CHECK (length(meta_title) <= 160)",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN meta_description TEXT NOT NULL DEFAULT '' CHECK (length(meta_description) <= 320)",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN meta_keywords TEXT NOT NULL DEFAULT '' CHECK (length(meta_keywords) <= 500)",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN schema_type TEXT NOT NULL DEFAULT 'inherit' CHECK (schema_type IN ('inherit','Article','TechArticle','HowTo','FAQPage','none'))",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN robots_meta TEXT NOT NULL DEFAULT 'inherit' CHECK (robots_meta IN ('inherit','index,follow','noindex,follow','noindex,nofollow','noindex,nofollow,noarchive'))",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 100000)",
+      "ALTER TABLE support_knowledge_articles ADD COLUMN version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1)",
+      `CREATE TABLE support_knowledge_article_revisions (
+        revision_id TEXT PRIMARY KEY NOT NULL,
+        article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        article_version INTEGER NOT NULL CHECK (article_version >= 1),
+        snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+        actor_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        UNIQUE(article_id, article_version)
+      )`,
+      "CREATE INDEX idx_support_knowledge_revisions_history ON support_knowledge_article_revisions (article_id, created_at DESC, article_version DESC)",
+      `INSERT INTO support_knowledge_article_revisions
+        (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
+        SELECT lower(hex(randomblob(16))),article_id,1,
+          json_object(
+            'slug',slug,'title',title,'summary',summary,'bodyMarkdown',body_markdown,
+            'category',category,'status',status,'publishedAt',published_at,
+            'metaTitle',meta_title,'metaDescription',meta_description,'metaKeywords',meta_keywords,
+            'schemaType',schema_type,'robotsMeta',robots_meta,'sortOrder',sort_order,'version',version
+          ),
+          updated_by_principal_id,updated_at
+        FROM support_knowledge_articles`
+    ]
+  },
+  {
+    id: "0033_knowledge_categories",
+    statements: [
+      `CREATE TABLE support_knowledge_categories (
+        category_id TEXT PRIMARY KEY NOT NULL,
+        slug TEXT NOT NULL CHECK (length(slug) BETWEEN 1 AND 140),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
+        description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 500),
+        parent_category_id TEXT REFERENCES support_knowledge_categories(category_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft','published','archived')),
+        sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 100000),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK (parent_category_id IS NULL OR parent_category_id <> category_id)
+      )`,
+      "CREATE INDEX idx_support_knowledge_categories_parent_order ON support_knowledge_categories (parent_category_id, sort_order, name)",
+      "CREATE INDEX idx_support_knowledge_categories_status_order ON support_knowledge_categories (status, sort_order, name)",
+      `CREATE TABLE support_knowledge_article_categories (
+        article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        category_id TEXT NOT NULL REFERENCES support_knowledge_categories(category_id) ON DELETE RESTRICT,
+        assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 20),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (article_id, category_id)
+      )`,
+      "CREATE INDEX idx_support_knowledge_article_categories_category ON support_knowledge_article_categories (category_id, article_id)",
+      `INSERT INTO support_knowledge_categories
+        (category_id,slug,name,description,parent_category_id,status,sort_order,created_by_principal_id,updated_by_principal_id,created_at,updated_at)
+        SELECT lower(hex(randomblob(16))),
+          CASE WHEN length(trim(replace(replace(replace(lower(category),' ','-'),'/','-'),'&','and')))>0
+            THEN substr(trim(replace(replace(replace(lower(category),' ','-'),'/','-'),'&','and')),1,140)
+            ELSE 'legacy-'||lower(hex(randomblob(6))) END,
+          trim(category),'',NULL,'published',0,MIN(created_by_principal_id),MIN(updated_by_principal_id),MIN(created_at),MAX(updated_at)
+        FROM support_knowledge_articles
+        GROUP BY lower(trim(category))`,
+      `INSERT OR IGNORE INTO support_knowledge_article_categories
+        (article_id,category_id,assigned_by_principal_id,sort_order,created_at)
+        SELECT a.article_id,c.category_id,a.updated_by_principal_id,0,a.updated_at
+        FROM support_knowledge_articles a
+        JOIN support_knowledge_categories c ON lower(trim(c.name))=lower(trim(a.category))`
+    ]
+  },
+  {
+    id: "0034_knowledge_article_tags",
+    statements: [
+      `CREATE TABLE support_knowledge_tags (
+        tag_id TEXT PRIMARY KEY NOT NULL,
+        slug TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 1 AND 80),
+        name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE support_knowledge_article_tags (
+        article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        tag_id TEXT NOT NULL REFERENCES support_knowledge_tags(tag_id) ON DELETE RESTRICT,
+        assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 20),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (article_id, tag_id)
+      )`,
+      "CREATE INDEX idx_support_knowledge_article_tags_tag_article ON support_knowledge_article_tags (tag_id, article_id)"
+    ]
+  },
+  {
+    id: "0035_knowledge_faqs",
+    statements: [
+      `CREATE TABLE support_knowledge_faqs (
+        faq_id TEXT PRIMARY KEY NOT NULL,
+        question TEXT NOT NULL CHECK (length(question) BETWEEN 5 AND 240),
+        answer_markdown TEXT NOT NULL CHECK (length(answer_markdown) BETWEEN 10 AND 12000),
+        category_id TEXT REFERENCES support_knowledge_categories(category_id) ON DELETE RESTRICT,
+        status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
+        sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 100000),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_knowledge_faq_status_order ON support_knowledge_faqs (status, sort_order, updated_at DESC)",
+      "CREATE INDEX idx_support_knowledge_faq_category_status ON support_knowledge_faqs (category_id, status, sort_order)",
+      `CREATE TABLE support_knowledge_faq_revisions (
+        revision_id TEXT PRIMARY KEY NOT NULL,
+        faq_id TEXT NOT NULL REFERENCES support_knowledge_faqs(faq_id) ON DELETE RESTRICT,
+        faq_version INTEGER NOT NULL CHECK (faq_version >= 1),
+        snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+        actor_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        UNIQUE(faq_id, faq_version)
+      )`,
+      "CREATE INDEX idx_support_knowledge_faq_revisions_history ON support_knowledge_faq_revisions (faq_id, faq_version DESC, created_at DESC)"
+    ]
   }
+
 ];

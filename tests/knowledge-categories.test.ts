@@ -1,0 +1,130 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import {
+  archiveKnowledgeCategory,
+  createKnowledgeCategory,
+  listKnowledgeCategories,
+  listPublishedKnowledgeCategories,
+  updateKnowledgeCategory,
+} from "../src/support/knowledge-categories";
+import {
+  createKnowledgeArticle,
+  listKnowledgeArticles,
+  searchPublishedKnowledge,
+} from "../src/support/knowledge-base";
+import { SQLiteD1 } from "./sqlite-d1";
+
+describe("knowledge category taxonomy", () => {
+  let database: SQLiteD1 | undefined;
+  afterEach(() => database?.close());
+
+  async function setup(withTaxonomy = true) {
+    database = new SQLiteD1();
+    const db = database as unknown as D1Database;
+    if (withTaxonomy) {
+      await applyMigrations(db, migrations);
+    } else {
+      const categoryMigrationIndex = migrations.findIndex(
+        migration => migration.id === "0033_knowledge_categories",
+      );
+      if (categoryMigrationIndex < 0) throw new Error("Knowledge category migration is missing.");
+      await applyMigrations(db, migrations.slice(0, categoryMigrationIndex));
+    }
+    const at = "2026-12-07T00:00:00.000Z";
+    await database.prepare(`INSERT INTO support_principals
+      (principal_id,principal_type,status,created_at,updated_at)
+      VALUES ('admin-1','admin','active',?,?)`).bind(at, at).run();
+    return { db, at };
+  }
+
+  it("creates a nested category and calculates hierarchy depth", async () => {
+    const { db, at } = await setup();
+    const root = await createKnowledgeCategory(db, { name: "Orders", slug: "orders" }, "admin-1", at);
+    const child = await createKnowledgeCategory(db, {
+      name: "Returns", slug: "returns", parentCategoryId: root.categoryId, sortOrder: 5,
+    }, "admin-1", at);
+    const listed = await listKnowledgeCategories(db);
+    expect(listed.total).toBe(2);
+    expect(listed.items.find(item => item.categoryId === root.categoryId)?.depth).toBe(0);
+    expect(listed.items.find(item => item.categoryId === child.categoryId)).toMatchObject({
+      depth: 1, parentCategoryId: root.categoryId, name: "Returns",
+    });
+  });
+
+  it("rejects self/descendant parenting and prevents archiving a parent with active children", async () => {
+    const { db, at } = await setup();
+    const root = await createKnowledgeCategory(db, { name: "Orders" }, "admin-1", at);
+    const child = await createKnowledgeCategory(db, { name: "Returns", parentCategoryId: root.categoryId }, "admin-1", at);
+    await expect(updateKnowledgeCategory(db, root.categoryId, {
+      name: "Orders", parentCategoryId: child.categoryId,
+    }, "admin-1", at)).rejects.toMatchObject({ status: 400, code: "knowledge_category_cycle" });
+    await expect(archiveKnowledgeCategory(db, root.categoryId, "admin-1", at))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_category_has_children" });
+  });
+
+  it("archives without deleting and disallows new article assignments to archived categories", async () => {
+    const { db, at } = await setup();
+    const category = await createKnowledgeCategory(db, { name: "Returns" }, "admin-1", at);
+    await archiveKnowledgeCategory(db, category.categoryId, "admin-1", at);
+    expect((await listKnowledgeCategories(db)).items.find(item => item.categoryId === category.categoryId)?.status).toBe("archived");
+    await expect(createKnowledgeArticle(db, {
+      title: "Return policy", bodyMarkdown: "Customers can request a return within the stated return period.",
+      categoryIds: [category.categoryId],
+    }, "admin-1", at)).rejects.toMatchObject({ status: 400, code: "knowledge_category_unavailable" });
+  });
+
+  it("assigns multiple categories to an article and filters article lists by any assigned category", async () => {
+    const { db, at } = await setup();
+    const orders = await createKnowledgeCategory(db, { name: "Orders" }, "admin-1", at);
+    const refunds = await createKnowledgeCategory(db, { name: "Refunds" }, "admin-1", at);
+    const article = await createKnowledgeArticle(db, {
+      title: "Refund and order policy",
+      bodyMarkdown: "Customers can request a refund after the return is received and inspected.",
+      category: "Legacy category",
+      categoryIds: [orders.categoryId, refunds.categoryId],
+    }, "admin-1", at);
+    expect(article.categoryIds).toEqual([orders.categoryId, refunds.categoryId]);
+    expect(article.category).toBe("Orders");
+    const filtered = await listKnowledgeArticles(db, { categoryId: refunds.categoryId });
+    expect(filtered.total).toBe(1);
+    expect(filtered.items[0].articleId).toBe(article.articleId);
+  });
+
+  it("exposes only published categories and supports category-only customer browsing", async () => {
+    const { db, at } = await setup();
+    const published = await createKnowledgeCategory(db, { name: "Published returns", status: "published" }, "admin-1", at);
+    await createKnowledgeCategory(db, { name: "Internal draft", status: "draft" }, "admin-1", at);
+    const article = await createKnowledgeArticle(db, {
+      title: "Published return steps",
+      bodyMarkdown: "Customers should open their order details and choose the return option.",
+      categoryIds: [published.categoryId],
+      status: "published",
+    }, "admin-1", at);
+    const categories = await listPublishedKnowledgeCategories(db);
+    expect(categories.items.map(item => item.categoryId)).toContain(published.categoryId);
+    expect(categories.items.some(item => item.name === "Internal draft")).toBe(false);
+    const results = await searchPublishedKnowledge(db, "", 20, published.categoryId);
+    expect(results.map(item => item.articleId)).toEqual([article.articleId]);
+  });
+
+  it("backfills existing legacy article categories and keeps the original category text", async () => {
+    const { db, at } = await setup(false);
+    await database!.prepare(`INSERT INTO support_knowledge_articles
+      (article_id,slug,title,summary,body_markdown,category,status,created_by_principal_id,updated_by_principal_id,published_at,created_at,updated_at)
+      VALUES ('legacy-article','legacy-policy','Legacy returns policy','',
+        'Existing legacy category content should be preserved during taxonomy migration.','Returns','published',
+        'admin-1','admin-1',?,?,?)`).bind(at, at, at).run();
+    const categoryMigrationIndex = migrations.findIndex(migration => migration.id === "0033_knowledge_categories");
+    expect(categoryMigrationIndex).toBeGreaterThanOrEqual(0);
+    const categoryMigration = migrations[categoryMigrationIndex];
+    await applyMigrations(db, [categoryMigration]);
+    // Later schema migrations add columns/tables used by the current article readers.
+    await applyMigrations(db, migrations.slice(categoryMigrationIndex + 1));
+    const categories = await listKnowledgeCategories(db);
+    expect(categories.items).toHaveLength(1);
+    expect(categories.items[0].name).toBe("Returns");
+    const filtered = await listKnowledgeArticles(db, { categoryId: categories.items[0].categoryId });
+    expect(filtered.items[0]).toMatchObject({ articleId: "legacy-article", category: "Returns" });
+  });
+});

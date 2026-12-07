@@ -37,6 +37,11 @@ describe("support domain migration", () => {
       "0028_attachment_scan_retry_control",
       "0029_attachment_scan_events",
       "0030_allow_multiple_historical_handoffs",
+      "0031_ai_knowledge_base",
+      "0032_knowledge_article_editor",
+      "0033_knowledge_categories",
+      "0034_knowledge_article_tags",
+      "0035_knowledge_faqs",
     ]);
     expect(support).toBeDefined();
   });
@@ -212,5 +217,78 @@ describe("attachment scan event migration", () => {
     expect(migrationSql).toContain("scanner_sha256 TEXT");
     expect(migrationSql).toContain("idx_support_attachment_scan_events_attachment");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+  it("adds a published/draft knowledge base without destructive changes", () => {
+    const migration = migrations.find((item) => item.id === "0031_ai_knowledge_base");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_knowledge_articles");
+    expect(migrationSql).toContain("status IN ('draft','published','archived')");
+    expect(migrationSql).toContain("body_markdown");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+});
+
+describe("knowledge article editor migration", () => {
+  it("adds editable SEO metadata, ordering, versioning and immutable revisions", () => {
+    const migration = migrations.find((item) => item.id === "0032_knowledge_article_editor");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("meta_title TEXT NOT NULL DEFAULT ''");
+    expect(sql).toContain("meta_description TEXT NOT NULL DEFAULT ''");
+    expect(sql).toContain("meta_keywords TEXT NOT NULL DEFAULT ''");
+    expect(sql).toContain("schema_type TEXT NOT NULL DEFAULT 'inherit'");
+    expect(sql).toContain("robots_meta TEXT NOT NULL DEFAULT 'inherit'");
+    expect(sql).toContain("sort_order INTEGER NOT NULL DEFAULT 0");
+    expect(sql).toContain("version INTEGER NOT NULL DEFAULT 1");
+    expect(sql).toContain("CREATE TABLE support_knowledge_article_revisions");
+    expect(sql).toContain("UNIQUE(article_id, article_version)");
+    expect(sql).toContain("json_object(");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+describe("knowledge categories migration", () => {
+  it("adds a hierarchical taxonomy and multi-category article relation without destructive operations", () => {
+    const migration = migrations.find(item => item.id === "0033_knowledge_categories");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_knowledge_categories");
+    expect(sql).toContain("parent_category_id TEXT REFERENCES support_knowledge_categories");
+    expect(sql).toContain("CREATE TABLE support_knowledge_article_categories");
+    expect(sql).toContain("PRIMARY KEY (article_id, category_id)");
+    expect(sql).toContain("INSERT INTO support_knowledge_categories");
+    expect(sql).toContain("INSERT OR IGNORE INTO support_knowledge_article_categories");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+
+describe("knowledge article tags migration", () => {
+  it("adds normalized tags and article relations without destructive operations", () => {
+    const migration = migrations.find(item => item.id === "0034_knowledge_article_tags");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_knowledge_tags");
+    expect(sql).toContain("slug TEXT NOT NULL UNIQUE");
+    expect(sql).toContain("CREATE TABLE support_knowledge_article_tags");
+    expect(sql).toContain("PRIMARY KEY (article_id, tag_id)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+describe("knowledge FAQ migration", () => {
+  it("adds searchable FAQs and immutable revision history without destructive changes", () => {
+    const migration = migrations.find(item => item.id === "0035_knowledge_faqs");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_knowledge_faqs");
+    expect(sql).toContain("question TEXT NOT NULL");
+    expect(sql).toContain("answer_markdown TEXT NOT NULL");
+    expect(sql).toContain("CREATE TABLE support_knowledge_faq_revisions");
+    expect(sql).toContain("UNIQUE(faq_id, faq_version)");
+    expect(sql).toContain("idx_support_knowledge_faq_status_order");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
