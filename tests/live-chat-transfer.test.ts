@@ -94,7 +94,7 @@ describe("live-chat transfer integrity", () => {
     const {d1,at} = await fixture();
     const racingDatabase = {
       prepare: d1.prepare.bind(d1),
-      batch: async (statements: unknown[]) => {
+      batch: async (statements: D1PreparedStatement[]) => {
         await database!.prepare(mutationSql).run();
         return d1.batch(statements);
       },
