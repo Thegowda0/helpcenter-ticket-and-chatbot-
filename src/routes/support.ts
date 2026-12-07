@@ -1470,11 +1470,17 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const conversationId = messageMatch[1];
     const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
     const rawAfter = url.searchParams.get("after");
+    const rawBefore = url.searchParams.get("before");
     const rawLimit = url.searchParams.get("limit");
-    const afterSequence = rawAfter === null ? 0 : Number(rawAfter);
+    if (rawAfter !== null && rawBefore !== null) {
+      throw new HttpError(400, "invalid_message_cursor", "Use either an after or before message cursor, not both.");
+    }
+    const afterSequence = rawAfter === null ? undefined : Number(rawAfter);
+    const beforeSequence = rawBefore === null ? undefined : Number(rawBefore);
     const limit = rawLimit === null ? 50 : Number(rawLimit);
     const page = await listSupportMessages(database, {
-      conversationId, afterSequence, limit, includeInternal: access.internal,
+      conversationId, ...(afterSequence === undefined ? {} : { afterSequence }),
+      ...(beforeSequence === undefined ? {} : { beforeSequence }), limit, includeInternal: access.internal,
     });
     return jsonResponse({ data: page });
   }

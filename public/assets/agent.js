@@ -5,7 +5,7 @@ const hasSession=Boolean(boot.principalId);
 const recentRealtimeEvents=new Set();
 let sessionExpired=false;
 window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const workspace=$("workspace"),auth=$("auth"),availability=$("availability");if(workspace)workspace.hidden=true;if(availability)availability.hidden=true;if(auth){auth.hidden=false;auth.querySelector("strong").textContent="Your support session has expired";auth.querySelector("p").textContent="Please sign in again to continue. No further ticket or live-chat updates will be loaded.";} });
-const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],ticketTransferTargets:[],listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0,messageRequestId:0};
+const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],ticketTransferTargets:[],listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0,messageRequestId:0,messageBeforeSequence:null,hasOlderMessages:false,loadingOlderMessages:false};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -112,12 +112,12 @@ async function openChat(id){
   $("firstDue").textContent="—";$("resolveDue").textContent="—";
   $("concern").hidden=true;
   const [p, transferPage, handoff]=await Promise.all([
-    api("/v1/conversations/"+encodeURIComponent(c.conversationId)+"/messages?after=0&limit=100"),
+    api("/v1/conversations/"+encodeURIComponent(c.conversationId)+"/messages?before=9007199254740991&limit=100"),
     api("/v1/live-chats/"+encodeURIComponent(id)+"/transfers"),
     api("/v1/agent/live-chats/"+encodeURIComponent(id)+"/handoff")
   ]);
   if(requestId!==state.chatDetailRequestId||state.selectedChat!==id||state.mode!=="chats")return;
-  state.messages=p.messages||[];drawMessages(true);drawTransferHistory(transferPage.items||[]);
+  state.messages=p.messages||[];state.messageBeforeSequence=p.nextBeforeSequence??(state.messages.length?state.messages[0].conversationSequence:null);state.hasOlderMessages=!!p.hasMore;drawMessages(true);drawTransferHistory(transferPage.items||[]);
   const handoffEl=$("aiHandoffHistory");
   if(handoffEl){
     const history=handoff.messages||[];
@@ -284,11 +284,36 @@ async function acceptChat(id){
   }catch(e){toast(e.message);await loadChats().catch(()=>{});}
 }
 
-function drawMessages(forceBottom=false){
+function drawMessages(forceBottom=false,preserveTop=false){
   const el=$("messages");
+  const oldHeight=el.scrollHeight,oldTop=el.scrollTop;
   const wasNearBottom=el.scrollHeight-el.clientHeight-el.scrollTop<80;
   el.innerHTML=state.messages.map(m=>'<article class="message '+(m.senderPrincipalId===boot.principalId?"mine":"")+' '+(m.visibility==="internal"?"internal":"")+'"><small>'+esc(m.visibility==="internal"?"Internal note":m.senderPrincipalId===boot.principalId?"You":m.senderType==="customer"?"Customer":"Support team")+'</small><div>'+esc(m.content)+'</div>'+window.HCAttachments.render(m.attachments)+'<time>'+esc(date(m.createdAt))+'</time></article>').join("")||'<p class="empty">No messages yet.</p>';
-  if(forceBottom||wasNearBottom)el.scrollTop=el.scrollHeight;
+  if(preserveTop)el.scrollTop=oldTop+(el.scrollHeight-oldHeight);
+  else if(forceBottom||wasNearBottom)el.scrollTop=el.scrollHeight;
+  const older=$("loadOlderMessages");
+  if(older){older.hidden=!state.hasOlderMessages;older.disabled=state.loadingOlderMessages;older.textContent=state.loadingOlderMessages?"Loading earlier messages…":"Load earlier messages";}
+}
+async function loadLatestConversationMessages(conversationId){
+  const page=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?before=9007199254740991&limit=100");
+  state.messages=page.messages||[];
+  state.messageBeforeSequence=page.nextBeforeSequence??(state.messages.length?state.messages[0].conversationSequence:null);
+  state.hasOlderMessages=!!page.hasMore;
+  drawMessages(true);
+}
+async function loadOlderConversationMessages(){
+  if(!state.conversationId||!state.hasOlderMessages||state.loadingOlderMessages||!state.messageBeforeSequence)return;
+  const conversationId=state.conversationId,selected=state.selected,selectedChat=state.selectedChat,mode=state.mode;
+  state.loadingOlderMessages=true;drawMessages();
+  try{
+    const page=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?before="+encodeURIComponent(state.messageBeforeSequence)+"&limit=100");
+    if(state.conversationId!==conversationId||state.selected!==selected||state.selectedChat!==selectedChat||state.mode!==mode)return;
+    const existing=new Set(state.messages.map(m=>m.conversationSequence));
+    state.messages=(page.messages||[]).filter(m=>!existing.has(m.conversationSequence)).concat(state.messages);
+    state.messageBeforeSequence=page.nextBeforeSequence??(state.messages.length?state.messages[0].conversationSequence:null);
+    state.hasOlderMessages=!!page.hasMore;
+    state.loadingOlderMessages=false;drawMessages(false,true);
+  }catch(error){state.loadingOlderMessages=false;drawMessages();toast("Could not load earlier messages: "+error.message);}
 }
 async function refreshSelectedMessages(){
   const conversationId=state.conversationId;
@@ -298,11 +323,15 @@ async function refreshSelectedMessages(){
   const selectedChat=state.selectedChat;
   const mode=state.mode;
   try{
-    const page=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after=0&limit=100");
+    const lastSequence=state.messages.length?state.messages[state.messages.length-1].conversationSequence:0;
+    const page=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after="+encodeURIComponent(lastSequence)+"&limit=100");
     if(requestId!==state.messageRequestId||state.conversationId!==conversationId||
        state.selected!==selected||state.selectedChat!==selectedChat||state.mode!==mode)return;
-    state.messages=page.messages||[];
-    drawMessages();
+    if((page.messages||[]).length){
+      const existing=new Set(state.messages.map(m=>m.conversationSequence));
+      state.messages=state.messages.concat(page.messages.filter(m=>!existing.has(m.conversationSequence)));
+      drawMessages();
+    }
   }catch{}
 }
 
@@ -464,7 +493,7 @@ async function open(id){
   $("transferTicket").hidden=true;
   $("assignTicket").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
   $("archiveTicket").hidden=true;
-  $("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];
+  $("endChat").hidden=true;state.selected=id;state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];state.messageBeforeSequence=null;state.hasOlderMessages=false;state.loadingOlderMessages=false;
   draw();$("empty").hidden=true;$("detail").hidden=false;$("subject").textContent="Loading…";
   try{
     const t=await api("/v1/tickets/"+encodeURIComponent(id));
@@ -490,9 +519,8 @@ async function open(id){
     if(t.retentionHoldAt){$("status").textContent=label(t.status)+(t.slaPausedAt?" · SLA PAUSED":"")+" · RETENTION HOLD";$("status").title="Held since "+date(t.retentionHoldAt)+" · "+(t.retentionHoldReason||"No reason recorded");}else{$("status").title="";}
     $("concern").hidden=!t.initialConcern;$("concern").textContent=t.initialConcern||"";
     if(!t.humanConversationId){state.messages=[];$("messages").textContent="No human conversation is linked to this ticket.";$("composer").hidden=true;return;}
-    const p=await api("/v1/conversations/"+encodeURIComponent(t.humanConversationId)+"/messages?after=0&limit=100");
+    await loadLatestConversationMessages(t.humanConversationId);
     if(requestId!==state.detailRequestId||state.selected!==id)return;
-    state.messages=p.messages||[];drawMessages(true);
     $("composer").hidden=(state.queue!=="assigned"&&!((boot.roles||[]).some(r=>r==="supervisor"||r==="admin")))||["closed","archived","converted"].includes(t.status);
     $("internal").checked=false;$("mode").textContent="Public reply";
   }catch(e){if(requestId===state.detailRequestId)toast(e.message);}
@@ -579,6 +607,7 @@ $("cannedResponseSelect").addEventListener("change",()=>{
  toast("Saved reply inserted. Review and personalize it before sending.");
 });
 let pendingMessageAttempt=null;
+$("loadOlderMessages")?.addEventListener("click",loadOlderConversationMessages);
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
   if(state.busy||!state.conversationId)return;
@@ -602,9 +631,11 @@ $("composer").addEventListener("submit",async e=>{
     if(pendingMessageAttempt===attempt)pendingMessageAttempt=null;
     if(state.conversationId!==conversationId)return;
     $("content").value="";$("attachmentFiles").value="";$("attachmentStatus").textContent="";
-    const p=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after=0&limit=100");
+    const lastSequence=state.messages.length?state.messages[state.messages.length-1].conversationSequence:0;
+    const p=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after="+encodeURIComponent(lastSequence)+"&limit=100");
     if(state.conversationId!==conversationId)return;
-    state.messages=p.messages||[];drawMessages();
+    const existing=new Set(state.messages.map(m=>m.conversationSequence));
+    state.messages=state.messages.concat((p.messages||[]).filter(m=>!existing.has(m.conversationSequence)));drawMessages(true);
     if(state.mode==="tickets")await load(false);else await loadChats();
     toast("Message saved");
   }catch(x){toast(x.message);}

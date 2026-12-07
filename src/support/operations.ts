@@ -239,6 +239,7 @@ export async function assignSupportTicket(
 export interface TicketMessagePageInput {
   conversationId: string;
   afterSequence?: number;
+  beforeSequence?: number;
   limit?: number;
   includeInternal?: boolean;
 }
@@ -263,6 +264,7 @@ export interface TicketMessageRecord {
 export interface TicketMessagePage {
   messages: TicketMessageRecord[];
   nextAfterSequence: number | null;
+  nextBeforeSequence: number | null;
   hasMore: boolean;
 }
 
@@ -275,33 +277,43 @@ export async function listSupportMessages(
     throw new HttpError(400, "invalid_conversation_reference", "A valid conversation reference is required.");
   }
   const after = input.afterSequence ?? 0;
+  const before = input.beforeSequence;
   const limit = input.limit ?? 50;
-  if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+  if (!Number.isSafeInteger(after) || after < 0 ||
+      (before !== undefined && (!Number.isSafeInteger(before) || before < 1 || input.afterSequence !== undefined)) ||
+      !Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new HttpError(400, "invalid_message_cursor", "The message cursor or page size is invalid.");
   }
-
-  const result = await database.prepare(
-    `SELECT message_id AS messageId, conversation_id AS conversationId, ticket_id AS ticketId,
+  const columns = `SELECT message_id AS messageId, conversation_id AS conversationId, ticket_id AS ticketId,
             conversation_sequence AS conversationSequence, ticket_sequence AS ticketSequence,
             sender_principal_id AS senderPrincipalId, sender_type AS senderType,
             message_kind AS messageKind, visibility, content, metadata_json AS metadataJson,
             created_at AS createdAt,
             (SELECT json_group_array(json_object('attachmentId',a.attachment_id,'fileName',a.original_filename,'contentType',a.content_type,'byteSize',a.byte_size,'scanStatus',a.scan_status)) FROM support_attachments a WHERE a.message_id=support_messages.message_id AND a.status='attached') AS attachmentsJson
-       FROM support_messages
+       FROM support_messages`;
+  const result = before !== undefined
+    ? await database.prepare(columns+`
+      WHERE conversation_id = ? AND conversation_sequence < ?
+        AND deleted_at IS NULL AND (? = 1 OR visibility = 'public')
+      ORDER BY conversation_sequence DESC LIMIT ?`)
+      .bind(input.conversationId, before, input.includeInternal ? 1 : 0, limit + 1).all<TicketMessageRecord>()
+    : await database.prepare(columns+`
       WHERE conversation_id = ? AND conversation_sequence > ?
         AND deleted_at IS NULL AND (? = 1 OR visibility = 'public')
-      ORDER BY conversation_sequence ASC LIMIT ?`,
-  ).bind(input.conversationId, after, input.includeInternal ? 1 : 0, limit + 1)
-    .all<TicketMessageRecord>();
+      ORDER BY conversation_sequence ASC LIMIT ?`)
+      .bind(input.conversationId, after, input.includeInternal ? 1 : 0, limit + 1).all<TicketMessageRecord>();
   if (!result.success) throw new HttpError(503, "message_history_unavailable", "Conversation history could not be loaded.");
   const hasMore = result.results.length > limit;
-  const messages = result.results.slice(0, limit).map((row) => {
+  const selected = result.results.slice(0, limit);
+  if (before !== undefined) selected.reverse();
+  const messages = selected.map((row) => {
     const { attachmentsJson, ...message } = row;
     return { ...message, attachments: attachmentsJson ? JSON.parse(attachmentsJson) : [] };
   });
   return {
     messages,
     nextAfterSequence: messages.length ? messages[messages.length - 1].conversationSequence : null,
+    nextBeforeSequence: hasMore && messages.length ? messages[0].conversationSequence : null,
     hasMore,
   };
 }

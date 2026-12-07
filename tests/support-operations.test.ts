@@ -24,6 +24,15 @@ describe("support operations input and pagination contracts", () => {
     })).rejects.toMatchObject({ status: 400, code: "invalid_message_cursor" });
   });
 
+  it("rejects invalid before-sequence cursors and mixed pagination directions", async () => {
+    await expect(listSupportMessages({} as D1Database, {
+      conversationId: "conversation_1", beforeSequence: 0,
+    })).rejects.toMatchObject({ status: 400, code: "invalid_message_cursor" });
+    await expect(listSupportMessages({} as D1Database, {
+      conversationId: "conversation_1", afterSequence: 5, beforeSequence: 10,
+    })).rejects.toMatchObject({ status: 400, code: "invalid_message_cursor" });
+  });
+
   it("rejects invalid read cursors before database access", async () => {
     await expect(markSupportConversationRead({} as D1Database, "conversation_1", "principal_1", -1))
       .rejects.toMatchObject({ status: 400, code: "invalid_read_cursor" });
