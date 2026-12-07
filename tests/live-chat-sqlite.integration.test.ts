@@ -53,6 +53,9 @@ describe("live-chat decline and rerouting against SQLite", () => {
     await database.prepare(
       "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conversation-1','agent-a','agent',?)",
     ).bind(at).run();
+    await database.prepare(
+      "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conversation-1','agent-c','agent',?)",
+    ).bind(at).run();
     const restoredAcceptedChat = await getCustomerCurrentLiveChat(d1, "customer-1");
     expect(restoredAcceptedChat).toMatchObject({
       liveChatId: "chat-1",
@@ -101,6 +104,7 @@ describe("live-chat decline and rerouting against SQLite", () => {
     expect(participants.results).toEqual([
       { principalId: "agent-a", leftAt: at },
       { principalId: "agent-b", leftAt: null },
+      { principalId: "agent-c", leftAt: null },
     ]);
 
     // Verify the manual accept path against the same migrated SQLite schema.
