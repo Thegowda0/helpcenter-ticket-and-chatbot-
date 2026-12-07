@@ -26,7 +26,7 @@ export async function endLiveChat(
 
 export async function endCustomerLiveChat(database: D1Database, input: { liveChatId: string; customerPrincipalId: string }, now = new Date()): Promise<{ liveChatId: string; status: "ended"; endedAt: string }> {
   const endedAt=now.toISOString();
-  const auditId="live_chat_ended:"+input.liveChatId;
+  const auditId="live_chat_customer_ended:"+input.liveChatId;
   const results=await database.batch([
     database.prepare("UPDATE support_live_chat_requests SET status=CASE WHEN assigned_agent_principal_id IS NULL THEN 'expired' ELSE 'ended' END, ended_at=?, updated_at=? WHERE live_chat_id=? AND customer_principal_id=? AND status IN ('waiting','accepted')").bind(endedAt,endedAt,input.liveChatId,input.customerPrincipalId),
     database.prepare("UPDATE support_conversations SET status='closed', updated_at=? WHERE conversation_id=(SELECT conversation_id FROM support_live_chat_requests WHERE live_chat_id=? AND customer_principal_id=? AND status IN ('ended','expired') AND ended_at=?) AND status IN ('active','paused')").bind(endedAt,input.liveChatId,input.customerPrincipalId,endedAt),
