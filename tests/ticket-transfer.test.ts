@@ -98,6 +98,51 @@ describe("support ticket transfer", () => {
     ).first()).toMatchObject({total:0});
   });
 
+  it("removes an intervening assignee when two reassignments race from the same stale ticket snapshot", async () => {
+    const { d1, at } = await seed();
+    await database!.prepare(
+      "INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('agent-3','agent','active','Agent Three',?,?)",
+    ).bind(at,at).run();
+    await database!.prepare(
+      "INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES ('role-agent-3','agent-3','agent',?)",
+    ).bind(at).run();
+
+    const racingDatabase = {
+      prepare: d1.prepare.bind(d1),
+      batch: async (statements: D1PreparedStatement[]) => {
+        // Commit a competing reassignment after the outer operation read the
+        // ticket, so its captured previous assignee is intentionally stale.
+        await assignSupportTicket(d1, {
+          ticketId: "ticket-1",
+          agentPrincipalId: "agent-2",
+          actorPrincipalId: "supervisor-1",
+          assignmentType: "manual",
+        });
+        return d1.batch(statements);
+      },
+    } as unknown as D1Database;
+
+    await expect(assignSupportTicket(racingDatabase, {
+      ticketId: "ticket-1",
+      agentPrincipalId: "agent-3",
+      actorPrincipalId: "supervisor-1",
+      assignmentType: "manual",
+    })).resolves.toMatchObject({ticketId:"ticket-1",agentPrincipalId:"agent-3"});
+
+    expect(await database!.prepare(
+      "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-1'",
+    ).first()).toMatchObject({assigned_agent_principal_id:"agent-3"});
+    expect(await database!.prepare(
+      "SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-2'",
+    ).first()).toMatchObject({left_at:at});
+    expect(await database!.prepare(
+      "SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-3'",
+    ).first()).toMatchObject({left_at:null});
+    expect(await database!.prepare(
+      "SELECT COUNT(*) AS total FROM support_ticket_assignments WHERE ticket_id='ticket-1' AND ended_at IS NULL",
+    ).first()).toMatchObject({total:1});
+  });
+
   it("rejects a transfer initiated by an agent who does not own the ticket", async () => {
     const { d1 } = await seed();
     await expect(transferSupportTicket(d1, {
