@@ -524,7 +524,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const body = await readJson<KnowledgeArticleRequestBody>(request, 24 * 1024);
     const article = await updateKnowledgeArticle(database, adminKnowledgeArticleMatch[1], {
       title: body.title as string, summary: body.summary, bodyMarkdown: body.bodyMarkdown as string,
-      category: body.category, categoryIds: body.categoryIds, status: body.status, metaTitle: body.metaTitle,
+      category: body.category, categoryIds: body.categoryIds, tags: body.tags, status: body.status, metaTitle: body.metaTitle,
       metaDescription: body.metaDescription, metaKeywords: body.metaKeywords,
       schemaType: body.schemaType, robotsMeta: body.robotsMeta, sortOrder: body.sortOrder, slug: body.slug,
       expectedVersion: body.expectedVersion,
