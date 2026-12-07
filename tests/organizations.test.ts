@@ -8,7 +8,7 @@ describe("SaaS organization foundation",()=>{
     expect(normalizeOrganizationSlug(" Acme-Support ")).toBe("acme-support");
     expect(()=>normalizeOrganizationSlug("ab")).toThrow();
     expect(()=>normalizeOrganizationSlug("-acme")).toThrow();
-    expect(()=>normalizeOrganizationSlug("acme--support")).not.toThrow();
+    expect(()=>normalizeOrganizationSlug("acme--support")).toThrow();
     expect(()=>normalizeOrganizationSlug("acme/support")).toThrow();
     expect(()=>normalizeOrganizationSlug("a".repeat(64))).toThrow();
   });
