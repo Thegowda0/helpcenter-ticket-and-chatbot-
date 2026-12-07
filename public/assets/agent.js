@@ -310,7 +310,7 @@ async function openAssignmentDialog(){
   try{
     const page=await api("/v1/agent/ticket-assignment-targets");state.assignmentTargets=page.items||[];
     select.innerHTML='<option value="">Select an agent…</option>'+state.assignmentTargets.map(a=>
-      '<option value="'+esc(a.principalId)+'">'+esc(a.displayName)+' · '+(a.effectiveAvailable?"Available":"Unavailable")+' · '+esc(a.openTickets)+' tickets + '+esc(a.activeLiveChats)+' chats</option>'
+      '<option value="'+esc(a.principalId)+'">'+esc(a.displayName)+' · '+(a.effectiveAvailable?"Available":"Unavailable")+' · tickets '+esc(a.openTickets)+'/'+esc(a.maxActiveTickets)+' · '+esc(a.activeLiveChats)+' chats</option>'
     ).join("");
     select.disabled=false;
     const current=state.ticket.assignedAgentPrincipalId;
@@ -320,7 +320,7 @@ async function openAssignmentDialog(){
 }
 function updateAssignmentWorkload(){
   const a=(state.assignmentTargets||[]).find(x=>x.principalId===$("assignmentAgent").value);
-  $("assignmentWorkload").textContent=a?(a.displayName+" · "+(a.effectiveAvailable?"Available now":"Not currently available")+" · "+a.openTickets+" open tickets · "+a.activeLiveChats+" active live chats · workload "+a.workload):"Workload includes open tickets and active live chats.";
+  $("assignmentWorkload").textContent=a?(a.displayName+" · "+(a.effectiveAvailable?"Available now":"Not currently available")+" · tickets "+a.openTickets+"/"+a.maxActiveTickets+" · "+a.capacityRemaining+" ticket slots remaining · "+a.activeLiveChats+" active live chats · workload "+a.workload):"Ticket capacity is enforced separately from live-chat concurrency.";
   $("confirmAssignment").disabled=!a||a.principalId===state.ticket?.assignedAgentPrincipalId;
 }
 function closeAssignmentDialog(){$("assignmentDialog").hidden=true;}
