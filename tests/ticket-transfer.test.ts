@@ -27,8 +27,8 @@ describe("support ticket transfer", () => {
       "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv-1','customer-1','human','active','Ticket conversation',?,?)",
     ).bind(at,at).run();
     await database.prepare(
-      "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conv-1','customer-1','customer',?),('conv-1','agent-1','agent',?)",
-    ).bind(at,at).run();
+      "INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conv-1','customer-1','customer',?),('conv-1','agent-1','agent',?),('conv-1','supervisor-1','supervisor',?)",
+    ).bind(at,at,at).run();
     await database.prepare(
       "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,human_conversation_id,subject,status,assigned_agent_principal_id,assigned_agent_name_snapshot,last_activity_at,created_at,updated_at) VALUES ('ticket-1','HC-2026-000001','customer-1','conv-1','Order issue','active','agent-1','Agent One',?,?,?)",
     ).bind(at,at,at).run();
@@ -58,6 +58,9 @@ describe("support ticket transfer", () => {
       .toMatchObject({left_at:at});
     expect(await database!.prepare("SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-2'").first())
       .toMatchObject({left_at:null});
+    expect(await database!.prepare("SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='supervisor-1'").first())
+      .toMatchObject({left_at:null});
+
     expect(Number((await database!.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_id='ticket-1' AND action='ticket.transferred'").first<{total:number}>())?.total)).toBe(1);
     expect(await database!.prepare("SELECT event_type,payload_json FROM support_outbox WHERE aggregate_id='ticket-1'").first())
       .toMatchObject({event_type:"ticket.transferred"});
