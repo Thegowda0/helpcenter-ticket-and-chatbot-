@@ -26,6 +26,7 @@ describe("SaaS organization foundation",()=>{
     expect(sql).toContain("PRIMARY KEY (organization_id, principal_id)");
     expect(sql).toContain("CREATE TABLE support_organization_invitations");
     expect(sql).toContain("token_hash TEXT NOT NULL UNIQUE");
+    expect(sql).toContain("claim_id TEXT");
     expect(sql).toContain("CREATE TABLE support_organization_audit_events");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
   });
@@ -35,5 +36,8 @@ describe("SaaS organization foundation",()=>{
     expect(route).toContain('requireAnyRole(context as never, ["admin"])');
     expect(route).toContain("ownerPrincipalId: context.principalId");
     expect(route).toContain("listOrganizations(database, limit)");
+    expect(route).toContain("createOrganizationInvitation(database");
+    expect(route).toContain("acceptOrganizationInvitation(database");
+    expect(route).toContain("revokeOrganizationInvitation(database");
   });
 });
