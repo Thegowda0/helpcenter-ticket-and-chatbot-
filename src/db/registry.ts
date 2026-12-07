@@ -858,6 +858,24 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_faq_revisions_history ON support_knowledge_faq_revisions (faq_id, faq_version DESC, created_at DESC)"
     ]
+  },
+  {
+    id: "0036_knowledge_article_feedback",
+    statements: [
+      `CREATE TABLE support_knowledge_article_feedback (
+        feedback_id TEXT PRIMARY KEY NOT NULL,
+        article_id TEXT NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        visitor_key_hash TEXT NOT NULL CHECK (length(visitor_key_hash)=64),
+        helpful INTEGER NOT NULL CHECK (helpful IN (0,1)),
+        comment TEXT NOT NULL DEFAULT '' CHECK (length(comment)<=1000),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(article_id,visitor_key_hash)
+      )`,
+      "CREATE INDEX idx_support_knowledge_feedback_article_updated ON support_knowledge_article_feedback (article_id, updated_at DESC)",
+      "CREATE INDEX idx_support_knowledge_feedback_updated ON support_knowledge_article_feedback (updated_at DESC)"
+    ]
   }
+
 
 ];
