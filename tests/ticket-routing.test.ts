@@ -78,7 +78,7 @@ describe("automatic ticket routing", () => {
       expect(result).toEqual({ scanned: 1, assigned: 1, remaining: 0 });
       expect(await database!.prepare(
         "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'",
-      ).first()).toMatchObject({ assigned_agent_principal_id: "agent-cap" });
+      ).first()).toMatchObject({ assigned_agent_principal_id: "agent-cap", status: "active" });
     });
   });
 });
