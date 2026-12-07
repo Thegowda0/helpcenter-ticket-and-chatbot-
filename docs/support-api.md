@@ -113,6 +113,13 @@ The static agent ticket workspace is available at `/agent.html`. It consumes the
 - New requests are automatically offered to an effectively available agent, preferring the lowest active-chat workload and then the longest time since their previous assignment. The initial concurrency cap is three active chats per agent; if no eligible agent is available or all are at capacity, the request remains waiting for manual acceptance. The assignment is conditional and writes the participant, audit event and outbox notification in the same D1 batch. Per-agent decline is supported. The customer portal provides a separate live-chat panel with waiting/connected/ended states, message history and replies, customer-side cancellation, and restoration after refresh. It polls for updates every four seconds while the page is visible and fetches messages incrementally by committed conversation sequence. Ably and Web Push delivery are implemented; queue timeouts and browser-level end-to-end verification remain subject to staging configuration and testing.
 
 
+## Waiting live-chat queue recovery
+
+- Waiting live chats are dispatched in request order when an agent becomes effectively available again, including after an expired presence lease is renewed.
+- The dispatcher also runs after a live chat ends, is declined, is transferred, or is handed off, because those operations can release an agent's concurrent-chat capacity.
+- A scheduled recovery sweep expires overdue waiting requests first, then retries dispatch for the remaining waiting queue. Each individual assignment still uses the conditional D1 assignment transaction and the existing three-active-chat limit.
+- Dispatch batches are bounded; unassigned requests remain waiting when no eligible agent has capacity and are reconsidered by a later trigger or scheduled sweep.
+
 ## Live-chat lifecycle
 
 POST /v1/live-chats/{liveChatId}/end ends an accepted chat for its assigned agent, or for a supervisor/admin. The operation atomically marks the live-chat request as ended, closes the human conversation (preventing further messages), marks the assigned agent's participant record as left, and records both an audit event and a live_chat.ended outbox event. Repeated end attempts are rejected with 409 live_chat_not_endable; they do not create duplicate lifecycle events.
