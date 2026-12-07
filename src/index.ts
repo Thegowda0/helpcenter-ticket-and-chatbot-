@@ -9,6 +9,13 @@ import { flushWebPushDeliveries } from "./support/web-push-delivery";
 import { purgeExpiredStagedAttachments } from "./support/attachments";
 import { scanPendingSupportAttachments } from "./support/attachment-scanner";
 import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-worker";
+import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
+
+function mayReleaseTicketCapacity(request: Request): boolean {
+  if (request.method !== "POST") return false;
+  const path = new URL(request.url).pathname;
+  return /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/(close|archive|transfer)$/.test(path);
+}
 
 function mayCreateOutboxEvent(request: Request): boolean {
   if (request.method !== "POST" && request.method !== "PUT") return false;
@@ -30,6 +37,15 @@ export default {
     const response = await handleRequest(request, env);
     // handleRequest resolves only after the route's D1 batch/commit has completed.
     // Dispatch in the background so the client response is not held open.
+    if (response.ok && mayReleaseTicketCapacity(request) && env.DB) {
+      // The lifecycle/transfer route has committed before this background dispatch.
+      // D1 remains authoritative; the scheduled sweep recovers missed wake-ups.
+      context.waitUntil(dispatchWaitingSupportTickets(env.DB, new Date(), 40).then((result) => {
+        if (result.assigned > 0) console.info("support_ticket.capacity_released_dispatch", result);
+      }).catch((error) => {
+        console.error("support_ticket.capacity_released_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }));
+    }
     if (response.ok && mayCreateOutboxEvent(request)) {
       context.waitUntil((async () => {
         try {
@@ -46,6 +62,14 @@ export default {
   },
   scheduled(_controller: ScheduledController, env: Env, context: ExecutionContext): void {
     context.waitUntil((async () => {
+      try {
+        if (env.DB) {
+          const dispatchResult = await dispatchWaitingSupportTickets(env.DB, new Date(), 40);
+          if (dispatchResult.assigned > 0) console.info("support_ticket.scheduled_queue_dispatch", dispatchResult);
+        }
+      } catch (error) {
+        console.error("support_ticket.scheduled_queue_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }
       try {
         if (env.DB) {
           const queueResult = await expireStaleWaitingLiveChats(env.DB, liveChatQueueTimeoutFromEnv(env));
