@@ -900,6 +900,23 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_search_date_results ON support_knowledge_search_activity (event_date, had_results)"
     ]
+  },
+  {
+    id: "0038_knowledge_search_synonyms",
+    statements: [
+      `CREATE TABLE support_knowledge_search_synonyms (
+        synonym_id TEXT PRIMARY KEY NOT NULL,
+        canonical_term TEXT NOT NULL CHECK (length(canonical_term) BETWEEN 2 AND 80),
+        normalized_term TEXT NOT NULL UNIQUE CHECK (length(normalized_term) BETWEEN 2 AND 80),
+        synonyms_json TEXT NOT NULL CHECK (json_valid(synonyms_json)),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_knowledge_search_synonyms_status ON support_knowledge_search_synonyms (status, normalized_term)"
+    ]
   }
 
 ];
