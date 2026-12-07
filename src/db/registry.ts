@@ -917,6 +917,17 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_search_synonyms_status ON support_knowledge_search_synonyms (status, normalized_term)"
     ]
+  },
+  {
+    id: "0039_agent_ticket_capacity",
+    statements: [
+      `CREATE TABLE support_agent_ticket_settings (
+        principal_id TEXT PRIMARY KEY NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        max_active_tickets INTEGER NOT NULL DEFAULT 1 CHECK (max_active_tickets BETWEEN 1 AND 100),
+        updated_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_at TEXT NOT NULL
+      )`
+    ]
   }
 
 ];
