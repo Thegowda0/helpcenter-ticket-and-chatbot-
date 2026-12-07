@@ -140,10 +140,6 @@
   catch(error){if(error.name!=="AbortError")$("kbFeedbackStatus").textContent="Could not share this link on this device.";}
  });
  $("kbPrint").addEventListener("click",()=>window.print());
- document.querySelectorAll("[data-feedback]").forEach(button=>button.addEventListener("click",()=>{
-  document.querySelectorAll("[data-feedback]").forEach(item=>item.setAttribute("aria-pressed",String(item===button)));
-  $("kbFeedbackStatus").textContent="Thank you. Your feedback has been noted for this visit.";
- }));
  async function init(){
   const params=new URLSearchParams(location.search);
   const article=params.get("article"),category=params.get("category"),query=(params.get("q")||"").slice(0,300);
