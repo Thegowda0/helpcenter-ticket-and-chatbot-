@@ -565,6 +565,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const { database, context, session } = await auth(request, env);
   if (sessionOrganization) {
     const body = await readJson<{ organizationId?: unknown }>(request, 4096);
+    if (!Object.prototype.hasOwnProperty.call(body, "organizationId")) throw new HttpError(400, "organization_selection_required", "Provide an organizationId or null to clear the active organization.");
     await selectSessionOrganization(database, { sessionId: session.session_id, principalId: context.principalId, organizationId: body.organizationId ?? null });
     const organizations = await listSessionOrganizations(database, context.principalId);
     return jsonResponse({ data: { activeOrganizationId: body.organizationId ?? null, organizations } }, { headers: { "Cache-Control": "no-store" } });
