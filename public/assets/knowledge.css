@@ -2,3 +2,5 @@
 @media print{body{background:#fff}.kb-topbar,.kb-hero,.kb-breadcrumbs,.kb-article-tools,.kb-feedback,.kb-related,.kb-footer{display:none!important}.kb-shell{max-width:none;padding:0}.kb-article{border:0;box-shadow:none;padding:0}.kb-markdown{color:#000}}
 
 .kb-share-status{margin:8px 0 0;color:#71809a;font-size:10px;line-height:1.4}
+
+.kb-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}.kb-tag{display:inline-flex;align-items:center;border:1px solid #dbe6f5;border-radius:999px;padding:4px 9px;background:#f4f8ff;color:#41699f;font-size:10px;font-weight:700;text-decoration:none}
