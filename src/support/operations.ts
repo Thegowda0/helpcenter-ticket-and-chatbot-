@@ -138,10 +138,7 @@ export async function assignSupportTicket(
           WHERE conversation_id = (
             SELECT human_conversation_id FROM support_tickets WHERE ticket_id = ?
           )
-            AND principal_id = (
-              SELECT agent_principal_id FROM support_ticket_assignments
-               WHERE assignment_id = ?
-            )
+            AND principal_id = ?
             AND principal_id <> ?
             AND participant_role = 'agent'
             AND left_at IS NULL
@@ -149,8 +146,8 @@ export async function assignSupportTicket(
               SELECT 1 FROM support_ticket_assignments
                WHERE assignment_id = ? AND ticket_id = ? AND agent_principal_id = ?
             )`,
-      ).bind(assignedAt, input.ticketId, assignmentId, input.agentPrincipalId,
-        assignmentId, input.ticketId, input.agentPrincipalId),
+      ).bind(assignedAt, input.ticketId, ticket.assignedAgentPrincipalId,
+        input.agentPrincipalId, assignmentId, input.ticketId, input.agentPrincipalId),
       // Assignment grants conversation membership so the agent can load
       // messages and write a read cursor without a separate, racy operation.
       database.prepare(
