@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { transferSupportTicket } from "../src/support/ticket-transfer";
+import { assignSupportTicket } from "../src/support/operations";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("support ticket transfer", () => {
@@ -60,6 +61,41 @@ describe("support ticket transfer", () => {
     expect(Number((await database!.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_id='ticket-1' AND action='ticket.transferred'").first<{total:number}>())?.total)).toBe(1);
     expect(await database!.prepare("SELECT event_type,payload_json FROM support_outbox WHERE aggregate_id='ticket-1'").first())
       .toMatchObject({event_type:"ticket.transferred"});
+  });
+
+  it("preserves the current agent's conversation access when a concurrent assignment consumes the target's final capacity slot", async () => {
+    const { d1, at } = await seed();
+    const racingDatabase = {
+      prepare: d1.prepare.bind(d1),
+      batch: async (statements: D1PreparedStatement[]) => {
+        // Simulate another request committing after capacity preflight but
+        // before this assignment's conditional D1 batch executes.
+        await database!.prepare(
+          "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,assigned_agent_principal_id,last_activity_at,created_at,updated_at) VALUES ('race-ticket','HC-2026-000099','customer-1','Concurrent assignment','active','agent-2',?,?,?)",
+        ).bind(at,at,at).run();
+        return d1.batch(statements);
+      },
+    } as unknown as D1Database;
+
+    await expect(assignSupportTicket(racingDatabase, {
+      ticketId: "ticket-1",
+      agentPrincipalId: "agent-2",
+      actorPrincipalId: "agent-1",
+      assignmentType: "manual",
+    },)).rejects.toMatchObject({status:409,code:"agent_ticket_capacity_reached"});
+
+    expect(await database!.prepare(
+      "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-1'",
+    ).first()).toMatchObject({assigned_agent_principal_id:"agent-1"});
+    expect(await database!.prepare(
+      "SELECT left_at FROM support_conversation_participants WHERE conversation_id='conv-1' AND principal_id='agent-1'",
+    ).first()).toMatchObject({left_at:null});
+    expect(await database!.prepare(
+      "SELECT COUNT(*) AS total FROM support_ticket_assignments WHERE ticket_id='ticket-1' AND ended_at IS NULL",
+    ).first()).toMatchObject({total:1});
+    expect(await database!.prepare(
+      "SELECT COUNT(*) AS total FROM support_outbox WHERE aggregate_id='ticket-1'",
+    ).first()).toMatchObject({total:0});
   });
 
   it("rejects a transfer initiated by an agent who does not own the ticket", async () => {
