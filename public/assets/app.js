@@ -4,7 +4,7 @@
   const hasSession=Boolean(bootstrap.principalId);
   let sessionExpired=false;
   window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const portal=$("portal"),notice=$("authNotice");if(portal)portal.hidden=true;if(notice){notice.hidden=false;notice.querySelector("strong").textContent="Your support session has expired";notice.querySelector("p").textContent="Please sign in again to continue. Your conversation history remains saved.";} });
-  const state={tickets:[],cursor:null,selected:null,ticket:null,messages:[],satisfactionSubmittedFor:null,ticketSatisfaction:null,sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
+  const state={tickets:[],cursor:null,ticketSearch:"",ticketStatus:"",ticketListRequest:0,selected:null,ticket:null,messages:[],satisfactionSubmittedFor:null,ticketSatisfaction:null,sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -304,10 +304,30 @@
     catch(error){toast(error.message);}finally{$("endLiveChat").disabled=false;}
   });
 
+  let ticketFilterTimer;
   async function loadTickets(append=false){
-    const query=new URLSearchParams({limit:"25"});if(append&&state.cursor){query.set("before",state.cursor.before);query.set("beforeId",state.cursor.beforeId);}
-    const page=await api(`/v1/tickets?${query.toString()}`);state.tickets=append?state.tickets.concat(page.items||[]):page.items||[];state.cursor=page.nextCursor||null;renderTickets();
+    const requestId=++state.ticketListRequest;
+    const search=state.ticketSearch,status=state.ticketStatus;
+    const cursor=append?state.cursor:null;
+    const query=new URLSearchParams({limit:"25"});
+    if(search)query.set("q",search);
+    if(status)query.set("status",status);
+    if(cursor){query.set("before",cursor.before);query.set("beforeId",cursor.beforeId);}
+    const page=await api(`/v1/tickets?${query.toString()}`);
+    if(requestId!==state.ticketListRequest||search!==state.ticketSearch||status!==state.ticketStatus)return;
+    state.tickets=append?state.tickets.concat(page.items||[]):page.items||[];
+    state.cursor=page.nextCursor||null;
+    renderTickets();
   }
+  $("ticketSearch").addEventListener("input",event=>{
+    state.ticketSearch=event.target.value.trim().slice(0,100);
+    clearTimeout(ticketFilterTimer);
+    ticketFilterTimer=setTimeout(()=>loadTickets(false).catch(error=>toast(error.message)),250);
+  });
+  $("ticketStatusFilter").addEventListener("change",event=>{
+    state.ticketStatus=event.target.value;
+    loadTickets(false).catch(error=>toast(error.message));
+  });
 
   $("createTicketForm").addEventListener("submit",async event=>{
     event.preventDefault();

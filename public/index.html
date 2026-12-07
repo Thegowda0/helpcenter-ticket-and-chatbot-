@@ -80,6 +80,22 @@
       <div class="portal-grid">
         <aside class="ticket-panel">
           <div class="panel-toolbar"><span>All requests</span><button id="refreshButton" class="icon-button" type="button" aria-label="Refresh requests" title="Refresh">↻</button></div>
+          <div class="ticket-filters" aria-label="Filter support requests">
+            <label class="ticket-search-label" for="ticketSearch">Search requests</label>
+            <input id="ticketSearch" type="search" maxlength="100" placeholder="Search by subject or request number">
+            <label class="ticket-search-label" for="ticketStatusFilter">Status</label>
+            <select id="ticketStatusFilter">
+              <option value="">All statuses</option>
+              <option value="queued">Queued</option>
+              <option value="pending_email">Pending email</option>
+              <option value="active">In progress</option>
+              <option value="waiting_agent">Waiting for support</option>
+              <option value="waiting_customer">Waiting for your reply</option>
+              <option value="closed">Closed</option>
+              <option value="archived">Archived</option>
+              <option value="converted">Converted</option>
+            </select>
+          </div>
           <div id="ticketList" class="ticket-list" aria-live="polite"></div>
           <button id="loadMore" class="load-more" type="button" hidden>Load more</button>
         </aside>
