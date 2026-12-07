@@ -521,6 +521,17 @@ async function loadPresence(){
   $("scheduleTimezone").value=p.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
   renderPresence(p);
 }
+let presenceHeartbeatBusy=false;
+async function renewPresenceLease(){
+  if(!hasSession||sessionExpired||presenceHeartbeatBusy)return;
+  presenceHeartbeatBusy=true;
+  try{
+    const p=await api("/v1/agent/presence",{method:"POST",body:"{}"});
+    renderPresence(p);
+  }catch(error){
+    if(!sessionExpired)console.warn("Agent presence heartbeat failed; server lease will expire safely.",error);
+  }finally{presenceHeartbeatBusy=false;}
+}
 function renderPresence(p){
   const enabled=!!p.isAvailable,effective=!!p.effectiveAvailable;
   $("availabilityDot").classList.toggle("on",effective);
@@ -542,6 +553,10 @@ $("availabilityEnabled").addEventListener("change",()=>{const on=$("availability
 if(!hasSession){$("auth").hidden=false;return;}
 $("auth").hidden=true;$("workspace").hidden=false;$("availability").hidden=false;
 loadPresence().catch(error=>{toast("Could not load availability: "+error.message);$("availabilityHint").textContent="Availability settings could not be loaded.";});
+renewPresenceLease().catch(()=>{});
+window.setInterval(renewPresenceLease,30000);
+window.addEventListener("focus",()=>renewPresenceLease().catch(()=>{}));
+document.addEventListener("visibilitychange",()=>renewPresenceLease().catch(()=>{}));
 loadNotifications().catch(()=>{});
 const realtime = window.HCRealtime?.connect({
   principalId: boot.principalId,
