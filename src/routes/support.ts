@@ -12,7 +12,7 @@ import { appendSupportMessage } from "../support/messages";
 import { getOrCreateActiveAiConversation } from "../support/conversations";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { transferSupportTicket } from "../support/ticket-transfer";
-import { listSupervisorAgentPresence, readAgentPresence, updateAgentPresence } from "../support/agent-presence";
+import { listSupervisorAgentPresence, readAgentPresence, touchAgentPresence, updateAgentPresence } from "../support/agent-presence";
 import { routeWaitingLiveChat } from "../support/live-chat-routing";
 import { dispatchWaitingSupportTickets } from "../support/ticket-routing";
 import { acceptLiveChat } from "../support/live-chat-accept";
@@ -1195,9 +1195,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: result });
   }
 
-  if (presenceMatch && (request.method === "GET" || request.method === "PUT")) {
+  if (presenceMatch && (request.method === "GET" || request.method === "PUT" || request.method === "POST")) {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     if (request.method === "GET") return jsonResponse({ data: await readAgentPresence(database, context.principalId) });
+    if (request.method === "POST") return jsonResponse({ data: await touchAgentPresence(database, context.principalId) });
     const body = await readJson<{ isAvailable?: boolean; dailyAvailableFrom?: string | null; dailyAvailableUntil?: string | null; timezone?: string }>(request, 4096);
     if (typeof body.isAvailable !== "boolean") throw new HttpError(400, "availability_required", "Choose whether you are available.");
     const data = await updateAgentPresence(database, context.principalId, { isAvailable: body.isAvailable, dailyAvailableFrom: body.dailyAvailableFrom, dailyAvailableUntil: body.dailyAvailableUntil, timezone: body.timezone });
