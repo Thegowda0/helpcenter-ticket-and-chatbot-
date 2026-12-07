@@ -48,3 +48,5 @@
 .markdown-preview-content a{color:#2458a8;text-decoration:underline}
 .knowledge-markdown-editor>small{color:#71809a;font-size:9px;line-height:1.5}
 @media(max-width:850px){.markdown-editor-grid{grid-template-columns:1fr}.markdown-editor-grid textarea{min-height:170px}.markdown-preview{min-height:150px;max-height:320px}}
+
+.analytics-controls{align-items:center;margin:12px 0}.analytics-controls label{font-size:10px;color:var(--muted);font-weight:800}.analytics-controls select{border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:#fff;color:#263d61;font:inherit;font-size:10px}.analytics-table-head{margin:18px 0 7px}

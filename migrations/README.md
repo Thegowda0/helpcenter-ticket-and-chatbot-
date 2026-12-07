@@ -130,3 +130,8 @@ Adds a standalone administrator-managed FAQ collection linked optionally to the 
 Adds anonymous customer helpfulness feedback for published Knowledge Base articles. Each browser stores a random feedback key; the API stores only its SHA-256 hash and permits one updatable response per article/key. Responses contain a helpful/not-helpful vote and an optional comment (maximum 1,000 characters). Public readers receive aggregate totals only. The administrator-only report exposes response comments and aggregate helpfulness counts; it does not expose visitor keys, IP addresses, or customer identity.
 
 The migration is additive and preserves article content. Apply to staging first, deploy and verify public voting plus the admin report, then apply to production and deploy. D1 migrations remain operator-applied and are not run by CI or deployment workflows.
+
+
+### 0037_knowledge_usage_analytics
+
+Adds anonymous Knowledge Base usage analytics. Article views are counted once per article, per browser-day; search activity is deduplicated per browser in 15-minute windows. Browser identifiers are day-scoped on the client and stored only as SHA-256 hashes. Search terms, IP addresses and customer identities are not stored. The administrator report provides period totals, daily trends and the most-viewed published-article records. The migration is additive and does not change existing article, feedback, ticket or conversation records. Apply to staging first, verify article view/search event collection and admin reporting, then apply to production. D1 migrations remain operator-applied and are not run by CI or deployment workflows.
