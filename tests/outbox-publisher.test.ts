@@ -61,6 +61,11 @@ function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticket
           ] as T[] };
         }
         if (sql.includes("FROM support_principals p") && sql.includes("principal_roles pr")) {
+          if (outbox.event_type === "live_chat.ended" && JSON.parse(outbox.payload_json).assigned_agent_principal_id !== null) {
+            return { success: true, results: [
+              { principal_id: "unrelated-staff", principal_type: "agent" },
+            ] as T[] };
+          }
           return { success: true, results: [
             { principal_id: "agent-a", principal_type: "agent" },
             { principal_id: "agent-b", principal_type: "agent" },
@@ -318,7 +323,10 @@ describe("recipient-scoped realtime outbox delivery", () => {
       { now, fetcher },
     );
     expect(result).toMatchObject({ claimed: 1, delivered: 1, retried: 0, dead: 0 });
-    expect(deliveries.map(row => row.principal_id).sort()).toEqual(["principal-a", "principal-b"]);
+    expect(deliveries.map(row => row.principal_id).sort()).toEqual([
+      "agent-a", "agent-b", "principal-a", "principal-b", "supervisor-1",
+    ]);
+    expect(deliveries.some(row => row.principal_id === "unrelated-staff")).toBe(false);
     expect(outbox.status).toBe("delivered");
   });
 
