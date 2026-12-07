@@ -223,6 +223,12 @@ export async function assignSupportTicket(
       WHERE assignment_id = ? AND ended_at IS NULL LIMIT 1`,
   ).bind(assignmentId).first<TicketAssignment>();
   if (!saved) {
+    if (input.requireEffectiveAvailability) {
+      const latestPresence = await readAgentPresence(database, input.agentPrincipalId, new Date(assignedAt));
+      if (!latestPresence.effectiveAvailable) {
+        throw new HttpError(409, "agent_not_available", "The selected agent is no longer available for ticket assignment.");
+      }
+    }
     const latestCapacity = await readAgentTicketCapacity(database, input.agentPrincipalId);
     assertAgentTicketCapacity(latestCapacity);
     throw new HttpError(409, "ticket_not_assignable", "The ticket is closed, unavailable, or changed during assignment.");
