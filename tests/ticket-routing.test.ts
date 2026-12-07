@@ -3,6 +3,7 @@ import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { SQLiteD1 } from "./sqlite-d1";
 import { dispatchWaitingSupportTickets, routeWaitingSupportTicket } from "../src/support/ticket-routing";
+import { assignSupportTicket } from "../src/support/operations";
 
 describe("automatic ticket routing", () => {
   it("leaves the ticket unassigned when there are no effectively available agents", async () => {
@@ -67,6 +68,21 @@ describe("automatic ticket routing", () => {
       const d1 = await seedCapacity(1);
       const result = await routeWaitingSupportTicket(d1, "ticket-queued", new Date("2026-12-07T12:00:00.000Z"));
       expect(result).toEqual({ status: "unassigned", assignedAgentPrincipalId: null, assignment: null });
+      expect(await database!.prepare(
+        "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'",
+      ).first()).toMatchObject({ assigned_agent_principal_id: null });
+    });
+
+
+    it("rejects a direct claim when the agent has no remaining ticket capacity", async () => {
+      const d1 = await seedCapacity(1);
+      await expect(assignSupportTicket(d1, {
+        ticketId: "ticket-queued",
+        agentPrincipalId: "agent-cap",
+        actorPrincipalId: "agent-cap",
+        assignmentType: "claim",
+        onlyIfUnassigned: true,
+      })).rejects.toMatchObject({ status: 409, code: "agent_ticket_capacity_reached" });
       expect(await database!.prepare(
         "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'",
       ).first()).toMatchObject({ assigned_agent_principal_id: null });
