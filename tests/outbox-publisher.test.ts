@@ -283,5 +283,27 @@ describe("recipient-scoped realtime outbox delivery", () => {
     expect(deliveries.every(row => row.status === "delivered")).toBe(true);
     expect(outbox.status).toBe("delivered");
   });
+  it("notifies the staff inbox when a customer cancels a waiting live chat", async () => {
+    const now = new Date("2026-12-05T10:00:00.000Z");
+    const { database, deliveries, outbox } = makeDatabase(now, false, false, false, false, false, {
+      type: "live_chat.ended",
+      aggregateType: "conversation",
+      payload: { conversation_id: "conversation-1", live_chat_id: "chat-1", ended_by_principal_id: "customer-1", assigned_agent_principal_id: null },
+    });
+    const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
+    const result = await flushSupportOutbox(
+      { DB: database, ABLY_API_KEY: "app:secret" },
+      { now, fetcher },
+    );
+    expect(result).toMatchObject({ claimed: 1, delivered: 1, retried: 0, dead: 0 });
+    expect(deliveries.map(row => row.principal_id).sort()).toEqual([
+      "agent-a", "agent-b", "principal-a", "principal-b", "supervisor-1",
+    ]);
+    expect(deliveries.every(row => row.status === "delivered")).toBe(true);
+    expect(outbox.status).toBe("delivered");
+    const published = (fetcher.mock.calls as unknown as Array<[RequestInfo | URL, RequestInit]>).map(call => JSON.parse(String(call[1]?.body)) as Array<{ data: { data: { actorPrincipalId?: string } } }>);
+    expect(published.flat().every(message => message.data.data.actorPrincipalId === "customer-1")).toBe(true);
+  });
+
 
 });
