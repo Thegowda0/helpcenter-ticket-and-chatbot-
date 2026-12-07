@@ -17,7 +17,8 @@
  function articleCard(article){
   const names=(article.categoryIds||[]).map(id=>categoryById(id)?.name).filter(Boolean);
   const date=article.updatedAt?new Date(article.updatedAt).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"";
-  return '<a class="kb-article-card" href="/knowledge.html?article='+encodeURIComponent(article.slug)+'"><div><strong>'+esc(article.title)+'</strong><p>'+esc(article.summary||"Read this support guide for more information.")+'</p><small>'+esc(names.join(" · ")||article.category||"Help article")+(date?" · Updated "+esc(date):"")+'</small></div><span class="kb-arrow" aria-hidden="true">›</span></a>';
+  const tags=(article.tags||[]).map(name=>{const slug=String(name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");return '<span class="kb-tag">'+esc(name)+'</span>';}).join("");
+  return '<a class="kb-article-card" href="/knowledge.html?article='+encodeURIComponent(article.slug)+'"><div><strong>'+esc(article.title)+'</strong><p>'+esc(article.summary||"Read this support guide for more information.")+'</p><small>'+esc(names.join(" · ")||article.category||"Help article")+(date?" · Updated "+esc(date):"")+'</small>'+(tags?'<div class="kb-tags">'+tags+'</div>':"")+'</div><span class="kb-arrow" aria-hidden="true">›</span></a>';
  }
  function categoryCard(category){
   return '<a class="kb-category-card" href="/knowledge.html?category='+encodeURIComponent(category.slug)+'"><strong>'+esc(category.name)+'</strong><p>'+esc(category.description||"Browse help articles in this category.")+'</p><small>'+Number(category.articleCount||0)+' '+(Number(category.articleCount||0)===1?"article":"articles")+'　›</small></a>';
@@ -30,6 +31,7 @@
   const query=new URLSearchParams();
   if(params.category)query.set("category",params.category);
   if(params.q)query.set("q",params.q);
+  if(params.tag)query.set("tag",params.tag);
   const result=await api("/v1/public/knowledge/articles"+(query.size?"?"+query.toString():""));
   return Array.isArray(result.items)?result.items:[];
  }
@@ -39,17 +41,17 @@
   $("kbCategoryCount").textContent=state.categories.length+" topics";
   $("kbCategoryGrid").innerHTML=state.categories.length?state.categories.map(categoryCard).join(""):'<p class="kb-status">Help categories are being prepared.</p>';
  }
- async function showListing(categorySlug,query){
+ async function showListing(categorySlug,query,tagSlug){
   const category=categorySlug?state.categories.find(item=>item.slug===categorySlug):null;
   if(categorySlug&&!category){showEmpty("This category could not be found.");return;}
-  const title=category?category.name:(query?"Search results":"All help articles");
+  const title=category?category.name:(tagSlug?"Tagged: "+tagSlug.replace(/-/g," "):(query?"Search results":"All help articles"));
   setBreadcrumb([{label:title}]);
   $("kbHome").hidden=true;$("kbArticle").hidden=true;$("kbListing").hidden=false;$("kbEmpty").hidden=true;
-  $("kbListingEyebrow").textContent=category?"CATEGORY":query?"SEARCH":"HELP ARTICLES";
+  $("kbListingEyebrow").textContent=category?"CATEGORY":tagSlug?"TAG":query?"SEARCH":"HELP ARTICLES";
   $("kbListingTitle").textContent=title;
   $("kbListingDescription").textContent=category?(category.description||"Browse articles in this category."):query?'Results for “'+query+'”':"Browse all published support guides and answers.";
   $("kbListingArticles").innerHTML='<p class="kb-status">Loading articles…</p>';
-  const articles=await loadArticles({category:categorySlug,q:query});
+  const articles=await loadArticles({category:categorySlug,q:query,tag:tagSlug});
   $("kbListingCount").textContent=articles.length+" "+(articles.length===1?"article":"articles");
   $("kbListingArticles").innerHTML=articles.length?articles.map(articleCard).join(""):'<div class="kb-empty"><h2>No articles found</h2><p>Try a different search or browse another category.</p></div>';
  }
@@ -97,6 +99,8 @@
   $("kbArticleSummary").textContent=article.summary||"";
   $("kbArticleSummary").hidden=!article.summary;
   $("kbArticleMeta").textContent="Updated "+(article.updatedAt?new Date(article.updatedAt).toLocaleDateString(undefined,{year:"numeric",month:"long",day:"numeric"}):"recently");
+  $("kbArticleTags").innerHTML=(article.tags||[]).map(name=>{const slug=String(name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");return '<a class="kb-tag" href="/knowledge.html?tag='+encodeURIComponent(slug)+'">'+esc(name)+'</a>';}).join("");
+  $("kbArticleTags").hidden=!(article.tags||[]).length;
   $("kbArticleBody").innerHTML=renderMarkdown(article.bodyMarkdown);
   document.title=(article.metaTitle||article.title)+" · HelpCenter";
   const description=article.metaDescription||article.summary||"HelpCenter support article.";
@@ -142,14 +146,14 @@
  $("kbPrint").addEventListener("click",()=>window.print());
  async function init(){
   const params=new URLSearchParams(location.search);
-  const article=params.get("article"),category=params.get("category"),query=(params.get("q")||"").slice(0,300);
+  const article=params.get("article"),category=params.get("category"),tag=params.get("tag"),query=(params.get("q")||"").slice(0,300);
   if(query)$("kbSearch").value=query;
   try{
    setStatus("Loading help articles…");
    await loadCategories();
    setStatus("");
    if(article)await showArticle(article);
-   else if(category||query)await showListing(category,query);
+   else if(category||query||tag)await showListing(category,query,tag);
    else{
     showHome();
     const articles=await loadArticles({});

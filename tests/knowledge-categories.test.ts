@@ -22,7 +22,15 @@ describe("knowledge category taxonomy", () => {
   async function setup(withTaxonomy = true) {
     database = new SQLiteD1();
     const db = database as unknown as D1Database;
-    await applyMigrations(db, withTaxonomy ? migrations : migrations.slice(0, -1));
+    if (withTaxonomy) {
+      await applyMigrations(db, migrations);
+    } else {
+      const categoryMigrationIndex = migrations.findIndex(
+        migration => migration.id === "0033_knowledge_categories",
+      );
+      if (categoryMigrationIndex < 0) throw new Error("Knowledge category migration is missing.");
+      await applyMigrations(db, migrations.slice(0, categoryMigrationIndex));
+    }
     const at = "2026-12-07T00:00:00.000Z";
     await database.prepare(`INSERT INTO support_principals
       (principal_id,principal_type,status,created_at,updated_at)
@@ -107,7 +115,12 @@ describe("knowledge category taxonomy", () => {
       VALUES ('legacy-article','legacy-policy','Legacy returns policy','',
         'Existing legacy category content should be preserved during taxonomy migration.','Returns','published',
         'admin-1','admin-1',?,?,?)`).bind(at, at, at).run();
-    await applyMigrations(db, [migrations[migrations.length - 1]]);
+    const categoryMigrationIndex = migrations.findIndex(migration => migration.id === "0033_knowledge_categories");
+    expect(categoryMigrationIndex).toBeGreaterThanOrEqual(0);
+    const categoryMigration = migrations[categoryMigrationIndex];
+    await applyMigrations(db, [categoryMigration]);
+    // Later schema migrations add columns/tables used by the current article readers.
+    await applyMigrations(db, migrations.slice(categoryMigrationIndex + 1));
     const categories = await listKnowledgeCategories(db);
     expect(categories.items).toHaveLength(1);
     expect(categories.items[0].name).toBe("Returns");

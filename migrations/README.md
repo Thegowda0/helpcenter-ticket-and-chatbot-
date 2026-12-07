@@ -114,3 +114,7 @@ Only administrators may read article revision history or change article content.
 ### 0033_knowledge_categories
 
 Adds a hierarchical knowledge taxonomy and a many-to-many article/category relation. Existing article category text is backfilled into published top-level categories and linked to each source article; the legacy text column remains unchanged for compatibility. Categories support draft, published and archived states, parent assignment, ordering and descriptions. Article/category links are retained when a category is archived; new assignments cannot target archived categories. No article, ticket, conversation, message or attachment content is deleted or rewritten. Apply to staging first, verify the category backfill and article filters, then apply to production. D1 migrations remain operator-controlled and are not run by deployment automation.
+
+### 0034_knowledge_article_tags
+
+Adds normalized article tags and a many-to-many article/tag relation. Tags are created and reused automatically when an administrator saves an article; public listings and AI retrieval can filter by published article tags. Existing articles and category assignments are untouched. Tag links are preserved when articles are archived. Apply to staging first and verify tag assignment, filtering and public visibility before production. D1 migrations remain operator-controlled.

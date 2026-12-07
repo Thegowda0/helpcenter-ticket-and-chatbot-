@@ -72,6 +72,55 @@ describe("support knowledge base", () => {
     expect(result.items[0].title).toBe("Delivery tracking help");
   });
 
+
+  it("normalizes article tags, preserves them in revisions and includes them in AI retrieval", async () => {
+    const { db, at } = await setup();
+    const created = await createKnowledgeArticle(db, {
+      ...article, status: "published", tags: ["Refunds", "order status", "Refunds", "Order-Status"],
+    }, "admin-1", at);
+    expect(created.tags).toEqual(["Refunds", "order status"]);
+    expect((await searchPublishedKnowledge(db, "order status")).map(item => item.articleId)).toContain(created.articleId);
+    expect((await searchPublishedKnowledge(db, "", 50, undefined, "order-status")).map(item => item.articleId)).toContain(created.articleId);
+    const updated = await updateKnowledgeArticle(db, created.articleId, {
+      ...article, status: "published", tags: ["returns"], expectedVersion: created.version,
+    }, "admin-1", "2026-12-08T00:00:00.000Z");
+    expect(updated.tags).toEqual(["returns"]);
+    const history = await listKnowledgeArticleRevisions(db, created.articleId);
+    expect(history[0].snapshot.tags).toEqual(["returns"]);
+    expect(history[1].snapshot.tags).toEqual(["Refunds", "order status"]);
+  });
+
+  it("rejects article tags that cannot produce a URL-safe slug", async () => {
+    const { db } = await setup();
+    await expect(createKnowledgeArticle(db, {
+      ...article, tags: ["!!!"],
+    }, "admin-1")).rejects.toMatchObject({ status: 400, code: "knowledge_tag_invalid" });
+  });
+
+  it("persists article tag reordering", async () => {
+    const { db, at } = await setup();
+    const created = await createKnowledgeArticle(db, {
+      ...article, status: "published", tags: ["refunds", "returns"],
+    }, "admin-1", at);
+    const reordered = await updateKnowledgeArticle(db, created.articleId, {
+      ...article, status: "published", tags: ["returns", "refunds"],
+      expectedVersion: created.version,
+    }, "admin-1", "2026-12-08T00:00:00.000Z");
+    expect(reordered.tags).toEqual(["returns", "refunds"]);
+  });
+
+  it("preserves existing tags when an update omits the optional tags field", async () => {
+    const { db, at } = await setup();
+    const created = await createKnowledgeArticle(db, {
+      ...article, status: "published", tags: ["refunds", "returns"],
+    }, "admin-1", at);
+    const updated = await updateKnowledgeArticle(db, created.articleId, {
+      ...article, title: "Updated refund and return policy", status: "published",
+      expectedVersion: created.version,
+    }, "admin-1", "2026-12-08T00:00:00.000Z");
+    expect(updated.tags).toEqual(["refunds", "returns"]);
+  });
+
   it("archives articles without deleting the content and excludes them from retrieval", async () => {
     const { db, at } = await setup();
     const saved = await createKnowledgeArticle(db, { ...article, status: "published" }, "admin-1", at);

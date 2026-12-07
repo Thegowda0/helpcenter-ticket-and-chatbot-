@@ -51,6 +51,7 @@ type KnowledgeArticleRequestBody = {
   bodyMarkdown?: string;
   category?: string;
   categoryIds?: string[];
+  tags?: string[];
   status?: "draft" | "published";
   metaTitle?: string;
   metaDescription?: string;
@@ -336,6 +337,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const query = url.searchParams.get("q") ?? "";
     if (query.length > 300) throw new HttpError(400, "knowledge_search_invalid", "Search must be 300 characters or fewer.");
     const categorySlug = url.searchParams.get("category") ?? "";
+    const tagSlug = url.searchParams.get("tag") ?? "";
     let categoryId: string | undefined;
     if (categorySlug) {
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
@@ -344,8 +346,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       if (!category) return jsonResponse({ data: { items: [], total: 0 } }, { headers: { "Cache-Control": "public, max-age=30" } });
       categoryId = category.category_id;
     }
-    const items = query ? await searchPublishedKnowledge(env.DB, query, 50, categoryId)
-      : categoryId ? await searchPublishedKnowledge(env.DB, "", 50, categoryId)
+    const items = query || categoryId || tagSlug ? await searchPublishedKnowledge(env.DB, query, 50, categoryId, tagSlug || undefined)
       : await listPublishedKnowledgeArticles(env.DB, 50);
     return jsonResponse({ data: { items, total: items.length } }, { headers: { "Cache-Control": "public, max-age=30" } });
   }
@@ -512,7 +513,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const body = await readJson<KnowledgeArticleRequestBody>(request, 24 * 1024);
     const article = await createKnowledgeArticle(database, {
       title: body.title as string, summary: body.summary, bodyMarkdown: body.bodyMarkdown as string,
-      category: body.category, categoryIds: body.categoryIds, status: body.status, metaTitle: body.metaTitle,
+      category: body.category, categoryIds: body.categoryIds, tags: body.tags, status: body.status, metaTitle: body.metaTitle,
       metaDescription: body.metaDescription, metaKeywords: body.metaKeywords,
       schemaType: body.schemaType, robotsMeta: body.robotsMeta, sortOrder: body.sortOrder, slug: body.slug,
     }, context.principalId);
@@ -523,7 +524,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const body = await readJson<KnowledgeArticleRequestBody>(request, 24 * 1024);
     const article = await updateKnowledgeArticle(database, adminKnowledgeArticleMatch[1], {
       title: body.title as string, summary: body.summary, bodyMarkdown: body.bodyMarkdown as string,
-      category: body.category, categoryIds: body.categoryIds, status: body.status, metaTitle: body.metaTitle,
+      category: body.category, categoryIds: body.categoryIds, tags: body.tags, status: body.status, metaTitle: body.metaTitle,
       metaDescription: body.metaDescription, metaKeywords: body.metaKeywords,
       schemaType: body.schemaType, robotsMeta: body.robotsMeta, sortOrder: body.sortOrder, slug: body.slug,
       expectedVersion: body.expectedVersion,
