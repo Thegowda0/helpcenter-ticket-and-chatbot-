@@ -1490,7 +1490,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       actorPrincipalId: context.principalId,
       canTransferAny: context.roles.some(role => role === "supervisor" || role === "admin"),
     });
-    return jsonResponse({ data: result }, { status: 200 },);
+    return jsonResponse({ data: result }, { status: 200 });
   }
 
   if (assignmentMatch && request.method === "POST") {
