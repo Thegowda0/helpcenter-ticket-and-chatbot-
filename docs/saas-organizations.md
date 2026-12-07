@@ -1,0 +1,24 @@
+# SaaS organization foundation
+
+Migration `0043_organizations_and_memberships` adds an additive tenant identity layer:
+
+- Organizations have a unique URL slug, display name and lifecycle status.
+- Memberships connect existing support principals to organizations with organization-scoped owner, admin, agent or customer roles.
+- Organization invitations have unique token hashes, expiry, acceptance and revocation fields. Raw invitation tokens are never stored.
+- Organization audit events record actor, target, event type and structured metadata.
+- Foreign keys use RESTRICT to preserve audit and identity history.
+
+## Initial provisioning API
+
+Platform administrators can use:
+
+- `GET /v1/admin/organizations?limit=100` to list organizations and active member counts.
+- `POST /v1/admin/organizations` with `{ "name": "Acme Support", "slug": "acme-support" }` to create an organization.
+
+Creation writes the organization, initial owner membership and audit event in one D1 batch. The authenticated platform administrator becomes the initial organization owner. Slugs are unique and validated server-side.
+
+## Important isolation boundary
+
+This is the organization registry and membership foundation, not a claim that all existing support records are tenant-isolated yet. Existing tickets, conversations, knowledge content and operational policies remain on their current schema and behavior. They must not be exposed as organization-scoped data until their owning organization is explicitly represented and every read/write path enforces that scope. Migration 0043 does not backfill, move or delete legacy records.
+
+Organization invitation acceptance, native passwordless/password login, organization-aware session claims and per-organization data scoping are subsequent increments. The current WordPress-backed identity exchange remains supported and unchanged.
