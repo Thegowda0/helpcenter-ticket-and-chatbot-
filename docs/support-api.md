@@ -174,3 +174,12 @@ Browser sessions are issued as a host-only `__Host-hc_session` cookie with `Secu
 - `POST /v1/invitations/accept` accepts a one-time invitation and sets the staff session cookie.
 
 A pending staff invitation blocks customer auto-provisioning for the same email address. New staff must activate their invitation before using the staff portal.
+
+
+## Public Knowledge Base search
+
+- `GET /v1/public/knowledge/articles?q=<query>` returns published articles ranked by title, summary, tags, categories, metadata and body relevance. Title and summary matches rank above body-only matches.
+- Search normalizes accents, supports short support terms such as `OTP`, removes common question stop words, and tolerates common one-character and adjacent-letter typing errors.
+- When a likely correction is identified, the response includes an optional `data.suggestedQuery` string. The public Knowledge Base offers it as a corrected search link; the original query remains unchanged.
+- Category and tag filters continue to constrain search results. Draft and archived articles are excluded from both results and suggestion vocabulary.
+- The search service is also used for AI knowledge retrieval, so the same relevance ranking applies to article selection for AI responses.
