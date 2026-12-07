@@ -373,7 +373,7 @@ export async function updateKnowledgeArticle(
   await validateCategoryIds(database, value.categoryIds);
   await syncLegacyCategory(database, value.categoryIds, value);
   const targetCategoryIds = value.categoryIds ?? current.categoryIds;
-  const tagsChanged = value.tags.length !== current.tags.length || value.tags.some(tag => !current.tags.includes(tag));
+  const tagsChanged = value.tags.length !== current.tags.length || value.tags.some((tag, index) => current.tags[index] !== tag);
   const categoryIdsChanged = targetCategoryIds.length !== current.categoryIds.length || targetCategoryIds.some(id => !current.categoryIds.includes(id));
   const publishedAt = value.status === "published" ? current.publishedAt ?? now : null;
   const changed = value.slug !== current.slug || value.title !== current.title || value.summary !== current.summary ||
