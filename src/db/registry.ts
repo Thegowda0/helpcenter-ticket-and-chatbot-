@@ -1045,4 +1045,11 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_org_audit_org_created ON support_organization_audit_events (organization_id, created_at DESC)"
     ]
   }
+  {
+    id: "0044_session_active_organization",
+    statements: [
+      "ALTER TABLE support_sessions ADD COLUMN active_organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
+      "CREATE INDEX idx_support_sessions_active_organization ON support_sessions (active_organization_id, principal_id, expires_at)",
+    ],
+  }
 ];
