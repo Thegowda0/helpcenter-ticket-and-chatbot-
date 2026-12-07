@@ -76,7 +76,7 @@ describe("support knowledge base", () => {
   it("normalizes article tags, preserves them in revisions and includes them in AI retrieval", async () => {
     const { db, at } = await setup();
     const created = await createKnowledgeArticle(db, {
-      ...article, status: "published", tags: ["Refunds", "order status", "Refunds"],
+      ...article, status: "published", tags: ["Refunds", "order status", "Refunds", "Order-Status"],
     }, "admin-1", at);
     expect(created.tags).toEqual(["Refunds", "order status"]);
     expect((await searchPublishedKnowledge(db, "order status")).map(item => item.articleId)).toContain(created.articleId);
@@ -88,6 +88,13 @@ describe("support knowledge base", () => {
     const history = await listKnowledgeArticleRevisions(db, created.articleId);
     expect(history[0].snapshot.tags).toEqual(["returns"]);
     expect(history[1].snapshot.tags).toEqual(["Refunds", "order status"]);
+  });
+
+  it("rejects article tags that cannot produce a URL-safe slug", async () => {
+    const { db } = await setup();
+    await expect(createKnowledgeArticle(db, {
+      ...article, tags: ["!!!"],
+    }, "admin-1")).rejects.toMatchObject({ status: 400, code: "knowledge_tag_invalid" });
   });
 
   it("persists article tag reordering", async () => {
