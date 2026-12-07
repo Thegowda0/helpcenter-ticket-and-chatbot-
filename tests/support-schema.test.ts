@@ -49,6 +49,7 @@ describe("support domain migration", () => {
       "0040_ticket_satisfaction",
       "0041_canned_responses",
       "0042_ticket_tags",
+      "0043_organizations_and_memberships",
     ]);
     expect(support).toBeDefined();
   });
