@@ -449,7 +449,7 @@ export async function searchPublishedKnowledgeWithSuggestions(
       || right.article.updatedAt.localeCompare(left.article.updatedAt));
   const selectedRows = ranked.slice(0, Math.max(1, Math.min(50, limit))).map(item => item.row);
   const items = await hydrateKnowledgeSearchRows(database, selectedRows, limit);
-  const suggestedQuery = suggestCorrectedKnowledgeQuery(normalizedQuery, candidates, terms);
+  const suggestedQuery = ranked.length ? suggestCorrectedKnowledgeQuery(normalizedQuery, candidates, terms) : undefined;
   return { items, ...(suggestedQuery ? { suggestedQuery } : {}) };
 }
 
