@@ -51,16 +51,23 @@ JSON body: `{"throughSequence": 42}`
 
 The caller must be an active conversation participant. The stored cursor is monotonic and cannot exceed the committed conversation sequence. Elevated supervisors/admins can inspect conversations but cannot advance a read cursor unless they are participants.
 
-## Assignment
+## Assignment and ticket transfer
 
 `POST /v1/tickets/{ticketId}/assignment`
 
 Supervisor/admin only. JSON body: `{"agentPrincipalId":"...","assignmentType":"manual"}`
 
-Assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch. The previously assigned agent's participation is ended on transfer; separately joined supervisors retain their participation.
+Manual assignment validates that the target is an active support agent. Assignment history, conversation participation, audit and outbox event are written in the same D1 batch.
 
-This remains an initial operational API slice. Ticket status transitions, presence, customer profiles and admin settings remain in development.
+`GET /v1/agent/ticket-transfer-targets`
 
+Available to agents, supervisors and administrators. Returns only other effectively available active support agents, with open-ticket and live-chat workload summaries. It does not expose customer details.
+
+`POST /v1/tickets/{ticketId}/transfer`
+
+The currently assigned agent, supervisor or administrator may transfer an active ticket. JSON body: `{"agentPrincipalId":"..."}`. The target must be an active support agent whose server-calculated availability is currently effective. A supervisor/administrator may send `{"agentPrincipalId":null}` to return the ticket to the unassigned queue; ordinary agents cannot unassign tickets. Closed, archived and converted tickets cannot be transferred.
+
+The ticket row is the conditional concurrency gate. The previous assignment is ended, the new assignment and conversation membership are recorded, and the audit/outbox event is committed atomically. The old assigned agent loses active conversation membership; independently joined supervisors retain theirs. A ticket returned to the queue retains its original conversation and history.
 
 ## Customer HelpCenter frontend
 
