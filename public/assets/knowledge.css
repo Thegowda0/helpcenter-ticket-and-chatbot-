@@ -17,3 +17,13 @@
 .kb-faq-answer p:last-child{margin-bottom:0}
 .kb-faq-item>small{display:block;padding:0 18px 14px;color:#8b98aa;font-size:10px}
 @media print{.kb-faq-section{display:none!important}}
+
+
+.kb-feedback-votes,.kb-feedback-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+.kb-feedback form{margin-top:16px;padding:16px;border:1px solid #e4ebf5;border-radius:11px;background:#f8faff}
+.kb-feedback form label{display:block;margin-bottom:8px;color:#344967;font-size:11px;font-weight:750}
+.kb-feedback form label span{color:#8996a9;font-weight:500}
+.kb-feedback textarea{display:block;width:100%;min-height:76px;resize:vertical;border:1px solid #dce5f2;border-radius:8px;padding:10px;background:#fff;color:#263b5a;font:inherit;font-size:12px}
+.kb-feedback button:disabled{opacity:.55;cursor:wait}
+.kb-feedback-status{min-height:15px;margin-top:10px;color:#54709a;font-size:10px}
+@media print{.kb-article-feedback{display:none!important}}

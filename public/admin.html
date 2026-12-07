@@ -71,6 +71,17 @@
   <div class="retention-filters knowledge-filters"><label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label><label>Status<select id="knowledgeFilterStatus"><option value="all">All articles</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><label>Category<select id="knowledgeFilterCategory"><option value="">All categories</option></select></label><button id="knowledgeFilter" type="button" class="replay">Apply filters</button><button id="knowledgeRefresh" type="button" class="replay">Refresh</button></div>
   <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="5" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
   <p class="scan-footnote">Drafts and archived articles are excluded from AI retrieval. Archiving preserves the article record. Review policy accuracy before publishing.</p>
+  <section class="knowledge-taxonomy" id="knowledgeFeedbackPanel">
+    <div class="panel-head"><div><h3>Customer article feedback</h3><p>Anonymous helpfulness votes and optional comments from published Knowledge Base articles.</p></div><span id="knowledgeFeedbackCount">Loading feedback…</span></div>
+    <div class="ledger" id="knowledgeFeedbackSummary">
+      <div><span>Total responses</span><strong id="knowledgeFeedbackTotal">—</strong></div>
+      <div><span>Helpful</span><strong id="knowledgeFeedbackHelpful">—</strong></div>
+      <div><span>Not helpful</span><strong id="knowledgeFeedbackNotHelpful">—</strong></div>
+      <div><span>Helpful rate</span><strong id="knowledgeFeedbackRate">—</strong></div>
+    </div>
+    <div class="knowledge-actions"><button id="knowledgeFeedbackRefresh" type="button" class="replay">Refresh feedback</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Article</th><th>Vote</th><th>Comment</th><th>Last updated</th></tr></thead><tbody id="knowledgeFeedbackRows"><tr><td colspan="4" class="empty">Loading customer feedback…</td></tr></tbody></table></div>
+  </section>
 </section>
 <div class="metrics">
 <article><span>Pending events</span><strong id="pending">—</strong><small>Waiting to publish</small></article>

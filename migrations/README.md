@@ -123,3 +123,10 @@ Adds normalized article tags and a many-to-many article/tag relation. Tags are c
 ### 0035_knowledge_faqs
 
 Adds a standalone administrator-managed FAQ collection linked optionally to the existing Knowledge Base categories. FAQs support draft, published and archived states, manual ordering, bounded question/answer content, optimistic version checks and immutable revision snapshots. Public listing returns only published FAQs and suppresses FAQs assigned to draft or archived categories. Archiving retains FAQ content and revision history. Apply to staging first and verify administration, public category/search filtering and archival behavior before production. D1 migrations remain operator-controlled and are not run by deployment automation.
+
+
+### 0036_knowledge_article_feedback
+
+Adds anonymous customer helpfulness feedback for published Knowledge Base articles. Each browser stores a random feedback key; the API stores only its SHA-256 hash and permits one updatable response per article/key. Responses contain a helpful/not-helpful vote and an optional comment (maximum 1,000 characters). Public readers receive aggregate totals only. The administrator-only report exposes response comments and aggregate helpfulness counts; it does not expose visitor keys, IP addresses, or customer identity.
+
+The migration is additive and preserves article content. Apply to staging first, deploy and verify public voting plus the admin report, then apply to production and deploy. D1 migrations remain operator-applied and are not run by CI or deployment workflows.
