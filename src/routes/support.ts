@@ -837,6 +837,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     await updateAdminAgent(database,{targetPrincipalId:adminAgentMatch[1],actorPrincipalId:context.principalId,role:body.role,status:body.status,maxActiveTickets:body.maxActiveTickets});
     try { await dispatchWaitingSupportTickets(database); }
     catch { console.error("Ticket queue dispatch failed after an administrator changed agent capacity or access."); }
+    try { await dispatchWaitingLiveChats(database, new Date(), 40); }
+    catch { console.error("Live-chat queue dispatch failed after an administrator changed agent access."); }
     return jsonResponse({ data: { updated: true } });
   }
   if (adminAgentPresence && request.method === "GET") {
