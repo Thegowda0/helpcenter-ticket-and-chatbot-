@@ -830,9 +830,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if (adminAgentMatch && request.method === "PUT") {
     requireAnyRole(context as never, ["admin"]);
-    const body = await readJson<{ role?: "agent"|"supervisor"|"admin"; status?: "active"|"suspended" }>(request, 4096);
+    const body = await readJson<{ role?: "agent"|"supervisor"|"admin"; status?: "active"|"suspended"; maxActiveTickets?: number }>(request, 4096);
     if (!body.role || !body.status) throw new HttpError(400,"agent_update_required","Role and account status are required.");
-    await updateAdminAgent(database,{targetPrincipalId:adminAgentMatch[1],actorPrincipalId:context.principalId,role:body.role,status:body.status});
+    await updateAdminAgent(database,{targetPrincipalId:adminAgentMatch[1],actorPrincipalId:context.principalId,role:body.role,status:body.status,maxActiveTickets:body.maxActiveTickets});
     return jsonResponse({ data: { updated: true } });
   }
   if (adminAgentPresence && request.method === "GET") {
@@ -1099,9 +1099,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (ticketAssignmentTargets && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     const agents = await listSupervisorAgentPresence(database);
-    return jsonResponse({ data: { items: agents.map(agent => ({
+    return jsonResponse({ data: { items: agents.filter(agent => agent.openTickets < agent.maxActiveTickets).map(agent => ({
       principalId: agent.principalId, displayName: agent.displayName, roles: agent.roles,
       effectiveAvailable: agent.effectiveAvailable, openTickets: agent.openTickets,
+      maxActiveTickets: agent.maxActiveTickets, capacityRemaining: agent.maxActiveTickets - agent.openTickets,
       activeLiveChats: agent.activeLiveChats, workload: agent.openTickets + agent.activeLiveChats,
     })).sort((a,b) => Number(a.effectiveAvailable !== b.effectiveAvailable) * (a.effectiveAvailable ? -1 : 1) ||
       a.workload - b.workload || a.displayName.localeCompare(b.displayName)) } });
@@ -1111,10 +1112,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const agents = await listSupervisorAgentPresence(database);
     const items = agents
-      .filter(agent => agent.principalId !== context.principalId && agent.effectiveAvailable)
+      .filter(agent => agent.principalId !== context.principalId && agent.effectiveAvailable && agent.openTickets < agent.maxActiveTickets)
       .map(agent => ({
         principalId: agent.principalId, displayName: agent.displayName, roles: agent.roles,
-        openTickets: agent.openTickets, activeLiveChats: agent.activeLiveChats,
+        openTickets: agent.openTickets, maxActiveTickets: agent.maxActiveTickets,
+        capacityRemaining: agent.maxActiveTickets - agent.openTickets,
+        activeLiveChats: agent.activeLiveChats,
         workload: agent.openTickets + agent.activeLiveChats,
       }))
       .sort((a,b) => a.workload - b.workload || a.displayName.localeCompare(b.displayName));
