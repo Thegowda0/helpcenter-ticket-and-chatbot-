@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import { requireActiveOrganizationContext, requireOrganizationTicket } from "../src/organizations/tenant-context";
+import { SQLiteD1 } from "./sqlite-d1";
+
+describe("organization tenant context", () => {
+  let database: SQLiteD1 | undefined;
+  afterEach(() => database?.close());
+
+  async function setup() {
+    database = new SQLiteD1();
+    const db = database as unknown as D1Database;
+    await applyMigrations(db, migrations);
+    const now = "2026-12-08T00:00:00.000Z";
+    await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('owner-1','admin','active',?,?),('customer-1','customer','active',?,?)")
+      .bind(now,now,now,now).run();
+    await database.prepare("INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES ('org-1','acme-support','Acme Support','owner-1',?,?)")
+      .bind(now,now).run();
+    await database.prepare("INSERT INTO support_organization_memberships (organization_id,principal_id,role,status,joined_at,created_at,updated_at) VALUES ('org-1','owner-1','owner','active',?,?,?),('org-1','customer-1','customer','active',?,?,?)")
+      .bind(now,now,now,now,now,now).run();
+    await database.prepare("INSERT INTO support_sessions (session_id,token_hash,principal_id,issued_at,expires_at,revoked_at,last_seen_at,active_organization_id) VALUES ('session-1','hash','owner-1',1,2000000000,NULL,1,'org-1'),('session-2','hash-2','customer-1',1,2000000000,NULL,1,'org-1')")
+      .run();
+    return db;
+  }
+
+  it("adds nullable organization ownership without assigning legacy records", async () => {
+    const db = await setup();
+    const tickets = await database!.prepare("PRAGMA table_info(support_tickets)").all<{ name: string; notnull: number }>();
+    const conversations = await database!.prepare("PRAGMA table_info(support_conversations)").all<{ name: string; notnull: number }>();
+    expect(tickets.results.find(column => column.name === "organization_id")?.notnull).toBe(0);
+    expect(conversations.results.find(column => column.name === "organization_id")?.notnull).toBe(0);
+    expect(await database!.prepare("SELECT COUNT(*) AS total FROM support_tickets WHERE organization_id IS NULL").first<{total:number}>()).toMatchObject({total:0});
+    expect(migrations.find(migration => migration.id === "0045_support_domain_organization_scope")).toBeDefined();
+    void db;
+  });
+
+  it("resolves only an active membership for the authenticated selected session", async () => {
+    const db = await setup();
+    await expect(requireActiveOrganizationContext(db, {
+      sessionId:"session-1",principalId:"owner-1",activeOrganizationId:"org-1",
+    })).resolves.toEqual({organizationId:"org-1",role:"owner"});
+    await expect(requireActiveOrganizationContext(db, {
+      sessionId:"session-1",principalId:"customer-1",activeOrganizationId:"org-1",
+    })).rejects.toMatchObject({code:"active_organization_membership_required"});
+  });
+
+  it("fails closed when selection is missing or membership/organization is suspended", async () => {
+    const db = await setup();
+    await expect(requireActiveOrganizationContext(db, {
+      sessionId:"session-1",principalId:"owner-1",activeOrganizationId:null,
+    })).rejects.toMatchObject({code:"active_organization_required"});
+    await database!.prepare("UPDATE support_organization_memberships SET status='suspended' WHERE organization_id='org-1' AND principal_id='owner-1'").run();
+    await expect(requireActiveOrganizationContext(db, {
+      sessionId:"session-1",principalId:"owner-1",activeOrganizationId:"org-1",
+    })).rejects.toMatchObject({code:"active_organization_membership_required"});
+    await database!.prepare("UPDATE support_organization_memberships SET status='active' WHERE organization_id='org-1' AND principal_id='owner-1'").run();
+    await database!.prepare("UPDATE support_organizations SET status='suspended' WHERE organization_id='org-1'").run();
+    await expect(requireActiveOrganizationContext(db, {
+      sessionId:"session-1",principalId:"owner-1",activeOrganizationId:"org-1",
+    })).rejects.toMatchObject({code:"active_organization_membership_required"});
+  });
+
+  it("does not resolve a ticket outside the selected organization", async () => {
+    const db = await setup();
+    const now = "2026-12-08T00:00:00.000Z";
+    await database!.prepare("INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,organization_id,created_at,updated_at) VALUES ('conv-1','owner-1','human','active','Ticket chat','org-1',?,?)").bind(now,now).run();
+    await database!.prepare("INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,human_conversation_id,subject,status,priority,last_activity_at,organization_id,created_at,updated_at) VALUES ('ticket-1','T-1','owner-1','conv-1','Order issue','active','normal',?,'org-1',?,?)").bind(now,now,now).run();
+    await expect(requireOrganizationTicket(db,"org-1","ticket-1")).resolves.toBeUndefined();
+    await expect(requireOrganizationTicket(db,"another-org","ticket-1")).rejects.toMatchObject({status:404});
+  });
+});
