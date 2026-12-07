@@ -27,8 +27,7 @@ export async function routeWaitingSupportTicket(
   const candidates = staff.filter(agent => agent.effectiveAvailable && agent.openTickets < agent.maxActiveTickets)
     .sort((a,b) => a.openTickets - b.openTickets
       || (a.openTickets / a.maxActiveTickets) - (b.openTickets / b.maxActiveTickets)
-      || a.activeLiveChats - b.activeLiveChats
-      || (Date.parse(a.lastSeenAt ?? "") || 0) - (Date.parse(b.lastSeenAt ?? "") || 0)
+      || String(b.lastSeenAt ?? "").localeCompare(String(a.lastSeenAt ?? ""))
       || a.principalId.localeCompare(b.principalId));
 
   for (const candidate of candidates) {
