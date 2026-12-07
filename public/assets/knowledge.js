@@ -100,7 +100,24 @@
   $("kbArticleBody").innerHTML=renderMarkdown(article.bodyMarkdown);
   document.title=(article.metaTitle||article.title)+" · HelpCenter";
   const description=article.metaDescription||article.summary||"HelpCenter support article.";
-  let meta=document.querySelector('meta[name="description"]');if(meta)meta.content=description;
+  const setMeta=(name,content,property=false)=>{
+   const selector=property?'meta[property="'+name+'"]':'meta[name="'+name+'"]';
+   let element=document.querySelector(selector);
+   if(!element){element=document.createElement("meta");element.setAttribute(property?"property":"name",name);document.head.appendChild(element);}
+   element.content=content;
+  };
+  setMeta("description",description);
+  setMeta("robots",article.robotsMeta&&article.robotsMeta!=="inherit"?article.robotsMeta:"index,follow");
+  setMeta("og:title",document.title,true);setMeta("og:description",description,true);
+  let canonical=document.querySelector('link[rel="canonical"]');
+  if(!canonical){canonical=document.createElement("link");canonical.rel="canonical";document.head.appendChild(canonical);}
+  canonical.href=location.origin+location.pathname+"?article="+encodeURIComponent(article.slug);
+  document.querySelector('script[data-kb-schema]')?.remove();
+  if(article.schemaType&&article.schemaType!=="none"&&article.schemaType!=="inherit"){
+   const schema=document.createElement("script");schema.type="application/ld+json";schema.dataset.kbSchema="true";
+   schema.textContent=JSON.stringify({"@context":"https://schema.org","@type":article.schemaType,"headline":article.title,"description":description,"datePublished":article.publishedAt||undefined,"dateModified":article.updatedAt||undefined,"mainEntityOfPage":canonical.href});
+   document.head.appendChild(schema);
+  }
   const relatedCategory=cats[0];
   if(relatedCategory){
    const related=await loadArticles({category:relatedCategory.slug});
