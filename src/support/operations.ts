@@ -94,6 +94,7 @@ export async function assignSupportTicket(
                 status = CASE WHEN status = 'queued' THEN 'active' ELSE status END,
                 updated_at = ?
           WHERE ticket_id = ?
+            AND assigned_agent_principal_id IS ?
             AND status NOT IN ('closed', 'archived', 'converted')
             AND (? = 0 OR assigned_agent_principal_id IS NULL)
             AND EXISTS (
@@ -108,7 +109,8 @@ export async function assignSupportTicket(
                 AND workload.status NOT IN ('closed','archived','converted'))
               < COALESCE((SELECT max_active_tickets FROM support_agent_ticket_settings WHERE principal_id = ?), 1)`,
       ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId,
-        input.onlyIfUnassigned ? 1 : 0, input.agentPrincipalId, input.agentPrincipalId, input.agentPrincipalId),
+        ticket.assignedAgentPrincipalId, input.onlyIfUnassigned ? 1 : 0,
+        input.agentPrincipalId, input.agentPrincipalId, input.agentPrincipalId),
       database.prepare(
         `UPDATE support_ticket_assignments
             SET ended_at = ?
@@ -138,6 +140,7 @@ export async function assignSupportTicket(
           WHERE conversation_id = (
             SELECT human_conversation_id FROM support_tickets WHERE ticket_id = ?
           )
+            AND principal_id = ?
             AND principal_id <> ?
             AND participant_role = 'agent'
             AND left_at IS NULL
@@ -145,8 +148,8 @@ export async function assignSupportTicket(
               SELECT 1 FROM support_ticket_assignments
                WHERE assignment_id = ? AND ticket_id = ? AND agent_principal_id = ?
             )`,
-      ).bind(assignedAt, input.ticketId, input.agentPrincipalId,
-        assignmentId, input.ticketId, input.agentPrincipalId),
+      ).bind(assignedAt, input.ticketId, ticket.assignedAgentPrincipalId,
+        input.agentPrincipalId, assignmentId, input.ticketId, input.agentPrincipalId),
       // Assignment grants conversation membership so the agent can load
       // messages and write a read cursor without a separate, racy operation.
       database.prepare(
