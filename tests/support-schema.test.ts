@@ -40,6 +40,7 @@ describe("support domain migration", () => {
       "0031_ai_knowledge_base",
       "0032_knowledge_article_editor",
       "0033_knowledge_categories",
+      "0034_knowledge_article_tags",
     ]);
     expect(support).toBeDefined();
   });
@@ -258,6 +259,20 @@ describe("knowledge categories migration", () => {
     expect(sql).toContain("PRIMARY KEY (article_id, category_id)");
     expect(sql).toContain("INSERT INTO support_knowledge_categories");
     expect(sql).toContain("INSERT OR IGNORE INTO support_knowledge_article_categories");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+
+describe("knowledge article tags migration", () => {
+  it("adds normalized tags and article relations without destructive operations", () => {
+    const migration = migrations.find(item => item.id === "0034_knowledge_article_tags");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_knowledge_tags");
+    expect(sql).toContain("slug TEXT NOT NULL UNIQUE");
+    expect(sql).toContain("CREATE TABLE support_knowledge_article_tags");
+    expect(sql).toContain("PRIMARY KEY (article_id, tag_id)");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
