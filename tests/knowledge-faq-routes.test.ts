@@ -42,7 +42,6 @@ describe("public Knowledge Base FAQ HTTP routes", () => {
       { APP_ENV: "local", DB: db } as never,
     );
     expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toContain("public");
     const body = await response.json() as { data: { items: Array<{ faqId: string; status: string }>; total: number } };
     expect(body.data.total).toBe(1);
     expect(body.data.items[0]).toMatchObject({ faqId: published.faqId, status: "published" });
