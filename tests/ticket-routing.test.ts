@@ -96,5 +96,53 @@ describe("automatic ticket routing", () => {
         "SELECT assigned_agent_principal_id,status FROM support_tickets WHERE ticket_id='ticket-queued'",
       ).first()).toMatchObject({ assigned_agent_principal_id: "agent-cap", status: "active" });
     });
+
+    it("keeps a queued ticket unassigned when availability is revoked after candidate selection", async () => {
+      const d1 = await seedCapacity(2);
+      const raw = database!;
+      const racingDatabase = {
+        prepare: raw.prepare.bind(raw),
+        batch: async (statements: D1PreparedStatement[]) => {
+          await raw.prepare("UPDATE support_agent_presence SET force_logged_out=1 WHERE principal_id='agent-cap'").run();
+          return raw.batch(statements);
+        },
+      } as unknown as D1Database;
+
+      const result = await routeWaitingSupportTicket(
+        racingDatabase, "ticket-queued", new Date("2026-12-07T12:00:00.000Z"),
+      );
+      expect(result).toEqual({ status: "unassigned", assignedAgentPrincipalId: null, assignment: null });
+      expect(await raw.prepare("SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'").first())
+        .toMatchObject({ assigned_agent_principal_id: null });
+      expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_ticket_assignments WHERE ticket_id='ticket-queued'").first<{total:number}>())?.total)).toBe(0);
+      expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_id='ticket-queued' AND action='ticket.assigned'").first<{total:number}>())?.total)).toBe(0);
+      expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE aggregate_id='ticket-queued' AND event_type='ticket.assigned'").first<{total:number}>())?.total)).toBe(0);
+    });
+
+    it("rejects a direct claim when effective availability changes before the assignment write", async () => {
+      const d1 = await seedCapacity(2);
+      const raw = database!;
+      const racingDatabase = {
+        prepare: raw.prepare.bind(raw),
+        batch: async (statements: D1PreparedStatement[]) => {
+          await raw.prepare("UPDATE support_agent_presence SET is_available=0 WHERE principal_id='agent-cap'").run();
+          return raw.batch(statements);
+        },
+      } as unknown as D1Database;
+
+      await expect(assignSupportTicket(racingDatabase, {
+        ticketId: "ticket-queued",
+        agentPrincipalId: "agent-cap",
+        actorPrincipalId: "agent-cap",
+        assignmentType: "claim",
+        onlyIfUnassigned: true,
+        requireEffectiveAvailability: true,
+        assignedAt: "2026-12-07T12:00:00.000Z",
+      })).rejects.toMatchObject({ status: 409, code: "agent_not_available" });
+      expect(await raw.prepare("SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'").first())
+        .toMatchObject({ assigned_agent_principal_id: null });
+      expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_ticket_assignments WHERE ticket_id='ticket-queued'").first<{total:number}>())?.total)).toBe(0);
+      expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE aggregate_id='ticket-queued' AND event_type='ticket.assigned'").first<{total:number}>())?.total)).toBe(0);
+    });
   });
 });
