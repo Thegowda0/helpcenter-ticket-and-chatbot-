@@ -68,7 +68,8 @@ export async function listKnowledgeArticleFeedback(
   database: D1Database,
   limit = 200,
 ): Promise<{ items: Array<{ feedbackId: string; articleId: string; articleSlug: string; articleTitle: string; helpful: boolean; comment: string; createdAt: string; updatedAt: string }>; total: number; helpful: number; notHelpful: number }> {
-  const bounded = Math.max(1, Math.min(500, Math.trunc(limit) || 200));
+  const requested = Math.trunc(limit);
+  const bounded = Number.isFinite(requested) ? Math.max(1, Math.min(500, requested || 200)) : 200;
   const [rows, totals] = await Promise.all([
     database.prepare(`SELECT f.feedback_id AS feedbackId,f.article_id AS articleId,a.slug AS articleSlug,
       a.title AS articleTitle,f.helpful,f.comment,f.created_at AS createdAt,f.updated_at AS updatedAt
