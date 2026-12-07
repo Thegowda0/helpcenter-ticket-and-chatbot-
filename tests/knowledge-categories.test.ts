@@ -22,7 +22,15 @@ describe("knowledge category taxonomy", () => {
   async function setup(withTaxonomy = true) {
     database = new SQLiteD1();
     const db = database as unknown as D1Database;
-    await applyMigrations(db, withTaxonomy ? migrations : migrations.slice(0, -1));
+    if (withTaxonomy) {
+      await applyMigrations(db, migrations);
+    } else {
+      const categoryMigrationIndex = migrations.findIndex(
+        migration => migration.id === "0033_knowledge_categories",
+      );
+      if (categoryMigrationIndex < 0) throw new Error("Knowledge category migration is missing.");
+      await applyMigrations(db, migrations.slice(0, categoryMigrationIndex));
+    }
     const at = "2026-12-07T00:00:00.000Z";
     await database.prepare(`INSERT INTO support_principals
       (principal_id,principal_type,status,created_at,updated_at)
