@@ -41,6 +41,7 @@ jobs:
           node --check public/assets/agent.js
           node --check public/assets/realtime.js
           node --check public/assets/admin.js
+          node --check public/assets/knowledge.js
           node --check public/assets/staff-activate.js
 
       - name: Validate production deployment bundle
@@ -68,13 +69,29 @@ jobs:
               health.checks.r2 !== "ok" || health.checks.queues !== "configured") {
             throw new Error(`Production core bindings are not ready: ${JSON.stringify(health.checks)}`);
           }
-          for (const path of ["/", "/admin.html", "/agent.html", "/staff-activate.html"]) {
+          for (const path of ["/", "/admin.html", "/agent.html", "/staff-activate.html", "/knowledge.html"]) {
             const response = await fetch(base + path);
             const type = response.headers.get("content-type") || "";
             if (!response.ok || !type.includes("text/html")) {
               throw new Error(`Production page smoke test failed: ${path} HTTP ${response.status} ${type}`);
             }
           }
-          console.log("Production health and all 4 portal pages passed.");
+          for (const path of [
+            "/v1/public/knowledge/categories",
+            "/v1/public/knowledge/articles",
+            "/v1/public/knowledge/articles?tag=deployment-smoke-no-match",
+            "/v1/public/knowledge/faqs"
+          ]) {
+            const response = await fetch(base + path, { headers: { Accept: "application/json" } });
+            const type = response.headers.get("content-type") || "";
+            if (!response.ok || !type.includes("application/json")) {
+              throw new Error(`Production Knowledge Base API smoke test failed: ${path} HTTP ${response.status} ${type}`);
+            }
+            const payload = await response.json();
+            if (!payload.data || !Array.isArray(payload.data.items)) {
+              throw new Error(`Production Knowledge Base API returned an invalid payload: ${path}`);
+            }
+          }
+          console.log("Production health, all 5 portal pages and 4 public Knowledge Base API checks passed.");
           console.log(JSON.stringify(health, null, 2));
           NODE

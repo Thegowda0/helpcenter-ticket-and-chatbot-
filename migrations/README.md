@@ -118,3 +118,8 @@ Adds a hierarchical knowledge taxonomy and a many-to-many article/category relat
 ### 0034_knowledge_article_tags
 
 Adds normalized article tags and a many-to-many article/tag relation. Tags are created and reused automatically when an administrator saves an article; public listings and AI retrieval can filter by published article tags. Existing articles and category assignments are untouched. Tag links are preserved when articles are archived. Apply to staging first and verify tag assignment, filtering and public visibility before production. D1 migrations remain operator-controlled.
+
+
+### 0035_knowledge_faqs
+
+Adds a standalone administrator-managed FAQ collection linked optionally to the existing Knowledge Base categories. FAQs support draft, published and archived states, manual ordering, bounded question/answer content, optimistic version checks and immutable revision snapshots. Public listing returns only published FAQs and suppresses FAQs assigned to draft or archived categories. Archiving retains FAQ content and revision history. Apply to staging first and verify administration, public category/search filtering and archival behavior before production. D1 migrations remain operator-controlled and are not run by deployment automation.

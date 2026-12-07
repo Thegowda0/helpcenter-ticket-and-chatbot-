@@ -41,6 +41,7 @@ describe("support domain migration", () => {
       "0032_knowledge_article_editor",
       "0033_knowledge_categories",
       "0034_knowledge_article_tags",
+      "0035_knowledge_faqs",
     ]);
     expect(support).toBeDefined();
   });
@@ -273,6 +274,21 @@ describe("knowledge article tags migration", () => {
     expect(sql).toContain("slug TEXT NOT NULL UNIQUE");
     expect(sql).toContain("CREATE TABLE support_knowledge_article_tags");
     expect(sql).toContain("PRIMARY KEY (article_id, tag_id)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+describe("knowledge FAQ migration", () => {
+  it("adds searchable FAQs and immutable revision history without destructive changes", () => {
+    const migration = migrations.find(item => item.id === "0035_knowledge_faqs");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_knowledge_faqs");
+    expect(sql).toContain("question TEXT NOT NULL");
+    expect(sql).toContain("answer_markdown TEXT NOT NULL");
+    expect(sql).toContain("CREATE TABLE support_knowledge_faq_revisions");
+    expect(sql).toContain("UNIQUE(faq_id, faq_version)");
+    expect(sql).toContain("idx_support_knowledge_faq_status_order");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
