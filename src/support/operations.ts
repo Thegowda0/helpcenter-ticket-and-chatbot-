@@ -51,6 +51,9 @@ export async function assignSupportTicket(
   if (ticket.assignedAgentPrincipalId === input.agentPrincipalId) {
     throw new HttpError(409, "ticket_already_assigned", "This ticket is already assigned to the selected agent.");
   }
+  if (input.onlyIfUnassigned && ticket.assignedAgentPrincipalId !== null) {
+    throw new HttpError(409, "ticket_already_claimed", "Another support agent has already claimed this ticket.");
+  }
 
   const agent = await database.prepare(
     `SELECT p.principal_id
