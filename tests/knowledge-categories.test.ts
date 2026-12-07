@@ -115,9 +115,12 @@ describe("knowledge category taxonomy", () => {
       VALUES ('legacy-article','legacy-policy','Legacy returns policy','',
         'Existing legacy category content should be preserved during taxonomy migration.','Returns','published',
         'admin-1','admin-1',?,?,?)`).bind(at, at, at).run();
-    const categoryMigration = migrations.find(migration => migration.id === "0033_knowledge_categories");
-    expect(categoryMigration).toBeDefined();
-    await applyMigrations(db, [categoryMigration!]);
+    const categoryMigrationIndex = migrations.findIndex(migration => migration.id === "0033_knowledge_categories");
+    expect(categoryMigrationIndex).toBeGreaterThanOrEqual(0);
+    const categoryMigration = migrations[categoryMigrationIndex];
+    await applyMigrations(db, [categoryMigration]);
+    // Later schema migrations add columns/tables used by the current article readers.
+    await applyMigrations(db, migrations.slice(categoryMigrationIndex + 1));
     const categories = await listKnowledgeCategories(db);
     expect(categories.items).toHaveLength(1);
     expect(categories.items[0].name).toBe("Returns");
