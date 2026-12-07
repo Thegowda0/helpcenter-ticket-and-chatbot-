@@ -1026,6 +1026,7 @@ export const migrations: readonly Migration[] = [
         expires_at INTEGER NOT NULL,
         accepted_at INTEGER,
         accepted_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        claim_id TEXT,
         revoked_at INTEGER,
         created_at INTEGER NOT NULL,
         CHECK (accepted_at IS NULL OR revoked_at IS NULL)
