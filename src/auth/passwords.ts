@@ -7,11 +7,11 @@ const encoder = new TextEncoder();
 function encodeBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
 }
 
 function decodeBase64Url(value: string): Uint8Array {
-  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const normalized = value.replaceAll("-", "+").replaceAll("_", "/");
   const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
@@ -40,10 +40,15 @@ export async function verifyStaffPassword(password: string, saltValue: string, h
   if (typeof password !== "string" || password.length > 128 || !Number.isSafeInteger(iterations) ||
       iterations < 100_000 || iterations > 600_000) return false;
   let salt: Uint8Array, expected: Uint8Array;
-  try { salt = decodeBase64Url(saltValue); expected = decodeBase64Url(hashValue); } catch { return false; }
+  try {
+    salt = decodeBase64Url(saltValue);
+    expected = decodeBase64Url(hashValue);
+  } catch { return false; }
   if (salt.length !== 16 || expected.length !== 32) return false;
   const actual = await derive(password, salt, iterations);
-  let difference = 0;\n  for (let index = 0; index < actual.length; index++) difference |= actual[index] ^ expected[index];\n  return difference === 0;
+  let difference = 0;
+  for (let index = 0; index < actual.length; index++) difference |= actual[index] ^ expected[index];
+  return difference === 0;
 }
 
 export async function sha256Hex(value: string): Promise<string> {
