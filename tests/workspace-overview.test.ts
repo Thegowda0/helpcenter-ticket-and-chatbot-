@@ -62,6 +62,9 @@ describe("agent and customer workspace overviews", () => {
     expect(customerPage).toContain("customer-workspace-nav");
     expect(customerPage).toContain("data-customer-nav=\"overview\"");
     expect(customerPage).toContain("data-customer-nav=\"create\"");
+    expect(customerPage).toContain('href="/?view=live-support"');
+    expect(customerScript).toContain("const hasRequestedTicket=Boolean(customerParams.get(\"ticket\"))");
+    expect(customerScript).toContain("const hasRequestedLiveChat=Boolean(customerParams.get(\"liveChat\"))");
     expect(customerScript).toContain('get("view")||"overview"');
     expect(customerScript).toContain("const isOverview=state.moduleView===\"overview\"");
     expect(customerCreatePage).toContain('data-page="create-ticket"');
@@ -104,5 +107,7 @@ describe("agent and customer workspace overviews", () => {
   it("keeps both workspace browser scripts syntactically valid", () => {
     expect(() => new Script(agentScript)).not.toThrow();
     expect(() => new Script(customerScript)).not.toThrow();
+    expect(() => new Script(customerCreateScript)).not.toThrow();
+    expect(() => new Script(settingsScript)).not.toThrow();
   });
 });
