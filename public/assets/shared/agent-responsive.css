@@ -97,3 +97,11 @@ body.app-staff .agent-overview-card>small{display:block;color:#8290a4;font-size:
 @media(max-width:1000px){body.app-staff .agent-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){body.app-staff .agent-overview{padding:13px;border-radius:13px}body.app-staff .agent-overview-heading{align-items:flex-start;flex-direction:column}body.app-staff .agent-overview-grid{gap:8px}body.app-staff .agent-overview-card{padding:11px}body.app-staff .agent-overview-card>strong{font-size:23px}}
 @media(max-width:360px){body.app-staff .agent-overview-grid{grid-template-columns:1fr}}
+
+/* Keep the workspace hierarchy explicit: overview and controls span above the two-pane inbox. */
+body.app-staff .workspace{display:block;min-height:0}
+body.app-staff .agent-main-grid{display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);gap:18px;align-items:start}
+body.app-staff .agent-main-grid>.panel{min-width:0}
+body.app-staff .workspace>.notification-controls{margin:0 0 14px;min-height:38px}
+@media(max-width:900px){body.app-staff .agent-main-grid{grid-template-columns:minmax(235px,300px) minmax(0,1fr);gap:12px}}
+@media(max-width:760px){body.app-staff .agent-main-grid{grid-template-columns:1fr}body.app-staff .agent-main-grid .inbox{position:static;max-height:none}body.app-staff .agent-main-grid #tickets{max-height:420px}body.app-staff .agent-main-grid>.panel{min-height:420px}}
