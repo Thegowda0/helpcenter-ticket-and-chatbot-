@@ -27,6 +27,7 @@ describe("Worker clean portal URLs and main-site identity handoff", () => {
     expect(customerHome).toContain('href="https://hckimg.site/help-center/"');
     expect(bootstrap).toContain('href:"https://hckimg.site/help-center/"');
     expect(bootstrap).toContain('label:"Sign in with your main-site customer account"');
+    expect(bootstrap).toContain('notice.querySelector(".hc-main-site-login, .customer-main-site-login")');
   });
 
   it("offers the WordPress staff and administrator identity bridge without weakening Worker role checks", () => {
@@ -34,6 +35,7 @@ describe("Worker clean portal URLs and main-site identity handoff", () => {
     expect(staffLogin).toContain('href="https://hckimg.site/support-administration/"');
     expect(staffSso).toContain('href="https://hckimg.site/support-agent/"');
     expect(staffSso).toContain('href="https://hckimg.site/support-administration/"');
+    expect(bootstrap).toContain('detail?.parentElement || notice');
     expect(bootstrap).toContain('label:"Continue with your main-site staff account"');
     expect(bootstrap).toContain('label:"Continue with your main-site administrator account"');
     expect(bootstrap).toContain('await exchangeFragmentAssertion()');
