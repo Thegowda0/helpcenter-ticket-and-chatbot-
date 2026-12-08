@@ -1,5 +1,5 @@
 # Clean URLs for the static portal pages. Keep .html as the canonical asset path.
- /admin/settings /admin/settings.html 302
+/admin/settings /admin/settings.html 302
 /admin/settings/ /admin/settings.html 302
 /customer/account /customer/account.html 302
 /customer/account/ /customer/account.html 302
