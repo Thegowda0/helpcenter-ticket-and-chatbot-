@@ -53,13 +53,23 @@ export function existingHelpCenterSchemaObjects(existingObjects, migrations) {
   return [...existingObjects].filter((name) => expected.has(name) && name !== "table:hc_schema_migrations");
 }
 
+export function isApplicationSchemaObject(row) {
+  const type = String(row?.type ?? "");
+  const name = String(row?.name ?? "");
+  return ["table", "index", "trigger"].includes(type) &&
+    !name.startsWith("sqlite_") &&
+    !name.startsWith("_cf_");
+}
+
 async function readSchemaObjects(token, accountId, databaseId) {
   const result = await requestD1(token, accountId, databaseId, {
-    sql: "SELECT type, name FROM sqlite_master WHERE type IN ('table','index','trigger') AND name NOT LIKE 'sqlite_%'",
+    // D1 may expose Cloudflare-managed _cf_* objects (for example _cf_KV).
+    // They must not make an empty application database look pre-initialized.
+    sql: "SELECT type, name FROM sqlite_master WHERE type IN ('table','index','trigger') AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '[_]cf_*'",
   });
   const rows = result?.[0]?.results;
   if (!Array.isArray(rows)) throw new Error("Could not inspect the D1 schema objects.");
-  return new Set(rows.map((row) => String(row.type) + ":" + String(row.name)));
+  return new Set(rows.filter(isApplicationSchemaObject).map((row) => String(row.type) + ":" + String(row.name)));
 }
 
 async function verifySchemaIntegrity(token, accountId, databaseId, migrations) {
