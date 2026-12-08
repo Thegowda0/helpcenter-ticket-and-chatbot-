@@ -56,3 +56,50 @@
 .satisfaction-ledger{margin:14px 16px}.satisfaction-distribution{display:grid;gap:8px;padding:14px 16px;border-top:1px solid var(--line)}.satisfaction-bar-row{display:grid;grid-template-columns:58px minmax(80px,1fr) 38px;gap:10px;align-items:center;font-size:10px;color:#5e6d84}.satisfaction-bar-row strong{text-align:right;color:#263d61}.satisfaction-bar-track{height:9px;border-radius:20px;background:#edf1f7;overflow:hidden}.satisfaction-bar-track i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#2862c4,#69a0ef)}.satisfaction-comment{white-space:normal;min-width:220px;max-width:460px;line-height:1.5;overflow-wrap:anywhere}
 
 #cannedResponseForm{margin:14px 16px}.canned-response-body{white-space:normal;min-width:220px;max-width:420px;line-height:1.5;overflow-wrap:anywhere}
+
+
+/* Premium admin console finishing layer */
+body.app-staff{--admin-shadow:0 14px 38px rgba(22,48,88,.075);--admin-radius:16px}
+body.app-staff main{width:min(100% - 40px,1440px);max-width:1440px;padding-inline:20px}
+body.app-staff .hero{min-height:172px;gap:20px}
+body.app-staff .hero h1{letter-spacing:-.8px;font-size:clamp(26px,3vw,36px)}
+body.app-staff .notice,body.app-staff .panel,body.app-staff .metrics article{border-radius:var(--admin-radius);box-shadow:var(--admin-shadow)}
+body.app-staff .panel{min-width:0;overflow:hidden}
+body.app-staff .panel-head,body.app-staff .section-head{padding:16px 18px}
+body.app-staff .admin-section-nav{position:sticky;top:68px;z-index:25;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:9px;margin:0 0 16px;border:1px solid #dfe7f2;border-radius:13px;background:rgba(255,255,255,.94);box-shadow:0 8px 24px #16365b10;backdrop-filter:blur(12px)}
+body.app-staff .admin-section-nav a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid transparent;border-radius:9px;background:#f3f7fd;color:#355477;text-decoration:none;font-size:11px;font-weight:750;white-space:nowrap}
+body.app-staff .admin-section-nav a:hover,body.app-staff .admin-section-nav a:focus-visible{background:#e6efff;color:#174d9d;border-color:#c9dcfa}
+body.app-staff .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+body.app-staff table{min-width:680px}
+body.app-staff th{position:sticky;top:0;z-index:1}
+body.app-staff input,body.app-staff select,body.app-staff textarea{max-width:100%;min-width:0}
+body.app-staff button{min-height:36px;border-radius:9px;transition:transform .16s,box-shadow .16s,background .16s}
+body.app-staff button:not(:disabled):hover{box-shadow:0 5px 14px #1c4d8d1c}
+body.app-staff button:focus-visible,body.app-staff a:focus-visible,body.app-staff input:focus-visible,body.app-staff select:focus-visible,body.app-staff textarea:focus-visible{outline:3px solid #80b1ff;outline-offset:2px}
+body.app-staff .metrics{gap:14px}
+body.app-staff .metrics article{padding:18px;min-width:0}
+body.app-staff .metrics strong{font-size:clamp(23px,3vw,32px);letter-spacing:-.6px}
+@media(max-width:900px){
+ body.app-staff main{width:calc(100% - 28px);padding-inline:14px}
+ body.app-staff .hero{min-height:145px}
+ body.app-staff .admin-section-nav{top:0}
+}
+@media(max-width:640px){
+ body.app-staff main{width:calc(100% - 20px);padding-inline:10px}
+ body.app-staff .hero{min-height:132px;align-items:flex-start;justify-content:center;flex-direction:column;padding:18px 0}
+ body.app-staff .hero h1{font-size:25px}
+ body.app-staff .hero button{min-height:42px;width:100%}
+ body.app-staff .admin-section-nav{position:relative;top:auto;margin-inline:-1px;padding:7px}
+ body.app-staff .admin-section-nav a{min-height:38px;padding-inline:10px}
+ body.app-staff .panel{border-radius:13px}
+ body.app-staff .panel-head,body.app-staff .section-head{align-items:flex-start;flex-wrap:wrap;padding:13px}
+ body.app-staff .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ body.app-staff .metrics article{padding:12px}
+ body.app-staff .metrics strong{font-size:24px}
+ body.app-staff .table-wrap{margin-inline:-1px}
+ body.app-staff .panel h2,body.app-staff .panel h3{overflow-wrap:anywhere}
+}
+@media(max-width:380px){
+ body.app-staff .metrics{grid-template-columns:1fr}
+ body.app-staff .hero h1{font-size:22px}
+}
