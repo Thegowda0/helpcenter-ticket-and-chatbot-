@@ -1,14 +1,10 @@
 (() => {
-  const path = window.location.pathname.replace(/\\/+$/, "") || "/";
-  const normalize = value => {
-    try { return new URL(value, window.location.origin).pathname.replace(/\\/+$/, "") || "/"; }
-    catch { return value; }
-  };
-  document.querySelectorAll("header.app-header nav a[href]").forEach(link => {
-    const target = normalize(link.getAttribute("href"));
-    const isCurrent = target === path || (target === "/admin.html" && path === "/admin/settings.html");
-    if (isCurrent) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  });
-  document.body.classList.add("app-staff");
+ const path=location.pathname.replace(/\/+$/,"")||"/";
+ const normalize=value=>{try{return new URL(value,location.origin).pathname.replace(/\/+$/,"")||"/"}catch{return value}};
+ document.querySelectorAll("header.app-header nav a[href]").forEach(link=>{const target=normalize(link.getAttribute("href"));const current=target===path||(target==="/admin.html"&&path==="/admin/settings.html");if(current)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current")});
+ document.body.classList.add("app-staff");
+ const font=document.createElement("link");font.rel="stylesheet";font.href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css";font.crossOrigin="anonymous";document.head.append(font);
+ const rules=[[/sign out|log out/i,"fa-right-from-bracket"],[/refresh|reload/i,"fa-rotate"],[/notification/i,"fa-bell"],[/ticket/i,"fa-ticket"],[/live chat|chat/i,"fa-comments"],[/assign/i,"fa-user-plus"],[/transfer/i,"fa-arrow-right-arrow-left"],[/claim/i,"fa-hand"],[/close ticket|end chat/i,"fa-circle-check"],[/reopen/i,"fa-rotate-left"],[/archive/i,"fa-box-archive"],[/retention/i,"fa-shield-halved"],[/send reply|send/i,"fa-paper-plane"],[/search/i,"fa-magnifying-glass"],[/save/i,"fa-floppy-disk"],[/available/i,"fa-headset"],[/earlier messages|load more/i,"fa-chevron-up"],[/operations/i,"fa-chart-line"],[/administration|admin/i,"fa-sliders"],[/settings/i,"fa-gear"],[/account security/i,"fa-lock"],[/customer portal/i,"fa-house"],[/mark all/i,"fa-check-double"],[/test notification/i,"fa-bell"],[/enable browser/i,"fa-bell"]]; 
+ const apply=root=>(root.matches?.("button,a")?[root]:[]).concat([...root.querySelectorAll?.("button,a")||[]]).forEach(el=>{if(el.querySelector(":scope > .fa-icon"))return;const label=[el.getAttribute("aria-label"),el.getAttribute("title"),el.textContent].filter(Boolean).join(" ").trim();const hit=rules.find(([re])=>re.test(label));if(!hit)return;const i=document.createElement("i");i.className="fa-solid "+hit[1]+" fa-icon";i.setAttribute("aria-hidden","true");el.prepend(i)});
+ apply(document);new MutationObserver(records=>records.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1)apply(n)}))).observe(document.body,{childList:true,subtree:true});
 })();
