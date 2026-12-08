@@ -55,7 +55,7 @@ import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowle
 import { createOrganization, listOrganizations } from "../organizations/service";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "../organizations/invitations";
 import { listSessionOrganizations, selectSessionOrganization } from "../organizations/session-context";
-import { requireActiveOrganizationContext, requireOrganizationConversation } from "../organizations/tenant-context";
+import { requireActiveOrganizationContext, requireLegacyConversation, requireLegacyTicket, requireOrganizationConversation } from "../organizations/tenant-context";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 type KnowledgeArticleRequestBody = {
@@ -178,7 +178,7 @@ async function listTickets(
                FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
               WHERE l.ticket_id=t.ticket_id) AS tagsJson
        FROM support_tickets t
-      WHERE (? IS NULL OR t.organization_id = ?)
+      WHERE ((? = 1 AND t.organization_id IS NULL) OR (? = 0 AND t.organization_id = ?))
         AND (? IS NULL OR t.customer_principal_id = ?)
         AND (? IS NULL OR t.status = ?)
         AND (? = '' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%')
@@ -197,7 +197,7 @@ async function listTickets(
       ORDER BY t.last_activity_at DESC, t.ticket_id DESC
       LIMIT ?`,
   ).bind(
-    organizationId ?? null, organizationId ?? null,
+    organizationId ? 0 : 1, organizationId ? 0 : 1, organizationId ?? null,
     customer ? context.principalId : null, customer ? context.principalId : null,
     status, status, search, search, search, tagSlug, tagSlug,
     customer ? 'all' : queue,
@@ -254,8 +254,8 @@ async function ticketDetail(
             t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
             t.unread_customer_count AS unreadCustomerCount,
             t.unread_agent_count AS unreadAgentCount
-       FROM support_tickets t WHERE t.ticket_id = ? AND (? IS NULL OR t.organization_id = ?) LIMIT 1`,
-  ).bind(ticketId, organizationId ?? null, organizationId ?? null).first<{
+       FROM support_tickets t WHERE t.ticket_id = ? AND ((? = 1 AND t.organization_id IS NULL) OR (? = 0 AND t.organization_id = ?)) LIMIT 1`,
+  ).bind(ticketId, organizationId ? 0 : 1, organizationId ? 0 : 1, organizationId ?? null).first<{
     ticketId: string; ticketNumber: string; customerPrincipalId: string | null;
     subject: string; initialConcern: string; status: string; priority: string;
     assignedAgentPrincipalId: string | null; assignedAgentName: string | null;
@@ -574,6 +574,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context, session } = await auth(request, env);
+  const legacyConversationId = messageMatch?.[1] ?? readMatch?.[1] ?? conversationAttachmentMatch?.[1];
+  if (legacyConversationId) await requireLegacyConversation(database, legacyConversationId);
+  const legacyTicketId = ticketDetailMatch?.[1] ?? assignmentMatch?.[1] ?? ticketPriorityMatch?.[1] ?? ticketTagsMatch?.[1] ?? ticketCloseMatch?.[1] ?? ticketReopenMatch?.[1] ?? ticketArchiveMatch?.[1] ?? ticketRetentionMatch?.[1] ?? ticketSlaPauseMatch?.[1] ?? customerTicketSatisfactionMatch?.[1] ?? ticketTransferMatch?.[1] ?? ticketClaimMatch?.[1] ?? ticketAssignmentHistoryMatch?.[1];
+  if (legacyTicketId) await requireLegacyTicket(database, legacyTicketId);
+
   const organizationConversationRoute = organizationMessageMatch || organizationReadMatch || organizationConversationAttachmentMatch;
   if (organizationConversationRoute || organizationAttachmentDownloadMatch) {
     const tenant = await requireActiveOrganizationContext(database, { sessionId: session.session_id, principalId: context.principalId, activeOrganizationId: session.active_organization_id });
@@ -1438,8 +1443,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
     if (!access.participant && !access.internal) throw new HttpError(403, "attachment_upload_forbidden", "You cannot upload files to this conversation.");
     const target = await database.prepare(
-      "SELECT c.conversation_type AS conversationType,c.status AS conversationStatus,t.ticket_id AS ticketId,t.status AS ticketStatus FROM support_conversations c LEFT JOIN support_tickets t ON t.human_conversation_id=c.conversation_id WHERE c.conversation_id=? AND (? IS NULL OR c.organization_id=?) LIMIT 1",
-    ).bind(conversationId, organizationConversationAttachmentMatch ? organizationConversationAttachmentMatch[1] : null, organizationConversationAttachmentMatch ? organizationConversationAttachmentMatch[1] : null).first<{conversationType:string;conversationStatus:string;ticketId:string|null;ticketStatus:string|null}>();
+      "SELECT c.conversation_type AS conversationType,c.status AS conversationStatus,t.ticket_id AS ticketId,t.status AS ticketStatus FROM support_conversations c LEFT JOIN support_tickets t ON t.human_conversation_id=c.conversation_id WHERE c.conversation_id=? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id=?)) LIMIT 1",
+    ).bind(conversationId, organizationConversationAttachmentMatch ? 0 : 1, organizationConversationAttachmentMatch ? 0 : 1, organizationConversationAttachmentMatch?.[1] ?? null).first<{conversationType:string;conversationStatus:string;ticketId:string|null;ticketStatus:string|null}>();
     if (!target || target.conversationType !== "human") throw new HttpError(404, "conversation_not_found", "The human support conversation was not found.");
     if (!["active","paused"].includes(target.conversationStatus) || (target.ticketStatus !== null && ["closed","archived","converted"].includes(target.ticketStatus))) {
       throw new HttpError(409, "conversation_not_writable", "Files cannot be added to a closed conversation.");
@@ -1457,8 +1462,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if ((attachmentDownloadMatch || organizationAttachmentDownloadMatch) && request.method === "GET") {
     const attachmentId = organizationAttachmentDownloadMatch?.[2] ?? attachmentDownloadMatch?.[1];
     const attachment = await database.prepare(
-      "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a JOIN support_conversations c ON c.conversation_id=a.conversation_id LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? AND (? IS NULL OR c.organization_id=?) LIMIT 1",
-    ).bind(attachmentId, organizationAttachmentDownloadMatch ? organizationAttachmentDownloadMatch[1] : null, organizationAttachmentDownloadMatch ? organizationAttachmentDownloadMatch[1] : null).first<{conversationId:string;status:string;visibility:string|null}>();
+      "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a JOIN support_conversations c ON c.conversation_id=a.conversation_id LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id=?)) LIMIT 1",
+    ).bind(attachmentId, organizationAttachmentDownloadMatch ? 0 : 1, organizationAttachmentDownloadMatch ? 0 : 1, organizationAttachmentDownloadMatch?.[1] ?? null).first<{conversationId:string;status:string;visibility:string|null}>();
     if (!attachment || attachment.status !== "attached") throw new HttpError(404, "attachment_not_found", "The attachment was not found.");
     const access = await canReadConversation(database, attachment.conversationId, context.principalId, context.roles);
     if ((!access.participant && !access.internal) || (attachment.visibility === "internal" && !access.internal)) throw new HttpError(403, "attachment_download_forbidden", "You cannot access this attachment.");
@@ -1594,8 +1599,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
          FROM support_conversations c
          LEFT JOIN support_tickets t ON t.human_conversation_id = c.conversation_id
          LEFT JOIN support_live_chat_requests r ON r.conversation_id = c.conversation_id
-        WHERE c.conversation_id = ? AND (? IS NULL OR c.organization_id = ?) LIMIT 1`,
-    ).bind(conversationId, organizationMessageMatch ? organizationMessageMatch[1] : null, organizationMessageMatch ? organizationMessageMatch[1] : null).first<{
+        WHERE c.conversation_id = ? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id = ?)) LIMIT 1`,
+    ).bind(conversationId, organizationMessageMatch ? 0 : 1, organizationMessageMatch ? 0 : 1, organizationMessageMatch?.[1] ?? null).first<{
       conversationType: "ai" | "human";
       ownerPrincipalId: string | null;
       conversationStatus: string;
