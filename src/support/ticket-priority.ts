@@ -19,7 +19,7 @@ export async function updateSupportTicketPriority(
   }
   const ticket = await database.prepare(`
     SELECT ticket_id AS ticketId,assigned_agent_principal_id AS assignedAgentPrincipalId,
-      priority,status FROM support_tickets WHERE ticket_id=? AND (? IS NULL OR organization_id=?) LIMIT 1
+      priority,status FROM support_tickets WHERE ticket_id=? AND ((? IS NULL AND organization_id IS NULL) OR organization_id=?) LIMIT 1
   `).bind(input.ticketId,input.organizationId??null,input.organizationId??null).first<{ticketId:string;assignedAgentPrincipalId:string|null;priority:SupportTicketPriority;status:string}>();
   if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
   if (["closed","archived","converted"].includes(ticket.status)) {
@@ -43,7 +43,7 @@ export async function updateSupportTicketPriority(
   const results=await database.batch([
     database.prepare(`
       UPDATE support_tickets SET priority=?,updated_at=?
-       WHERE ticket_id=? AND (? IS NULL OR organization_id=?) AND priority=? AND assigned_agent_principal_id IS ?
+       WHERE ticket_id=? AND ((? IS NULL AND organization_id IS NULL) OR organization_id=?) AND priority=? AND assigned_agent_principal_id IS ?
          AND status NOT IN ('closed','archived','converted')
          AND (?=1 OR assigned_agent_principal_id=?)
     `).bind(input.priority,updatedAt,input.ticketId,input.organizationId??null,input.organizationId??null,ticket.priority,
