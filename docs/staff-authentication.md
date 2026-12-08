@@ -1,40 +1,36 @@
 # Staff authentication
 
-HelpCenter provides two separate staff sign-in entry points:
+HelpCenter uses one staff sign-in method: the main-site WordPress single-sign-on bridge.
 
-- `/staff-sso-login.html` — company single sign-on. The existing signed WordPress identity assertion is retained as the bridge during migration.
-- `/staff-login.html` — work email and password, backed by HelpCenter-managed credentials and HelpCenter sessions.
+- Agent workspace: https://hckimg.site/support-agent/
+- Administration: https://hckimg.site/support-administration/
 
-## Password activation and login
+WordPress authenticates the user and sends a short-lived, signed identity assertion to the Worker. The Worker verifies the signature, issuer, audience, expiry and one-time nonce, then creates an HttpOnly support session. The browser never sends a WordPress password to HelpCenter.
 
-Administrators create a single-use staff invitation from the administration page. The invitation link opens `/staff-activate.html?token=...`, where the invited staff member sets a password. The invitation is claimed once and creates the staff principal, role, PBKDF2 password credential and first session in a D1 batch.
+## Roles and provisioning
 
-Passwords are salted PBKDF2-HMAC-SHA-256 hashes (310,000 iterations); plaintext passwords are never stored. Existing SSO-authenticated staff can set or rotate their own local password at `/staff-password.html` while signed in. The initial administrator provisioning script also accepts `HC_INITIAL_ADMIN_PASSWORD` as a GitHub Actions repository secret to provision or rotate the initial administrator password. Add the secret and run the **Set up HelpCenter on your Cloudflare account** workflow; it runs the schema migration and initial-admin provisioning steps. Do not put the value in source control or logs. Login is limited to active staff principals with an active agent, supervisor or admin role. Sessions use the existing random bearer token, hashed-at-rest session table and Secure/HttpOnly/SameSite cookie. Login attempts are throttled by a one-way hash of normalized email and client IP for a 15-minute window.
+A WordPress login does not grant staff access by itself. Customers are provisioned automatically as customer-only principals on first sign-in. Agent, supervisor and administrator access remains invitation- and role-controlled.
 
-## Enable company SSO
+Administrators create a single-use staff invitation from the HelpCenter administration page. The invitation link opens the Worker activation page, which directs the invited person through the existing WordPress staff portal. The WordPress bridge converts the invitation token into a nonce-protected activation handoff and returns a signed assertion. The Worker verifies that assertion and atomically links the WordPress user ID to the invited staff principal and assigned role.
 
-Set the GitHub repository variable `HC_STAFF_SSO_LOGIN_URL` to the HTTPS sign-in URL of the organization's SSO bridge, then run the **Set up HelpCenter on your Cloudflare account** workflow. The workflow installs it as the Worker secret `STAFF_SSO_LOGIN_URL`. The bridge must authenticate the staff member and return to `/staff-sso-login.html#hc_assertion=<URL-encoded JSON assertion envelope>`. The assertion envelope must contain the existing signed WordPress assertion payload and signature, and must satisfy the configured `WP_ASSERTION_ISSUER`, `WP_ASSERTION_AUDIENCE` and `WP_ASSERTION_HMAC_SECRET` verification contract.
+The WordPress profile must contain a usable email address. Staff invitation acceptance retains the verified-email requirement. Ordinary WordPress users are never automatically granted staff permissions.
 
-The SSO button remains disabled when `STAFF_SSO_LOGIN_URL` is missing or is not an HTTPS URL. This repository change adds the portal and verification handoff; it does not install or configure the WordPress-side SSO bridge, configure an external IdP, or create provider credentials. Configure those separately before advertising SSO as enabled.
+## Session behavior
 
-## Routes
+Every portal navigation silently validates the existing HttpOnly support session against the Worker. This check remains necessary so revoked, expired or suspended sessions cannot continue accessing protected APIs. The portal does not show a repeated sign-in/checking screen while a valid session is being verified. A WordPress sign-in handoff is only needed when no valid HelpCenter session exists or a staff invitation is being accepted.
 
-- `POST /v1/session/staff-password` — email/password login; returns an HttpOnly support session cookie.
-- `PUT /v1/session/staff-password` — set or rotate the current authenticated staff member’s password.
-- `GET /v1/auth/staff-sso-config` — public, no-store SSO enabled/configuration response (never returns a secret).
-- `POST /v1/session/staff-exchange` — existing signed SSO assertion exchange.
-- `POST /v1/invitations/accept-password` — single-use invitation activation and password setup.
-- `POST /v1/invitations/accept` — retained compatibility endpoint for the existing signed SSO invitation flow; the current invitation UI uses the token-bound password activation page.
+Session tokens are random bearer values, stored hashed at rest and delivered in Secure, HttpOnly, SameSite cookies. Protected API authorization is always enforced server-side using active roles.
 
-The two sign-in pages only route to the agent or administrator workspace after the server has issued a session and the staff role has been checked. All protected API authorization remains server-side.
+## Legacy local password sign-in
 
+HelpCenter local staff password login and password rotation are disabled. The legacy POST and PUT /v1/session/staff-password methods return HTTP 410 with an SSO-only message. The legacy POST /v1/invitations/accept-password endpoint is also disabled. New staff invitation activation must use the signed WordPress assertion flow.
 
-## Sign in from the main WordPress site
+## Relevant routes
 
-The Worker does not accept the WordPress password directly. Use the HelpCenter portal links on the main site so WordPress can authenticate the user and issue a short-lived signed identity assertion to the Worker:
+- POST /v1/session/exchange — creates or reuses a customer principal from a verified signed WordPress identity.
+- POST /v1/session/staff-exchange — creates a staff session for an already linked active staff principal.
+- POST /v1/invitations/accept — verifies the signed WordPress identity and claims a single-use staff invitation.
+- GET /v1/session — silently validates the current support session and returns its active roles.
+- POST /v1/session/logout — revokes the current session and clears its cookie.
 
-- Customers: https://hckimg.site/help-center/ (any authenticated WordPress account; first login creates a customer profile automatically)
-- Staff: https://hckimg.site/support-agent/
-- Administrators: https://hckimg.site/support-administration/
-
-The initial administrator is linked to the WordPress user ID supplied during setup. Other staff identities must first be provisioned through a HelpCenter invitation and accepted while signed in to WordPress. This staff-only invitation rule does not restrict customer access: any authenticated WordPress account can open the customer portal and is automatically provisioned with the customer role. The Worker verifies the signed assertion and reads roles from D1; it does not trust browser-supplied roles or automatically grant staff access to every WordPress user. The HelpCenter email/password form uses a separately configured HelpCenter password, not the WordPress password.
+The repository includes the WordPress bridge plugin at wordpress-plugin/helpcenter-cloudflare-bridge.php. Its shortcode supports invitation activation through the existing agent portal using the ?invite=<token> query parameter. The updated plugin must also be installed on the WordPress site for this new invitation handoff to be available.

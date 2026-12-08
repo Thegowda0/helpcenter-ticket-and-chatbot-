@@ -8,6 +8,7 @@ const staffLogin = readFileSync(new URL("../public/staff-login.html", import.met
 const staffSso = readFileSync(new URL("../public/staff-sso-login.html", import.meta.url), "utf8");
 const customerAccount = readFileSync(new URL("../public/assets/customer/account.js", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+const staffBridge = readFileSync(new URL("../wordpress-plugin/helpcenter-cloudflare-bridge.php", import.meta.url), "utf8");
 
 describe("Worker clean portal URLs and main-site identity handoff", () => {
   it("uses native Workers clean URLs without reverse redirects to .html", () => {
@@ -35,6 +36,11 @@ describe("Worker clean portal URLs and main-site identity handoff", () => {
     expect(staffLogin).toContain('href="https://hckimg.site/support-administration/"');
     expect(staffSso).toContain('href="https://hckimg.site/support-agent/"');
     expect(staffSso).toContain('href="https://hckimg.site/support-administration/"');
+    expect(staffLogin).not.toContain('id="staffLoginForm"');
+    expect(staffSso).not.toContain('id="ssoButton"');
+    expect(staffBridge).toContain("isset($_GET['invite'])");
+    expect(staffBridge).toContain("$target = 'activate';");
+    expect(bootstrap).toContain("if (notice) notice.hidden = true;");
     expect(bootstrap).toContain('detail?.parentElement || notice');
     expect(bootstrap).toContain('label:"Continue with your main-site staff account"');
     expect(bootstrap).toContain('label:"Continue with your main-site administrator account"');

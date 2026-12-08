@@ -2,7 +2,7 @@
 /**
  * Plugin Name: HelpCenter Cloudflare Installer
  * Description: Automatically provisions a private HelpCenter Worker on your own Cloudflare account and connects WordPress sign-in.
- * Version: 0.3.0
+ * Version: 0.4.0
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * License: GPL-2.0-or-later
@@ -325,12 +325,25 @@ final class HC_Cloudflare_Support_Bridge {
         ], is_array($attributes) ? $attributes : [], 'hc_support_portal');
 
         $target = sanitize_key((string) $attributes['target']);
+        $invite = '';
+        // Staff invitation links open the existing WordPress staff portal with
+        // ?invite=<token>. Turn that portal CTA into a nonce-protected activation
+        // handoff so the Worker receives the signed identity assertion.
+        if ($target === 'agent' && isset($_GET['invite'])) {
+            $invite = sanitize_text_field(wp_unslash($_GET['invite']));
+            if (!preg_match('/^[A-Za-z0-9_-]{40,64}$/', $invite)) {
+                return '';
+            }
+            $target = 'activate';
+        }
         if (!isset(self::TARGETS[$target])) {
             return '';
         }
         $query = ['action' => 'hc_support_portal', 'target' => $target];
         if ($target === 'activate') {
-            $invite = (string) $attributes['invite'];
+            if ($invite === '') {
+                $invite = (string) $attributes['invite'];
+            }
             if (!preg_match('/^[A-Za-z0-9_-]{40,64}$/', $invite)) {
                 return '';
             }
@@ -339,7 +352,9 @@ final class HC_Cloudflare_Support_Bridge {
         $url = add_query_arg($query, admin_url('admin-post.php'));
         $url = wp_nonce_url($url, self::nonce_action($target, $query['token'] ?? ''));
         $class = sanitize_html_class((string) $attributes['class']);
-        $label = trim(wp_strip_all_tags((string) $attributes['label'])) ?: 'Open HelpCenter';
+        $label = $target === 'activate'
+            ? 'Continue to activate staff invitation'
+            : (trim(wp_strip_all_tags((string) $attributes['label'])) ?: 'Open HelpCenter');
         return sprintf(
             '<a class="%1$s" href="%2$s">%3$s</a>',
             esc_attr($class),
