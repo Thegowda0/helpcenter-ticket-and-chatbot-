@@ -143,8 +143,16 @@ async function requestD1(token, accountId, databaseId, body) {
 export async function applySelfHostedMigrations() {
   const token = process.env.CLOUDFLARE_API_TOKEN;
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const output = JSON.parse(fs.readFileSync(".hc-self-hosted-setup.json", "utf8"));
-  const databaseId = output?.d1?.id;
+  const setupFile = ".hc-self-hosted-setup.json";
+  const output = fs.existsSync(setupFile) ? JSON.parse(fs.readFileSync(setupFile, "utf8")) : null;
+  let databaseId = output?.d1?.id || process.env.HC_D1_DATABASE_ID || "";
+  let databaseName = output?.d1?.name || process.env.HC_D1_DATABASE_NAME || "";
+  if (!databaseId) {
+    const wrangler = fs.readFileSync("wrangler.toml", "utf8");
+    const productionD1 = wrangler.match(/\[\[d1_databases\]\]([\s\S]*?)(?=\n\[\[|\n\[env\.|$)/);
+    databaseId = productionD1?.[1]?.match(/database_id\s*=\s*"([^"]+)"/)?.[1] || "";
+    databaseName = databaseName || productionD1?.[1]?.match(/database_name\s*=\s*"([^"]+)"/)?.[1] || "";
+  }
   if (!token || !accountId || !databaseId) throw new Error("Cloudflare D1 setup values are incomplete.");
 
   const migrations = loadMigrations();
@@ -214,7 +222,7 @@ export async function applySelfHostedMigrations() {
     sql: "SELECT COUNT(*) AS total, MAX(id) AS latest FROM hc_schema_migrations",
   });
   const summary = {
-    database: output.d1.name,
+    database: databaseName || "configured D1 database",
     appliedCount: newlyApplied.length,
     alreadyAppliedCount: alreadyApplied.length,
     total: finalLedger?.[0]?.results?.[0]?.total ?? null,

@@ -53,6 +53,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: b2e299e50bde48f9ad6e6446600453b5
 
+      - name: Apply additive production D1 migrations
+        run: npm run setup:migrate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: b2e299e50bde48f9ad6e6446600453b5
+
       - name: Deploy live production Worker
         run: npx wrangler deploy
         env:
