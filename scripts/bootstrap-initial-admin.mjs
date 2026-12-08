@@ -33,14 +33,18 @@ export async function provisionInitialAdmin() {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const workerPressId = process.env.HC_INITIAL_ADMIN_WORDPRESS_ID;
   const email = (process.env.HC_INITIAL_ADMIN_EMAIL || "").trim().toLowerCase();
-  const displayName = (process.env.HC_INITIAL_ADMIN_NAME || "").trim().slice(0, 160);\n  const adminPassword = process.env.HC_INITIAL_ADMIN_PASSWORD || "";
+  const displayName = (process.env.HC_INITIAL_ADMIN_NAME || "").trim().slice(0, 160);
+  const adminPassword = process.env.HC_INITIAL_ADMIN_PASSWORD || "";
   const output = JSON.parse(fs.readFileSync(".hc-self-hosted-setup.json", "utf8"));
   const databaseId = output?.d1?.id;
 
   if (!token || !accountId || !databaseId) throw new Error("Cloudflare D1 details are missing for initial administrator provisioning.");
   if (!/^\d{1,20}$/.test(workerPressId || "")) throw new Error("The WordPress administrator ID is invalid.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("The WordPress administrator email is invalid.");
-  if (displayName.length < 2) throw new Error("The WordPress administrator name is invalid.");\n  if (adminPassword && (adminPassword.length < 12 || adminPassword.length > 128 || !/[a-z]/.test(adminPassword) || !/[A-Z]/.test(adminPassword) || !/[0-9]/.test(adminPassword))) {\n    throw new Error("HC_INITIAL_ADMIN_PASSWORD must be 12–128 characters and include uppercase, lowercase and a number.");\n  }
+  if (displayName.length < 2) throw new Error("The WordPress administrator name is invalid.");
+  if (adminPassword && (adminPassword.length < 12 || adminPassword.length > 128 || !/[a-z]/.test(adminPassword) || !/[A-Z]/.test(adminPassword) || !/[0-9]/.test(adminPassword))) {
+    throw new Error("HC_INITIAL_ADMIN_PASSWORD must be 12–128 characters and include uppercase, lowercase and a number.");
+  }
 
   const issuer = `wordpress:${new URL(process.env.HC_WORDPRESS_URL).hostname.toLowerCase()}`;
   const identityResult = await query(token, accountId, databaseId, {
