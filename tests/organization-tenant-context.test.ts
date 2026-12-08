@@ -117,6 +117,11 @@ describe("organization ticket read route contract", () => {
     expect(routeSource).toContain("requireLegacyConversation(database, legacyConversationId)");
     expect(routeSource).toContain("requireLegacyTicket(database, legacyTicketId)");
     expect(routeSource).toContain("organizationTicketOperationMatch");
+    expect(routeSource).toContain("organizationTicketTagCollection");
+    expect(routeSource).toContain("organizationTicketTagItem");
+    expect(routeSource).toContain("organizationTicketTagsMatch");
+    expect(routeSource).toContain("support_organization_ticket_tag_links");
+    expect(routeSource).toContain("organization_id IS NULL");
     expect(routeSource).toContain("requireOrganizationAssignableStaff(database, tenant.organizationId");
     expect(routeSource).toContain("ticket_claim_unavailable");
     expect(routeSource).toContain("closeSupportTicket(database, {");
