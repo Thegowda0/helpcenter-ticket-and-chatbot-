@@ -149,9 +149,9 @@ export async function applySelfHostedMigrations() {
   let databaseName = output?.d1?.name || process.env.HC_D1_DATABASE_NAME || "";
   if (!databaseId) {
     const wrangler = fs.readFileSync("wrangler.toml", "utf8");
-    const productionD1 = wrangler.match(/\\[\\[d1_databases\\]\\]([\\s\\S]*?)(?=\\n\\[\\[|\\n\\[env\\.|$)/);
-    databaseId = productionD1?.[1]?.match(/database_id\\s*=\\s*"([^"]+)"/)?.[1] || "";
-    databaseName = databaseName || productionD1?.[1]?.match(/database_name\\s*=\\s*"([^"]+)"/)?.[1] || "";
+    const productionD1 = wrangler.match(/\[\[d1_databases\]\]([\s\S]*?)(?=\n\[\[|\n\[env\.|$)/);
+    databaseId = productionD1?.[1]?.match(/database_id\s*=\s*"([^"]+)"/)?.[1] || "";
+    databaseName = databaseName || productionD1?.[1]?.match(/database_name\s*=\s*"([^"]+)"/)?.[1] || "";
   }
   if (!token || !accountId || !databaseId) throw new Error("Cloudflare D1 setup values are incomplete.");
 
