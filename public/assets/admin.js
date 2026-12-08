@@ -11,8 +11,13 @@ const adminModules=[
  {key:"attachments",id:"admin-nav-attachments",label:"Attachment security"},
  {key:"staff",id:"admin-nav-staff",label:"Team management"},
  {key:"tickets",id:"admin-nav-tickets",label:"Ticket management"},
+ {key:"presence",id:"admin-nav-presence",label:"Agent presence"},
  {key:"retention",id:"admin-nav-retention",label:"Retention & compliance"},
  {key:"sla",id:"admin-nav-sla",label:"SLA & performance"},
+ {key:"saved-replies",id:"admin-nav-saved-replies",label:"Agent saved replies"},
+ {key:"quality",id:"admin-nav-quality",label:"Ticket quality review"},
+ {key:"satisfaction",id:"admin-nav-satisfaction",label:"Customer satisfaction"},
+ {key:"retention-history",id:"admin-nav-retention-history",label:"Retention hold history"},
  {key:"reliability",id:"admin-nav-reliability",label:"Reliability"}
 ];
 let activeAdminModule=null;
