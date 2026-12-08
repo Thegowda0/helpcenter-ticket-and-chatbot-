@@ -1,0 +1,48 @@
+/* Knowledge Base administration — HelpCenter-style focused section hub. */
+.admin-module-view[data-admin-view="knowledge"] .knowledge-panel{display:block;min-width:0;padding:0;border:0;background:transparent;box-shadow:none}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar{position:sticky;top:72px;z-index:18;display:flex;align-items:center;gap:7px;overflow-x:auto;margin:0 0 17px;padding:8px;border:1px solid #e1e9f3;border-radius:13px;background:rgba(255,255,255,.96);box-shadow:0 8px 24px rgba(20,48,86,.06);scrollbar-width:thin}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar[hidden],.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-home[hidden],.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-content[hidden],.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel[hidden]{display:none!important}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar button{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;min-height:40px;padding:0 13px;border:1px solid transparent;border-radius:9px;background:transparent;color:#637894;font-size:11px;font-weight:800;white-space:nowrap;cursor:pointer}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar button.active,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar button:hover{border-color:#d7e6f8;background:#edf4ff;color:#245da7}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar .knowledge-admin-back{border-color:#e0e8f2;background:#f9fbfe;color:#526b8d}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-home{padding:8px 0 20px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-home-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 16px;padding:4px 2px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-home-heading .admin-eyebrow{margin:0 0 7px;color:#6b87ad;font-size:9px;font-weight:900;letter-spacing:1.3px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-home-heading h2{margin:0;color:#1f3c62;font-size:23px;letter-spacing:-.55px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-home-heading p:last-child{max-width:680px;margin:7px 0 0;color:#7a8aa0;font-size:11px;line-height:1.6}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-section-count{padding:7px 11px;border:1px solid #e0e8f2;border-radius:24px;background:#fff;color:#687d98;font-size:10px;font-weight:800;white-space:nowrap}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card{display:flex;align-items:center;gap:12px;min-width:0;min-height:90px;padding:15px;border:1px solid #e0e8f2;border-radius:13px;background:#fff;text-align:left;box-shadow:0 8px 24px rgba(20,48,86,.045);transition:transform .16s,border-color .16s,box-shadow .16s;cursor:pointer}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card:hover{transform:translateY(-2px);border-color:#b7cde8;box-shadow:0 13px 29px rgba(20,48,86,.085)}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card-icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border:1px solid #dce9fa;border-radius:11px;background:#edf4ff;color:#2c67ac;font-size:16px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card>span:nth-child(2){display:grid;gap:5px;min-width:0}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card strong{color:#2b496c;font-size:12px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card small{color:#8391a5;font-size:10px;line-height:1.45}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card-arrow{margin-left:auto;color:#8ca1ba;font-size:11px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-content{display:block}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel{min-width:0;animation:knowledgePanelIn .18s ease-out}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel>.knowledge-taxonomy,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel>.knowledge-faq-manager,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel>#knowledgeFeedbackPanel,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel>#knowledgeAnalyticsPanel,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel>#knowledgeSynonymsPanel{margin:0}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel>#knowledgeForm{margin:0 0 16px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel>.knowledge-filters{margin:0 0 12px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel>.table-wrap{margin-bottom:12px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel .knowledge-history[hidden]{display:none!important}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel .knowledge-form,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel .knowledge-category-form{gap:14px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel input,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel select,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel textarea{border-color:#dce5f0;border-radius:9px;background:#fff;color:#2b486a;font-size:12px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel input:focus,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel select:focus,.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel textarea:focus{outline:none;border-color:#7ea6d8;box-shadow:0 0 0 3px #e9f2ff}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel .panel-head{margin-bottom:13px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel .panel-head h3{color:#294768;font-size:14px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel .panel-head p{color:#8291a5;font-size:10px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel .table-wrap{border:1px solid #e4ebf4;border-radius:11px;background:#fff}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel table{min-width:620px;font-size:10px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel th{background:#f6f9fd;color:#6c809b;font-size:9px;letter-spacing:.35px}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel td{color:#506985}
+.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-panel .replay{min-height:31px;padding:0 9px;border-radius:7px;font-size:9px}
+@keyframes knowledgePanelIn{from{opacity:.45;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:1000px){.admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-home-heading{align-items:flex-start;flex-direction:column}
+ .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card-grid{grid-template-columns:1fr;gap:8px}
+ .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-card{min-height:78px;padding:12px}
+ .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar{top:64px;margin-inline:-4px}
+ .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar button{min-height:38px;padding-inline:10px;font-size:10px}
+}
