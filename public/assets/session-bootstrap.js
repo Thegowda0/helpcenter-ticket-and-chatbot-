@@ -17,7 +17,7 @@
     const heading = notice.querySelector("strong"), detail = notice.querySelector("p");
     if (heading) heading.textContent = title;
     if (detail) detail.textContent = message;
-    notice.querySelector(".hc-main-site-login")?.remove();
+    notice.querySelector(".hc-main-site-login, .customer-main-site-login")?.closest("p")?.remove();
     const bridge = customerPage
       ? { href:"https://hckimg.site/help-center/", label:"Sign in with your main-site customer account" }
       : page === "agent"
@@ -30,7 +30,7 @@
     link.textContent = bridge.label;
     link.rel = "noopener";
     linkRow.append(link);
-    notice.append(linkRow);
+    (detail?.parentElement || notice).append(linkRow);
   }
   function loadScript(src) {
     return new Promise((resolve, reject) => {
