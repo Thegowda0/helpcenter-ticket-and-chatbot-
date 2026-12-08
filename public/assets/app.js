@@ -466,11 +466,12 @@
    document.title=customerModule[0]+" · HelpCenter";
   }
   $("liveChatPanel").hidden=Boolean(customerModule);
-  initializeAiSupport();refreshNotifications().catch(()=>{});
-  loadTickets().then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedLiveChat=params.get("liveChat");if(requestedTicket)openTicket(requestedTicket);else{const first=customerModuleTickets()[0];if(first)openTicket(first.ticketId);}await refreshLiveChat();if(requestedLiveChat&&state.liveChat?.liveChatId===requestedLiveChat){$("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});toast("Your support agent has connected.");}setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});
+  if(!customerModule){initializeAiSupport();refreshNotifications().catch(()=>{});}
+  const initialLiveChatLoad=customerModule?Promise.resolve():refreshLiveChat().catch(()=>{});
+  loadTickets().then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedLiveChat=params.get("liveChat");if(requestedTicket)openTicket(requestedTicket);else{const first=customerModuleTickets()[0];if(first)openTicket(first.ticketId);}await initialLiveChatLoad;if(requestedLiveChat&&state.liveChat?.liveChatId===requestedLiveChat){$("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});toast("Your support agent has connected.");}if(!customerModule){setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});
       const reconcileCustomerWorkspace=()=>{if(document.hidden||!navigator.onLine)return;refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});if(state.ticket?.humanConversationId)refreshMessages().catch(()=>{});if(state.aiConversation?.status==="active")refreshAiConversation().catch(()=>{});loadTickets().catch(()=>{});};
       window.addEventListener("online",reconcileCustomerWorkspace);
-      window.addEventListener("pageshow",reconcileCustomerWorkspace);}).catch(error=>{
+      window.addEventListener("pageshow",reconcileCustomerWorkspace);}}).catch(error=>{
     $("portal").hidden=true;$("authNotice").hidden=false;$("authNotice").querySelector("strong").textContent="Unable to load support history";$("authNotice").querySelector("p").textContent=error.message;
   });
 })();
