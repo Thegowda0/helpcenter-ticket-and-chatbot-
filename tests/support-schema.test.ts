@@ -49,6 +49,10 @@ describe("support domain migration", () => {
       "0040_ticket_satisfaction",
       "0041_canned_responses",
       "0042_ticket_tags",
+      "0043_organizations_and_memberships",
+      "0044_session_active_organization",
+      "0045_support_domain_organization_scope",
+      "0046_organization_ticket_tags",
     ]);
     expect(support).toBeDefined();
   });
@@ -336,5 +340,36 @@ describe("knowledge article feedback migration", () => {
     expect(sql).toContain("comment TEXT NOT NULL DEFAULT ''");
     expect(sql).toContain("UNIQUE(article_id,visitor_key_hash)");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+
+describe("support domain organization ownership migration", () => {
+  it("adds nullable tenant ownership and indexed lookup without backfilling legacy records", () => {
+    const migration = migrations.find(item => item.id === "0045_support_domain_organization_scope");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("ALTER TABLE support_conversations ADD COLUMN organization_id TEXT");
+    expect(sql).toContain("ALTER TABLE support_tickets ADD COLUMN organization_id TEXT");
+    expect(sql).toContain("idx_support_conversations_organization_updated");
+    expect(sql).toContain("idx_support_tickets_organization_activity");
+    expect(sql).toContain("ticket_conversation_organization_mismatch");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
+  });
+});
+
+
+describe("organization ticket tags migration", () => {
+  it("adds isolated per-organization tag catalogs and links without rewriting legacy tags", () => {
+    const migration = migrations.find(item => item.id === "0046_organization_ticket_tags");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_organization_ticket_tags");
+    expect(sql).toContain("UNIQUE (organization_id,slug)");
+    expect(sql).toContain("UNIQUE (organization_id,name)");
+    expect(sql).toContain("CREATE TABLE support_organization_ticket_tag_links");
+    expect(sql).toContain("FOREIGN KEY (organization_id,tag_id)");
+    expect(sql).toContain("organization_ticket_tag_owner_mismatch");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_ticket_tags/i);
   });
 });

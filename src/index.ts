@@ -9,13 +9,14 @@ import { flushWebPushDeliveries } from "./support/web-push-delivery";
 import { purgeExpiredStagedAttachments } from "./support/attachments";
 import { scanPendingSupportAttachments } from "./support/attachment-scanner";
 import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-worker";
-import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
+import { dispatchWaitingOrganizationSupportTickets, dispatchWaitingSupportTickets } from "./support/ticket-routing";
 import { dispatchWaitingLiveChats } from "./support/live-chat-routing";
 
 function mayReleaseTicketCapacity(request: Request): boolean {
   if (request.method !== "POST") return false;
   const path = new URL(request.url).pathname;
-  return /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/(close|archive|transfer|assignment)$/.test(path);
+  return /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/(close|archive|transfer|assignment)$/.test(path) ||
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets(?:\/[A-Za-z0-9._:-]{1,128}\/(close|transfer|assignment))?$/.test(path);
 }
 
 function mayReleaseLiveChatCapacity(request: Request): boolean {
@@ -38,7 +39,10 @@ function mayCreateOutboxEvent(request: Request): boolean {
     /^\/v1\/agent\/live-chats\/[A-Za-z0-9._:-]{1,128}\/handoff$/.test(path) ||
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.test(path) ||
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.test(path) ||
-    /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.test(path)
+    /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.test(path) ||
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets$/.test(path) ||
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets\/[A-Za-z0-9._:-]{1,128}\/(assignment|claim|transfer|close|reopen|priority|tags)$/.test(path) ||
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path)
 }
 
 export default {
@@ -53,6 +57,11 @@ export default {
         if (result.assigned > 0) console.info("support_ticket.capacity_released_dispatch", result);
       }).catch((error) => {
         console.error("support_ticket.capacity_released_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }));
+      context.waitUntil(dispatchWaitingOrganizationSupportTickets(env.DB, new Date(), 40).then((result) => {
+        if (result.assigned > 0) console.info("support_ticket.organization_capacity_released_dispatch", result);
+      }).catch((error) => {
+        console.error("support_ticket.organization_capacity_released_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
       }));
     }
     if (response.ok && mayReleaseLiveChatCapacity(request) && env.DB) {
@@ -85,6 +94,14 @@ export default {
         }
       } catch (error) {
         console.error("support_ticket.scheduled_queue_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      try {
+        if (env.DB) {
+          const tenantDispatch = await dispatchWaitingOrganizationSupportTickets(env.DB, new Date(), 40);
+          if (tenantDispatch.assigned > 0) console.info("support_ticket.scheduled_organization_queue_dispatch", tenantDispatch);
+        }
+      } catch (error) {
+        console.error("support_ticket.scheduled_organization_queue_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
       }
       try {
         if (env.DB) {

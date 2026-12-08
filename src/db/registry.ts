@@ -989,5 +989,141 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_ticket_tag_links_tag_ticket ON support_ticket_tag_links (tag_id,ticket_id)",
       "CREATE INDEX idx_support_ticket_tags_status_name ON support_ticket_tags (status,name)"
     ]
+  },
+  {
+    id: "0043_organizations_and_memberships",
+    statements: [
+      `CREATE TABLE support_organizations (
+        organization_id TEXT PRIMARY KEY NOT NULL,
+        slug TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 3 AND 63),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 160),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','closed')),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_organizations_status_created ON support_organizations (status, created_at DESC)",
+      `CREATE TABLE support_organization_memberships (
+        organization_id TEXT NOT NULL REFERENCES support_organizations(organization_id) ON DELETE RESTRICT,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        role TEXT NOT NULL CHECK (role IN ('owner','admin','agent','customer')),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('pending','active','suspended','removed')),
+        invited_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        joined_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id, principal_id)
+      )`,
+      "CREATE INDEX idx_support_org_memberships_principal_status ON support_organization_memberships (principal_id, status, organization_id)",
+      "CREATE INDEX idx_support_org_memberships_org_role_status ON support_organization_memberships (organization_id, role, status)",
+      `CREATE TABLE support_organization_invitations (
+        invitation_id TEXT PRIMARY KEY NOT NULL,
+        organization_id TEXT NOT NULL REFERENCES support_organizations(organization_id) ON DELETE RESTRICT,
+        email_normalized TEXT NOT NULL CHECK (length(email_normalized) BETWEEN 3 AND 254),
+        role TEXT NOT NULL CHECK (role IN ('admin','agent','customer')),
+        token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash)=64),
+        invited_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        expires_at INTEGER NOT NULL,
+        accepted_at INTEGER,
+        accepted_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        claim_id TEXT,
+        revoked_at INTEGER,
+        created_at INTEGER NOT NULL,
+        CHECK (accepted_at IS NULL OR revoked_at IS NULL)
+      )`,
+      "CREATE INDEX idx_support_org_invitations_org_email ON support_organization_invitations (organization_id, email_normalized, expires_at)",
+      "CREATE UNIQUE INDEX idx_support_org_invitation_pending_email ON support_organization_invitations (organization_id, email_normalized) WHERE accepted_at IS NULL AND revoked_at IS NULL",
+      `CREATE TABLE support_organization_audit_events (
+        event_id TEXT PRIMARY KEY NOT NULL,
+        organization_id TEXT NOT NULL REFERENCES support_organizations(organization_id) ON DELETE RESTRICT,
+        actor_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        event_type TEXT NOT NULL CHECK (length(event_type) BETWEEN 3 AND 80),
+        target_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        metadata_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metadata_json)),
+        created_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_org_audit_org_created ON support_organization_audit_events (organization_id, created_at DESC)"
+    ]
+  },
+  {
+    id: "0044_session_active_organization",
+    statements: [
+      "ALTER TABLE support_sessions ADD COLUMN active_organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
+      "CREATE INDEX idx_support_sessions_active_organization ON support_sessions (active_organization_id, principal_id, expires_at)",
+    ],
   }
+
+  ,
+  {
+    id: "0045_support_domain_organization_scope",
+    statements: [
+      "ALTER TABLE support_conversations ADD COLUMN organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
+      "ALTER TABLE support_tickets ADD COLUMN organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
+      "CREATE INDEX idx_support_conversations_organization_updated ON support_conversations (organization_id, updated_at DESC)",
+      "CREATE INDEX idx_support_tickets_organization_activity ON support_tickets (organization_id, last_activity_at DESC)",
+      `CREATE TRIGGER trg_support_ticket_organization_insert BEFORE INSERT ON support_tickets
+       WHEN NEW.organization_id IS NOT NULL
+       BEGIN
+         SELECT CASE WHEN NEW.human_conversation_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id=NEW.human_conversation_id AND c.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'ticket_conversation_organization_mismatch') END;
+         SELECT CASE WHEN NEW.origin_ai_conversation_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id=NEW.origin_ai_conversation_id AND c.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'ticket_ai_conversation_organization_mismatch') END;
+       END`,
+      `CREATE TRIGGER trg_support_ticket_organization_update BEFORE UPDATE OF organization_id,human_conversation_id,origin_ai_conversation_id ON support_tickets
+       WHEN NEW.organization_id IS NOT NULL
+       BEGIN
+         SELECT CASE WHEN NEW.human_conversation_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id=NEW.human_conversation_id AND c.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'ticket_conversation_organization_mismatch') END;
+         SELECT CASE WHEN NEW.origin_ai_conversation_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id=NEW.origin_ai_conversation_id AND c.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'ticket_ai_conversation_organization_mismatch') END;
+       END`,
+    ],
+  },
+  {
+    id: "0046_organization_ticket_tags",
+    statements: [
+      `CREATE TABLE support_organization_ticket_tags (
+        organization_id TEXT NOT NULL REFERENCES support_organizations(organization_id) ON DELETE RESTRICT,
+        tag_id TEXT NOT NULL,
+        slug TEXT NOT NULL CHECK (length(slug) BETWEEN 1 AND 80),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 60),
+        color TEXT NOT NULL DEFAULT '#64748b' CHECK (length(color)=7),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id,tag_id),
+        UNIQUE (organization_id,slug),
+        UNIQUE (organization_id,name)
+      )`,
+      `CREATE TABLE support_organization_ticket_tag_links (
+        organization_id TEXT NOT NULL,
+        ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        tag_id TEXT NOT NULL,
+        assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id,ticket_id,tag_id),
+        FOREIGN KEY (organization_id,tag_id) REFERENCES support_organization_ticket_tags(organization_id,tag_id) ON DELETE RESTRICT
+      )`,
+      "CREATE INDEX idx_support_org_ticket_tags_status_name ON support_organization_ticket_tags (organization_id,status,name)",
+      "CREATE INDEX idx_support_org_ticket_tag_links_tag_ticket ON support_organization_ticket_tag_links (organization_id,tag_id,ticket_id)",
+      `CREATE TRIGGER trg_support_org_ticket_tag_link_owner BEFORE INSERT ON support_organization_ticket_tag_links
+       BEGIN
+         SELECT CASE WHEN NOT EXISTS (
+           SELECT 1 FROM support_tickets t
+            WHERE t.ticket_id=NEW.ticket_id AND t.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'organization_ticket_tag_owner_mismatch') END;
+       END`,
+    ],
+  },
 ];

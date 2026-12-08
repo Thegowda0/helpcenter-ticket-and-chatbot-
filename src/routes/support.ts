@@ -52,6 +52,10 @@ import { submitKnowledgeArticleFeedback, getPublishedKnowledgeArticleFeedback, l
 import { recordKnowledgeArticleView, recordKnowledgeSearchActivity, getKnowledgeAnalytics } from "../support/knowledge-analytics";
 import { getIntegrationReadiness } from "../support/integration-readiness";
 import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowledgeSearchSynonym, deleteKnowledgeSearchSynonym } from "../support/knowledge-search-synonyms";
+import { createOrganization, listOrganizations } from "../organizations/service";
+import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "../organizations/invitations";
+import { listSessionOrganizations, selectSessionOrganization } from "../organizations/session-context";
+import { requireActiveOrganizationContext, requireLegacyConversation, requireLegacyTicket, requireOrganizationConversation, requireOrganizationTicket, requireOrganizationAssignableStaff } from "../organizations/tenant-context";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 type KnowledgeArticleRequestBody = {
@@ -78,7 +82,7 @@ async function auth(request: Request, env: Env) {
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
   const session = await authenticateSupportSession(env.DB, readSupportSessionToken(request));
   const context = await loadAuthorizationContext(env.DB, session);
-  return { database: env.DB, context };
+  return { database: env.DB, context, session };
 }
 
 async function canReadConversation(
@@ -120,6 +124,7 @@ async function listTickets(
   database: D1Database,
   context: { principalId: string; principalType: string; roles: string[] },
   url: URL,
+  organizationId?: string,
 ): Promise<Response> {
   const customer = context.principalType === "customer";
   if (customer) requireAnyRole(context as never, ["customer"]);
@@ -169,17 +174,32 @@ async function listTickets(
             (SELECT m.content FROM support_messages m
               WHERE m.ticket_id = t.ticket_id AND m.visibility = 'public' AND m.deleted_at IS NULL
               ORDER BY m.ticket_sequence DESC LIMIT 1) AS latestMessage,
-            (SELECT json_group_array(json_object('tagId',g.tag_id,'slug',g.slug,'name',g.name,'color',g.color))
-               FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
-              WHERE l.ticket_id=t.ticket_id) AS tagsJson
+            CASE WHEN t.organization_id IS NULL THEN
+              (SELECT json_group_array(json_object('tagId',g.tag_id,'slug',g.slug,'name',g.name,'color',g.color))
+                 FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
+                WHERE l.ticket_id=t.ticket_id)
+            ELSE
+              (SELECT json_group_array(json_object('tagId',g.tag_id,'slug',g.slug,'name',g.name,'color',g.color))
+                 FROM support_organization_ticket_tag_links l
+                 JOIN support_organization_ticket_tags g ON g.organization_id=l.organization_id AND g.tag_id=l.tag_id
+                WHERE l.organization_id=t.organization_id AND l.ticket_id=t.ticket_id)
+            END AS tagsJson
        FROM support_tickets t
-      WHERE (? IS NULL OR t.customer_principal_id = ?)
+      WHERE ((? = 1 AND t.organization_id IS NULL) OR (? = 0 AND t.organization_id = ?))
+        AND (? IS NULL OR t.customer_principal_id = ?)
         AND (? IS NULL OR t.status = ?)
         AND (? = '' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%')
-        AND (? = '' OR EXISTS (
-          SELECT 1 FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
-          WHERE l.ticket_id=t.ticket_id AND g.slug=? AND g.status='active'
-        ))
+        AND (? = '' OR
+          (t.organization_id IS NULL AND EXISTS (
+            SELECT 1 FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
+            WHERE l.ticket_id=t.ticket_id AND g.slug=? AND g.status='active'
+          )) OR
+          (t.organization_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM support_organization_ticket_tag_links l
+            JOIN support_organization_ticket_tags g ON g.organization_id=l.organization_id AND g.tag_id=l.tag_id
+            WHERE l.organization_id=t.organization_id AND l.ticket_id=t.ticket_id AND g.slug=? AND g.status='active'
+          ))
+        )
         AND (
           ? = 'all'
           OR (? = 'assigned' AND t.assigned_agent_principal_id = ? AND t.status NOT IN ('closed', 'archived', 'converted'))
@@ -191,8 +211,9 @@ async function listTickets(
       ORDER BY t.last_activity_at DESC, t.ticket_id DESC
       LIMIT ?`,
   ).bind(
+    organizationId ? 0 : 1, organizationId ? 0 : 1, organizationId ?? null,
     customer ? context.principalId : null, customer ? context.principalId : null,
-    status, status, search, search, search, tagSlug, tagSlug,
+    status, status, search, search, search, tagSlug, tagSlug, tagSlug,
     customer ? 'all' : queue,
     customer ? '' : queue, context.principalId,
     customer ? '' : queue, customer ? '' : queue, context.principalId,
@@ -224,6 +245,7 @@ async function ticketDetail(
   database: D1Database,
   context: { principalId: string; principalType: string; roles: string[] },
   ticketId: string,
+  organizationId?: string,
 ): Promise<Response> {
   if (context.principalType === "customer") requireAnyRole(context as never, ["customer"]);
   else requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
@@ -246,8 +268,8 @@ async function ticketDetail(
             t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
             t.unread_customer_count AS unreadCustomerCount,
             t.unread_agent_count AS unreadAgentCount
-       FROM support_tickets t WHERE t.ticket_id = ? LIMIT 1`,
-  ).bind(ticketId).first<{
+       FROM support_tickets t WHERE t.ticket_id = ? AND ((? = 1 AND t.organization_id IS NULL) OR (? = 0 AND t.organization_id = ?)) LIMIT 1`,
+  ).bind(ticketId, organizationId ? 0 : 1, organizationId ? 0 : 1, organizationId ?? null).first<{
     ticketId: string; ticketNumber: string; customerPrincipalId: string | null;
     subject: string; initialConcern: string; status: string; priority: string;
     assignedAgentPrincipalId: string | null; assignedAgentName: string | null;
@@ -272,10 +294,17 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const messageMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const readMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const conversationAttachmentMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const organizationMessageMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  const organizationReadMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
+  const organizationConversationAttachmentMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const organizationAttachmentDownloadMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const attachmentDownloadMatch = /^\/v1\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketPriorityMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/priority$/.exec(url.pathname);
   const ticketTagsMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/tags$/.exec(url.pathname);
+  const organizationTicketTagCollection = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/ticket-tags$/.exec(url.pathname);
+  const organizationTicketTagItem = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/ticket-tags\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const organizationTicketTagsMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets\/([A-Za-z0-9._:-]{1,128})\/tags$/.exec(url.pathname);
   const adminTicketTags = url.pathname === "/v1/admin/ticket-tags";
   const adminTicketTagMatch = /^\/v1\/admin\/ticket-tags\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketCloseMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.exec(url.pathname);
@@ -301,6 +330,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
+  const organizationTicketListMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets$/.exec(url.pathname);
+  const organizationTicketDetailMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const organizationTicketOperationMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets\/([A-Za-z0-9._:-]{1,128})\/(assignment|claim|transfer|close|reopen|assignments|priority)$/.exec(url.pathname);
   const customerNotifications = url.pathname === "/v1/notifications";
   const pushConfig = url.pathname === "/v1/push/config";
   const pushSubscriptions = url.pathname === "/v1/push/subscriptions";
@@ -308,6 +340,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const sessionExchange = url.pathname === "/v1/session/exchange";
   const sessionStaffExchange = url.pathname === "/v1/session/staff-exchange";
   const sessionInfo = url.pathname === "/v1/session";
+  const sessionOrganization = url.pathname === "/v1/session/organization";
   const customerProfileRoute = url.pathname === "/v1/customer/profile";
   const customerNotificationRead = /^\/v1\/notifications\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const presenceMatch = url.pathname === "/v1/agent/presence";
@@ -344,6 +377,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminAgentMatch = /^\/v1\/admin\/agents\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const publicInvitationAccept = url.pathname === "/v1/invitations/accept";
   const adminInvitations = url.pathname === "/v1/admin/invitations";
+  const adminOrganizations = url.pathname === "/v1/admin/organizations";
+  const organizationInvitationCollection = new RegExp("^/v1/organizations/([A-Za-z0-9-]{36})/invitations$").exec(url.pathname);
+  const organizationInvitationItem = new RegExp("^/v1/organizations/([A-Za-z0-9-]{36})/invitations/([A-Za-z0-9-]{36})$").exec(url.pathname);
+  const organizationInvitationAccept = url.pathname === "/v1/organization-invitations/accept";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
   const integrationReadiness = url.pathname === "/v1/admin/system/integrations";
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
@@ -367,7 +404,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !organizationTicketListMatch && !organizationTicketDetailMatch && !organizationTicketOperationMatch && !organizationMessageMatch && !organizationReadMatch && !organizationConversationAttachmentMatch && !organizationAttachmentDownloadMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !adminOrganizations && !organizationInvitationCollection && !organizationInvitationItem && !organizationInvitationAccept && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !sessionOrganization && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -462,6 +499,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   if (sessionInfo && request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+  if (sessionOrganization && request.method !== "PUT") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
 
   if (sessionExchange) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -553,7 +591,200 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: { signedOut: true, pushRevoked: result.pushRevoked } }, { headers: { "Cache-Control": "no-store", "Set-Cookie": supportSessionClearCookie() } });
   }
 
-  const { database, context } = await auth(request, env);
+  const { database, context, session } = await auth(request, env);
+  let conversationRoles = context.roles;
+  const messageConversationId = organizationMessageMatch?.[2] ?? messageMatch?.[1];
+  const readConversationId = organizationReadMatch?.[2] ?? readMatch?.[1];
+  const attachmentConversationId = organizationConversationAttachmentMatch?.[2] ?? conversationAttachmentMatch?.[1];
+
+  const legacyConversationId = messageMatch?.[1] ?? readMatch?.[1] ?? conversationAttachmentMatch?.[1];
+  if (legacyConversationId) await requireLegacyConversation(database, legacyConversationId);
+  const legacyTicketId = ticketDetailMatch?.[1] ?? assignmentMatch?.[1] ?? ticketPriorityMatch?.[1] ?? ticketTagsMatch?.[1] ?? ticketCloseMatch?.[1] ?? ticketReopenMatch?.[1] ?? ticketArchiveMatch?.[1] ?? ticketRetentionMatch?.[1] ?? ticketSlaPauseMatch?.[1] ?? customerTicketSatisfactionMatch?.[1] ?? ticketTransferMatch?.[1] ?? ticketClaimMatch?.[1] ?? ticketAssignmentHistoryMatch?.[1];
+  if (legacyTicketId) await requireLegacyTicket(database, legacyTicketId);
+
+  const organizationConversationRoute = organizationMessageMatch || organizationReadMatch || organizationConversationAttachmentMatch;
+  if (organizationConversationRoute || organizationAttachmentDownloadMatch) {
+    const tenant = await requireActiveOrganizationContext(database, { sessionId: session.session_id, principalId: context.principalId, activeOrganizationId: session.active_organization_id });
+    const requestedOrganizationId = organizationMessageMatch?.[1] ?? organizationReadMatch?.[1] ?? organizationConversationAttachmentMatch?.[1] ?? organizationAttachmentDownloadMatch?.[1];
+    if (tenant.organizationId !== requestedOrganizationId) throw new HttpError(404, "organization_not_found", "The organization was not found.");
+    if (context.principalType === "customer" && tenant.role !== "customer") throw new HttpError(403, "organization_role_required", "Customer membership is required.");
+    if (context.principalType !== "customer" && !["owner", "admin", "agent"].includes(tenant.role)) throw new HttpError(403, "organization_role_required", "Staff membership is required.");
+    if (tenant.role === "owner" || tenant.role === "admin") conversationRoles = Array.from(new Set([...context.roles, "admin"]));
+    else if (tenant.role === "agent") conversationRoles = Array.from(new Set([...context.roles, "agent"]));
+    if (organizationConversationRoute) {
+      const conversationId = organizationMessageMatch?.[2] ?? organizationReadMatch?.[2] ?? organizationConversationAttachmentMatch?.[2];
+      await requireOrganizationConversation(database, tenant.organizationId, conversationId!);
+    }
+  }
+
+  if (organizationTicketOperationMatch) {
+    const tenant = await requireActiveOrganizationContext(database, {
+      sessionId: session.session_id,
+      principalId: context.principalId,
+      activeOrganizationId: session.active_organization_id,
+    });
+    const requestedOrganizationId = organizationTicketOperationMatch[1];
+    const ticketId = organizationTicketOperationMatch[2];
+    const action = organizationTicketOperationMatch[3];
+    if (tenant.organizationId !== requestedOrganizationId) {
+      throw new HttpError(404, "organization_not_found", "The organization was not found.");
+    }
+    if (tenant.role === "customer" || !["owner", "admin", "agent"].includes(tenant.role)) {
+      throw new HttpError(403, "organization_staff_required", "Only organization staff can manage ticket assignments and lifecycle.");
+    }
+    // Ticket ownership is checked before using the shared ticket operations.
+    // No application route permits changing a ticket's organization_id after creation.
+    await requireOrganizationTicket(database, tenant.organizationId, ticketId);
+    const elevated = tenant.role === "owner" || tenant.role === "admin";
+
+    if (action === "assignments" && request.method === "GET") {
+      if (!elevated) {
+        const assigned = await database.prepare(
+          "SELECT 1 AS found FROM support_tickets WHERE ticket_id=? AND organization_id=? AND assigned_agent_principal_id=? LIMIT 1",
+        ).bind(ticketId, tenant.organizationId, context.principalId).first<{ found: number }>();
+        if (!assigned) throw new HttpError(403, "ticket_assignment_required", "Agents can view assignment history only for tickets assigned to them.");
+      }
+      const history = await database.prepare(
+        `SELECT a.assignment_id AS assignmentId, a.assignment_type AS assignmentType,
+                a.assigned_at AS assignedAt, a.ended_at AS endedAt,
+                agent.display_name AS agentName, actor.display_name AS assignedByName
+           FROM support_ticket_assignments a
+           JOIN support_tickets t ON t.ticket_id=a.ticket_id AND t.organization_id=?
+           LEFT JOIN support_principals agent ON agent.principal_id=a.agent_principal_id
+           LEFT JOIN support_principals actor ON actor.principal_id=a.assigned_by_principal_id
+          WHERE a.ticket_id=? ORDER BY a.assigned_at DESC LIMIT 50`,
+      ).bind(tenant.organizationId, ticketId).all();
+      if (!history.success) throw new HttpError(503, "ticket_assignment_history_unavailable", "Assignment history could not be loaded.");
+      return jsonResponse({ data: history.results }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (action === "priority" && request.method !== "PUT") {
+      throw new HttpError(405, "method_not_allowed", "Use PUT to update organization ticket priority.");
+    }
+    if (action !== "priority" && request.method !== "POST") {
+      throw new HttpError(405, "method_not_allowed", "Use POST for this organization ticket action.");
+    }
+
+    if (action === "assignment") {
+      if (!elevated) throw new HttpError(403, "organization_ticket_assignment_forbidden", "Only an organization owner or administrator can assign tickets.");
+      const body = await readJson<{ agentPrincipalId?: unknown }>(request, 4096);
+      if (typeof body.agentPrincipalId !== "string" || !body.agentPrincipalId) {
+        throw new HttpError(400, "assignment_target_required", "Choose an organization staff member to receive this ticket.");
+      }
+      await requireOrganizationAssignableStaff(database, tenant.organizationId, body.agentPrincipalId);
+      const result = await assignSupportTicket(database, {
+        ticketId,
+        organizationId: tenant.organizationId,
+        agentPrincipalId: body.agentPrincipalId,
+        actorPrincipalId: context.principalId,
+        assignmentType: "manual",
+      });
+      return jsonResponse({ data: result }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    }
+
+    if (action === "claim") {
+      const presence = await readAgentPresence(database, context.principalId);
+      if (!presence.effectiveAvailable) {
+        throw new HttpError(409, "ticket_claim_unavailable", "Turn on availability and check your daily schedule before claiming a ticket.");
+      }
+      try {
+        const result = await assignSupportTicket(database, {
+          ticketId,
+          organizationId: tenant.organizationId,
+          agentPrincipalId: context.principalId,
+          actorPrincipalId: context.principalId,
+          onlyIfUnassigned: true,
+          requireEffectiveAvailability: true,
+          assignmentType: "claim",
+        });
+        return jsonResponse({ data: result }, { status: 201, headers: { "Cache-Control": "no-store" } });
+      } catch (error) {
+        if (error instanceof HttpError && error.code === "agent_not_available") {
+          throw new HttpError(409, "ticket_claim_unavailable", "Turn on availability and check your daily schedule before claiming a ticket.");
+        }
+        throw error;
+      }
+    }
+
+    if (action === "transfer") {
+      const body = await readJson<{ agentPrincipalId?: unknown }>(request, 4096);
+      if (!Object.prototype.hasOwnProperty.call(body, "agentPrincipalId") ||
+          (body.agentPrincipalId !== null && typeof body.agentPrincipalId !== "string")) {
+        throw new HttpError(400, "transfer_target_required", "Specify an organization staff principal ID or null to return the ticket to the queue.");
+      }
+      if (body.agentPrincipalId !== null) {
+        await requireOrganizationAssignableStaff(database, tenant.organizationId, body.agentPrincipalId as string);
+      }
+      const result = await transferSupportTicket(database, {
+        ticketId,
+        organizationId: tenant.organizationId,
+        targetAgentPrincipalId: body.agentPrincipalId as string | null,
+        actorPrincipalId: context.principalId,
+        canTransferAny: elevated,
+      });
+      return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    if (action === "priority") {
+      const body = await readJson<{ priority?: unknown }>(request, 2048);
+      if (typeof body.priority !== "string" || !["low", "normal", "high", "urgent"].includes(body.priority)) {
+        throw new HttpError(400, "invalid_ticket_priority", "Choose low, normal, high or urgent priority.");
+      }
+      const result = await updateSupportTicketPriority(database, {
+        ticketId,
+        organizationId: tenant.organizationId,
+        priority: body.priority as "low" | "normal" | "high" | "urgent",
+        actorPrincipalId: context.principalId,
+        canUpdateAny: elevated,
+      });
+      return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    if (action === "close") {
+      const result = await closeSupportTicket(database, {
+        ticketId,
+        organizationId: tenant.organizationId,
+        actorPrincipalId: context.principalId,
+        canCloseAny: elevated,
+      });
+      return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    if (action === "reopen") {
+      const result = await reopenSupportTicket(database, {
+        ticketId,
+        organizationId: tenant.organizationId,
+        actorPrincipalId: context.principalId,
+        canReopenAny: elevated,
+      });
+      return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+    }
+    throw new HttpError(404, "organization_ticket_action_not_found", "The organization ticket action was not found.");
+  }
+
+  if (organizationTicketListMatch || organizationTicketDetailMatch) {
+    const tenant = await requireActiveOrganizationContext(database, { sessionId: session.session_id, principalId: context.principalId, activeOrganizationId: session.active_organization_id });
+    const requestedOrganizationId = organizationTicketListMatch?.[1] ?? organizationTicketDetailMatch?.[1];
+    if (tenant.organizationId !== requestedOrganizationId) throw new HttpError(404, "organization_not_found", "The organization was not found.");
+    if (context.principalType === "customer" && tenant.role !== "customer") throw new HttpError(403, "organization_role_required", "Customer membership is required.");
+    if (context.principalType !== "customer" && !["owner", "admin", "agent"].includes(tenant.role)) throw new HttpError(403, "organization_role_required", "Staff membership is required.");
+    if (organizationTicketListMatch && request.method === "POST") {
+      if (tenant.role !== "customer" || context.principalType !== "customer") throw new HttpError(403, "organization_customer_required", "Only an organization customer can create a customer ticket.");
+      const body = await readJson<{subject?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent";originAiConversationId?:string}>(request, 24_000);
+      if (typeof body.subject !== "string" || typeof body.initialConcern !== "string") throw new HttpError(400, "ticket_fields_required", "A subject and initial concern are required.");
+      const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, organizationId: tenant.organizationId, subject: body.subject, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
+      return jsonResponse({ data: created }, { status: created.created ? 201 : 200 });
+    }
+    if (request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    if (organizationTicketListMatch) return listTickets(database, context, url, tenant.organizationId);
+    return ticketDetail(database, context, organizationTicketDetailMatch![2], tenant.organizationId);
+  }
+  if (sessionOrganization) {
+    const body = await readJson<{ organizationId?: unknown }>(request, 4096);
+    if (!Object.prototype.hasOwnProperty.call(body, "organizationId")) throw new HttpError(400, "organization_selection_required", "Provide an organizationId or null to clear the active organization.");
+    await selectSessionOrganization(database, { sessionId: session.session_id, principalId: context.principalId, organizationId: body.organizationId ?? null });
+    const organizations = await listSessionOrganizations(database, context.principalId);
+    return jsonResponse({ data: { activeOrganizationId: body.organizationId ?? null, organizations } }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (integrationReadiness && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);
     return jsonResponse({ data: getIntegrationReadiness(env) }, { headers: { "Cache-Control": "no-store" } });
@@ -718,6 +949,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       principalId: context.principalId,
       principalType: context.principalType,
       roles: context.roles,
+      activeOrganizationId: session.active_organization_id,
+      organizations: await listSessionOrganizations(database, context.principalId),
     } }, { headers: { "Cache-Control": "no-store" } });
   }
 
@@ -880,6 +1113,52 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const limit = Number(url.searchParams.get("limit") ?? "25");
     const result = await listSupportTicketRetentionHolds(database, { status, search, before, beforeId, limit });
     return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (organizationInvitationAccept && request.method === "POST") {
+    const body = await readJson<{ token?: unknown }>(request, 4096);
+    const accepted = await acceptOrganizationInvitation(database, { token: body.token, principalId: context.principalId });
+    return jsonResponse({ data: accepted }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (organizationInvitationCollection && request.method === "GET") {
+    const items = await listOrganizationInvitations(database, organizationInvitationCollection[1], context.principalId);
+    return jsonResponse({ data: { items } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (organizationInvitationCollection && request.method === "POST") {
+    const body = await readJson<{ email?: unknown; role?: unknown }>(request, 4096);
+    const invitation = await createOrganizationInvitation(database, {
+      organizationId: organizationInvitationCollection[1], actorPrincipalId: context.principalId,
+      email: body.email, role: body.role,
+    });
+    return jsonResponse({ data: {
+      invitationId: invitation.invitationId, organizationId: invitation.organizationId,
+      email: invitation.email, role: invitation.role, createdAt: invitation.createdAt,
+      expiresAt: invitation.expiresAt,
+      acceptancePath: "/organization-invite.html#token=" + encodeURIComponent(invitation.token),
+    } }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (organizationInvitationItem && request.method === "DELETE") {
+    await revokeOrganizationInvitation(database, {
+      organizationId: organizationInvitationItem[1], invitationId: organizationInvitationItem[2],
+      actorPrincipalId: context.principalId,
+    });
+    return jsonResponse({ data: { revoked: true } }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (adminOrganizations && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    const rawLimit = url.searchParams.get("limit");
+    const limit = rawLimit === null ? 100 : Number(rawLimit);
+    return jsonResponse({ data: { items: await listOrganizations(database, limit) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminOrganizations && request.method === "POST") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ slug?: unknown; name?: unknown }>(request, 4096);
+    const organization = await createOrganization(database, {
+      slug: body.slug, name: body.name,
+      ownerPrincipalId: context.principalId, actorPrincipalId: context.principalId,
+    });
+    return jsonResponse({ data: organization }, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
 
   if (adminInvitations && request.method === "GET") {
@@ -1335,13 +1614,13 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const data = await revokePushSubscription(database, context.principalId, body.endpoint);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
-  if (conversationAttachmentMatch && request.method === "POST") {
-    const conversationId = conversationAttachmentMatch[1];
-    const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+  if ((conversationAttachmentMatch || organizationConversationAttachmentMatch) && request.method === "POST") {
+    const conversationId = attachmentConversationId!;
+    const access = await canReadConversation(database, conversationId, context.principalId, conversationRoles);
     if (!access.participant && !access.internal) throw new HttpError(403, "attachment_upload_forbidden", "You cannot upload files to this conversation.");
     const target = await database.prepare(
-      "SELECT c.conversation_type AS conversationType,c.status AS conversationStatus,t.ticket_id AS ticketId,t.status AS ticketStatus FROM support_conversations c LEFT JOIN support_tickets t ON t.human_conversation_id=c.conversation_id WHERE c.conversation_id=? LIMIT 1",
-    ).bind(conversationId).first<{conversationType:string;conversationStatus:string;ticketId:string|null;ticketStatus:string|null}>();
+      "SELECT c.conversation_type AS conversationType,c.status AS conversationStatus,t.ticket_id AS ticketId,t.status AS ticketStatus FROM support_conversations c LEFT JOIN support_tickets t ON t.human_conversation_id=c.conversation_id WHERE c.conversation_id=? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id=?)) LIMIT 1",
+    ).bind(conversationId, organizationConversationAttachmentMatch ? 0 : 1, organizationConversationAttachmentMatch ? 0 : 1, organizationConversationAttachmentMatch?.[1] ?? null).first<{conversationType:string;conversationStatus:string;ticketId:string|null;ticketStatus:string|null}>();
     if (!target || target.conversationType !== "human") throw new HttpError(404, "conversation_not_found", "The human support conversation was not found.");
     if (!["active","paused"].includes(target.conversationStatus) || (target.ticketStatus !== null && ["closed","archived","converted"].includes(target.ticketStatus))) {
       throw new HttpError(409, "conversation_not_writable", "Files cannot be added to a closed conversation.");
@@ -1356,13 +1635,13 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: uploaded }, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
 
-  if (attachmentDownloadMatch && request.method === "GET") {
-    const attachmentId = attachmentDownloadMatch[1];
+  if ((attachmentDownloadMatch || organizationAttachmentDownloadMatch) && request.method === "GET") {
+    const attachmentId = (organizationAttachmentDownloadMatch?.[2] ?? attachmentDownloadMatch?.[1])!;
     const attachment = await database.prepare(
-      "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? LIMIT 1",
-    ).bind(attachmentId).first<{conversationId:string;status:string;visibility:string|null}>();
+      "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a JOIN support_conversations c ON c.conversation_id=a.conversation_id LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id=?)) LIMIT 1",
+    ).bind(attachmentId, organizationAttachmentDownloadMatch ? 0 : 1, organizationAttachmentDownloadMatch ? 0 : 1, organizationAttachmentDownloadMatch?.[1] ?? null).first<{conversationId:string;status:string;visibility:string|null}>();
     if (!attachment || attachment.status !== "attached") throw new HttpError(404, "attachment_not_found", "The attachment was not found.");
-    const access = await canReadConversation(database, attachment.conversationId, context.principalId, context.roles);
+    const access = await canReadConversation(database, attachment.conversationId, context.principalId, conversationRoles);
     if ((!access.participant && !access.internal) || (attachment.visibility === "internal" && !access.internal)) throw new HttpError(403, "attachment_download_forbidden", "You cannot access this attachment.");
     return readSupportAttachment(env, database, attachmentId);
   }
@@ -1399,6 +1678,48 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
 
+  if (organizationTicketTagCollection || organizationTicketTagItem || organizationTicketTagsMatch) {
+    const tenant = await requireActiveOrganizationContext(database, {
+      sessionId: session.session_id,
+      principalId: context.principalId,
+      activeOrganizationId: session.active_organization_id,
+    });
+    const requestedOrganizationId = organizationTicketTagCollection?.[1] ?? organizationTicketTagItem?.[1] ?? organizationTicketTagsMatch?.[1];
+    if (tenant.organizationId !== requestedOrganizationId) throw new HttpError(404, "organization_not_found", "The organization was not found.");
+    if (tenant.role === "customer") throw new HttpError(403, "organization_staff_required", "Only organization staff can manage ticket tags.");
+    const elevated = tenant.role === "owner" || tenant.role === "admin";
+    if (organizationTicketTagCollection && request.method === "GET") {
+      const includeArchived = elevated && url.searchParams.get("includeArchived") === "true";
+      return jsonResponse({ data: { items: await listSupportTicketTags(database, includeArchived, tenant.organizationId) } }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (organizationTicketTagCollection && request.method === "POST") {
+      if (!elevated) throw new HttpError(403, "organization_tag_admin_required", "Only organization owners and administrators can create tags.");
+      const body = await readJson<{name?:unknown;color?:unknown}>(request, 2048);
+      return jsonResponse({ data: await createSupportTicketTag(database, { name: body.name, color: body.color, actorPrincipalId: context.principalId, organizationId: tenant.organizationId }) }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    }
+    if (organizationTicketTagItem && request.method === "PUT") {
+      if (!elevated) throw new HttpError(403, "organization_tag_admin_required", "Only organization owners and administrators can update tags.");
+      const body = await readJson<{name?:unknown;color?:unknown;expectedVersion?:unknown}>(request, 2048);
+      return jsonResponse({ data: await updateSupportTicketTag(database, { tagId: organizationTicketTagItem[2], name: body.name, color: body.color, expectedVersion: body.expectedVersion, actorPrincipalId: context.principalId, organizationId: tenant.organizationId }) }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (organizationTicketTagItem && request.method === "DELETE") {
+      if (!elevated) throw new HttpError(403, "organization_tag_admin_required", "Only organization owners and administrators can archive tags.");
+      return jsonResponse({ data: await archiveSupportTicketTag(database, organizationTicketTagItem[2], context.principalId, new Date(), tenant.organizationId) }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (organizationTicketTagsMatch && (request.method === "GET" || request.method === "PUT")) {
+      const ticketId = organizationTicketTagsMatch[2];
+      await requireOrganizationTicket(database, tenant.organizationId, ticketId);
+      const ticket = await database.prepare("SELECT assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? AND organization_id=?")
+        .bind(ticketId, tenant.organizationId).first<{assignedAgentPrincipalId:string|null}>();
+      if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+      if (!elevated && ticket.assignedAgentPrincipalId !== context.principalId) throw new HttpError(403, "ticket_assignment_required", "Only the assigned agent or an organization owner/administrator can manage ticket tags.");
+      if (request.method === "GET") return jsonResponse({ data: { items: await getSupportTicketTags(database, ticketId, tenant.organizationId) } }, { headers: { "Cache-Control": "no-store" } });
+      const body = await readJson<{tagIds?:unknown}>(request, 4096);
+      return jsonResponse({ data: await setSupportTicketTags(database, { ticketId, tagIds: body.tagIds, actorPrincipalId: context.principalId, canManageAny: elevated, organizationId: tenant.organizationId }) }, { headers: { "Cache-Control": "no-store" } });
+    }
+    throw new HttpError(405, "method_not_allowed", "This organization ticket tag method is not supported.");
+  }
+
   if (adminTicketTags && request.method === "GET") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const includeArchived = context.roles.includes("admin") && url.searchParams.get("includeArchived") === "true";
@@ -1420,7 +1741,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if (ticketTagsMatch && request.method === "GET") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
-    const ticket = await database.prepare("SELECT assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=?")
+    const ticket = await database.prepare("SELECT assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? AND organization_id IS NULL")
       .bind(ticketTagsMatch[1]).first<{assignedAgentPrincipalId:string|null}>();
     if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
     const elevated = context.roles.some(role => ["supervisor", "admin"].includes(role));
@@ -1446,9 +1767,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return ticketDetail(database, context, ticketDetailMatch[1]);
   }
 
-  if (messageMatch && request.method === "GET") {
-    const conversationId = messageMatch[1];
-    const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+  if ((messageMatch || organizationMessageMatch) && request.method === "GET") {
+    const conversationId = messageConversationId!;
+    const access = await canReadConversation(database, conversationId, context.principalId, conversationRoles);
     const rawAfter = url.searchParams.get("after");
     const rawLimit = url.searchParams.get("limit");
     const afterSequence = rawAfter === null ? 0 : Number(rawAfter);
@@ -1459,9 +1780,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: page });
   }
 
-  if (messageMatch && request.method === "POST") {
-    const conversationId = messageMatch[1];
-    await canReadConversation(database, conversationId, context.principalId, context.roles);
+  if ((messageMatch || organizationMessageMatch) && request.method === "POST") {
+    const conversationId = messageConversationId!;
+    await canReadConversation(database, conversationId, context.principalId, conversationRoles);
     const body = await readJson<{
       content?: string;
       clientMessageId?: string;
@@ -1492,8 +1813,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
          FROM support_conversations c
          LEFT JOIN support_tickets t ON t.human_conversation_id = c.conversation_id
          LEFT JOIN support_live_chat_requests r ON r.conversation_id = c.conversation_id
-        WHERE c.conversation_id = ? LIMIT 1`,
-    ).bind(conversationId).first<{
+        WHERE c.conversation_id = ? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id = ?)) LIMIT 1`,
+    ).bind(conversationId, organizationMessageMatch ? 0 : 1, organizationMessageMatch ? 0 : 1, organizationMessageMatch?.[1] ?? null).first<{
       conversationType: "ai" | "human";
       ownerPrincipalId: string | null;
       conversationStatus: string;
@@ -1524,11 +1845,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       }
       senderType = "customer";
     } else {
-      requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+      requireAnyRole({ ...context, roles: conversationRoles } as never, ["agent", "supervisor", "admin"]);
       if (target.conversationType !== "human" || (!target.ticketId && !(target.liveChatStatus === "accepted" && target.liveChatAgentId === context.principalId))) {
         throw new HttpError(403, "agent_conversation_write_denied", "Agents can only reply to assigned human tickets or live chats.");
       }
-      const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+      const access = await canReadConversation(database, conversationId, context.principalId, conversationRoles);
       if (!access.internal) {
         throw new HttpError(403, "ticket_assignment_required", "Only the assigned agent or an elevated support user can reply.");
       }
@@ -1572,8 +1893,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201 });
   }
 
-  if (readMatch && request.method === "POST") {
-    const conversationId = readMatch[1];
+  if ((readMatch || organizationReadMatch) && request.method === "POST") {
+    const conversationId = readConversationId!;
     const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
     if (!access.participant) {
       throw new HttpError(403, "read_receipt_participant_required", "Only active conversation participants can update a read receipt.");

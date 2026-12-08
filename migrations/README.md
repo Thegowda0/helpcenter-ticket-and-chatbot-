@@ -155,3 +155,12 @@ Adds administrator-managed reusable agent replies with title, category, plain-te
 ### 0042_ticket_tags
 
 Adds administrator-managed ticket tags and ticket/tag associations. Tag archival preserves existing ticket labels and historical associations. Active tickets can have up to ten active tags. Changes are recorded in the audit log and transactional outbox. The migration is additive and does not rewrite existing tickets.
+
+
+### 0043_organizations_and_memberships
+Adds organizations, organization-scoped memberships, hashed organization invitation token storage, and organization audit events. The migration is additive and does not backfill existing tickets, conversations, knowledge content or operational settings. Organization provisioning is initially restricted to authenticated platform administrators. Existing support data must not be treated as tenant-isolated until each domain has an explicit organization owner and all read/write paths enforce that scope. Apply to staging and validate the upgrade before deploying code that expects these tables.
+
+
+### 0046_organization_ticket_tags
+
+Adds a separate organization-owned ticket tag catalog and ticket/tag relation. Names and slugs are unique within each organization. A database trigger verifies that every organization tag link points to a ticket owned by that same organization. Legacy global tag records and associations are preserved; organization tag operations do not read or mutate them. Apply after migration 0045, which adds organization ownership to tickets.

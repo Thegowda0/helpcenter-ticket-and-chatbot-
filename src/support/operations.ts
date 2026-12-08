@@ -7,6 +7,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 
 export interface TicketAssignmentInput {
   ticketId: string;
+  organizationId?: string;
   agentPrincipalId: string;
   actorPrincipalId: string | null;
   onlyIfUnassigned?: boolean;
@@ -44,8 +45,8 @@ export async function assignSupportTicket(
   }
 
   const ticket = await database.prepare(
-    "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? LIMIT 1",
-  ).bind(input.ticketId).first<{assignedAgentPrincipalId:string|null;status:string}>();
+    "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? AND organization_id IS ? LIMIT 1",
+  ).bind(input.ticketId, input.organizationId ?? null).first<{assignedAgentPrincipalId:string|null;status:string}>();
   if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
   if (["closed", "archived", "converted"].includes(ticket.status)) {
     throw new HttpError(409, "ticket_not_assignable", "Closed or converted tickets cannot be reassigned.");
@@ -63,8 +64,14 @@ export async function assignSupportTicket(
        JOIN principal_roles r ON r.principal_id = p.principal_id
       WHERE p.principal_id = ? AND p.principal_type IN ('agent', 'admin')
         AND p.status = 'active' AND r.role IN ('agent', 'supervisor', 'admin')
-        AND r.revoked_at IS NULL LIMIT 1`,
-  ).bind(input.agentPrincipalId).first<{ principal_id: string }>();
+        AND r.revoked_at IS NULL
+        AND (? IS NULL OR EXISTS (
+          SELECT 1 FROM support_organization_memberships m
+          JOIN support_organizations o ON o.organization_id=m.organization_id
+          WHERE m.organization_id=? AND m.principal_id=p.principal_id
+            AND m.role IN ('owner','admin','agent') AND m.status='active' AND o.status='active'
+        )) LIMIT 1`,
+  ).bind(input.agentPrincipalId, input.organizationId ?? null, input.organizationId ?? null).first<{ principal_id: string }>();
   if (!agent) throw new HttpError(400, "assignment_target_not_agent", "The selected account is not an active support agent.");
 
   const availability = input.requireEffectiveAvailability
@@ -106,6 +113,12 @@ export async function assignSupportTicket(
             AND assigned_agent_principal_id IS ?
             AND status NOT IN ('closed', 'archived', 'converted')
             AND (? = 0 OR assigned_agent_principal_id IS NULL)
+            AND (? IS NULL OR EXISTS (
+              SELECT 1 FROM support_organization_memberships m
+              JOIN support_organizations o ON o.organization_id=m.organization_id
+              WHERE m.organization_id=? AND m.principal_id=?
+                AND m.role IN ('owner','admin','agent') AND m.status='active' AND o.status='active'
+            ))
             AND EXISTS (
               SELECT 1 FROM support_principals p
               JOIN principal_roles r ON r.principal_id = p.principal_id
@@ -127,15 +140,17 @@ export async function assignSupportTicket(
                  AND presence.daily_available_from IS ?
                  AND presence.daily_available_until IS ?
                  AND presence.timezone = ?
-            ))`,
+            ))
+            AND organization_id IS ?`,
       ).bind(input.agentPrincipalId, input.agentPrincipalId, assignedAt, input.ticketId,
         ticket.assignedAgentPrincipalId, input.onlyIfUnassigned ? 1 : 0,
+        input.organizationId ?? null, input.organizationId ?? null, input.agentPrincipalId,
         input.agentPrincipalId, input.agentPrincipalId, input.agentPrincipalId,
         input.requireEffectiveAvailability ? 1 : 0, input.agentPrincipalId,
         assignedAt, assignedAt, assignedAt,
         availability?.dailyAvailableFrom ?? null,
         availability?.dailyAvailableUntil ?? null,
-        availability?.timezone ?? "UTC"),
+        availability?.timezone ?? "UTC", input.organizationId ?? null),
       database.prepare(
         `UPDATE support_ticket_assignments
             SET ended_at = ?
@@ -144,8 +159,9 @@ export async function assignSupportTicket(
               SELECT 1 FROM support_tickets
               WHERE ticket_id = ? AND assigned_agent_principal_id = ?
                 AND status NOT IN ('closed', 'archived', 'converted')
+                AND organization_id IS ?
             )`,
-      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId),
+      ).bind(assignedAt, input.ticketId, input.ticketId, input.agentPrincipalId, input.organizationId ?? null),
       database.prepare(
         `INSERT INTO support_ticket_assignments
           (assignment_id, ticket_id, agent_principal_id, assigned_by_principal_id,
@@ -153,9 +169,10 @@ export async function assignSupportTicket(
          SELECT ?, ticket_id, ?, ?, ?, ?, NULL
            FROM support_tickets
           WHERE ticket_id = ? AND assigned_agent_principal_id = ?
-            AND status NOT IN ('closed', 'archived', 'converted')`,
+            AND status NOT IN ('closed', 'archived', 'converted')
+            AND organization_id IS ?`,
       ).bind(assignmentId, input.agentPrincipalId, input.actorPrincipalId, input.assignmentType,
-        assignedAt, input.ticketId, input.agentPrincipalId),
+        assignedAt, input.ticketId, input.agentPrincipalId, input.organizationId ?? null),
       // Only detach the previous assignee after the new assignment row exists.
       // This prevents a failed capacity/claim race from removing the current
       // agent's conversation access while leaving the ticket unchanged.
@@ -191,11 +208,12 @@ export async function assignSupportTicket(
           WHERE t.ticket_id = ? AND t.human_conversation_id IS NOT NULL
             AND t.assigned_agent_principal_id = ?
             AND t.status NOT IN ('closed', 'archived', 'converted')
+            AND t.organization_id IS ?
          ON CONFLICT(conversation_id, principal_id) DO UPDATE SET
            participant_role = excluded.participant_role,
            joined_at = excluded.joined_at,
            left_at = NULL`,
-      ).bind(assignedAt, input.agentPrincipalId, input.ticketId, input.agentPrincipalId),
+      ).bind(assignedAt, input.agentPrincipalId, input.ticketId, input.agentPrincipalId, input.organizationId ?? null),
       database.prepare(
         `INSERT INTO support_audit_events
           (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, request_id, created_at)

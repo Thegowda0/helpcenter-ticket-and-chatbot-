@@ -21,6 +21,7 @@ export async function transferSupportTicket(
   database: D1Database,
   input: {
     ticketId: string;
+    organizationId?: string;
     targetAgentPrincipalId: string | null;
     actorPrincipalId: string;
     canTransferAny: boolean;
@@ -35,8 +36,8 @@ export async function transferSupportTicket(
   const ticket = await database.prepare(
     `SELECT assigned_agent_principal_id AS assignedAgentPrincipalId,
             human_conversation_id AS humanConversationId, status
-       FROM support_tickets WHERE ticket_id=? LIMIT 1`,
-  ).bind(input.ticketId).first<{
+       FROM support_tickets WHERE ticket_id=? AND organization_id IS ? LIMIT 1`,
+  ).bind(input.ticketId, input.organizationId ?? null).first<{
     assignedAgentPrincipalId: string | null;
     humanConversationId: string | null;
     status: string;
@@ -62,8 +63,14 @@ export async function transferSupportTicket(
          WHERE p.principal_id=? AND p.principal_type IN ('agent','admin') AND p.status='active'
            AND EXISTS (SELECT 1 FROM principal_roles r WHERE r.principal_id=p.principal_id
              AND r.revoked_at IS NULL AND r.role IN ('agent','supervisor','admin'))
+           AND (? IS NULL OR EXISTS (
+             SELECT 1 FROM support_organization_memberships m
+             JOIN support_organizations o ON o.organization_id=m.organization_id
+             WHERE m.organization_id=? AND m.principal_id=p.principal_id
+               AND m.role IN ('owner','admin','agent') AND m.status='active' AND o.status='active'
+           ))
          LIMIT 1`,
-    ).bind(input.targetAgentPrincipalId).first<{ principal_id: string }>();
+    ).bind(input.targetAgentPrincipalId, input.organizationId ?? null, input.organizationId ?? null).first<{ principal_id: string }>();
     if (!target) throw new HttpError(400, "transfer_target_not_agent", "Choose an active support agent.");
     targetPresence = await readAgentPresence(database, input.targetAgentPrincipalId, now);
     if (!targetPresence.effectiveAvailable) {
@@ -100,6 +107,7 @@ export async function transferSupportTicket(
               updated_at=?
         WHERE ticket_id=? AND assigned_agent_principal_id IS ?
           AND status NOT IN ('closed','archived','converted')
+          AND organization_id IS ?
           AND (? IS NULL OR (SELECT COUNT(*) FROM support_tickets workload
             WHERE workload.assigned_agent_principal_id = ?
               AND workload.status NOT IN ('closed','archived','converted'))
@@ -120,16 +128,25 @@ export async function transferSupportTicket(
                            AND presence.daily_available_from IS ?
                            AND presence.daily_available_until IS ?
                            AND presence.timezone=?)
+          ))
+          AND (? IS NULL OR EXISTS (
+            SELECT 1 FROM support_organization_memberships m
+            JOIN support_organizations o ON o.organization_id=m.organization_id
+            WHERE m.organization_id=? AND m.principal_id=?
+              AND m.role IN ('owner','admin','agent') AND m.status='active' AND o.status='active'
           ))`,
     ).bind(input.targetAgentPrincipalId, input.targetAgentPrincipalId,
       input.targetAgentPrincipalId, input.targetAgentPrincipalId, assignedAt,
       input.ticketId, ticket.assignedAgentPrincipalId,
+      input.organizationId ?? null,
       input.targetAgentPrincipalId, input.targetAgentPrincipalId, input.targetAgentPrincipalId,
       input.targetAgentPrincipalId, input.targetAgentPrincipalId, input.targetAgentPrincipalId,
       assignedAt, assignedAt, assignedAt,
       targetPresence?.dailyAvailableFrom ?? null,
       targetPresence?.dailyAvailableUntil ?? null,
-      targetPresence?.timezone ?? "UTC"),
+      targetPresence?.timezone ?? "UTC",
+      input.targetAgentPrincipalId === null ? null : input.organizationId ?? null,
+      input.organizationId ?? null, input.targetAgentPrincipalId),
     // This event row is the operation marker for all following statements.
     // changes() refers to the conditional ticket update immediately above.
     database.prepare(

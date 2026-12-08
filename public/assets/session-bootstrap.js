@@ -7,7 +7,7 @@
     account: ["/assets/customer/account.js"],
     notifications: ["/assets/customer/notifications.js"],
     agent: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/agent.js"],
-    admin: ["/assets/admin.js"], dashboard: ["/assets/dashboard.js"], settings: ["/assets/admin/settings.js"]
+    admin: ["/assets/admin.js"], dashboard: ["/assets/dashboard.js"], settings: ["/assets/admin/settings.js"], organizations: ["/assets/admin/organizations.js"]
   };
   const customerPage = ["customer","ticket","account","notifications"].includes(page);
   const notice = document.getElementById(customerPage ? "authNotice" : "auth");
@@ -53,12 +53,13 @@
       const session = await currentSession();
       if (customerPage && !session.roles?.includes("customer")) { showNotice("Customer access required", "This account does not have an active HelpCenter customer role."); return; }
       if (page === "agent" && !session.roles?.some(role => ["agent","supervisor","admin"].includes(role))) { showNotice("Staff access required", "This account does not have an active HelpCenter staff role."); return; }
-      if (["admin","dashboard","settings"].includes(page) && !session.roles?.some(role => ["supervisor","admin"].includes(role))) { showNotice("Administrator access required", "This account does not have supervisor or administrator permissions."); return; }
+      if (["admin","dashboard","settings","organizations"].includes(page) && !session.roles?.some(role => ["supervisor","admin"].includes(role))) { showNotice("Administrator access required", "This account does not have supervisor or administrator permissions."); return; }
       window.__HC_BOOTSTRAP__ = session;
       if (page === "agent") window.__HC_AGENT_BOOTSTRAP__ = session;
       if (page === "admin") window.__HC_ADMIN_BOOTSTRAP__ = session;
       if (page === "dashboard") window.__HC_DASHBOARD_BOOTSTRAP__ = session;
       if (page === "settings") window.__HC_SETTINGS_BOOTSTRAP__ = session;
+      if (page === "organizations") window.__HC_ORGANIZATIONS_BOOTSTRAP__ = session;
       if (page !== "admin" && page !== "account" && page !== "notifications") {
         if (page !== "settings") await loadScript("https://cdn.ably.com/lib/ably.min-2.js").catch(() => {});
         if (page !== "settings") {
@@ -67,7 +68,7 @@
           await loadScript("/assets/attachments.js");
         }
       }
-      const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
+      const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : page === "organizations" ? "/assets/admin/organizations.js" : "/assets/admin.js";
       await loadScript(app);
     } catch (error) {
       showNotice("Sign-in required", error instanceof Error ? error.message : "Please sign in through your account.");
