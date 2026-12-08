@@ -63,3 +63,18 @@ The following read-only endpoints are now available for sessions with an active 
 - `GET /v1/organizations/:organizationId/tickets/:ticketId` returns a ticket only when it belongs to the selected organization; a ticket in another organization is reported as not found.
 
 The organization ID in the path must match the organization selected on the authenticated session. Membership and organization status are revalidated on each request. These are read-only entry points; legacy `/v1/tickets` and conversation/message operations are not yet tenant-isolated, and write routes, assignment, SLA, attachments, realtime and background workers remain to be migrated. Do not treat the overall support API as tenant-safe yet.
+
+
+## Tenant-scoped conversation and attachment APIs
+
+Authenticated members with the selected active organization can now use organization-specific conversation routes:
+
+- `GET /v1/organizations/:organizationId/conversations/:conversationId/messages` reads message history only after verifying the conversation belongs to the selected organization.
+- `POST /v1/organizations/:organizationId/conversations/:conversationId/messages` sends customer replies, agent replies or permitted internal notes through the existing message persistence and authorization pipeline, after tenant ownership is verified.
+- `POST /v1/organizations/:organizationId/conversations/:conversationId/read` records read progress only for a conversation owned by the selected organization and an active participant.
+- `POST /v1/organizations/:organizationId/conversations/:conversationId/attachments` uploads an attachment only to a human conversation in that organization.
+- `GET /v1/organizations/:organizationId/attachments/:attachmentId` downloads an attached file only when its conversation belongs to the selected organization and the requester has conversation visibility.
+
+The organization in the URL must match the authenticated session active organization. Membership and organization status are revalidated on every request. Conversation and attachment IDs belonging to another organization are not accepted through these routes.
+
+The legacy unscoped conversation, message and attachment URLs remain supported for compatibility and are not made tenant-safe by this increment. AI conversation listing/current-conversation routes, live-chat routes, attachment scanning/background jobs, realtime token/channel authorization and all ticket write/assignment/SLA/queue paths still need explicit tenant migration. Do not consider the entire support surface tenant-isolated yet.
