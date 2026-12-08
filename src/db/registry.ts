@@ -1009,7 +1009,7 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_staff_credentials_updated ON support_staff_credentials (updated_at)"
     ]
-  }
+  },
   {
     id: "0048_customer_sso_identity_link",
     statements: [
