@@ -19,7 +19,8 @@ The SSO button remains disabled when `STAFF_SSO_LOGIN_URL` is missing or is not 
 
 ## Routes
 
-- `POST /v1/session/staff-password` — email/password login; returns an HttpOnly support session cookie.\n- `PUT /v1/session/staff-password` — set or rotate the current authenticated staff member’s password.
+- `POST /v1/session/staff-password` — email/password login; returns an HttpOnly support session cookie.
+- `PUT /v1/session/staff-password` — set or rotate the current authenticated staff member’s password.
 - `GET /v1/auth/staff-sso-config` — public, no-store SSO enabled/configuration response (never returns a secret).
 - `POST /v1/session/staff-exchange` — existing signed SSO assertion exchange.
 - `POST /v1/invitations/accept-password` — single-use invitation activation and password setup.
