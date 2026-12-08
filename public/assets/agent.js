@@ -676,12 +676,14 @@ $("composer").addEventListener("submit",async e=>{
   }catch(x){toast(x.message);}
   finally{state.busy=false;$("send").disabled=false;}
 });
+let presenceSettingsLoaded=false;
 async function loadPresence(){
   const p=await api("/v1/agent/presence");
   $("availabilityEnabled").checked=!!p.isAvailable;
   $("scheduleFrom").value=p.dailyAvailableFrom||"";
   $("scheduleUntil").value=p.dailyAvailableUntil||"";
   $("scheduleTimezone").value=p.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC";
+  presenceSettingsLoaded=true;
   renderPresence(p);
 }
 let presenceHeartbeatBusy=false;
@@ -699,7 +701,7 @@ function renderPresence(p){
   const enabled=!!p.isAvailable,effective=!!p.effectiveAvailable;
   const headerToggle=$("headerAvailabilityToggle");
   if(headerToggle){
-    headerToggle.disabled=false;
+    headerToggle.disabled=!presenceSettingsLoaded;
     headerToggle.setAttribute("aria-pressed",String(enabled));
     headerToggle.classList.toggle("is-available",effective);
     headerToggle.title=enabled?"Disable live-chat availability":"Enable live-chat availability";
