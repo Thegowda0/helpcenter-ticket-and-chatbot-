@@ -105,6 +105,8 @@ describe("agent and customer workspace overviews", () => {
     expect(settingsScript).toContain('get("section")||"overview"');
     expect(settingsScript).toContain("loaders[section]");
     expect(settingsRefinementStyles).toContain(".settings-overview-grid");
+    expect(settingsRefinementStyles).toContain("#settingsSectionNav[hidden]");
+    expect(settingsRefinementStyles).toContain("#settingsGrid[hidden]{display:none!important}");
     expect(settingsRefinementStyles).toContain("@media(max-width:650px)");
   });
 
