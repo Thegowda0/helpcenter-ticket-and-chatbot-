@@ -11,13 +11,14 @@
   };
   const customerPage = ["customer","ticket","account","notifications"].includes(page);
   const notice = document.getElementById(customerPage ? "authNotice" : "auth");
-  function showNotice(title, message) {
+  function showNotice(title, message, includeBridge = true) {
     if (!notice) return;
     notice.hidden = false;
     const heading = notice.querySelector("strong"), detail = notice.querySelector("p");
     if (heading) heading.textContent = title;
     if (detail) detail.textContent = message;
     notice.querySelector(".hc-main-site-login, .customer-main-site-login")?.closest("p")?.remove();
+    if (!includeBridge) return;
     const bridge = customerPage
       ? { href:"https://hckimg.site/help-center/", label:"Sign in with your main-site customer account" }
       : page === "agent"
@@ -85,7 +86,12 @@
       const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
       await loadScript(app);
     } catch (error) {
-      showNotice("Sign-in required", error instanceof Error ? error.message : "Please sign in through your account.");
+      const message = error instanceof Error ? error.message : "Please sign in through your account.";
+      if (page === "customer" && message.includes("A verified WordPress email is required")) {
+        showNotice("Customer email verification is required", "Your WordPress sign-in succeeded, but HelpCenter cannot create the customer profile because WordPress did not mark this email as verified. In WordPress → HelpCenter Cloudflare setup, configure the verified-email user-meta key used by your verification plugin, or enable trust for existing WordPress emails only if your store already verifies email ownership.", false);
+        return;
+      }
+      showNotice("Sign-in required", message);
     }
   }
   start();
