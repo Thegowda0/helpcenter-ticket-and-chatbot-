@@ -469,6 +469,93 @@ async function refresh(silent){
  loading=false;
  $("refresh").disabled=false;
 }
+let knowledgeAdminInitialized=false;
+const knowledgeAdminLoaded=new Set();
+function initializeKnowledgeAdminNavigation(){
+ if(knowledgeAdminInitialized)return;
+ const root=$("dashboard")?.querySelector('[data-admin-view="knowledge"]');
+ const shell=root?.querySelector(".knowledge-panel");
+ if(!root||!shell)return;
+ const articleForm=$("knowledgeForm");
+ const articleFilters=$("knowledgeSearch")?.closest(".knowledge-filters");
+ const articleTable=$("knowledgeRows")?.closest(".table-wrap");
+ const articleNote=Array.from(root.querySelectorAll(".scan-footnote")).find(node=>node.textContent.includes("Drafts and archived articles"));
+ const categorySection=$("knowledgeCategoryRows")?.closest(".knowledge-taxonomy");
+ const faqSection=$("knowledgeFaqRows")?.closest(".knowledge-faq-manager");
+ const sections=[
+  {key:"articles",label:"Articles",description:"Create, edit, publish and review article history",icon:"fa-file-lines",nodes:[articleForm,articleFilters,articleTable,articleNote]},
+  {key:"categories",label:"Categories",description:"Organise parent categories and subcategories",icon:"fa-folder-tree",nodes:[categorySection]},
+  {key:"faqs",label:"Frequently asked questions",description:"Manage approved question-and-answer content",icon:"fa-circle-question",nodes:[faqSection]},
+  {key:"feedback",label:"Customer feedback",description:"Review article helpfulness and comments",icon:"fa-message",nodes:[$("knowledgeFeedbackPanel")]},
+  {key:"analytics",label:"Usage analytics",description:"Review article views and search activity",icon:"fa-chart-line",nodes:[$("knowledgeAnalyticsPanel")]},
+  {key:"synonyms",label:"Search synonyms",description:"Manage alternative terms used by customer search",icon:"fa-spell-check",nodes:[$("knowledgeSynonymsPanel")]}
+ ];
+ if(sections.some(section=>section.nodes.some(node=>!node)))return;
+ const toolbar=document.createElement("nav");
+ toolbar.className="knowledge-admin-toolbar";
+ toolbar.setAttribute("aria-label","Knowledge base sections");
+ toolbar.innerHTML='<button type="button" class="knowledge-admin-back" data-kb-admin-back hidden><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Knowledge overview</button>'+
+  sections.map(section=>'<button type="button" data-kb-admin-nav="'+section.key+'" aria-current="false"><i class="fa-solid '+section.icon+'" aria-hidden="true"></i><span>'+section.label+'</span></button>').join("");
+ const home=document.createElement("section");
+ home.className="knowledge-admin-home";
+ home.dataset.kbAdminHome="true";
+ home.innerHTML='<div class="knowledge-admin-home-heading"><div><p class="admin-eyebrow">HELP CENTER CONTENT</p><h2>Knowledge base</h2><p>Choose one content area to manage. Article editing, categories and reporting are kept in separate workspaces.</p></div><span class="knowledge-admin-section-count">6 work areas</span></div><div class="knowledge-admin-card-grid">'+
+  sections.map(section=>'<button type="button" class="knowledge-admin-card" data-kb-admin-open="'+section.key+'"><span class="knowledge-admin-card-icon"><i class="fa-solid '+section.icon+'" aria-hidden="true"></i></span><span><strong>'+section.label+'</strong><small>'+section.description+'</small></span><i class="fa-solid fa-arrow-right knowledge-admin-card-arrow" aria-hidden="true"></i></button>').join("")+
+  '</div>';
+ const content=document.createElement("div");
+ content.className="knowledge-admin-content";
+ content.hidden=true;
+ for(const section of sections){
+  const panel=document.createElement("section");
+  panel.className="knowledge-admin-panel";
+  panel.dataset.kbAdminPanel=section.key;
+  panel.hidden=true;
+  section.nodes.forEach(node=>panel.appendChild(node));
+  content.appendChild(panel);
+ }
+ shell.prepend(content);
+ shell.prepend(home);
+ shell.prepend(toolbar);
+ root.addEventListener("click",event=>{
+  const open=event.target.closest("[data-kb-admin-open]");
+  const nav=event.target.closest("[data-kb-admin-nav]");
+  const back=event.target.closest("[data-kb-admin-back]");
+  if(open){event.preventDefault();openKnowledgeAdminSection(open.dataset.kbAdminOpen).catch(err);}
+  else if(nav){event.preventDefault();openKnowledgeAdminSection(nav.dataset.kbAdminNav).catch(err);}
+  else if(back){event.preventDefault();openKnowledgeAdminSection("home").catch(err);}
+ });
+ knowledgeAdminInitialized=true;
+}
+async function openKnowledgeAdminSection(key){
+ const root=$("dashboard")?.querySelector('[data-admin-view="knowledge"]');
+ if(!root)return;
+ const allowed=["home","articles","categories","faqs","feedback","analytics","synonyms"];
+ const section=allowed.includes(key)?key:"home";
+ const home=root.querySelector("[data-kb-admin-home]");
+ const toolbar=root.querySelector(".knowledge-admin-toolbar");
+ const content=root.querySelector(".knowledge-admin-content");
+ const back=toolbar?.querySelector("[data-kb-admin-back]");
+ if(home)home.hidden=section!=="home";
+ if(content)content.hidden=section==="home";
+ if(back)back.hidden=section==="home";
+ toolbar?.querySelectorAll("[data-kb-admin-nav]").forEach(button=>{
+  const active=button.dataset.kbAdminNav===section;
+  button.classList.toggle("active",active);
+  if(active)button.setAttribute("aria-current","page");else button.setAttribute("aria-current","false");
+ });
+ content?.querySelectorAll("[data-kb-admin-panel]").forEach(panel=>panel.hidden=panel.dataset.kbAdminPanel!==section);
+ if(section==="home"||knowledgeAdminLoaded.has(section))return;
+ const loaders={
+  articles:async()=>{await refreshKnowledgeCategories();await refreshKnowledge();},
+  categories:()=>refreshKnowledgeCategories(),
+  faqs:async()=>{await refreshKnowledgeCategories();await refreshKnowledgeFaqs();},
+  feedback:()=>refreshKnowledgeFeedback(),
+  analytics:()=>refreshKnowledgeAnalytics(),
+  synonyms:()=>refreshKnowledgeSynonyms()
+ };
+ try{await loaders[section]();knowledgeAdminLoaded.add(section);}
+ catch(error){$("error").hidden=false;$("error").textContent=error instanceof Error?error.message:"The selected Knowledge Base area could not be loaded.";}
+}
 async function loadAdminModule(key){
  if(!hasSession||!key)return;
  const run=async tasks=>{const results=await Promise.allSettled(tasks);const failed=results.find(result=>result.status==="rejected");if(failed)throw failed.reason;};
@@ -477,8 +564,8 @@ async function loadAdminModule(key){
    case "realtime":case "delivery":case "notifications":case "reliability":
     await api("/v1/admin/outbox").then(render);break;
    case "knowledge":
-    await refreshKnowledgeCategories();
-    await run([refreshKnowledge(),refreshKnowledgeFaqs(),refreshKnowledgeFeedback(),refreshKnowledgeAnalytics(),refreshKnowledgeSynonyms()]);break;
+    initializeKnowledgeAdminNavigation();
+    await openKnowledgeAdminSection("home");break;
    case "attachments":await refreshAttachmentScans();break;
    case "staff":
     await run([refreshAgents(),refreshAccounts(),refreshInvitations()]);break;
