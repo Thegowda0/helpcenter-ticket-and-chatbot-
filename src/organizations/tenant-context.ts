@@ -79,3 +79,29 @@ export async function requireLegacyTicket(database: D1Database, ticketId: string
     .bind(ticketId).first<{ found: number }>();
   if (!row) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
 }
+
+
+/** Ensure an assignment target is active staff inside the same active tenant. */
+export async function requireOrganizationAssignableStaff(
+  database: D1Database,
+  organizationId: string,
+  principalId: string,
+): Promise<void> {
+  const staff = await database.prepare(`SELECT p.principal_id
+    FROM support_organization_memberships m
+    JOIN support_organizations o ON o.organization_id=m.organization_id
+    JOIN support_principals p ON p.principal_id=m.principal_id
+    WHERE m.organization_id=? AND m.principal_id=?
+      AND m.role IN ('owner','admin','agent') AND m.status='active'
+      AND o.status='active' AND p.status='active'
+      AND p.principal_type IN ('agent','admin')
+      AND EXISTS (
+        SELECT 1 FROM principal_roles r
+        WHERE r.principal_id=p.principal_id AND r.revoked_at IS NULL
+          AND r.role IN ('agent','supervisor','admin')
+      )
+    LIMIT 1`).bind(organizationId, principalId).first<{ principal_id: string }>();
+  if (!staff) {
+    throw new HttpError(400, "organization_assignment_target_invalid", "The selected assignee is not active staff in this organization.");
+  }
+}
