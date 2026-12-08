@@ -48,7 +48,7 @@ describe("support domain migration", () => {
       "0039_agent_ticket_capacity",
       "0040_ticket_satisfaction",
       "0041_canned_responses",
-      "0042_ticket_tags",
+      "0042_ticket_tags",\n      "0047_staff_password_auth",
     ]);
     expect(support).toBeDefined();
   });
@@ -335,6 +335,22 @@ describe("knowledge article feedback migration", () => {
     expect(sql).toContain("helpful INTEGER NOT NULL CHECK (helpful IN (0,1))");
     expect(sql).toContain("comment TEXT NOT NULL DEFAULT ''");
     expect(sql).toContain("UNIQUE(article_id,visitor_key_hash)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+
+describe("staff password authentication migration", () => {
+  it("adds isolated credential and login-throttle storage without changing identity rows", () => {
+    const migration = migrations.find(item => item.id === "0047_staff_password_auth");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_staff_credentials");
+    expect(sql).toContain("password_salt TEXT NOT NULL");
+    expect(sql).toContain("password_hash TEXT NOT NULL");
+    expect(sql).toContain("password_iterations INTEGER NOT NULL");
+    expect(sql).toContain("CREATE TABLE support_staff_login_throttles");
+    expect(sql).toContain("throttle_key TEXT PRIMARY KEY");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
