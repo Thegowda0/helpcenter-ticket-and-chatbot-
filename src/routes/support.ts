@@ -213,8 +213,9 @@ async function listTickets(
   }>();
   if (!rows.success) throw new HttpError(503, "ticket_list_unavailable", "Tickets could not be loaded.");
   const hasMore = rows.results.length > limit;
-  const items = rows.results.slice(0, limit).map(({ tagsJson, ...ticket }) => ({
+  const items = rows.results.slice(0, limit).map(({ tagsJson, firstResponseDueAt, firstResponseAt, resolutionDueAt, resolvedAt, slaPausedAt, ...ticket }) => ({
     ...ticket,
+    ...(customer ? {} : { firstResponseDueAt, firstResponseAt, resolutionDueAt, resolvedAt, slaPausedAt }),
     tags: tagsJson ? JSON.parse(tagsJson) as Array<{tagId:string;slug:string;name:string;color:string}> : [],
   }));
   const last = items.at(-1);
