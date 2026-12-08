@@ -4,6 +4,7 @@ import { readTicketSlaDeadlineSnapshot } from "./ticket-sla-policy";
 
 export interface CreateSupportTicketInput {
   customerPrincipalId?: string | null;
+  organizationId?: string | null;
   guestKeyHash?: string | null;
   originAiConversationId?: string | null;
   subject: string;
@@ -58,7 +59,7 @@ export async function createSupportTicket(
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, initialConcern, priority, originAiConversationId: input.originAiConversationId ?? null })));
   const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-  const scope = "ticket_create:" + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
+  const scope = "ticket_create:" + (input.organizationId ? input.organizationId + ":" : "") + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
   const ticketId = crypto.randomUUID();
   const humanConversationId = crypto.randomUUID();
   const auditEventId = crypto.randomUUID();
@@ -82,9 +83,9 @@ export async function createSupportTicket(
 
   if (input.originAiConversationId) {
     if (!input.customerPrincipalId) throw new HttpError(400, "ai_handoff_customer_required", "AI conversation handoff requires an authenticated customer.");
-    const source = await database.prepare("SELECT principal_id AS principalId, conversation_type AS conversationType, status FROM support_conversations WHERE conversation_id = ? LIMIT 1")
-      .bind(input.originAiConversationId).first<{ principalId: string | null; conversationType: string; status: string }>();
-    if (!source || source.principalId !== input.customerPrincipalId || source.conversationType !== "ai" || !["active", "paused"].includes(source.status)) {
+    const source = await database.prepare("SELECT principal_id AS principalId, conversation_type AS conversationType, status, organization_id AS organizationId FROM support_conversations WHERE conversation_id = ? LIMIT 1")
+      .bind(input.originAiConversationId).first<{ principalId: string | null; conversationType: string; status: string; organizationId: string | null }>();
+    if (!source || source.principalId !== input.customerPrincipalId || source.conversationType !== "ai" || !["active", "paused"].includes(source.status) || source.organizationId !== (input.organizationId ?? null)) {
       throw new HttpError(409, "ai_handoff_unavailable", "This AI conversation is not available for handoff.");
     }
   }
@@ -105,24 +106,24 @@ export async function createSupportTicket(
         ON CONFLICT(ticket_year) DO UPDATE SET last_sequence=last_sequence+1`).bind(year),
       database.prepare(
         `INSERT INTO support_tickets (
-          ticket_id, ticket_number, customer_principal_id, guest_key_hash,
+          ticket_id, ticket_number, customer_principal_id, guest_key_hash, organization_id,
           origin_ai_conversation_id, subject, initial_concern, status, priority,
           first_response_due_at, resolution_due_at, sla_policy_version,
           last_activity_at, last_committed_sequence, unread_customer_count,
           unread_agent_count, created_at, updated_at
         ) SELECT ?, 'HC-' || CAST(? AS INTEGER) || '-' || printf('%06d', last_sequence),
-               ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, 0, 0, 0, ?, ?
+               ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, 0, 0, 0, ?, ?
           FROM support_ticket_counters WHERE ticket_year = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND resource_id=?)`,
       ).bind(
-        ticketId, year, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
+        ticketId, year, input.customerPrincipalId ?? null, input.guestKeyHash ?? null, input.organizationId ?? null,
         input.originAiConversationId ?? null, subject, initialConcern, priority, slaSnapshot.firstResponseDueAt, slaSnapshot.resolutionDueAt, slaSnapshot.slaPolicyVersion, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
       ),
       database.prepare(
         `INSERT INTO support_conversations (
-          conversation_id, principal_id, conversation_type, status, title,
+          conversation_id, principal_id, conversation_type, status, title, organization_id,
           origin_ticket_id, last_committed_sequence, message_count, created_at, updated_at
-        ) SELECT ?, ?, 'human', 'active', ?, ?, 0, 0, ?, ? WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
-      ).bind(humanConversationId, input.customerPrincipalId ?? null, subject, ticketId, createdAt, createdAt, ticketId),
+        ) SELECT ?, ?, 'human', 'active', ?, ?, ?, 0, 0, ?, ? WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
+      ).bind(humanConversationId, input.customerPrincipalId ?? null, subject, input.organizationId ?? null, ticketId, createdAt, createdAt, ticketId),
       database.prepare(
         "UPDATE support_tickets SET human_conversation_id = ? WHERE ticket_id = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=?)",
       ).bind(humanConversationId, ticketId, humanConversationId),
@@ -173,7 +174,7 @@ export async function createSupportTicket(
   // make the caller retry creation and accidentally open a duplicate ticket.
   const isNew = key.resourceId === ticketId;
   try {
-    if (isNew) await routeWaitingSupportTicket(database, ticketId);
+    if (isNew && !input.organizationId) await routeWaitingSupportTicket(database, ticketId);
   } catch {
     // The ticket.created outbox event remains available for later queue recovery.
   }
