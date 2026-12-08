@@ -59,8 +59,11 @@ describe("automatic ticket routing", () => {
         "INSERT INTO support_agent_ticket_settings (principal_id,max_active_tickets,updated_by_principal_id,updated_at) VALUES ('agent-cap',?,'admin-cap',?)",
       ).bind(maxActiveTickets, at).run();
       await database.prepare(
-        "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,assigned_agent_principal_id,last_activity_at,created_at,updated_at) VALUES ('ticket-active','HC-2026-000101','customer-cap','Existing ticket','active','agent-cap',?,?,?),('ticket-queued','HC-2026-000102','customer-cap','New ticket','queued',NULL,?,?,?)",
-      ).bind(at, at, at, at, at, at).run();
+        "INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES ('00000000-0000-4000-8000-000000000001','tenant-cap','Tenant Capacity','admin-cap',?,?)",
+      ).bind(at, at).run();
+      await database.prepare(
+        "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,assigned_agent_principal_id,organization_id,last_activity_at,created_at,updated_at) VALUES ('ticket-active','HC-2026-000101','customer-cap','Existing ticket','active','agent-cap',NULL,?,?,?),('ticket-queued','HC-2026-000102','customer-cap','New ticket','queued',NULL,NULL,?,?,?),('ticket-tenant-queued','HC-2026-000103','customer-cap','Tenant ticket','queued',NULL,'00000000-0000-4000-8000-000000000001',?,?,?)",
+      ).bind(at, at, at, at, at, at, at, at, at).run();
       return d1;
     }
 
@@ -88,6 +91,15 @@ describe("automatic ticket routing", () => {
       ).first()).toMatchObject({ assigned_agent_principal_id: null });
     });
 
+    it("does not route an organization-owned ticket through the legacy automatic router", async () => {
+      const d1 = await seedCapacity(2);
+      const result = await routeWaitingSupportTicket(d1, "ticket-tenant-queued", new Date("2026-12-07T12:00:00.000Z"));
+      expect(result).toEqual({ status: "unassigned", assignedAgentPrincipalId: null, assignment: null });
+      expect(await database!.prepare(
+        "SELECT assigned_agent_principal_id,status FROM support_tickets WHERE ticket_id='ticket-tenant-queued'",
+      ).first()).toMatchObject({ assigned_agent_principal_id: null, status: "queued" });
+    });
+
     it("auto-assigns when the agent has capacity remaining", async () => {
       const d1 = await seedCapacity(2);
       const result = await dispatchWaitingSupportTickets(d1, new Date("2026-12-07T12:00:00.000Z"));
@@ -95,6 +107,9 @@ describe("automatic ticket routing", () => {
       expect(await database!.prepare(
         "SELECT assigned_agent_principal_id,status FROM support_tickets WHERE ticket_id='ticket-queued'",
       ).first()).toMatchObject({ assigned_agent_principal_id: "agent-cap", status: "active" });
+      expect(await database!.prepare(
+        "SELECT assigned_agent_principal_id,status FROM support_tickets WHERE ticket_id='ticket-tenant-queued'",
+      ).first()).toMatchObject({ assigned_agent_principal_id: null, status: "queued" });
     });
 
     it("keeps a queued ticket unassigned when availability is revoked after candidate selection", async () => {
