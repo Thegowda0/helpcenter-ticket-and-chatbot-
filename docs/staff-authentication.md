@@ -27,3 +27,14 @@ The SSO button remains disabled when `STAFF_SSO_LOGIN_URL` is missing or is not 
 - `POST /v1/invitations/accept` — retained compatibility endpoint for the existing signed SSO invitation flow; the current invitation UI uses the token-bound password activation page.
 
 The two sign-in pages only route to the agent or administrator workspace after the server has issued a session and the staff role has been checked. All protected API authorization remains server-side.
+
+
+## Sign in from the main WordPress site
+
+The Worker does not accept the WordPress password directly. Use the HelpCenter portal links on the main site so WordPress can authenticate the user and issue a short-lived signed identity assertion to the Worker:
+
+- Customers: https://hckimg.site/help-center/
+- Staff: https://hckimg.site/support-agent/
+- Administrators: https://hckimg.site/support-administration/
+
+The initial administrator is linked to the WordPress user ID supplied during setup. Other staff identities must first be provisioned through a HelpCenter invitation and accepted while signed in to WordPress. The Worker verifies the signed assertion and reads roles from D1; it does not trust browser-supplied roles or automatically grant staff access to every WordPress user. The HelpCenter email/password form uses a separately configured HelpCenter password, not the WordPress password.
