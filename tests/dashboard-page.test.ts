@@ -10,7 +10,7 @@ describe("supervisor operations dashboard", () => {
   it("registers a supervisor-only dashboard session and loads its own app", () => {
     expect(bootstrap).toContain('dashboard: ["/assets/dashboard.js"]');
     expect(bootstrap).toContain('page === "dashboard" ? "/assets/dashboard.js"');
-    expect(bootstrap).toContain('(page === "admin" || page === "dashboard")');
+    expect(bootstrap).toContain('["admin","dashboard","settings"].includes(page)');
   });
 
   it("provides the workload, ticket and live-chat views", () => {
