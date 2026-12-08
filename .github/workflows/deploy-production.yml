@@ -46,6 +46,8 @@ jobs:
           node --check public/assets/staff-login.js
           node --check public/assets/staff-sso-login.js
           node --check public/assets/staff-password.js
+          node --check public/assets/admin/settings.js
+          node --check public/assets/customer/create-ticket.js
 
       - name: Validate production deployment bundle
         run: npx wrangler deploy --dry-run
@@ -81,7 +83,7 @@ jobs:
           // Workers Static Assets uses extensionless paths as canonical URLs.
           // Do not redirect these paths back to .html: html_handling redirects .html
           // requests to the extensionless form and would create a redirect loop.
-          for (const path of ["/", "/admin", "/admin/settings", "/agent", "/staff-login", "/staff-sso-login", "/staff-activate", "/staff-password", "/knowledge", "/customer/account", "/customer/notifications"]) {
+          for (const path of ["/", "/admin", "/admin/settings", "/agent", "/staff-login", "/staff-sso-login", "/staff-activate", "/staff-password", "/knowledge", "/customer/account", "/customer/notifications", "/customer/create-ticket"]) {
             const response = await fetch(base + path, { redirect: "manual" });
             const type = response.headers.get("content-type") || "";
             if (!response.ok || response.status >= 300 || !type.includes("text/html")) {
@@ -94,6 +96,7 @@ jobs:
             ["/agent.html", "/agent"],
             ["/customer/account.html", "/customer/account"],
             ["/customer/notifications.html", "/customer/notifications"],
+            ["/customer/create-ticket.html", "/customer/create-ticket"],
             ["/staff-login.html", "/staff-login"],
             ["/staff-sso-login.html", "/staff-sso-login"],
             ["/staff-activate.html", "/staff-activate"],
@@ -135,6 +138,6 @@ jobs:
               throw new Error(`Production public article feedback smoke test failed: HTTP ${feedbackResponse.status} ${JSON.stringify(feedbackPayload)}`);
             }
           }
-          console.log("Production health, all 8 portal pages, 4 public Knowledge Base APIs and article feedback summary passed.");
+          console.log("Production health, all 12 portal pages, 4 public Knowledge Base APIs and article feedback summary passed.");
           console.log(JSON.stringify(health, null, 2));
           NODE
