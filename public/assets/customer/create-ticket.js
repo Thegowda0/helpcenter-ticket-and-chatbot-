@@ -1,0 +1,55 @@
+(() => {
+  "use strict";
+  const boot=window.__HC_BOOTSTRAP__||{};
+  const $=id=>document.getElementById(id);
+  const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  let creating=false,attemptKey=null,attemptFingerprint=null;
+  let toastTimer;
+  function toast(message){const el=$("customerCreateTicketToast");el.textContent=message;el.classList.add("visible");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("visible"),3500);}
+  function setStatus(message,isError=false){const el=$("customerTicketFormStatus");el.textContent=message;el.classList.toggle("error",isError);}
+  async function api(path,options={}){
+    const response=await fetch(path,{...options,credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(options.headers||{})}});
+    const body=await response.json().catch(()=>({}));
+    if(response.status===401)throw new Error("Your customer session has expired. Please sign in again.");
+    if(!response.ok)throw new Error(body.message||body.error||("Request failed ("+response.status+")"));
+    return body.data;
+  }
+  function validateFiles(files){
+    if(files.length>5)throw new Error("Choose no more than five attachments.");
+    const allowed=["application/pdf","image/jpeg","image/png","image/gif","image/webp","text/plain"];
+    for(const file of files){if(file.size<1||file.size>10*1024*1024)throw new Error("Each attachment must be between 1 byte and 10 MB.");if(!allowed.includes(file.type))throw new Error("Only PDF, JPG, PNG, GIF, WebP and TXT files are supported.");}
+  }
+  async function start(){
+    if(!boot.principalId){$("authNotice").hidden=false;return;}
+    $("createTicketView").hidden=false;
+    document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
+  }
+  $("customerCreateTicketForm").addEventListener("submit",async event=>{
+    event.preventDefault();if(creating)return;
+    const subject=$("customerTicketSubject").value.trim(),initialConcern=$("customerTicketConcern").value.trim(),priority=$("customerTicketPriority").value;
+    const files=Array.from($("customerTicketFiles").files||[]);
+    if(!subject||!initialConcern){setStatus("Enter a subject and describe your concern.",true);return;}
+    try{validateFiles(files);}catch(error){setStatus(error.message,true);return;}
+    const fingerprint=JSON.stringify({subject,initialConcern,priority,files:files.map(f=>[f.name,f.size,f.type,f.lastModified])});
+    if(!attemptKey||fingerprint!==attemptFingerprint){attemptKey=crypto.randomUUID?crypto.randomUUID():("ticket-"+Date.now()+"-"+Math.random().toString(36).slice(2));attemptFingerprint=fingerprint;}
+    creating=true;const button=$("customerCreateTicketSubmit");button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Creating request…';setStatus("Creating your request securely…");
+    try{
+      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":attemptKey},body:JSON.stringify({subject,initialConcern,priority})});
+      let attachmentWarning=false;
+      if(files.length){
+        try{
+          const uploadKey=crypto.randomUUID?crypto.randomUUID():("files-"+Date.now()+"-"+Math.random().toString(36).slice(2));
+          const attachmentIds=await window.HCAttachments.upload(created.humanConversationId,files,uploadKey,"customerTicketFormStatus");
+          await api("/v1/conversations/"+encodeURIComponent(created.humanConversationId)+"/messages",{method:"POST",headers:{"Idempotency-Key":uploadKey},body:JSON.stringify({content:"",attachmentIds,messageKind:"message"})});
+          window.HCAttachments.clear(uploadKey);
+        }catch(error){attachmentWarning=true;setStatus("Your request was created, but one or more attachments could not be added: "+error.message,true);}
+      }
+      attemptKey=null;attemptFingerprint=null;
+      const query=new URLSearchParams({id:created.ticketId,created:"1"});if(attachmentWarning)query.set("attachmentWarning","1");
+      setStatus("Request created. Opening your request…");
+      location.assign("/customer/ticket.html?"+query.toString());
+    }catch(error){setStatus(error.message||"Unable to create your request. Please try again.",true);toast(error.message||"Request creation failed.");}
+    finally{creating=false;button.disabled=false;button.innerHTML='<i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Submit request';}
+  });
+  start().catch(error=>{setStatus(error.message,true);$("createTicketView").hidden=false;});
+})();
