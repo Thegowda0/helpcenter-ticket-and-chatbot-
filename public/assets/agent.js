@@ -111,7 +111,7 @@ async function loadChats(){
   if(queue==="waiting") $("waitingBadge").textContent=state.chats.length?String(state.chats.length):"";
   // Realtime may refresh chat data while the ticket workspace is visible.
   // Never let a background chat refresh replace the active ticket list.
-  if(state.mode==="chats")drawChats();
+  if(state.mode==="chats")drawChats();else renderWorkspaceOverview();
 }
 async function openChat(id){
   const requestId=++state.chatDetailRequestId;
@@ -843,7 +843,26 @@ const realtime = window.HCRealtime?.connect({
   }
 });
 window.addEventListener("pagehide", () => realtime?.close(), { once: true });
-load(false).then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedChat=params.get("chat");if(requestedTicket)open(requestedTicket);else if(state.items.length){const first=state.moduleFilter?state.items.find(ticket=>ticketSlaSummary(ticket).state===state.moduleFilter):state.items[0];if(first)open(first.ticketId);}if(requestedChat){state.mode="chats";state.chatQueue=params.get("queue")==="waiting"?"waiting":"active";$("ticketQueues").hidden=true;$("chatQueues").hidden=false;$("inboxHeading").textContent="Live chats";document.querySelectorAll("[data-workspace]").forEach(button=>button.classList.toggle("active",button.dataset.workspace==="chats"));document.querySelectorAll("[data-chat-queue]").forEach(button=>button.classList.toggle("active",button.dataset.chatQueue===state.chatQueue));await loadChats();const requested=state.chats.find(chat=>chat.liveChatId===requestedChat);if(requested&&requested.status!=="waiting")openChat(requestedChat);else if(requested){document.querySelector(`[data-chat-open="${CSS.escape(requestedChat)}"]`)?.focus();toast("A customer is waiting. Accept the chat when ready.");}}else loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
+const initialAgentParams=new URLSearchParams(location.search);
+const initialRequestedTicket=initialAgentParams.get("ticket"),initialRequestedChat=initialAgentParams.get("chat");
+if(initialRequestedChat||agentModuleView==="chats"){
+ state.mode="chats";
+ state.chatQueue=initialRequestedChat?(initialAgentParams.get("queue")==="waiting"?"waiting":"active"):(initialAgentParams.get("queue")==="active"?"active":"waiting");
+ $("ticketQueues").hidden=true;$("chatQueues").hidden=false;$("inboxHeading").textContent="Live chats";
+ document.querySelectorAll("[data-workspace]").forEach(button=>button.classList.toggle("active",button.dataset.workspace==="chats"));
+ document.querySelectorAll("[data-chat-queue]").forEach(button=>button.classList.toggle("active",button.dataset.chatQueue===state.chatQueue));
+}
+const shouldLoadTickets=!initialRequestedChat&&!["availability","chats"].includes(agentModuleView);
+const shouldLoadChats=Boolean(initialRequestedChat)||agentModuleView==="chats"||!agentModuleView;
+const initialTicketLoad=shouldLoadTickets?load(false):Promise.resolve();
+const initialChatLoad=shouldLoadChats?loadChats():Promise.resolve();
+initialTicketLoad.then(()=>{
+ if(initialRequestedTicket)open(initialRequestedTicket);
+ else if(state.mode==="tickets"&&state.items.length){const first=state.moduleFilter?state.items.find(ticket=>ticketSlaSummary(ticket).state===state.moduleFilter):state.items[0];if(first)open(first.ticketId);}
+}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
+initialChatLoad.then(()=>{
+ if(initialRequestedChat){const requested=state.chats.find(chat=>chat.liveChatId===initialRequestedChat);if(requested&&requested.status!=="waiting")openChat(initialRequestedChat);else if(requested){document.querySelector(`[data-chat-open="${CSS.escape(initialRequestedChat)}"]`)?.focus();toast("A customer is waiting. Accept the chat when ready.");}}
+}).catch(error=>{if(initialRequestedChat)toast("Could not load the requested live chat: "+error.message);});
 async function refreshSelectedTicketState(){
   if(state.mode!=="tickets"||!state.selected||!state.ticket)return;
   try{
