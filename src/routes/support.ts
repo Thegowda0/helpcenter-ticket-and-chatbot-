@@ -55,7 +55,7 @@ import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowle
 import { createOrganization, listOrganizations } from "../organizations/service";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "../organizations/invitations";
 import { listSessionOrganizations, selectSessionOrganization } from "../organizations/session-context";
-import { requireActiveOrganizationContext } from "../organizations/tenant-context";
+import { requireActiveOrganizationContext, requireOrganizationConversation } from "../organizations/tenant-context";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 type KnowledgeArticleRequestBody = {
@@ -280,6 +280,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const messageMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const readMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const conversationAttachmentMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const organizationMessageMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  const organizationReadMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
+  const organizationConversationAttachmentMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const organizationAttachmentDownloadMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const attachmentDownloadMatch = /^\/v1\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketPriorityMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/priority$/.exec(url.pathname);
@@ -382,7 +386,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !organizationTicketListMatch && !organizationTicketDetailMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !adminOrganizations && !organizationInvitationCollection && !organizationInvitationItem && !organizationInvitationAccept && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !sessionOrganization && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !organizationTicketListMatch && !organizationTicketDetailMatch && !organizationMessageMatch && !organizationReadMatch && !organizationConversationAttachmentMatch && !organizationAttachmentDownloadMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !adminOrganizations && !organizationInvitationCollection && !organizationInvitationItem && !organizationInvitationAccept && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !sessionOrganization && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -570,6 +574,19 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context, session } = await auth(request, env);
+  const organizationConversationRoute = organizationMessageMatch || organizationReadMatch || organizationConversationAttachmentMatch;
+  if (organizationConversationRoute || organizationAttachmentDownloadMatch) {
+    const tenant = await requireActiveOrganizationContext(database, { sessionId: session.session_id, principalId: context.principalId, activeOrganizationId: session.active_organization_id });
+    const requestedOrganizationId = organizationMessageMatch?.[1] ?? organizationReadMatch?.[1] ?? organizationConversationAttachmentMatch?.[1] ?? organizationAttachmentDownloadMatch?.[1];
+    if (tenant.organizationId !== requestedOrganizationId) throw new HttpError(404, "organization_not_found", "The organization was not found.");
+    if (context.principalType === "customer" && tenant.role !== "customer") throw new HttpError(403, "organization_role_required", "Customer membership is required.");
+    if (context.principalType !== "customer" && !["owner", "admin", "agent"].includes(tenant.role)) throw new HttpError(403, "organization_role_required", "Staff membership is required.");
+    if (organizationConversationRoute) {
+      const conversationId = organizationMessageMatch?.[2] ?? organizationReadMatch?.[2] ?? organizationConversationAttachmentMatch?.[2];
+      await requireOrganizationConversation(database, tenant.organizationId, conversationId!);
+    }
+  }
+
   if (organizationTicketListMatch || organizationTicketDetailMatch) {
     if (request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
     const tenant = await requireActiveOrganizationContext(database, { sessionId: session.session_id, principalId: context.principalId, activeOrganizationId: session.active_organization_id });
@@ -1416,13 +1433,13 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const data = await revokePushSubscription(database, context.principalId, body.endpoint);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
-  if (conversationAttachmentMatch && request.method === "POST") {
-    const conversationId = conversationAttachmentMatch[1];
+  if ((conversationAttachmentMatch || organizationConversationAttachmentMatch) && request.method === "POST") {
+    const conversationId = attachmentConversationId!;
     const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
     if (!access.participant && !access.internal) throw new HttpError(403, "attachment_upload_forbidden", "You cannot upload files to this conversation.");
     const target = await database.prepare(
-      "SELECT c.conversation_type AS conversationType,c.status AS conversationStatus,t.ticket_id AS ticketId,t.status AS ticketStatus FROM support_conversations c LEFT JOIN support_tickets t ON t.human_conversation_id=c.conversation_id WHERE c.conversation_id=? LIMIT 1",
-    ).bind(conversationId).first<{conversationType:string;conversationStatus:string;ticketId:string|null;ticketStatus:string|null}>();
+      "SELECT c.conversation_type AS conversationType,c.status AS conversationStatus,t.ticket_id AS ticketId,t.status AS ticketStatus FROM support_conversations c LEFT JOIN support_tickets t ON t.human_conversation_id=c.conversation_id WHERE c.conversation_id=? AND (? IS NULL OR c.organization_id=?) LIMIT 1",
+    ).bind(conversationId, organizationConversationAttachmentMatch ? organizationConversationAttachmentMatch[1] : null, organizationConversationAttachmentMatch ? organizationConversationAttachmentMatch[1] : null).first<{conversationType:string;conversationStatus:string;ticketId:string|null;ticketStatus:string|null}>();
     if (!target || target.conversationType !== "human") throw new HttpError(404, "conversation_not_found", "The human support conversation was not found.");
     if (!["active","paused"].includes(target.conversationStatus) || (target.ticketStatus !== null && ["closed","archived","converted"].includes(target.ticketStatus))) {
       throw new HttpError(409, "conversation_not_writable", "Files cannot be added to a closed conversation.");
@@ -1437,11 +1454,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: uploaded }, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
 
-  if (attachmentDownloadMatch && request.method === "GET") {
-    const attachmentId = attachmentDownloadMatch[1];
+  if ((attachmentDownloadMatch || organizationAttachmentDownloadMatch) && request.method === "GET") {
+    const attachmentId = organizationAttachmentDownloadMatch?.[2] ?? attachmentDownloadMatch?.[1];
     const attachment = await database.prepare(
-      "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? LIMIT 1",
-    ).bind(attachmentId).first<{conversationId:string;status:string;visibility:string|null}>();
+      "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a JOIN support_conversations c ON c.conversation_id=a.conversation_id LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? AND (? IS NULL OR c.organization_id=?) LIMIT 1",
+    ).bind(attachmentId, organizationAttachmentDownloadMatch ? organizationAttachmentDownloadMatch[1] : null, organizationAttachmentDownloadMatch ? organizationAttachmentDownloadMatch[1] : null).first<{conversationId:string;status:string;visibility:string|null}>();
     if (!attachment || attachment.status !== "attached") throw new HttpError(404, "attachment_not_found", "The attachment was not found.");
     const access = await canReadConversation(database, attachment.conversationId, context.principalId, context.roles);
     if ((!access.participant && !access.internal) || (attachment.visibility === "internal" && !access.internal)) throw new HttpError(403, "attachment_download_forbidden", "You cannot access this attachment.");
@@ -1527,8 +1544,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return ticketDetail(database, context, ticketDetailMatch[1]);
   }
 
-  if (messageMatch && request.method === "GET") {
-    const conversationId = messageMatch[1];
+  const messageConversationId = organizationMessageMatch?.[2] ?? messageMatch?.[1];
+  const readConversationId = organizationReadMatch?.[2] ?? readMatch?.[1];
+  const attachmentConversationId = organizationConversationAttachmentMatch?.[2] ?? conversationAttachmentMatch?.[1];
+
+  if ((messageMatch || organizationMessageMatch) && request.method === "GET") {
+    const conversationId = messageConversationId!;
     const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
     const rawAfter = url.searchParams.get("after");
     const rawLimit = url.searchParams.get("limit");
@@ -1540,8 +1561,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: page });
   }
 
-  if (messageMatch && request.method === "POST") {
-    const conversationId = messageMatch[1];
+  if ((messageMatch || organizationMessageMatch) && request.method === "POST") {
+    const conversationId = messageConversationId!;
     await canReadConversation(database, conversationId, context.principalId, context.roles);
     const body = await readJson<{
       content?: string;
@@ -1573,8 +1594,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
          FROM support_conversations c
          LEFT JOIN support_tickets t ON t.human_conversation_id = c.conversation_id
          LEFT JOIN support_live_chat_requests r ON r.conversation_id = c.conversation_id
-        WHERE c.conversation_id = ? LIMIT 1`,
-    ).bind(conversationId).first<{
+        WHERE c.conversation_id = ? AND (? IS NULL OR c.organization_id = ?) LIMIT 1`,
+    ).bind(conversationId, organizationMessageMatch ? organizationMessageMatch[1] : null, organizationMessageMatch ? organizationMessageMatch[1] : null).first<{
       conversationType: "ai" | "human";
       ownerPrincipalId: string | null;
       conversationStatus: string;
@@ -1653,8 +1674,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201 });
   }
 
-  if (readMatch && request.method === "POST") {
-    const conversationId = readMatch[1];
+  if ((readMatch || organizationReadMatch) && request.method === "POST") {
+    const conversationId = readConversationId!;
     const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
     if (!access.participant) {
       throw new HttpError(403, "read_receipt_participant_required", "Only active conversation participants can update a read receipt.");
