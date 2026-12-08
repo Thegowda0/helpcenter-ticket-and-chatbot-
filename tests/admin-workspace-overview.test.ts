@@ -30,9 +30,14 @@ describe("admin operational workspace overview", () => {
   it("organises administration into separately navigable module views", () => {
     for (const id of ["realtime","knowledge","delivery","notifications","attachments","staff","tickets","presence","retention","sla","saved-replies","quality","satisfaction","retention-history","reliability"]) {
       expect(script).toContain('key:"'+id+'"');
-      expect(page).toContain('href="#admin-nav-'+id+'"');
+      expect(page).toContain('href="/admin.html?module='+id+'"');
     }
     expect(page).toContain('id="adminBackToOverview"');
+    expect(page).toContain('target="_blank" rel="noopener noreferrer"');
+    expect(script).toContain("function activateAdminModulePage(key)");
+    expect(script).toContain('new URLSearchParams(location.search).get("module")');
+    expect(script).toContain('document.body.classList.add("admin-module-page")');
+    expect(styles).toContain("body.admin-module-page .admin-module-view");
     expect(script).toContain("function buildAdminModuleViews()");
     expect(script).toContain("function activateAdminModule(key,scroll)");
     expect(script).toContain('view.dataset.adminView=module.key');
