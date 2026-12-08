@@ -121,6 +121,10 @@ describe("organization ticket read route contract", () => {
     expect(routeSource).toContain("ticket_claim_unavailable");
     expect(routeSource).toContain("closeSupportTicket(database, {");
     expect(routeSource).toContain("reopenSupportTicket(database, {");
+    expect(routeSource).toContain("assignments|priority");
+    expect(routeSource).toContain('if (action === "priority" && request.method !== "PUT")');
+    expect(routeSource).toContain("organizationId: tenant.organizationId");
+    expect(routeSource).toContain("updateSupportTicketPriority(database, {");
     expect(routeSource).toContain("t.organization_id IS NULL");
     const workerSource = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
     expect(workerSource).toContain("dispatchWaitingOrganizationSupportTickets(env.DB");
