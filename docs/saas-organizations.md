@@ -53,3 +53,13 @@ Migration `0045_support_domain_organization_scope` adds nullable `organization_i
 The new `src/organizations/tenant-context.ts` service resolves the selected organization from the authenticated session and rechecks active organization and membership status on every call. Missing selection returns a conflict; missing, suspended or mismatched membership is denied. Tenant record lookup helpers return not-found for IDs outside the selected organization.
 
 **Isolation is still not complete.** Existing ticket, conversation, message, realtime, attachment, SLA, reporting and queue-worker routes have not yet all been converted to use this guard and tenant predicates. The legacy unscoped endpoints remain unchanged, and the new nullable columns do not make those endpoints tenant-safe. Do not onboard production tenants or treat the current general ticket APIs as organization-isolated until the remaining paths are migrated and cross-tenant tests cover them.
+
+
+## First tenant-scoped ticket read APIs
+
+The following read-only endpoints are now available for sessions with an active organization selection and an active membership:
+
+- `GET /v1/organizations/:organizationId/tickets` lists only tickets owned by the selected organization. Existing customer ownership checks, staff queue permissions, filters and pagination remain in effect.
+- `GET /v1/organizations/:organizationId/tickets/:ticketId` returns a ticket only when it belongs to the selected organization; a ticket in another organization is reported as not found.
+
+The organization ID in the path must match the organization selected on the authenticated session. Membership and organization status are revalidated on each request. These are read-only entry points; legacy `/v1/tickets` and conversation/message operations are not yet tenant-isolated, and write routes, assignment, SLA, attachments, realtime and background workers remain to be migrated. Do not treat the overall support API as tenant-safe yet.
