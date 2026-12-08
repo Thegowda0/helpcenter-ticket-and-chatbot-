@@ -27,6 +27,19 @@ describe("admin operational workspace overview", () => {
     expect(script).toContain('agent.effectiveAvailable===true');
   });
 
+  it("organises administration into separately navigable module views", () => {
+    for (const id of ["realtime","knowledge","delivery","notifications","attachments","staff","tickets","retention","sla","reliability"]) {
+      expect(script).toContain('key:"'+id+'"');
+      expect(page).toContain('href="#admin-nav-'+id+'"');
+    }
+    expect(page).toContain('id="adminBackToOverview"');
+    expect(script).toContain("function buildAdminModuleViews()");
+    expect(script).toContain("function activateAdminModule(key,scroll)");
+    expect(script).toContain('data-admin-view');
+    expect(styles).toContain(".admin-module-toolbar");
+    expect(styles).toContain(".admin-module-view[hidden]");
+  });
+
   it("styles the summary as responsive cards and keeps browser code valid", () => {
     expect(styles).toContain(".admin-overview-grid");
     expect(styles).toContain("@media(max-width:1100px)");
