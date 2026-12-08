@@ -1,17 +1,1 @@
-# Clean URLs for the static portal pages. Keep .html as the canonical asset path.
-/admin /admin.html 302
-/admin/ /admin.html 302
-/admin/settings /admin/settings.html 302
-/admin/settings/ /admin/settings.html 302
-/customer/account /customer/account.html 302
-/customer/account/ /customer/account.html 302
-/customer/notifications /customer/notifications.html 302
-/customer/notifications/ /customer/notifications.html 302
-/staff-login /staff-login.html 302
-/staff-login/ /staff-login.html 302
-/staff-sso-login /staff-sso-login.html 302
-/staff-sso-login/ /staff-sso-login.html 302
-/staff-password /staff-password.html 302
-/staff-password/ /staff-password.html 302
-/staff-activate /staff-activate.html 302
-/staff-activate/ /staff-activate.html 302
+# Cloudflare Workers Static Assets serves extensionless clean URLs using html_handling = auto-trailing-slash.
