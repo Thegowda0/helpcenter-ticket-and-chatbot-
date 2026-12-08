@@ -56,7 +56,7 @@
   async function openTicket(id){
     state.selected=id;renderTickets();$("emptyConversation").hidden=true;$("conversationView").hidden=false;$("ticketSubject").textContent="Loading request…";$("ticketMeta").textContent="";$("messageList").innerHTML="";
     try{
-      const ticket=await api(`/v1/tickets/${encodeURIComponent(id)}`);state.ticket=ticket;
+      const ticket=await api(`/v1/tickets/${encodeURIComponent(id)}`);state.ticket=ticket;const fullPageLink=$("openTicketPage");if(fullPageLink){fullPageLink.href="/customer/ticket.html?id="+encodeURIComponent(ticket.ticketId);fullPageLink.hidden=false;}
       $("ticketSubject").textContent=ticket.subject;$("ticketMeta").textContent=`#${ticket.ticketNumber} · Opened ${dateLabel(ticket.createdAt)}`;
       $("ticketStatus").textContent=statusLabel(ticket.status);$("ticketStatus").className=`status-pill status-${ticket.status}`;
       const concern=$("initialConcern");concern.hidden=!ticket.initialConcern;concern.textContent=ticket.initialConcern||"";

@@ -58,3 +58,5 @@
 .ticket-filters input,.ticket-filters select{width:100%;min-width:0;height:37px;border:1px solid #dce5f1;border-radius:8px;background:#fbfcff;padding:0 10px;color:#263b5c;font:inherit;font-size:11px;outline:0}
 .ticket-filters input:focus,.ticket-filters select:focus{border-color:#80a9ef;box-shadow:0 0 0 3px #dceaff}
 .ticket-filters input::placeholder{color:#a0aabd}
+
+.open-ticket-page{display:inline-flex;align-items:center;padding:8px 11px;border:1px solid #cbdaf0;border-radius:8px;color:#245da9;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap}.conversation-header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
