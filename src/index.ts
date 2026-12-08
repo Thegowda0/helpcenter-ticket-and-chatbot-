@@ -9,7 +9,7 @@ import { flushWebPushDeliveries } from "./support/web-push-delivery";
 import { purgeExpiredStagedAttachments } from "./support/attachments";
 import { scanPendingSupportAttachments } from "./support/attachment-scanner";
 import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-worker";
-import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
+import { dispatchWaitingOrganizationSupportTickets, dispatchWaitingSupportTickets } from "./support/ticket-routing";
 import { dispatchWaitingLiveChats } from "./support/live-chat-routing";
 
 function mayReleaseTicketCapacity(request: Request): boolean {
@@ -54,6 +54,11 @@ export default {
       }).catch((error) => {
         console.error("support_ticket.capacity_released_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
       }));
+      context.waitUntil(dispatchWaitingOrganizationSupportTickets(env.DB, new Date(), 40).then((result) => {
+        if (result.assigned > 0) console.info("support_ticket.organization_capacity_released_dispatch", result);
+      }).catch((error) => {
+        console.error("support_ticket.organization_capacity_released_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }));
     }
     if (response.ok && mayReleaseLiveChatCapacity(request) && env.DB) {
       context.waitUntil(dispatchWaitingLiveChats(env.DB, new Date(), 40).then((result) => {
@@ -85,6 +90,14 @@ export default {
         }
       } catch (error) {
         console.error("support_ticket.scheduled_queue_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      try {
+        if (env.DB) {
+          const tenantDispatch = await dispatchWaitingOrganizationSupportTickets(env.DB, new Date(), 40);
+          if (tenantDispatch.assigned > 0) console.info("support_ticket.scheduled_organization_queue_dispatch", tenantDispatch);
+        }
+      } catch (error) {
+        console.error("support_ticket.scheduled_organization_queue_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
       }
       try {
         if (env.DB) {
