@@ -66,3 +66,5 @@ body.app-staff .auth-links a:hover{text-decoration:underline}
   body.app-staff main{width:calc(100% - 24px)}
 }
 @media(prefers-reduced-motion:reduce){body.app-staff *,body.app-staff *::before,body.app-staff *::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.fa-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;margin-right:.48em;line-height:1}
