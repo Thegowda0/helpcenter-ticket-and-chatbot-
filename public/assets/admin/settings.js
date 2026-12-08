@@ -56,5 +56,5 @@ async function start(){
  }
  controls();
 }
-
+start().catch(err);
 })();
