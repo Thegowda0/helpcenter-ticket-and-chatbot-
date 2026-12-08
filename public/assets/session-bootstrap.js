@@ -4,10 +4,12 @@
   const portalScripts = {
     customer: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/app.js"],
     ticket: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/customer/ticket.js"],
+    account: ["/assets/customer/account.js"],
+    notifications: ["/assets/customer/notifications.js"],
     agent: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/agent.js"],
     admin: ["/assets/admin.js"], dashboard: ["/assets/dashboard.js"], settings: ["/assets/admin/settings.js"]
   };
-  const customerPage = page === "customer" || page === "ticket";
+  const customerPage = ["customer","ticket","account","notifications"].includes(page);
   const notice = document.getElementById(customerPage ? "authNotice" : "auth");
   function showNotice(title, message) {
     if (!notice) return;
@@ -57,13 +59,13 @@
       if (page === "admin") window.__HC_ADMIN_BOOTSTRAP__ = session;
       if (page === "dashboard") window.__HC_DASHBOARD_BOOTSTRAP__ = session;
       if (page === "settings") window.__HC_SETTINGS_BOOTSTRAP__ = session;
-      if (page !== "admin" && page !== "settings") {
+      if (page !== "admin" && page !== "settings" && page !== "account" && page !== "notifications") {
         await loadScript("https://cdn.ably.com/lib/ably.min-2.js").catch(() => {});
         await loadScript("/assets/realtime.js");
         await loadScript("/assets/notifications.js");
         await loadScript("/assets/attachments.js");
       }
-      const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
+      const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
       await loadScript(app);
     } catch (error) {
       showNotice("Sign-in required", error instanceof Error ? error.message : "Please sign in through your account.");
