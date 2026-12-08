@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
-import { requireActiveOrganizationContext, requireLegacyConversation, requireLegacyTicket, requireOrganizationConversation, requireOrganizationTicket } from "../src/organizations/tenant-context";
+import { requireActiveOrganizationContext, requireLegacyConversation, requireLegacyTicket, requireOrganizationConversation, requireOrganizationTicket, requireOrganizationAssignableStaff } from "../src/organizations/tenant-context";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("organization tenant context", () => {
@@ -13,12 +13,13 @@ describe("organization tenant context", () => {
     const db = database as unknown as D1Database;
     await applyMigrations(db, migrations);
     const now = "2026-12-08T00:00:00.000Z";
-    await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('owner-1','admin','active',?,?),('customer-1','customer','active',?,?)")
-      .bind(now,now,now,now).run();
+    await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('owner-1','admin','active',?,?),('customer-1','customer','active',?,?),('agent-1','agent','active',?,?)")
+      .bind(now,now,now,now,now,now).run();
     await database.prepare("INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES ('org-1','acme-support','Acme Support','owner-1',?,?)")
       .bind(now,now).run();
-    await database.prepare("INSERT INTO support_organization_memberships (organization_id,principal_id,role,status,joined_at,created_at,updated_at) VALUES ('org-1','owner-1','owner','active',?,?,?),('org-1','customer-1','customer','active',?,?,?)")
-      .bind(now,now,now,now,now,now).run();
+    await database.prepare("INSERT INTO support_organization_memberships (organization_id,principal_id,role,status,joined_at,created_at,updated_at) VALUES ('org-1','owner-1','owner','active',?,?,?),('org-1','customer-1','customer','active',?,?,?),('org-1','agent-1','agent','active',?,?,?)")
+      .bind(now,now,now,now,now,now,now,now,now).run();
+    await database.prepare("INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES ('role-agent-1','agent-1','agent',?)").bind(now).run();
     await database.prepare("INSERT INTO support_sessions (session_id,token_hash,principal_id,issued_at,expires_at,revoked_at,last_seen_at,active_organization_id) VALUES ('session-1','hash','owner-1',1,2000000000,NULL,1,'org-1'),('session-2','hash-2','customer-1',1,2000000000,NULL,1,'org-1')")
       .run();
     return db;
@@ -61,6 +62,19 @@ describe("organization tenant context", () => {
     })).rejects.toMatchObject({code:"active_organization_membership_required"});
   });
 
+
+  it("allows assignment targets only when they are active staff members of the same organization", async () => {
+    const db = await setup();
+    await expect(requireOrganizationAssignableStaff(db, "org-1", "agent-1")).resolves.toBeUndefined();
+    await expect(requireOrganizationAssignableStaff(db, "org-1", "customer-1"))
+      .rejects.toMatchObject({ code: "organization_assignment_target_invalid" });
+    await expect(requireOrganizationAssignableStaff(db, "another-org", "agent-1"))
+      .rejects.toMatchObject({ code: "organization_assignment_target_invalid" });
+    await database!.prepare("UPDATE support_organization_memberships SET status='suspended' WHERE organization_id='org-1' AND principal_id='agent-1'").run();
+    await expect(requireOrganizationAssignableStaff(db, "org-1", "agent-1"))
+      .rejects.toMatchObject({ code: "organization_assignment_target_invalid" });
+  });
+
   it("does not resolve a ticket outside the selected organization", async () => {
     const db = await setup();
     const now = "2026-12-08T00:00:00.000Z";
@@ -93,6 +107,11 @@ describe("organization ticket read route contract", () => {
     expect(routeSource).toContain("c.organization_id=?");
     expect(routeSource).toContain("requireLegacyConversation(database, legacyConversationId)");
     expect(routeSource).toContain("requireLegacyTicket(database, legacyTicketId)");
+    expect(routeSource).toContain("organizationTicketOperationMatch");
+    expect(routeSource).toContain("requireOrganizationAssignableStaff(database, tenant.organizationId");
+    expect(routeSource).toContain("ticketClaimUnavailable");
+    expect(routeSource).toContain("closeSupportTicket(database, {");
+    expect(routeSource).toContain("reopenSupportTicket(database, {");
     expect(routeSource).toContain("t.organization_id IS NULL");
     expect(routeSource).toContain("c.organization_id IS NULL");
   });
