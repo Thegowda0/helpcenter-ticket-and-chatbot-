@@ -19,7 +19,9 @@ describe("customer and agent initial data loading", () => {
     expect(customer).toContain('const hasRequestedLiveChat=Boolean(customerParams.get("liveChat"))');
     expect(customer).toContain("loadTickets().then(async()=>");
     expect(customer).toContain("await initialLiveChatLoad;");
-    expect(customer).toContain('$("aiSupportPanel").hidden=true;');
+    expect(customer).toContain('$("aiSupportPanel").hidden=!isOverview;');
+    expect(customer).toContain("if(isOverview)initializeAiSupport()");
+    expect(customer).toContain("if(notificationSection)notificationSection.hidden=false;");
     expect(customer).toContain("if(isLiveSupport){");
   });
 
