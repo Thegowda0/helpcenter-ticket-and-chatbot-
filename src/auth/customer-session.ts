@@ -121,7 +121,7 @@ export async function exchangeCustomerIdentity(
         .bind(principalId, assertion.name?.trim().slice(0,160) || null, email, createdAt, createdAt),
       database.prepare(`INSERT INTO external_identities
         (identity_id,principal_id,provider,external_subject,created_at)
-        undefined`)
+        VALUES (?,?,'wordpress_customer',?,?)`)
         .bind(crypto.randomUUID(), principalId, assertion.sub, createdAt),
       database.prepare(`INSERT INTO principal_roles
         (assignment_id,principal_id,role,granted_by_principal_id,granted_at)
