@@ -458,7 +458,7 @@ $("attachmentScanRows").addEventListener("click",async event=>{
     await refreshAttachmentScans();
   }catch(error){toast(error.message);button.disabled=false;}
 });
-$("refresh").addEventListener("click",()=>refresh(false));
+$("refresh").addEventListener("click",()=>{refresh(false);if(activeAdminModule)loadAdminModule(activeAdminModule);});
 $("retentionFilter").addEventListener("click",()=>{retentionCursor=null;$("retentionCount").dataset.total="0";refreshRetentionHolds(false);});
 $("retentionSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){$("retentionFilter").click();}});
 $("retentionMore").addEventListener("click",()=>refreshRetentionHolds(true));
