@@ -14,10 +14,13 @@ describe("customer and agent initial data loading", () => {
   });
 
   it("starts customer live-chat restoration alongside ticket loading", () => {
-    expect(customer).toContain("const initialLiveChatLoad=customerModule?Promise.resolve():refreshLiveChat().catch(()=>{});");
+    expect(customer).toContain("const initialLiveChatLoad=isLiveSupport?refreshLiveChat().catch(error=>toast(error.message)):Promise.resolve();");
+    expect(customer).toContain('const hasRequestedTicket=Boolean(customerParams.get("ticket"))');
+    expect(customer).toContain('const hasRequestedLiveChat=Boolean(customerParams.get("liveChat"))');
     expect(customer).toContain("loadTickets().then(async()=>");
     expect(customer).toContain("await initialLiveChatLoad;");
-    expect(customer).toContain("if(!customerModule){initializeAiSupport();refreshNotifications().catch(()=>{});}");
+    expect(customer).toContain('$("aiSupportPanel").hidden=true;');
+    expect(customer).toContain("if(isLiveSupport){");
   });
 
   it("keeps the updated portal scripts syntactically valid", () => {
