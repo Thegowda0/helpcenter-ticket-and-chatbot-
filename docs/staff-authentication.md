@@ -23,6 +23,6 @@ The SSO button remains disabled when `STAFF_SSO_LOGIN_URL` is missing or is not 
 - `GET /v1/auth/staff-sso-config` — public, no-store SSO enabled/configuration response (never returns a secret).
 - `POST /v1/session/staff-exchange` — existing signed SSO assertion exchange.
 - `POST /v1/invitations/accept-password` — single-use invitation activation and password setup.
-- `POST /v1/invitations/accept` — existing signed SSO invitation activation.
+- `POST /v1/invitations/accept` — retained compatibility endpoint for the existing signed SSO invitation flow; the current invitation UI uses the token-bound password activation page.
 
 The two sign-in pages only route to the agent or administrator workspace after the server has issued a session and the staff role has been checked. All protected API authorization remains server-side.
