@@ -574,6 +574,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context, session } = await auth(request, env);
+  const messageConversationId = organizationMessageMatch?.[2] ?? messageMatch?.[1];
+  const readConversationId = organizationReadMatch?.[2] ?? readMatch?.[1];
+  const attachmentConversationId = organizationConversationAttachmentMatch?.[2] ?? conversationAttachmentMatch?.[1];
+
   const legacyConversationId = messageMatch?.[1] ?? readMatch?.[1] ?? conversationAttachmentMatch?.[1];
   if (legacyConversationId) await requireLegacyConversation(database, legacyConversationId);
   const legacyTicketId = ticketDetailMatch?.[1] ?? assignmentMatch?.[1] ?? ticketPriorityMatch?.[1] ?? ticketTagsMatch?.[1] ?? ticketCloseMatch?.[1] ?? ticketReopenMatch?.[1] ?? ticketArchiveMatch?.[1] ?? ticketRetentionMatch?.[1] ?? ticketSlaPauseMatch?.[1] ?? customerTicketSatisfactionMatch?.[1] ?? ticketTransferMatch?.[1] ?? ticketClaimMatch?.[1] ?? ticketAssignmentHistoryMatch?.[1];
@@ -1460,7 +1464,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   if ((attachmentDownloadMatch || organizationAttachmentDownloadMatch) && request.method === "GET") {
-    const attachmentId = organizationAttachmentDownloadMatch?.[2] ?? attachmentDownloadMatch?.[1];
+    const attachmentId = (organizationAttachmentDownloadMatch?.[2] ?? attachmentDownloadMatch?.[1])!;
     const attachment = await database.prepare(
       "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a JOIN support_conversations c ON c.conversation_id=a.conversation_id LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id=?)) LIMIT 1",
     ).bind(attachmentId, organizationAttachmentDownloadMatch ? 0 : 1, organizationAttachmentDownloadMatch ? 0 : 1, organizationAttachmentDownloadMatch?.[1] ?? null).first<{conversationId:string;status:string;visibility:string|null}>();
@@ -1548,10 +1552,6 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   if (ticketDetailMatch && request.method === "GET") {
     return ticketDetail(database, context, ticketDetailMatch[1]);
   }
-
-  const messageConversationId = organizationMessageMatch?.[2] ?? messageMatch?.[1];
-  const readConversationId = organizationReadMatch?.[2] ?? readMatch?.[1];
-  const attachmentConversationId = organizationConversationAttachmentMatch?.[2] ?? conversationAttachmentMatch?.[1];
 
   if ((messageMatch || organizationMessageMatch) && request.method === "GET") {
     const conversationId = messageConversationId!;
