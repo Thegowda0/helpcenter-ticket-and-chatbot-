@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102c63"><title>Workspace settings · HelpCenter</title><link rel="stylesheet" href="/assets/admin/settings.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102c63"><title>Workspace settings · HelpCenter</title><link rel="stylesheet" href="/assets/admin/settings.css"><link rel="stylesheet" href="/assets/shared/workspace-shell.css"></head>
 <body>
-<header class="topbar"><a class="brand" href="/admin.html">HelpCenter <span>ADMINISTRATION</span></a><nav><a href="/dashboard.html">Operations</a><a href="/admin.html">Admin home</a><a href="/agent.html">Agent workspace</a><a href="/">Customer portal</a></nav><button type="button" data-sign-out>Sign out</button></header>
+<header class="topbar app-header"><a class="brand" href="/admin.html">HelpCenter <span>ADMINISTRATION</span></a><nav><a href="/dashboard.html">Operations</a><a href="/admin.html">Admin home</a><a href="/agent.html">Agent workspace</a><a href="/">Customer portal</a></nav><button type="button" data-sign-out>Sign out</button></header>
 <main><div class="page-title"><div><p class="eyebrow">PLATFORM CONFIGURATION</p><h1>Settings</h1><p>Manage the support policies that control response targets, working hours and escalation notifications.</p></div><span id="roleBadge" class="role">Checking access…</span></div>
 <section id="auth" class="notice"><strong>Administrator sign-in required</strong><p>Checking your authenticated support session and permissions.</p></section>
 <section id="settings" hidden>
@@ -18,4 +18,4 @@
 <form id="retentionForm"><div class="fields"><label>Retention period (days)<input id="retentionDays" type="number" min="30" max="3650" step="1" required></label><div class="retention-note"><strong>Safety rule</strong><p>Changing this policy does not delete tickets. Purge eligibility is separate and excludes tickets with active preservation holds.</p></div></div><div class="actions"><span id="retentionStatus" role="status"></span><button class="primary" type="submit">Save retention policy</button></div></form>
 <div class="retention-preview"><div class="level-head"><strong>Eligibility preview</strong><button id="refreshRetentionPreview" class="secondary" type="button">Refresh preview</button></div><div id="retentionPreview" class="preview-result" aria-live="polite">Loading retention preview…</div></div></section>
 </div></section>
-</main><script src="/assets/session-bootstrap.js" data-page="settings" defer></script></body></html>
+</main><script src="/assets/session-bootstrap.js" data-page="settings" defer></script><script src="/assets/shared/workspace-shell.js" defer></script></body></html>
