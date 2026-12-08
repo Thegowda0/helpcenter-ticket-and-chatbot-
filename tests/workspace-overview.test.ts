@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const agentPage = readFileSync(new URL("../public/agent.html", import.meta.url), "utf8");
 const agentScript = readFileSync(new URL("../public/assets/agent.js", import.meta.url), "utf8");
 const agentStyles = readFileSync(new URL("../public/assets/shared/agent-responsive.css", import.meta.url), "utf8");
+const supportRoutes = readFileSync(new URL("../src/routes/support.ts", import.meta.url), "utf8");
 const customerPage = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const customerScript = readFileSync(new URL("../public/assets/app.js", import.meta.url), "utf8");
 const customerStyles = readFileSync(new URL("../public/assets/shared/customer-experience.css", import.meta.url), "utf8");
@@ -15,10 +16,17 @@ describe("agent and customer workspace overviews", () => {
     expect(agentPage).toContain('id="metricChats"');
     expect(agentPage).toContain('id="metricMessages"');
     expect(agentPage).toContain('id="metricAvailability"');
+    expect(agentPage).toContain('id="metricSlaBreached"');
+    expect(agentPage).toContain('id="metricSlaPaused"');
+    expect(agentScript).toContain("function ticketSlaSummary(ticket)");
+    expect(agentScript).toContain("SLA breached");
     expect(agentPage).toContain('class="agent-main-grid"');
     expect(agentScript).toContain("function renderWorkspaceOverview()");
     expect(agentScript).toContain("/v1/agent/live-chats?queue=");
     expect(agentScript).toContain("/v1/tickets?");
+    expect(supportRoutes).toContain("t.first_response_due_at AS firstResponseDueAt");
+    expect(supportRoutes).toContain("t.resolution_due_at AS resolutionDueAt");
+    expect(supportRoutes).toContain("t.sla_paused_at AS slaPausedAt");
   });
 
   it("provides the responsive agent workspace layout at tablet and phone widths", () => {

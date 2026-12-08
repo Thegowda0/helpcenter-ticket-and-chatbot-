@@ -76,8 +76,15 @@ function renderWorkspaceOverview(){
   const effective=$("availabilityDot")?.classList.contains("on")===true;
   $("metricAvailability").textContent=effective?"Available":enabled?"Restricted / off schedule":"Unavailable";
   $("metricAvailabilityHint").textContent=effective?"Eligible for new live-chat routing":enabled?"Schedule or routing policy prevents assignment":"Turn on availability to accept new chats";
+  const activeTickets=state.items.filter(ticket=>!["closed","archived","converted"].includes(ticket.status));
+  const breached=activeTickets.filter(ticket=>ticketSlaSummary(ticket).state==="breached").length;
+  const paused=activeTickets.filter(ticket=>ticketSlaSummary(ticket).state==="paused").length;
+  $("metricSlaBreached").textContent=String(breached)+(state.cursor?"+":"");
+  $("metricSlaBreachedHint").textContent="Breached in the loaded active queue";
+  $("metricSlaPaused").textContent=String(paused)+(state.cursor?"+":"");
+  $("metricSlaPausedHint").textContent="Paused in the loaded active queue";
 }
-function draw(){ $("count").textContent=state.items.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=state.items.length?state.items.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+(t.retentionHoldAt?' · RETENTION HOLD':'')+'</span></div><strong>'+esc(t.subject)+'</strong>'+(t.retentionHoldAt?'<small class="retention-list-note" title="'+esc(t.retentionHoldReason||"Preservation hold")+'">Preservation hold · '+esc(t.retentionHoldReason||"Reason not recorded")+'</small>':'')+'<p>'+esc(t.latestMessage||"No public reply yet")+'</p><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets in this queue.</p>';$("more").hidden=!state.cursor;renderWorkspaceOverview();}
+function draw(){ $("count").textContent=state.items.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=state.items.length?state.items.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+(t.retentionHoldAt?' · RETENTION HOLD':'')+'</span></div><strong>'+esc(t.subject)+'</strong>'+(t.retentionHoldAt?'<small class="retention-list-note" title="'+esc(t.retentionHoldReason||"Preservation hold")+'">Preservation hold · '+esc(t.retentionHoldReason||"Reason not recorded")+'</small>':'')+'<p>'+esc(t.latestMessage||"No public reply yet")+'</p><small class="ticket-sla ticket-sla-'+esc(ticketSlaSummary(t).state)+'">'+esc(ticketSlaSummary(t).label)+'</small><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets in this queue.</p>';$("more").hidden=!state.cursor;renderWorkspaceOverview();}
 async function load(append){
   const requestId=++state.listRequestId;
   const queue=state.queue,search=state.search,cursor=append?state.cursor:null;
@@ -489,6 +496,17 @@ function slaMetric(dueAt,completedAt,pausedAt){
 }
 function renderSlaValue(element,metric){
   element.innerHTML='<span class="sla-state sla-'+esc(metric.state)+'">'+esc(metric.label)+'</span>';
+}
+function ticketSlaSummary(ticket){
+  const metrics=[
+    slaMetric(ticket.firstResponseDueAt,ticket.firstResponseAt,ticket.slaPausedAt),
+    slaMetric(ticket.resolutionDueAt,ticket.resolvedAt,ticket.slaPausedAt),
+  ];
+  if(metrics.some(metric=>metric.state==="breached"))return {state:"breached",label:"SLA breached"};
+  if(metrics.some(metric=>metric.state==="soon"))return {state:"soon",label:"SLA due soon"};
+  if(metrics.some(metric=>metric.state==="paused"))return {state:"paused",label:"SLA paused"};
+  if(metrics.some(metric=>metric.state==="on-track"))return {state:"on-track",label:"SLA on track"};
+  return {state:"unset",label:"SLA not set"};
 }
 function renderCustomerInfo(customer){
   const panel=$("customerInfoPanel");

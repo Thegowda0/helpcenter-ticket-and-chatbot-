@@ -163,6 +163,9 @@ async function listTickets(
   const rows = await database.prepare(
     `SELECT t.ticket_id AS ticketId, t.ticket_number AS ticketNumber,
             t.subject, t.status, t.priority,
+            t.first_response_due_at AS firstResponseDueAt, t.first_response_at AS firstResponseAt,
+            t.resolution_due_at AS resolutionDueAt, t.resolved_at AS resolvedAt,
+            t.sla_paused_at AS slaPausedAt,
             t.retention_hold_at AS retentionHoldAt, t.retention_hold_reason AS retentionHoldReason,
             t.assigned_agent_name_snapshot AS assignedAgentName,
             t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
@@ -202,14 +205,17 @@ async function listTickets(
     before, before, before, beforeId, limit + 1,
   ).all<{
     ticketId: string; ticketNumber: string; subject: string; status: string; priority: string;
+    firstResponseDueAt: string | null; firstResponseAt: string | null;
+    resolutionDueAt: string | null; resolvedAt: string | null; slaPausedAt: string | null;
     retentionHoldAt: string | null; retentionHoldReason: string | null;
     assignedAgentName: string | null; lastActivityAt: string; createdAt: string;
     unreadCustomerCount: number; unreadAgentCount: number; latestMessage: string | null; tagsJson: string | null;
   }>();
   if (!rows.success) throw new HttpError(503, "ticket_list_unavailable", "Tickets could not be loaded.");
   const hasMore = rows.results.length > limit;
-  const items = rows.results.slice(0, limit).map(({ tagsJson, ...ticket }) => ({
+  const items = rows.results.slice(0, limit).map(({ tagsJson, firstResponseDueAt, firstResponseAt, resolutionDueAt, resolvedAt, slaPausedAt, ...ticket }) => ({
     ...ticket,
+    ...(customer ? {} : { firstResponseDueAt, firstResponseAt, resolutionDueAt, resolvedAt, slaPausedAt }),
     tags: tagsJson ? JSON.parse(tagsJson) as Array<{tagId:string;slug:string;name:string;color:string}> : [],
   }));
   const last = items.at(-1);
