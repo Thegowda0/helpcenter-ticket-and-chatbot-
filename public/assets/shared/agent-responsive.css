@@ -1,0 +1,81 @@
+/* Agent workspace: premium three-pane desktop, deliberate tablet and phone layouts. */
+body.app-staff main{width:min(100% - 40px,1480px);padding:0;margin-inline:auto}
+body.app-staff .hero{min-height:148px;height:auto;padding:24px 0}
+body.app-staff .workspace{grid-template-columns:minmax(280px,340px) minmax(0,1fr);gap:18px;align-items:stretch;min-height:calc(100vh - 300px)}
+body.app-staff .inbox,body.app-staff .panel{border-radius:16px}
+body.app-staff .inbox{position:sticky;top:88px;align-self:start;max-height:calc(100vh - 112px);overflow:auto;padding:16px}
+body.app-staff .inbox-title{padding-bottom:5px}
+body.app-staff #tickets{max-height:calc(100vh - 390px);overscroll-behavior:contain}
+body.app-staff .ticket{padding:13px;border-radius:11px}
+body.app-staff .ticket strong{font-size:12px;line-height:1.4}
+body.app-staff .panel{min-width:0}
+body.app-staff .detail-head{position:sticky;top:68px;z-index:8;background:#fff;gap:16px;align-items:flex-start}
+body.app-staff .detail-actions{justify-content:flex-end;flex-wrap:wrap}
+body.app-staff .detail-actions button,body.app-staff #send,body.app-staff #saveAvailability{min-height:36px;border-radius:9px;padding:8px 12px;font-size:11px;font-weight:700}
+body.app-staff .columns{grid-template-columns:minmax(0,1fr) minmax(205px,245px)}
+body.app-staff .columns>section{min-width:0}
+body.app-staff .messages{max-height:min(58vh,680px);min-height:300px;overscroll-behavior:contain}
+body.app-staff #composer{position:sticky;bottom:0;background:#fff;z-index:5}
+body.app-staff .facts{background:linear-gradient(180deg,#fbfcff,#fff);min-width:0}
+body.app-staff .facts dl{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+body.app-staff .availability{border:1px solid var(--hc-line);border-radius:16px;box-shadow:0 10px 32px #1a365d0d}
+body.app-staff .notification-controls{position:relative;z-index:12}
+body.app-staff .staff-notification-panel{max-width:min(420px,calc(100vw - 28px));box-shadow:0 18px 55px #142b4d25;border:1px solid var(--hc-line);border-radius:14px;background:#fff}
+body.app-staff button,body.app-staff input,body.app-staff select,body.app-staff textarea{min-width:0}
+@media(max-width:1100px){
+ body.app-staff .workspace{grid-template-columns:minmax(245px,300px) minmax(0,1fr);gap:12px}
+ body.app-staff .columns{grid-template-columns:minmax(0,1fr) 205px}
+ body.app-staff .detail-head{flex-direction:column}
+ body.app-staff .detail-actions{justify-content:flex-start}
+}
+@media(max-width:850px){
+ body.app-staff main{width:calc(100% - 28px)}
+ body.app-staff .workspace{grid-template-columns:minmax(0,1fr);min-height:0}
+ body.app-staff .inbox{position:relative;top:auto;max-height:none;overflow:visible}
+ body.app-staff #tickets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:330px;overflow:auto}
+ body.app-staff .panel{min-height:0}
+ body.app-staff .columns{grid-template-columns:minmax(0,1fr) 220px}
+ body.app-staff .detail-head{position:relative;top:auto}
+ body.app-staff .messages{max-height:52vh}
+}
+@media(max-width:640px){
+ body.app-staff main{width:calc(100% - 20px)}
+ body.app-staff .hero{min-height:120px;padding:18px 0}
+ body.app-staff .hero h1{font-size:24px;letter-spacing:-.5px}
+ body.app-staff .workspace{gap:10px;margin-bottom:16px}
+ body.app-staff .inbox{padding:12px}
+ body.app-staff #tickets{grid-template-columns:minmax(0,1fr);max-height:300px}
+ body.app-staff .inbox-switch{display:grid;grid-template-columns:1fr 1fr}
+ body.app-staff .inbox-switch button{min-height:40px}
+ body.app-staff #ticketQueues,body.app-staff #chatQueues{display:flex;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+ body.app-staff #ticketQueues button,body.app-staff #chatQueues button{flex:0 0 auto;min-height:38px}
+ body.app-staff .columns{grid-template-columns:minmax(0,1fr)}
+ body.app-staff .columns>section{border-right:0}
+ body.app-staff .detail-head{padding:15px;gap:12px}
+ body.app-staff .detail-head h2{font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+ body.app-staff .detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ body.app-staff .detail-actions button{width:100%;min-height:40px}
+ body.app-staff .messages{padding:13px;min-height:240px;max-height:52vh}
+ body.app-staff .message{max-width:92%}
+ body.app-staff #composer{padding:12px}
+ body.app-staff .mode{align-items:flex-start;flex-wrap:wrap}
+ body.app-staff .quick-reply-label{width:100%}
+ body.app-staff .quick-reply-label select{max-width:100%}
+ body.app-staff .sendrow{align-items:flex-start;flex-direction:column}
+ body.app-staff #send{width:100%;min-height:42px}
+ body.app-staff .facts{border-top:1px solid var(--hc-line);padding:16px}
+ body.app-staff .facts dl{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+ body.app-staff .facts dt{margin-top:12px}
+ body.app-staff .availability{display:grid;grid-template-columns:1fr;gap:12px;padding:14px}
+ body.app-staff .schedule-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ body.app-staff .schedule-fields label:last-child{grid-column:1/-1}
+ body.app-staff .availability button{width:100%;min-height:42px}
+ body.app-staff .notification-controls{align-items:stretch!important}
+ body.app-staff .notification-controls>button{min-height:38px}
+}
+@media(max-width:380px){
+ body.app-staff .detail-actions{grid-template-columns:1fr}
+ body.app-staff .facts dl{grid-template-columns:1fr}
+ body.app-staff .schedule-fields{grid-template-columns:1fr}
+ body.app-staff .schedule-fields label:last-child{grid-column:auto}
+}
