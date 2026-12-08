@@ -80,10 +80,10 @@
       </div>
       <section class="customer-overview" aria-label="Support request overview">
         <div class="customer-overview-grid">
-          <article class="customer-overview-card"><span><i class="fa-solid fa-ticket" aria-hidden="true"></i> Requests loaded</span><strong id="customerMetricTotal">—</strong><small id="customerMetricTotalHint">Current result page</small></article>
-          <article class="customer-overview-card"><span><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> In progress</span><strong id="customerMetricOpen">—</strong><small>Requests not yet closed</small></article>
-          <article class="customer-overview-card"><span><i class="fa-solid fa-reply" aria-hidden="true"></i> Waiting on you</span><strong id="customerMetricWaiting">—</strong><small>Support needs your reply</small></article>
-          <article class="customer-overview-card"><span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Closed</span><strong id="customerMetricClosed">—</strong><small>Closed, archived or converted</small></article>
+          <a class="customer-overview-card" href="/?view=requests" target="_blank" rel="noopener"><span><i class="fa-solid fa-ticket" aria-hidden="true"></i> Requests loaded</span><strong id="customerMetricTotal">—</strong><small id="customerMetricTotalHint">Current result page</small><em>Open requests <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></em></a>
+          <a class="customer-overview-card" href="/?view=in-progress" target="_blank" rel="noopener"><span><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> In progress</span><strong id="customerMetricOpen">—</strong><small>Requests not yet closed</small><em>View requests <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></em></a>
+          <a class="customer-overview-card" href="/?view=waiting" target="_blank" rel="noopener"><span><i class="fa-solid fa-reply" aria-hidden="true"></i> Waiting on you</span><strong id="customerMetricWaiting">—</strong><small>Support needs your reply</small><em>Reply now <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></em></a>
+          <a class="customer-overview-card" href="/?view=closed" target="_blank" rel="noopener"><span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Closed</span><strong id="customerMetricClosed">—</strong><small>Closed, archived or converted</small><em>View history <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></em></a>
         </div>
         <div class="customer-quick-links" aria-label="Customer workspace shortcuts">
           <a href="#createTicketPanel"><i class="fa-solid fa-plus-circle" aria-hidden="true"></i><span><strong>Create a request</strong><small>Send a new issue to support</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
