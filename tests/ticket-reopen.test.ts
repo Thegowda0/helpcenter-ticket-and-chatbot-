@@ -52,4 +52,24 @@ describe("support ticket reopening", () => {
     await expect(reopenSupportTicket(d1,{ticketId:"ticket-1",actorPrincipalId:"agent-2",canReopenAny:false})).rejects.toMatchObject({status:409,code:"ticket_not_reopenable"});
     expect((await database!.prepare("SELECT status FROM support_tickets WHERE ticket_id='ticket-1'").first<{status:string}>())?.status).toBe("closed");
   });
+
+  it("requires an exact organization scope before reopening a tenant-owned ticket", async () => {
+    const { d1, at } = await seedClosed();
+    const organizationId = "00000000-0000-4000-8000-000000000004";
+    await database!.prepare(
+      "INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES (?,'reopen-tenant','Reopen Tenant','agent-1',?,?)",
+    ).bind(organizationId,at,at).run();
+    await database!.prepare("UPDATE support_tickets SET organization_id=? WHERE ticket_id='ticket-1'").bind(organizationId).run();
+
+    await expect(reopenSupportTicket(d1, {
+      ticketId:"ticket-1", actorPrincipalId:"agent-1", canReopenAny:false,
+    }, new Date("2026-12-05T12:05:00.000Z"))).rejects.toMatchObject({status:409,code:"ticket_not_reopenable"});
+    expect(await database!.prepare("SELECT status FROM support_tickets WHERE ticket_id='ticket-1'").first())
+      .toMatchObject({status:"closed"});
+
+    await expect(reopenSupportTicket(d1, {
+      ticketId:"ticket-1", organizationId, actorPrincipalId:"agent-1", canReopenAny:false,
+    }, new Date("2026-12-05T12:06:00.000Z"))).resolves.toMatchObject({status:"active"});
+  });
+
 });
