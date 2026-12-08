@@ -465,7 +465,7 @@
    if(heading){heading.querySelector("h2").textContent=customerModule[0];const back=document.createElement("a");back.className="customer-module-back";back.href="/";back.innerHTML='<i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to support overview';heading.append(back);}
    document.title=customerModule[0]+" · HelpCenter";
   }
-  $("liveChatPanel").hidden=false;
+  $("liveChatPanel").hidden=Boolean(customerModule);
   initializeAiSupport();refreshNotifications().catch(()=>{});
   loadTickets().then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedLiveChat=params.get("liveChat");if(requestedTicket)openTicket(requestedTicket);else{const first=customerModuleTickets()[0];if(first)openTicket(first.ticketId);}await refreshLiveChat();if(requestedLiveChat&&state.liveChat?.liveChatId===requestedLiveChat){$("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});toast("Your support agent has connected.");}setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});
       const reconcileCustomerWorkspace=()=>{if(document.hidden||!navigator.onLine)return;refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});if(state.ticket?.humanConversationId)refreshMessages().catch(()=>{});if(state.aiConversation?.status==="active")refreshAiConversation().catch(()=>{});loadTickets().catch(()=>{});};
