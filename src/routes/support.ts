@@ -600,12 +600,19 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   if (organizationTicketListMatch || organizationTicketDetailMatch) {
-    if (request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
     const tenant = await requireActiveOrganizationContext(database, { sessionId: session.session_id, principalId: context.principalId, activeOrganizationId: session.active_organization_id });
     const requestedOrganizationId = organizationTicketListMatch?.[1] ?? organizationTicketDetailMatch?.[1];
     if (tenant.organizationId !== requestedOrganizationId) throw new HttpError(404, "organization_not_found", "The organization was not found.");
     if (context.principalType === "customer" && tenant.role !== "customer") throw new HttpError(403, "organization_role_required", "Customer membership is required.");
     if (context.principalType !== "customer" && !["owner", "admin", "agent"].includes(tenant.role)) throw new HttpError(403, "organization_role_required", "Staff membership is required.");
+    if (organizationTicketListMatch && request.method === "POST") {
+      if (tenant.role !== "customer" || context.principalType !== "customer") throw new HttpError(403, "organization_customer_required", "Only an organization customer can create a customer ticket.");
+      const body = await readJson<{subject?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent";originAiConversationId?:string}>(request, 24_000);
+      if (typeof body.subject !== "string" || typeof body.initialConcern !== "string") throw new HttpError(400, "ticket_fields_required", "A subject and initial concern are required.");
+      const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, organizationId: tenant.organizationId, subject: body.subject, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
+      return jsonResponse({ data: created }, { status: created.created ? 201 : 200 });
+    }
+    if (request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
     if (organizationTicketListMatch) return listTickets(database, context, url, tenant.organizationId);
     return ticketDetail(database, context, organizationTicketDetailMatch![2], tenant.organizationId);
   }
