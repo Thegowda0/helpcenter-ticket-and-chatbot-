@@ -21,6 +21,13 @@ describe("portal startup performance", () => {
     expect(bootstrap).toContain("Add an email address to your WordPress profile");
   });
 
+  it("silently validates an existing session and reveals sign-in only when needed", () => {
+    expect(bootstrap).toContain("if (notice) notice.hidden = true;");
+    expect(bootstrap).toContain("if (!response.ok || !body.data");
+    expect(bootstrap).toContain("showNotice(\"Sign-in required\", message)");
+    expect(bootstrap.indexOf("if (notice) notice.hidden = true;")).toBeLessThan(bootstrap.indexOf("await currentSession()"));
+  });
+
   it("keeps browser bootstrap and realtime code syntactically valid", () => {
     expect(() => new Script(bootstrap)).not.toThrow();
     expect(() => new Script(realtime)).not.toThrow();
