@@ -697,6 +697,15 @@ async function renewPresenceLease(){
 }
 function renderPresence(p){
   const enabled=!!p.isAvailable,effective=!!p.effectiveAvailable;
+  const headerToggle=$("headerAvailabilityToggle");
+  if(headerToggle){
+    headerToggle.disabled=false;
+    headerToggle.setAttribute("aria-pressed",String(enabled));
+    headerToggle.classList.toggle("is-available",effective);
+    headerToggle.title=enabled?"Disable live-chat availability":"Enable live-chat availability";
+    const label=headerToggle.querySelector("[data-header-availability-label]");
+    if(label)label.textContent=effective?"Available":"Unavailable";
+  }
   $("availabilityDot").classList.toggle("on",effective);
   $("availabilityLabel").textContent=effective?"Available for live chats":enabled?"Unavailable · outside schedule or restricted":"Not accepting live chats";
   $("availabilityHint").textContent=enabled&&!effective?"Your daily schedule, cooldown or admin restriction currently prevents routing.":"Manual availability controls whether new live chats can be routed to you.";
@@ -713,9 +722,16 @@ async function savePresence(){
   finally{$("saveAvailability").disabled=false;}
 }
 $("saveAvailability").addEventListener("click",savePresence);
+$("headerAvailabilityToggle")?.addEventListener("click",()=>{
+  const control=$("availabilityEnabled");
+  if(!control||$("headerAvailabilityToggle").disabled)return;
+  control.checked=!control.checked;
+  savePresence();
+});
 $("availabilityEnabled").addEventListener("change",()=>{const on=$("availabilityEnabled").checked;$("availabilityLabel").textContent=on?"Availability change not saved":"Availability change not saved";});
 if(!hasSession){$("auth").hidden=false;return;}
 $("auth").hidden=true;$("workspace").hidden=false;$("availability").hidden=false;
+$("headerAvailabilityToggle").hidden=false;
 const agentModuleView=new URLSearchParams(location.search).get("view")||"overview";
 {
   const modules={
