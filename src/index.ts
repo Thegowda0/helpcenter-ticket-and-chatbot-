@@ -41,7 +41,7 @@ function mayCreateOutboxEvent(request: Request): boolean {
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.test(path) ||
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.test(path) ||
     /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets$/.test(path) ||
-    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets\/[A-Za-z0-9._:-]{1,128}\/(assignment|claim|transfer|close|reopen|priority)$/.test(path) ||
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets\/[A-Za-z0-9._:-]{1,128}\/(assignment|claim|transfer|close|reopen|priority|tags)$/.test(path) ||
     /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path)
 }
 
