@@ -11,6 +11,17 @@ const customerScript = readFileSync(new URL("../public/assets/app.js", import.me
 const customerStyles = readFileSync(new URL("../public/assets/shared/customer-experience.css", import.meta.url), "utf8");
 
 describe("agent and customer workspace overviews", () => {
+  it("renders focused agent navigation and keeps each module in a dedicated view", () => {
+    expect(agentPage).toContain("data-agent-nav");
+    expect(agentPage).toContain('data-agent-nav-link="overview"');
+    expect(agentPage).toContain('data-agent-nav-link="tickets"');
+    expect(agentPage).toContain('data-agent-nav-link="chats"');
+    expect(agentScript).toContain('get("view")||"overview"');
+    expect(agentScript).toContain('const isOverview=agentModuleView==="overview"');
+    expect(agentScript).toContain('agentModuleView==="overview"||!agentModuleView');
+    expect(agentStyles).toContain(".agent-workspace-nav");
+  });
+
   it("renders live agent queue, chat, conversation and availability summaries", () => {
     expect(agentPage).toContain('id="metricTickets"');
     expect(agentPage).toContain('id="metricChats"');
