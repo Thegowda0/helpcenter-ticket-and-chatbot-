@@ -43,7 +43,7 @@ export async function verifyStaffPassword(password: string, saltValue: string, h
   try { salt = decodeBase64Url(saltValue); expected = decodeBase64Url(hashValue); } catch { return false; }
   if (salt.length !== 16 || expected.length !== 32) return false;
   const actual = await derive(password, salt, iterations);
-  return crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(actual, expected) : actual.every((byte, index) => byte === expected[index]);
+  let difference = 0;\n  for (let index = 0; index < actual.length; index++) difference |= actual[index] ^ expected[index];\n  return difference === 0;
 }
 
 export async function sha256Hex(value: string): Promise<string> {
