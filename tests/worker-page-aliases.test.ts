@@ -25,6 +25,7 @@ describe("Worker clean portal URLs and main-site identity handoff", () => {
     expect(customerCreatePage).toContain('data-page="create-ticket"');
     expect(bootstrap).toContain('"create-ticket": ["/assets/attachments.js", "/assets/customer/create-ticket.js"]');
     expect(bootstrap).toContain('"create-ticket"].includes(page)');
+    expect(bootstrap).toContain('page === "create-ticket" ? "/assets/customer/create-ticket.js"');
   });
 
   it("keeps customer account errors visible instead of leaving a blank hidden page", () => {

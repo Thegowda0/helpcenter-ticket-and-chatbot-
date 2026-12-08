@@ -22,6 +22,7 @@
   async function start(){
     if(!boot.principalId){$("authNotice").hidden=false;return;}
     $("createTicketView").hidden=false;
+    const signOut=document.querySelector("[data-sign-out]");if(signOut)signOut.hidden=false;
     document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
   }
   $("customerCreateTicketForm").addEventListener("submit",async event=>{
