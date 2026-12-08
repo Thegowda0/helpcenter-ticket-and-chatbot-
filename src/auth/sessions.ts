@@ -101,11 +101,15 @@ export async function authenticateSupportSession(
     `SELECT s.session_id, s.principal_id, s.expires_at,
             p.principal_type, p.status,
             COALESCE((
-              SELECT json_group_array(r.role)
-                FROM principal_roles r
-               WHERE r.principal_id = p.principal_id
-                 AND r.revoked_at IS NULL
-                 AND r.role IN ('customer', 'agent', 'supervisor', 'admin')
+              SELECT json_group_array(role)
+                FROM (
+                  SELECT r.role
+                    FROM principal_roles r
+                   WHERE r.principal_id = p.principal_id
+                     AND r.revoked_at IS NULL
+                     AND r.role IN ('customer', 'agent', 'supervisor', 'admin')
+                   ORDER BY r.role ASC
+                )
             ), '[]') AS roles_json
        FROM support_sessions s
        JOIN support_principals p ON p.principal_id = s.principal_id
@@ -116,7 +120,10 @@ export async function authenticateSupportSession(
   if (!session || session.status !== "active") throw unauthorized();
   let roles: SupportRole[];
   try {
-    roles = JSON.parse(session.roles_json) as SupportRole[];
+    const parsed: unknown = JSON.parse(session.roles_json);
+    if (!Array.isArray(parsed)) throw new Error("Invalid role payload");
+    roles = parsed.filter((role): role is SupportRole =>
+      role === "customer" || role === "agent" || role === "supervisor" || role === "admin");
   } catch {
     throw new HttpError(503, "authorization_unavailable", "Permissions could not be verified.");
   }
