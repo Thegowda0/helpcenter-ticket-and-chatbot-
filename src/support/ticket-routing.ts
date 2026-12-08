@@ -45,7 +45,7 @@ export async function routeWaitingSupportTicket(
       return { status: "assigned", assignedAgentPrincipalId: assignment.agentPrincipalId, assignment };
     } catch (error) {
       const current = await database.prepare(
-        "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? LIMIT 1",
+        "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? AND organization_id IS NULL LIMIT 1",
       ).bind(ticketId).first<{assignedAgentPrincipalId:string|null;status:string}>();
       // A supervisor/manual assignment that wins the race is authoritative.
       if (current?.assignedAgentPrincipalId) {
