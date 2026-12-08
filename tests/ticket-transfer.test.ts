@@ -226,4 +226,33 @@ describe("support ticket transfer", () => {
     expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_outbox WHERE aggregate_id='ticket-1' AND event_type='ticket.transferred'").first<{total:number}>())?.total)).toBe(0);
     expect(Number((await raw.prepare("SELECT COUNT(*) AS total FROM support_audit_events WHERE target_id='ticket-1' AND action='ticket.transferred'").first<{total:number}>())?.total)).toBe(0);
   });
+
+  it("scopes a tenant transfer to active assignees in the same organization", async () => {
+    const { d1, at } = await seed();
+    const organizationId = "00000000-0000-4000-8000-000000000002";
+    await database!.prepare(
+      "INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES (?,'transfer-tenant','Transfer Tenant','supervisor-1',?,?)",
+    ).bind(organizationId,at,at).run();
+    await database!.prepare(
+      "INSERT INTO support_organization_memberships (organization_id,principal_id,role,status,joined_at,created_at,updated_at) VALUES (?,'agent-1','agent','active',?,?,?),(?,'agent-2','agent','active',?,?,?)",
+    ).bind(organizationId,at,at,at,organizationId,at,at,at).run();
+    await database!.prepare("UPDATE support_conversations SET organization_id=? WHERE conversation_id='conv-1'").bind(organizationId).run();
+    await database!.prepare("UPDATE support_tickets SET organization_id=? WHERE ticket_id='ticket-1'").bind(organizationId).run();
+
+    await expect(transferSupportTicket(d1, {
+      ticketId:"ticket-1", organizationId, targetAgentPrincipalId:"agent-2",
+      actorPrincipalId:"agent-1", canTransferAny:false,
+    }, new Date(at))).resolves.toMatchObject({assignedAgentPrincipalId:"agent-2"});
+
+    await database!.prepare(
+      "UPDATE support_organization_memberships SET status='suspended' WHERE organization_id=? AND principal_id='agent-1'",
+    ).bind(organizationId).run();
+    await expect(transferSupportTicket(d1, {
+      ticketId:"ticket-1", organizationId, targetAgentPrincipalId:"agent-1",
+      actorPrincipalId:"agent-2", canTransferAny:false,
+    }, new Date(at))).rejects.toMatchObject({status:400,code:"transfer_target_not_agent"});
+    expect(await database!.prepare("SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-1'").first())
+      .toMatchObject({assigned_agent_principal_id:"agent-2"});
+  });
+
 });
