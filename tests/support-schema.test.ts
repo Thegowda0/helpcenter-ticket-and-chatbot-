@@ -48,7 +48,8 @@ describe("support domain migration", () => {
       "0039_agent_ticket_capacity",
       "0040_ticket_satisfaction",
       "0041_canned_responses",
-      "0042_ticket_tags",\n      "0047_staff_password_auth",
+      "0042_ticket_tags",
+      "0047_staff_password_auth",
     ]);
     expect(support).toBeDefined();
   });
