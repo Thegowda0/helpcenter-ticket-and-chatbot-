@@ -68,6 +68,9 @@ describe("organization tenant context", () => {
     await database!.prepare("INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,human_conversation_id,subject,status,priority,last_activity_at,organization_id,created_at,updated_at) VALUES ('ticket-1','T-1','owner-1','conv-1','Order issue','active','normal',?,'org-1',?,?)").bind(now,now,now).run();
     await expect(requireOrganizationTicket(db,"org-1","ticket-1")).resolves.toBeUndefined();
     await expect(requireOrganizationTicket(db,"another-org","ticket-1")).rejects.toMatchObject({status:404});
+    await expect(requireOrganizationConversation(db,"org-1","conv-1")).resolves.toBeUndefined();
+    await expect(requireLegacyConversation(db,"conv-1")).rejects.toMatchObject({status:404});
+    await expect(requireLegacyTicket(db,"ticket-1")).rejects.toMatchObject({status:404});
   });
 });
 
@@ -88,5 +91,9 @@ describe("organization ticket read route contract", () => {
     expect(routeSource).toContain("organizationAttachmentDownloadMatch");
     expect(routeSource).toContain("requireOrganizationConversation(database, tenant.organizationId");
     expect(routeSource).toContain("c.organization_id=?)");
+    expect(routeSource).toContain("requireLegacyConversation(database, legacyConversationId)");
+    expect(routeSource).toContain("requireLegacyTicket(database, legacyTicketId)");
+    expect(routeSource).toContain("t.organization_id IS NULL");
+    expect(routeSource).toContain("c.organization_id IS NULL");
   });
 });
