@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { SQLiteD1 } from "./sqlite-d1";
-import { dispatchWaitingSupportTickets, routeWaitingSupportTicket } from "../src/support/ticket-routing";
+import { dispatchWaitingOrganizationSupportTickets, dispatchWaitingSupportTickets, routeWaitingSupportTicket } from "../src/support/ticket-routing";
 import { assignSupportTicket } from "../src/support/operations";
 
 describe("automatic ticket routing", () => {
@@ -62,6 +62,9 @@ describe("automatic ticket routing", () => {
         "INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES ('00000000-0000-4000-8000-000000000001','tenant-cap','Tenant Capacity','admin-cap',?,?)",
       ).bind(at, at).run();
       await database.prepare(
+        "INSERT INTO support_organization_memberships (organization_id,principal_id,role,status,joined_at,created_at,updated_at) VALUES ('00000000-0000-4000-8000-000000000001','agent-cap','agent','active',?,?,?)",
+      ).bind(at, at, at).run();
+      await database.prepare(
         "INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,subject,status,assigned_agent_principal_id,organization_id,last_activity_at,created_at,updated_at) VALUES ('ticket-active','HC-2026-000101','customer-cap','Existing ticket','active','agent-cap',NULL,?,?,?),('ticket-queued','HC-2026-000102','customer-cap','New ticket','queued',NULL,NULL,?,?,?),('ticket-tenant-queued','HC-2026-000103','customer-cap','Tenant ticket','queued',NULL,'00000000-0000-4000-8000-000000000001',?,?,?)",
       ).bind(at, at, at, at, at, at, at, at, at).run();
       return d1;
@@ -89,6 +92,31 @@ describe("automatic ticket routing", () => {
       expect(await database!.prepare(
         "SELECT assigned_agent_principal_id FROM support_tickets WHERE ticket_id='ticket-queued'",
       ).first()).toMatchObject({ assigned_agent_principal_id: null });
+    });
+
+    it("dispatches tenant tickets only to an available member of that same organization", async () => {
+      const d1 = await seedCapacity(2);
+      const result = await dispatchWaitingOrganizationSupportTickets(d1, new Date("2026-12-07T12:00:00.000Z"));
+      expect(result).toEqual({ scanned: 1, assigned: 1, remaining: 0 });
+      expect(await database!.prepare(
+        "SELECT assigned_agent_principal_id,status,organization_id FROM support_tickets WHERE ticket_id='ticket-tenant-queued'",
+      ).first()).toMatchObject({
+        assigned_agent_principal_id: "agent-cap",
+        status: "active",
+        organization_id: "00000000-0000-4000-8000-000000000001",
+      });
+    });
+
+    it("leaves tenant tickets queued when the organization's staff membership is suspended", async () => {
+      const d1 = await seedCapacity(2);
+      await database!.prepare(
+        "UPDATE support_organization_memberships SET status='suspended' WHERE organization_id='00000000-0000-4000-8000-000000000001' AND principal_id='agent-cap'",
+      ).run();
+      const result = await dispatchWaitingOrganizationSupportTickets(d1, new Date("2026-12-07T12:00:00.000Z"));
+      expect(result).toEqual({ scanned: 1, assigned: 0, remaining: 1 });
+      expect(await database!.prepare(
+        "SELECT assigned_agent_principal_id,status FROM support_tickets WHERE ticket_id='ticket-tenant-queued'",
+      ).first()).toMatchObject({ assigned_agent_principal_id: null, status: "queued" });
     });
 
     it("does not route an organization-owned ticket through the legacy automatic router", async () => {
