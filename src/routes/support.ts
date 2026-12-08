@@ -174,18 +174,32 @@ async function listTickets(
             (SELECT m.content FROM support_messages m
               WHERE m.ticket_id = t.ticket_id AND m.visibility = 'public' AND m.deleted_at IS NULL
               ORDER BY m.ticket_sequence DESC LIMIT 1) AS latestMessage,
-            (SELECT json_group_array(json_object('tagId',g.tag_id,'slug',g.slug,'name',g.name,'color',g.color))
-               FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
-              WHERE l.ticket_id=t.ticket_id) AS tagsJson
+            CASE WHEN t.organization_id IS NULL THEN
+              (SELECT json_group_array(json_object('tagId',g.tag_id,'slug',g.slug,'name',g.name,'color',g.color))
+                 FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
+                WHERE l.ticket_id=t.ticket_id)
+            ELSE
+              (SELECT json_group_array(json_object('tagId',g.tag_id,'slug',g.slug,'name',g.name,'color',g.color))
+                 FROM support_organization_ticket_tag_links l
+                 JOIN support_organization_ticket_tags g ON g.organization_id=l.organization_id AND g.tag_id=l.tag_id
+                WHERE l.organization_id=t.organization_id AND l.ticket_id=t.ticket_id)
+            END AS tagsJson
        FROM support_tickets t
       WHERE ((? = 1 AND t.organization_id IS NULL) OR (? = 0 AND t.organization_id = ?))
         AND (? IS NULL OR t.customer_principal_id = ?)
         AND (? IS NULL OR t.status = ?)
         AND (? = '' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%')
-        AND (? = '' OR EXISTS (
-          SELECT 1 FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
-          WHERE l.ticket_id=t.ticket_id AND g.slug=? AND g.status='active'
-        ))
+        AND (? = '' OR
+          (t.organization_id IS NULL AND EXISTS (
+            SELECT 1 FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
+            WHERE l.ticket_id=t.ticket_id AND g.slug=? AND g.status='active'
+          )) OR
+          (t.organization_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM support_organization_ticket_tag_links l
+            JOIN support_organization_ticket_tags g ON g.organization_id=l.organization_id AND g.tag_id=l.tag_id
+            WHERE l.organization_id=t.organization_id AND l.ticket_id=t.ticket_id AND g.slug=? AND g.status='active'
+          ))
+        )
         AND (
           ? = 'all'
           OR (? = 'assigned' AND t.assigned_agent_principal_id = ? AND t.status NOT IN ('closed', 'archived', 'converted'))
@@ -199,7 +213,7 @@ async function listTickets(
   ).bind(
     organizationId ? 0 : 1, organizationId ? 0 : 1, organizationId ?? null,
     customer ? context.principalId : null, customer ? context.principalId : null,
-    status, status, search, search, search, tagSlug, tagSlug,
+    status, status, search, search, search, tagSlug, tagSlug, tagSlug,
     customer ? 'all' : queue,
     customer ? '' : queue, context.principalId,
     customer ? '' : queue, customer ? '' : queue, context.principalId,
@@ -1727,7 +1741,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if (ticketTagsMatch && request.method === "GET") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
-    const ticket = await database.prepare("SELECT assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=?")
+    const ticket = await database.prepare("SELECT assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? AND organization_id IS NULL")
       .bind(ticketTagsMatch[1]).first<{assignedAgentPrincipalId:string|null}>();
     if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
     const elevated = context.roles.some(role => ["supervisor", "admin"].includes(role));
