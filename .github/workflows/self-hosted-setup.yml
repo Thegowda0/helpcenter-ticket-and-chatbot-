@@ -27,6 +27,8 @@ env:
   HC_INITIAL_ADMIN_WORDPRESS_ID: ${{ secrets.HC_INITIAL_ADMIN_WORDPRESS_ID }}
   HC_INITIAL_ADMIN_EMAIL: ${{ secrets.HC_INITIAL_ADMIN_EMAIL }}
   HC_INITIAL_ADMIN_NAME: ${{ secrets.HC_INITIAL_ADMIN_NAME }}
+  HC_INITIAL_ADMIN_PASSWORD: ${{ secrets.HC_INITIAL_ADMIN_PASSWORD }}
+  HC_STAFF_SSO_LOGIN_URL: ${{ vars.HC_STAFF_SSO_LOGIN_URL }}
 
 jobs:
   prepare:
@@ -168,6 +170,10 @@ jobs:
           set -euo pipefail
           printf '%s' "$WP_ASSERTION_HMAC_SECRET" | npx wrangler secret put WP_ASSERTION_HMAC_SECRET --config wrangler.self-hosted.generated.jsonc
           printf '%s' "$WEB_PUSH_VAPID_PRIVATE_KEY" | npx wrangler secret put WEB_PUSH_VAPID_PRIVATE_KEY --config wrangler.self-hosted.generated.jsonc
+          if [ -n "${HC_STAFF_SSO_LOGIN_URL:-}" ]; then
+            case "$HC_STAFF_SSO_LOGIN_URL" in https://*) ;; *) echo "::error::HC_STAFF_SSO_LOGIN_URL must use HTTPS"; exit 1 ;; esac
+            printf '%s' "$HC_STAFF_SSO_LOGIN_URL" | npx wrangler secret put STAFF_SSO_LOGIN_URL --config wrangler.self-hosted.generated.jsonc
+          fi
 
   verify:
     name: Verify Worker and WordPress portal integration
