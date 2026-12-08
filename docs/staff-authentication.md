@@ -1,0 +1,29 @@
+# Staff authentication
+
+HelpCenter provides two separate staff sign-in entry points:
+
+- `/staff-sso-login.html` — company single sign-on. The existing signed WordPress identity assertion is retained as the bridge during migration.
+- `/staff-login.html` — work email and password, backed by HelpCenter-managed credentials and HelpCenter sessions.
+
+## Password activation and login
+
+Administrators create a single-use staff invitation from the administration page. The invitation link opens `/staff-activate.html?token=...`, where the invited staff member sets a password. The invitation is claimed once and creates the staff principal, role, PBKDF2 password credential and first session in a D1 batch.
+
+Passwords are salted PBKDF2-HMAC-SHA-256 hashes (310,000 iterations); plaintext passwords are never stored. Existing SSO-authenticated staff can set or rotate their own local password at `/staff-password.html` while signed in. The initial administrator provisioning script also accepts `HC_INITIAL_ADMIN_PASSWORD` as a deployment secret to provision or rotate the initial administrator password; do not put that value in source control or logs. Login is limited to active staff principals with an active agent, supervisor or admin role. Sessions use the existing random bearer token, hashed-at-rest session table and Secure/HttpOnly/SameSite cookie. Login attempts are throttled by a one-way hash of normalized email and client IP for a 15-minute window.
+
+## Enable company SSO
+
+Set the Worker variable `STAFF_SSO_LOGIN_URL` to the HTTPS sign-in URL of the organization's SSO bridge. The bridge must authenticate the staff member and return to `/staff-sso-login.html#hc_assertion=<URL-encoded JSON assertion envelope>`. The assertion envelope must contain the existing signed WordPress assertion payload and signature, and must satisfy the configured `WP_ASSERTION_ISSUER`, `WP_ASSERTION_AUDIENCE` and `WP_ASSERTION_HMAC_SECRET` verification contract.
+
+The SSO button remains disabled when `STAFF_SSO_LOGIN_URL` is missing or is not an HTTPS URL. This repository change adds the portal and verification handoff; it does not install or configure the WordPress-side SSO bridge, configure an external IdP, or create provider credentials. Configure those separately before advertising SSO as enabled.
+
+## Routes
+
+- `POST /v1/session/staff-password` — email/password login; returns an HttpOnly support session cookie.
+- `PUT /v1/session/staff-password` — set or rotate the current authenticated staff member’s password.
+- `GET /v1/auth/staff-sso-config` — public, no-store SSO enabled/configuration response (never returns a secret).
+- `POST /v1/session/staff-exchange` — existing signed SSO assertion exchange.
+- `POST /v1/invitations/accept-password` — single-use invitation activation and password setup.
+- `POST /v1/invitations/accept` — retained compatibility endpoint for the existing signed SSO invitation flow; the current invitation UI uses the token-bound password activation page.
+
+The two sign-in pages only route to the agent or administrator workspace after the server has issued a session and the staff role has been checked. All protected API authorization remains server-side.

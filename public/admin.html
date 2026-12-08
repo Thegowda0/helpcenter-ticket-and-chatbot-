@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102c63"><title>Support administration · HelpCenter</title><link rel="stylesheet" href="/assets/admin.css"></head>
-<body><header><a class="brand" href="/"><b>H</b> HelpCenter <small>ADMINISTRATION</small></a><nav><a href="/dashboard.html">Operations dashboard</a><a href="/admin/settings.html">Settings</a><a href="/agent.html">Agent workspace</a><a href="/">Customer portal</a></nav><button type="button" data-sign-out hidden>Sign out</button></header>
+<body><header><a class="brand" href="/"><b>H</b> HelpCenter <small>ADMINISTRATION</small></a><nav><a href="/dashboard.html">Operations dashboard</a><a href="/admin/settings.html">Settings</a><a href="/agent.html">Agent workspace</a><a href="/staff-password.html">Account security</a><a href="/">Customer portal</a></nav><button type="button" data-sign-out hidden>Sign out</button></header>
 <main><section class="hero"><div><p>PLATFORM OPERATIONS</p><h1>Administration</h1><span>Operational health, delivery queues and recovery controls.</span></div><button id="refresh" type="button">↻ Refresh</button></section>
-<section id="auth" class="notice"><strong>Administrator sign-in required</strong><p>This page requires an authenticated supervisor or admin session. No operational data is shown without server authorization.</p></section>
+<section id="auth" class="notice"><strong>Administrator sign-in required</strong><p>This page requires an authenticated supervisor or admin session. No operational data is shown without server authorization.</p><p class="auth-links"><a href="/staff-login.html">Staff username &amp; password</a> · <a href="/staff-sso-login.html">Company SSO</a></p></section>
 <section id="dashboard" hidden><div class="section-head"><div><h2>Realtime outbox</h2><p>Transactional events waiting to reach support participants.</p></div><span id="updated">Not yet refreshed</span></div>
 <div id="error" class="error" hidden role="alert"></div>
 <section class="section-head agent-section-head"><div><h2>AI knowledge base</h2><p>Publish approved support guidance. Only published articles can be retrieved by the customer-facing AI assistant.</p></div><span id="knowledgeCount">Loading articles…</span></section>
@@ -175,7 +175,7 @@
   <div class="panel-head scan-table-head"><div><h3>Recent scan history</h3><p>Immutable record of scan verdicts, failed attempts and manual requeues.</p></div></div>
   <div class="table-wrap"><table><thead><tr><th>Attachment</th><th>Outcome</th><th>Attempt</th><th>Diagnostic</th><th>When</th><th>Actor</th></tr></thead><tbody id="attachmentScanHistoryRows"><tr><td colspan="6" class="empty">Loading scan history…</td></tr></tbody></table></div>
 </section>
-<section class="section-head agent-section-head"><div><h2>Staff invitations</h2><p>Issue single-use invitations. The recipient must sign in with the invited, verified email address.</p></div><span id="invitationCount">0 invitations</span></section>
+<section class="section-head agent-section-head"><div><h2>Staff invitations</h2><p>Issue single-use staff invitations. Recipients can activate with a new password or use the configured company SSO bridge.</p></div><span id="invitationCount">0 invitations</span></section>
 <section class="panel invitation-panel">
 <form id="inviteForm" class="invite-form">
 <label>Email address<input id="inviteEmail" type="email" maxlength="254" autocomplete="email" required placeholder="agent@example.com"></label>

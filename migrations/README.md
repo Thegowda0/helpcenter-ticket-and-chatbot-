@@ -155,3 +155,8 @@ Adds administrator-managed reusable agent replies with title, category, plain-te
 ### 0042_ticket_tags
 
 Adds administrator-managed ticket tags and ticket/tag associations. Tag archival preserves existing ticket labels and historical associations. Active tickets can have up to ten active tags. Changes are recorded in the audit log and transactional outbox. The migration is additive and does not rewrite existing tickets.
+
+
+## Staff password authentication (`0047_staff_password_auth`)
+
+Adds separate staff credential and login-throttle tables. Password hashes are salted PBKDF2-HMAC-SHA-256 values; the migration does not populate passwords or alter existing WordPress identities. Existing SSO sessions remain valid. The migration is additive and must be applied through the normal migration runner before enabling password login.

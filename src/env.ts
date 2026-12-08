@@ -17,6 +17,8 @@ export interface Env {
   WP_ASSERTION_HMAC_SECRET?: string;
   WP_ASSERTION_ISSUER?: string;
   WP_ASSERTION_AUDIENCE?: string;
+  /** HTTPS WordPress/OIDC bridge login URL; its callback must return the signed assertion fragment. */
+  STAFF_SSO_LOGIN_URL?: string;
   SUPPORT_SESSION_TTL_SECONDS?: string;
   /** Maximum time a customer live-chat request may wait before expiring (60–86400 seconds; default 900). */
   LIVE_CHAT_QUEUE_TIMEOUT_SECONDS?: string;

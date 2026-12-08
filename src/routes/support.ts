@@ -4,6 +4,8 @@ import { authenticateSupportSession, issueSessionFromAssertion, revokeSupportSes
 import { readSupportSessionToken, supportSessionSetCookie, supportSessionClearCookie } from "../auth/session-cookie";
 import { verifyWordPressAssertion, type SignedWordPressAssertion } from "../auth/assertion";
 import { exchangeCustomerIdentity } from "../auth/customer-session";
+import { authenticateStaffPassword } from "../auth/staff-password-login";
+import { hashStaffPassword } from "../auth/passwords";
 import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
 import { HttpError } from "../http/errors";
 import { jsonResponse } from "../http/json";
@@ -38,7 +40,7 @@ import { transferLiveChat } from "../support/live-chat-transfer";
 import { getCustomerCurrentLiveChat } from "../support/live-chat-customer";
 import { getOutboxOperationsSummary, replayDeadOutboxEvent, retryDeadWebPushDelivery } from "../support/outbox-admin";
 import { listAdminAgents, updateAdminAgent } from "../support/admin-agents";
-import { acceptStaffInvitation, createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
+import { acceptStaffInvitation, acceptStaffInvitationWithPassword, createStaffInvitation, listStaffInvitations, revokeStaffInvitation } from "../support/admin-invitations";
 import { getAiResponseJobSummary, retryAiResponseJobManually } from "../support/ai-response-jobs";
 import { listCustomerNotifications, markCustomerNotificationRead, markAllCustomerNotificationsRead } from "../support/customer-notifications";
 import { listStaffNotifications, markStaffNotificationRead, markAllStaffNotificationsRead } from "../support/staff-notifications";
@@ -339,6 +341,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const sessionLogout = url.pathname === "/v1/session/logout";
   const sessionExchange = url.pathname === "/v1/session/exchange";
   const sessionStaffExchange = url.pathname === "/v1/session/staff-exchange";
+  const sessionStaffPassword = url.pathname === "/v1/session/staff-password";
+  const publicStaffSsoConfig = url.pathname === "/v1/auth/staff-sso-config";
+  const publicInvitationPasswordAccept = url.pathname === "/v1/invitations/accept-password";
   const sessionInfo = url.pathname === "/v1/session";
   const customerProfileRoute = url.pathname === "/v1/customer/profile";
   const customerNotificationRead = /^\/v1\/notifications\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
@@ -399,7 +404,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -517,6 +522,45 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       },
     });
   }
+  if (publicStaffSsoConfig && request.method === "GET") {
+    let loginUrl: string | null = null;
+    if (env.STAFF_SSO_LOGIN_URL) {
+      try {
+        const parsed = new URL(env.STAFF_SSO_LOGIN_URL);
+        if (parsed.protocol === "https:" && !parsed.username && !parsed.password) loginUrl = parsed.toString();
+      } catch { /* Invalid SSO configuration remains disabled. */ }
+    }
+    return jsonResponse({ data: { enabled: Boolean(loginUrl), loginUrl } }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (sessionStaffPassword && request.method === "POST") {
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const body = await readJson<{ email?: string; password?: string }>(request, 4096);
+    if (typeof body.email !== "string" || typeof body.password !== "string") {
+      throw new HttpError(400, "staff_credentials_required", "Enter your work email and password.");
+    }
+    const session = await authenticateStaffPassword(env.DB, {
+      email: body.email, password: body.password,
+      clientAddress: request.headers.get("cf-connecting-ip"),
+    }, { sessionTtlSeconds: Number(env.SUPPORT_SESSION_TTL_SECONDS ?? 3600) });
+    return jsonResponse({ data: { principalId: session.principalId, principalType: session.principalType, roles: session.roles, expiresAt: session.expiresAt } }, {
+      headers: { "Cache-Control": "no-store", "Set-Cookie": supportSessionSetCookie(session.token, session.expiresAt) },
+    });
+  }
+
+  if (publicInvitationPasswordAccept && request.method === "POST") {
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const body = await readJson<{ token?: string; password?: string }>(request, 4096);
+    if (typeof body.token !== "string" || typeof body.password !== "string") {
+      throw new HttpError(400, "invitation_activation_fields_required", "The invitation token and password are required.");
+    }
+    const activated = await acceptStaffInvitationWithPassword(env.DB, { token: body.token, password: body.password });
+    return jsonResponse({ data: { principalId: activated.principalId, role: activated.role, expiresAt: activated.expiresAt } }, {
+      status: 201,
+      headers: { "Cache-Control": "no-store", "Set-Cookie": supportSessionSetCookie(activated.sessionToken, activated.expiresAt) },
+    });
+  }
+
   if (sessionStaffExchange) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
@@ -586,6 +630,25 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context } = await auth(request, env);
+  if (sessionStaffPassword && request.method === "PUT") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (context.principalType !== "agent" && context.principalType !== "admin") {
+      throw new HttpError(403, "staff_only", "Only active staff accounts can set a staff password.");
+    }
+    const body = await readJson<{ password?: string }>(request, 4096);
+    if (typeof body.password !== "string") throw new HttpError(400, "staff_password_required", "Enter a new password.");
+    const password = await hashStaffPassword(body.password);
+    const now = new Date().toISOString();
+    const result = await database.prepare(`INSERT INTO support_staff_credentials
+      (principal_id,password_salt,password_hash,password_iterations,created_at,updated_at)
+      VALUES (?,?,?,?,?,?)
+      ON CONFLICT(principal_id) DO UPDATE SET password_salt=excluded.password_salt,
+        password_hash=excluded.password_hash,password_iterations=excluded.password_iterations,
+        updated_at=excluded.updated_at`)
+      .bind(context.principalId,password.salt,password.hash,password.iterations,now,now).run();
+    if (!result.success) throw new HttpError(503, "staff_password_update_failed", "Your password could not be updated.");
+    return jsonResponse({ data: { passwordUpdated: true } }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (integrationReadiness && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);
     return jsonResponse({ data: getIntegrationReadiness(env) }, { headers: { "Cache-Control": "no-store" } });

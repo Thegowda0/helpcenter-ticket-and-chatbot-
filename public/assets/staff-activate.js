@@ -1,37 +1,21 @@
 (() => {
 "use strict";
-const status=document.getElementById("activationStatus");
-const button=document.getElementById("activateButton");
-const staffLink=document.getElementById("staffLink");
-const params=new URLSearchParams(location.search);
-const token=params.get("token")||"";
-const assertionValue=new URLSearchParams(location.hash.slice(1)).get("hc_assertion");
-let assertion=null;
-try{assertion=assertionValue?JSON.parse(assertionValue):null;}catch{}
-if(assertionValue)history.replaceState(null,"",location.pathname+location.search);
-function show(title,message){status.innerHTML="<strong></strong><p></p>";status.querySelector("strong").textContent=title;status.querySelector("p").textContent=message;}
-if(!/^[A-Za-z0-9_-]{40,64}$/.test(token)){show("Invitation link is invalid","Ask an administrator to issue a new invitation.");return;}
-if(!assertion||typeof assertion.payload!=="string"||typeof assertion.signature!=="string"){
- show("Verified sign-in is not connected yet","This invitation requires a signed identity assertion from the connected WordPress sign-in bridge. The bridge has not been installed on the live site. No account has been activated.");
- return;
-}
-button.hidden=false;
-button.addEventListener("click",async()=>{
- button.disabled=true;show("Activating account","Verifying the invitation and creating your secure support session…");
+const form=document.getElementById("activationForm"),button=document.getElementById("activateButton"),status=document.getElementById("activationStatus");
+const token=new URLSearchParams(location.search).get("token")||"";
+function show(text,error=false){status.textContent=text;status.hidden=false;status.classList.toggle("error",error);}
+if(!/^[A-Za-z0-9_-]{40,64}$/.test(token)){form.hidden=true;show("This invitation link is invalid. Ask an administrator to issue a new invitation.",true);return;}
+form.addEventListener("submit",async event=>{
+ event.preventDefault();status.hidden=true;
+ const password=form.password.value,confirm=form.confirmPassword.value;
+ if(password!==confirm){show("The passwords do not match.",true);return;}
+ button.disabled=true;button.textContent="Activating…";
  try{
-  const response=await fetch("/v1/invitations/accept",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token,assertion})});
-  const body=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(body.message||body.error||"Invitation activation failed.");
-  const data=body.data||{};
-  if(!data.principalId||!data.role)throw new Error("The activation response was incomplete.");
-  const isAdmin=data.role==="admin";
+  const response=await fetch("/v1/invitations/accept-password",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({token,password})});
+  const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||body.error||"Invitation activation failed.");
+  const role=body.data?.role;if(!role)throw new Error("The activation response was incomplete.");
   history.replaceState(null,"",location.pathname);
-  show("Account activated","Your staff account is ready. Continue to the correct workspace.");
-  button.hidden=true;
-  staffLink.href=isAdmin?"/admin.html":"/agent.html";
-  staffLink.textContent=isAdmin?"Open admin dashboard":"Open agent workspace";
-  staffLink.hidden=false;
- }catch(error){show("Activation failed",error.message);button.disabled=false;}
+  show("Your staff account is active. Opening your workspace…");
+  location.replace(["admin","supervisor"].includes(role)?"/admin.html":"/agent.html");
+ }catch(error){show(error.message,true);button.disabled=false;button.textContent="Activate account";}
 });
-show("Identity verified","Your signed sign-in is ready. Select Activate account to continue.");
 })();
