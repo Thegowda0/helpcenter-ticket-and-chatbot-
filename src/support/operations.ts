@@ -64,8 +64,14 @@ export async function assignSupportTicket(
        JOIN principal_roles r ON r.principal_id = p.principal_id
       WHERE p.principal_id = ? AND p.principal_type IN ('agent', 'admin')
         AND p.status = 'active' AND r.role IN ('agent', 'supervisor', 'admin')
-        AND r.revoked_at IS NULL LIMIT 1`,
-  ).bind(input.agentPrincipalId).first<{ principal_id: string }>();
+        AND r.revoked_at IS NULL
+        AND (? IS NULL OR EXISTS (
+          SELECT 1 FROM support_organization_memberships m
+          JOIN support_organizations o ON o.organization_id=m.organization_id
+          WHERE m.organization_id=? AND m.principal_id=p.principal_id
+            AND m.role IN ('owner','admin','agent') AND m.status='active' AND o.status='active'
+        )) LIMIT 1`,
+  ).bind(input.agentPrincipalId, input.organizationId ?? null, input.organizationId ?? null).first<{ principal_id: string }>();
   if (!agent) throw new HttpError(400, "assignment_target_not_agent", "The selected account is not an active support agent.");
 
   const availability = input.requireEffectiveAvailability
