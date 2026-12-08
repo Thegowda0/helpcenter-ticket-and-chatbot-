@@ -5,7 +5,7 @@ const hasSession=Boolean(boot.principalId);
 const recentRealtimeEvents=new Set();
 let sessionExpired=false;
 window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const workspace=$("workspace"),auth=$("auth"),availability=$("availability");if(workspace)workspace.hidden=true;if(availability)availability.hidden=true;if(auth){auth.hidden=false;auth.querySelector("strong").textContent="Your support session has expired";auth.querySelector("p").textContent="Please sign in again to continue. No further ticket or live-chat updates will be loaded.";} });
-const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],ticketTransferTargets:[],listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0,messageRequestId:0,messageBeforeSequence:null,hasOlderMessages:false,loadingOlderMessages:false};
+const state={mode:"tickets",queue:"assigned",chatQueue:"waiting",items:[],chats:[],cursor:null,selected:null,selectedChat:null,ticket:null,conversationId:null,messages:[],search:"",busy:false,transferTargets:[],assignmentTargets:[],ticketTransferTargets:[],moduleFilter:null,listRequestId:0,detailRequestId:0,chatListRequestId:0,chatDetailRequestId:0,messageRequestId:0,messageBeforeSequence:null,hasOlderMessages:false,loadingOlderMessages:false};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -84,7 +84,7 @@ function renderWorkspaceOverview(){
   $("metricSlaPaused").textContent=String(paused)+(state.cursor?"+":"");
   $("metricSlaPausedHint").textContent="Paused in the loaded active queue";
 }
-function draw(){ $("count").textContent=state.items.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=state.items.length?state.items.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+(t.retentionHoldAt?' · RETENTION HOLD':'')+'</span></div><strong>'+esc(t.subject)+'</strong>'+(t.retentionHoldAt?'<small class="retention-list-note" title="'+esc(t.retentionHoldReason||"Preservation hold")+'">Preservation hold · '+esc(t.retentionHoldReason||"Reason not recorded")+'</small>':'')+'<p>'+esc(t.latestMessage||"No public reply yet")+'</p><small class="ticket-sla ticket-sla-'+esc(ticketSlaSummary(t).state)+'">'+esc(ticketSlaSummary(t).label)+'</small><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets in this queue.</p>';$("more").hidden=!state.cursor;renderWorkspaceOverview();}
+function draw(){ const visibleItems=state.moduleFilter?state.items.filter(t=>ticketSlaSummary(t).state===state.moduleFilter):state.items; $("count").textContent=visibleItems.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=visibleItems.length?visibleItems.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+(t.retentionHoldAt?' · RETENTION HOLD':'')+'</span></div><strong>'+esc(t.subject)+'</strong>'+(t.retentionHoldAt?'<small class="retention-list-note" title="'+esc(t.retentionHoldReason||"Preservation hold")+'">Preservation hold · '+esc(t.retentionHoldReason||"Reason not recorded")+'</small>':'')+'<p>'+esc(t.latestMessage||"No public reply yet")+'</p><small class="ticket-sla ticket-sla-'+esc(ticketSlaSummary(t).state)+'">'+esc(ticketSlaSummary(t).label)+'</small><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets match this module in the loaded queue.</p>';$("more").hidden=!state.cursor;renderWorkspaceOverview();}
 async function load(append){
   const requestId=++state.listRequestId;
   const queue=state.queue,search=state.search,cursor=append?state.cursor:null;
@@ -716,6 +716,26 @@ $("saveAvailability").addEventListener("click",savePresence);
 $("availabilityEnabled").addEventListener("change",()=>{const on=$("availabilityEnabled").checked;$("availabilityLabel").textContent=on?"Availability change not saved":"Availability change not saved";});
 if(!hasSession){$("auth").hidden=false;return;}
 $("auth").hidden=true;$("workspace").hidden=false;$("availability").hidden=false;
+const agentModuleView=new URLSearchParams(location.search).get("view");
+if(agentModuleView){
+ const modules={"tickets":["Assigned tickets","Your assigned support-ticket queue"],"chats":["Live chats","Customer conversations waiting for or assigned to you"],"conversation":["Conversations","Open a ticket or live-chat transcript and respond"],"availability":["Availability settings","Control live-chat routing and your daily schedule"],"sla-breached":["Breached SLA","Tickets requiring immediate SLA attention"],"sla-paused":["Paused SLA","Tickets whose SLA clock is currently paused"]};
+ const module=modules[agentModuleView];
+ if(module){
+  document.body.classList.add("agent-module-page");
+  const hero=document.querySelector("main>.hero"),title=hero?.querySelector("h1"),eyebrow=hero?.querySelector("p"),description=hero?.querySelector("span");
+  if(title)title.textContent=module[0];if(eyebrow)eyebrow.textContent="AGENT WORKSPACE / MODULE";if(description)description.textContent=module[1];
+  if(hero){const back=document.createElement("a");back.className="agent-module-back";back.href="/agent.html";back.innerHTML='<i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to agent overview';hero.append(back);}
+  const overview=document.querySelector(".agent-overview"),notifications=document.querySelector("[data-notification-controls]"),mainGrid=document.querySelector(".agent-main-grid");
+  if(overview)overview.hidden=true;if(notifications)notifications.hidden=true;
+  if(agentModuleView==="availability"){mainGrid.hidden=true;$("availability").hidden=false;}
+  else{
+   $("availability").hidden=true;mainGrid.hidden=false;
+   if(agentModuleView==="chats"){state.mode="chats";state.chatQueue="waiting";$("ticketQueues").hidden=true;$("chatQueues").hidden=false;$("inboxHeading").textContent="Live chats";}
+   else{state.mode="tickets";state.queue="assigned";state.moduleFilter=agentModuleView==="sla-breached"?"breached":agentModuleView==="sla-paused"?"paused":null;}
+  }
+  document.title=module[0]+" · Agent workspace · HelpCenter";
+ }
+}
 loadPresence().catch(error=>{toast("Could not load availability: "+error.message);$("availabilityHint").textContent="Availability settings could not be loaded.";});
 renewPresenceLease().catch(()=>{});
 window.setInterval(renewPresenceLease,30000);
@@ -823,7 +843,7 @@ const realtime = window.HCRealtime?.connect({
   }
 });
 window.addEventListener("pagehide", () => realtime?.close(), { once: true });
-load(false).then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedChat=params.get("chat");if(requestedTicket)open(requestedTicket);else if(state.items.length)open(state.items[0].ticketId);if(requestedChat){state.mode="chats";state.chatQueue=params.get("queue")==="waiting"?"waiting":"active";$("ticketQueues").hidden=true;$("chatQueues").hidden=false;$("inboxHeading").textContent="Live chats";document.querySelectorAll("[data-workspace]").forEach(button=>button.classList.toggle("active",button.dataset.workspace==="chats"));document.querySelectorAll("[data-chat-queue]").forEach(button=>button.classList.toggle("active",button.dataset.chatQueue===state.chatQueue));await loadChats();const requested=state.chats.find(chat=>chat.liveChatId===requestedChat);if(requested&&requested.status!=="waiting")openChat(requestedChat);else if(requested){document.querySelector(`[data-chat-open="${CSS.escape(requestedChat)}"]`)?.focus();toast("A customer is waiting. Accept the chat when ready.");}}else loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
+load(false).then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedChat=params.get("chat");if(requestedTicket)open(requestedTicket);else if(state.items.length){const first=state.moduleFilter?state.items.find(ticket=>ticketSlaSummary(ticket).state===state.moduleFilter):state.items[0];if(first)open(first.ticketId);}if(requestedChat){state.mode="chats";state.chatQueue=params.get("queue")==="waiting"?"waiting":"active";$("ticketQueues").hidden=true;$("chatQueues").hidden=false;$("inboxHeading").textContent="Live chats";document.querySelectorAll("[data-workspace]").forEach(button=>button.classList.toggle("active",button.dataset.workspace==="chats"));document.querySelectorAll("[data-chat-queue]").forEach(button=>button.classList.toggle("active",button.dataset.chatQueue===state.chatQueue));await loadChats();const requested=state.chats.find(chat=>chat.liveChatId===requestedChat);if(requested&&requested.status!=="waiting")openChat(requestedChat);else if(requested){document.querySelector(`[data-chat-open="${CSS.escape(requestedChat)}"]`)?.focus();toast("A customer is waiting. Accept the chat when ready.");}}else loadChats().catch(()=>{});}).catch(e=>{$("workspace").hidden=true;$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load agent inbox";$("auth").querySelector("p").textContent=e.message;});
 async function refreshSelectedTicketState(){
   if(state.mode!=="tickets"||!state.selected||!state.ticket)return;
   try{
