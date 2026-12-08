@@ -288,6 +288,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketPriorityMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/priority$/.exec(url.pathname);
   const ticketTagsMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/tags$/.exec(url.pathname);
+  const organizationTicketTagCollection = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/ticket-tags$/.exec(url.pathname);
+  const organizationTicketTagItem = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/ticket-tags\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const organizationTicketTagsMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets\/([A-Za-z0-9._:-]{1,128})\/tags$/.exec(url.pathname);
   const adminTicketTags = url.pathname === "/v1/admin/ticket-tags";
   const adminTicketTagMatch = /^\/v1\/admin\/ticket-tags\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketCloseMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.exec(url.pathname);
@@ -1660,6 +1663,48 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
 
+
+  if (organizationTicketTagCollection || organizationTicketTagItem || organizationTicketTagsMatch) {
+    const tenant = await requireActiveOrganizationContext(database, {
+      sessionId: session.session_id,
+      principalId: context.principalId,
+      activeOrganizationId: session.active_organization_id,
+    });
+    const requestedOrganizationId = organizationTicketTagCollection?.[1] ?? organizationTicketTagItem?.[1] ?? organizationTicketTagsMatch?.[1];
+    if (tenant.organizationId !== requestedOrganizationId) throw new HttpError(404, "organization_not_found", "The organization was not found.");
+    if (tenant.role === "customer") throw new HttpError(403, "organization_staff_required", "Only organization staff can manage ticket tags.");
+    const elevated = tenant.role === "owner" || tenant.role === "admin";
+    if (organizationTicketTagCollection && request.method === "GET") {
+      const includeArchived = elevated && url.searchParams.get("includeArchived") === "true";
+      return jsonResponse({ data: { items: await listSupportTicketTags(database, includeArchived, tenant.organizationId) } }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (organizationTicketTagCollection && request.method === "POST") {
+      if (!elevated) throw new HttpError(403, "organization_tag_admin_required", "Only organization owners and administrators can create tags.");
+      const body = await readJson<{name?:unknown;color?:unknown}>(request, 2048);
+      return jsonResponse({ data: await createSupportTicketTag(database, { name: body.name, color: body.color, actorPrincipalId: context.principalId, organizationId: tenant.organizationId }) }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    }
+    if (organizationTicketTagItem && request.method === "PUT") {
+      if (!elevated) throw new HttpError(403, "organization_tag_admin_required", "Only organization owners and administrators can update tags.");
+      const body = await readJson<{name?:unknown;color?:unknown;expectedVersion?:unknown}>(request, 2048);
+      return jsonResponse({ data: await updateSupportTicketTag(database, { tagId: organizationTicketTagItem[2], name: body.name, color: body.color, expectedVersion: body.expectedVersion, actorPrincipalId: context.principalId, organizationId: tenant.organizationId }) }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (organizationTicketTagItem && request.method === "DELETE") {
+      if (!elevated) throw new HttpError(403, "organization_tag_admin_required", "Only organization owners and administrators can archive tags.");
+      return jsonResponse({ data: await archiveSupportTicketTag(database, organizationTicketTagItem[2], context.principalId, new Date(), tenant.organizationId) }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (organizationTicketTagsMatch && (request.method === "GET" || request.method === "PUT")) {
+      const ticketId = organizationTicketTagsMatch[2];
+      await requireOrganizationTicket(database, tenant.organizationId, ticketId);
+      const ticket = await database.prepare("SELECT assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_tickets WHERE ticket_id=? AND organization_id=?")
+        .bind(ticketId, tenant.organizationId).first<{assignedAgentPrincipalId:string|null}>();
+      if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
+      if (!elevated && ticket.assignedAgentPrincipalId !== context.principalId) throw new HttpError(403, "ticket_assignment_required", "Only the assigned agent or an organization owner/administrator can manage ticket tags.");
+      if (request.method === "GET") return jsonResponse({ data: { items: await getSupportTicketTags(database, ticketId, tenant.organizationId) } }, { headers: { "Cache-Control": "no-store" } });
+      const body = await readJson<{tagIds?:unknown}>(request, 4096);
+      return jsonResponse({ data: await setSupportTicketTags(database, { ticketId, tagIds: body.tagIds, actorPrincipalId: context.principalId, canManageAny: elevated, organizationId: tenant.organizationId }) }, { headers: { "Cache-Control": "no-store" } });
+    }
+    throw new HttpError(405, "method_not_allowed", "This organization ticket tag method is not supported.");
+  }
 
   if (adminTicketTags && request.method === "GET") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
