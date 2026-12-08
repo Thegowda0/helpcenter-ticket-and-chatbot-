@@ -15,7 +15,7 @@ export async function routeWaitingSupportTicket(
   now = new Date(),
 ): Promise<TicketRoutingResult> {
   const ticket = await database.prepare(
-    "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? LIMIT 1",
+    "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? AND organization_id IS NULL LIMIT 1",
   ).bind(ticketId).first<{assignedAgentPrincipalId:string|null;status:string}>();
   if (!ticket || ["closed","archived","converted"].includes(ticket.status)) {
     return { status: "unassigned", assignedAgentPrincipalId: null, assignment: null };
@@ -83,7 +83,8 @@ export async function dispatchWaitingSupportTickets(
   const queued = await database.prepare(
     `SELECT ticket_id AS ticketId
        FROM support_tickets
-      WHERE assigned_agent_principal_id IS NULL
+      WHERE organization_id IS NULL
+        AND assigned_agent_principal_id IS NULL
         AND status IN ('queued','pending_email')
       ORDER BY CASE priority
         WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,
