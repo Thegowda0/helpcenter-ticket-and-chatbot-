@@ -128,7 +128,7 @@ async function listTickets(
 ): Promise<Response> {
   const customer = context.principalType === "customer";
   if (customer) requireAnyRole(context as never, ["customer"]);
-  else requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+  else requireAnyRole({ ...context, roles: conversationRoles } as never, ["agent", "supervisor", "admin"]);
 
   const rawLimit = url.searchParams.get("limit");
   const limit = rawLimit === null ? 25 : Number(rawLimit);
@@ -574,6 +574,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context, session } = await auth(request, env);
+  let conversationRoles = context.roles;
   const messageConversationId = organizationMessageMatch?.[2] ?? messageMatch?.[1];
   const readConversationId = organizationReadMatch?.[2] ?? readMatch?.[1];
   const attachmentConversationId = organizationConversationAttachmentMatch?.[2] ?? conversationAttachmentMatch?.[1];
@@ -590,6 +591,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     if (tenant.organizationId !== requestedOrganizationId) throw new HttpError(404, "organization_not_found", "The organization was not found.");
     if (context.principalType === "customer" && tenant.role !== "customer") throw new HttpError(403, "organization_role_required", "Customer membership is required.");
     if (context.principalType !== "customer" && !["owner", "admin", "agent"].includes(tenant.role)) throw new HttpError(403, "organization_role_required", "Staff membership is required.");
+    if (tenant.role === "owner" || tenant.role === "admin") conversationRoles = Array.from(new Set([...context.roles, "admin"]));
+    else if (tenant.role === "agent") conversationRoles = Array.from(new Set([...context.roles, "agent"]));
     if (organizationConversationRoute) {
       const conversationId = organizationMessageMatch?.[2] ?? organizationReadMatch?.[2] ?? organizationConversationAttachmentMatch?.[2];
       await requireOrganizationConversation(database, tenant.organizationId, conversationId!);
@@ -1444,7 +1447,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if ((conversationAttachmentMatch || organizationConversationAttachmentMatch) && request.method === "POST") {
     const conversationId = attachmentConversationId!;
-    const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+    const access = await canReadConversation(database, conversationId, context.principalId, conversationRoles);
     if (!access.participant && !access.internal) throw new HttpError(403, "attachment_upload_forbidden", "You cannot upload files to this conversation.");
     const target = await database.prepare(
       "SELECT c.conversation_type AS conversationType,c.status AS conversationStatus,t.ticket_id AS ticketId,t.status AS ticketStatus FROM support_conversations c LEFT JOIN support_tickets t ON t.human_conversation_id=c.conversation_id WHERE c.conversation_id=? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id=?)) LIMIT 1",
