@@ -69,14 +69,13 @@ export async function setSupportTicketTags(db:D1Database,input:{ticketId:string;
   ? await db.prepare("SELECT COUNT(*) AS total FROM support_organization_ticket_tags WHERE organization_id=? AND status='active' AND tag_id IN ("+q+")").bind(input.organizationId,...ids).first<{total:number}>()
   : await db.prepare("SELECT COUNT(*) AS total FROM support_ticket_tags WHERE status='active' AND tag_id IN ("+q+")").bind(...ids).first<{total:number}>();
   if(Number(found?.total??0)!==ids.length)throw new HttpError(400,"ticket_tag_invalid","One or more selected tags are unavailable.");}
- const at=now.toISOString(),audit=crypto.randomUUID(),event=crypto.randomUUID(),key="ticket.tags_changed:"+input.ticketId+":"+event,payload=JSON.stringify({ticket_id:input.ticketId,tag_ids:ids,changed_by_principal_id:input.actorPrincipalId});
+ const at=now.toISOString(),audit=crypto.randomUUID(),event=crypto.randomUUID(),key="ticket.tags_changed:"+input.ticketId+":"+event,payload=JSON.stringify({ticket_id:input.ticketId,organization_id:input.organizationId??null,tag_ids:ids,changed_by_principal_id:input.actorPrincipalId});
  const tenant=input.organizationId!==undefined;
  const gate=tenant
   ? "EXISTS (SELECT 1 FROM support_tickets t WHERE t.ticket_id=? AND t.organization_id=? AND t.status NOT IN ('closed','archived','converted') AND (?=1 OR t.assigned_agent_principal_id=?))"
   : "EXISTS (SELECT 1 FROM support_tickets t WHERE t.ticket_id=? AND t.organization_id IS NULL AND t.status NOT IN ('closed','archived','converted') AND (?=1 OR t.assigned_agent_principal_id=?))";
  const auth=tenant?[input.ticketId,input.organizationId,input.canManageAny?1:0,input.actorPrincipalId]:[input.ticketId,input.canManageAny?1:0,input.actorPrincipalId];
  const linkTable=tenant?"support_organization_ticket_tag_links":"support_ticket_tag_links";
- const tagTable=tenant?"support_organization_ticket_tags":"support_ticket_tags";
  const statements:D1PreparedStatement[]=[
   db.prepare("UPDATE support_tickets SET updated_at=updated_at WHERE "+gate).bind(...auth),
   db.prepare("DELETE FROM "+linkTable+" WHERE ticket_id=? "+(tenant?"AND organization_id=? ":"")+"AND "+gate).bind(...(tenant?[input.ticketId,input.organizationId,...auth]:[input.ticketId,...auth])),
