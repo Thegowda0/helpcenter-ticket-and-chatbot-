@@ -6,6 +6,7 @@ const bootstrap = readFileSync(new URL("../public/assets/session-bootstrap.js", 
 const customerHome = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const staffLogin = readFileSync(new URL("../public/staff-login.html", import.meta.url), "utf8");
 const staffSso = readFileSync(new URL("../public/staff-sso-login.html", import.meta.url), "utf8");
+const customerAccount = readFileSync(new URL("../public/assets/customer/account.js", import.meta.url), "utf8");
 
 describe("Worker clean portal URLs and main-site identity handoff", () => {
   it("redirects extensionless portal paths to their actual static HTML assets", () => {
@@ -21,6 +22,10 @@ describe("Worker clean portal URLs and main-site identity handoff", () => {
       expect(redirects).toContain(source + " " + destination + " 302");
       expect(redirects).toContain(source + "/ " + destination + " 302");
     }
+  });
+
+  it("keeps customer account errors visible instead of leaving a blank hidden page", () => {
+    expect(customerAccount).toContain('$("accountView").hidden=false;$("pageError").textContent=error.message');
   });
 
   it("offers the existing WordPress customer login when a Worker session is missing", () => {
