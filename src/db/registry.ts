@@ -1010,4 +1010,24 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_staff_credentials_updated ON support_staff_credentials (updated_at)"
     ]
   }
+  {
+    id: "0048_customer_sso_identity_link",
+    statements: [
+      `ALTER TABLE external_identities RENAME TO external_identities_legacy`,
+      `CREATE TABLE external_identities (
+        identity_id TEXT PRIMARY KEY NOT NULL,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        provider TEXT NOT NULL CHECK (provider IN ('wordpress', 'wordpress_customer')),
+        external_subject TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (provider, external_subject),
+        UNIQUE (provider, principal_id)
+      )`,
+      `INSERT INTO external_identities (identity_id,principal_id,provider,external_subject,created_at)
+        SELECT identity_id,principal_id,provider,external_subject,created_at FROM external_identities_legacy`,
+      `DROP TABLE external_identities_legacy`,
+      `CREATE INDEX idx_external_identities_principal ON external_identities (principal_id)`,
+    ],
+  },
+
 ];
