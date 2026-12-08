@@ -55,4 +55,24 @@ describe("support ticket lifecycle", () => {
     expect(Number((await database!.prepare("SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id='conv-1'").first<{total:number}>())?.total)).toBe(0);
   });
 
+
+  it("requires an exact organization scope before closing a tenant-owned ticket", async () => {
+    const { d1, at } = await seed();
+    const organizationId = "00000000-0000-4000-8000-000000000003";
+    await database!.prepare(
+      "INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES (?,'lifecycle-tenant','Lifecycle Tenant','agent-1',?,?)",
+    ).bind(organizationId,at,at).run();
+    await database!.prepare("UPDATE support_tickets SET organization_id=? WHERE ticket_id='ticket-1'").bind(organizationId).run();
+
+    await expect(closeSupportTicket(d1, {
+      ticketId:"ticket-1", actorPrincipalId:"agent-1", canCloseAny:false,
+    }, new Date(at))).rejects.toMatchObject({status:409,code:"ticket_not_closable"});
+    expect(await database!.prepare("SELECT status FROM support_tickets WHERE ticket_id='ticket-1'").first())
+      .toMatchObject({status:"active"});
+
+    await expect(closeSupportTicket(d1, {
+      ticketId:"ticket-1", organizationId, actorPrincipalId:"agent-1", canCloseAny:false,
+    }, new Date(at))).resolves.toMatchObject({status:"closed"});
+  });
+
 });
