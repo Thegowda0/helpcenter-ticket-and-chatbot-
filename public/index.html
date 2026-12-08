@@ -59,7 +59,7 @@
       <div class="live-chat-actions"><button id="startLiveChat" class="send-button" type="button">Start live chat</button><form id="liveChatForm" class="live-chat-form" hidden><label class="sr-only" for="liveChatInput">Write a live-chat message</label><textarea id="liveChatInput" rows="2" maxlength="12000" placeholder="Write a message…"></textarea><label for="liveChatFiles">Attach files</label><input id="liveChatFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain"><span id="liveAttachmentStatus" role="status"></span><button id="liveChatSend" class="send-button" type="submit">Send message ↗</button></form><button id="endLiveChat" class="end-chat-button" type="button" hidden>End chat</button></div>
     </section>
 
-    <section id="createTicketPanel" class="create-ticket-panel" aria-labelledby="createTicketTitle">
+    <section id="createTicketPanel" class="create-ticket-panel" aria-labelledby="createTicketTitle" hidden>
       <div class="create-ticket-intro">
         <p class="eyebrow">NEED MORE HELP?</p>
         <h2 id="createTicketTitle">Create a support ticket</h2>
@@ -87,7 +87,7 @@
           <a class="customer-overview-card" href="/?view=closed" target="_blank" rel="noopener"><span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Closed</span><strong id="customerMetricClosed">—</strong><small>Closed, archived or converted</small><em>View history <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></em></a>
         </div>
         <div class="customer-quick-links" aria-label="Customer workspace shortcuts">
-          <a href="#createTicketPanel"><i class="fa-solid fa-plus-circle" aria-hidden="true"></i><span><strong>Create a request</strong><small>Send a new issue to support</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          <a href="/customer/create-ticket.html"><i class="fa-solid fa-plus-circle" aria-hidden="true"></i><span><strong>Create a request</strong><small>Send a new issue to support</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
           <a href="/knowledge.html"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span><strong>Help articles</strong><small>Find an answer in the knowledge base</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
           <a href="/customer/account.html"><i class="fa-solid fa-user-circle" aria-hidden="true"></i><span><strong>Account settings</strong><small>Manage your support profile</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
           <a href="/?view=live-support"><i class="fa-solid fa-headset" aria-hidden="true"></i><span><strong>Live support</strong><small>Start a real-time support conversation</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
