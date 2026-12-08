@@ -1,31 +1,145 @@
-/* Focused agent workspace navigation and single-view layout. */
-body.app-staff .agent-workspace-nav{display:flex;align-items:center;gap:7px;flex-wrap:nowrap;overflow-x:auto;padding:8px;margin:0 0 18px;border:1px solid #e1e9f4;border-radius:14px;background:rgba(255,255,255,.94);box-shadow:0 8px 24px rgba(21,48,86,.055);scrollbar-width:thin;overscroll-behavior-x:contain}
-body.app-staff .agent-workspace-nav a{display:inline-flex;align-items:center;justify-content:center;gap:9px;flex:0 0 auto;min-height:42px;padding:0 14px;border:1px solid transparent;border-radius:10px;color:#4c607d;text-decoration:none;font-size:12px;font-weight:750;white-space:nowrap;transition:background .16s,border-color .16s,color .16s}
-body.app-staff .agent-workspace-nav a:hover{background:#f1f6fd;color:#174d92}
-body.app-staff .agent-workspace-nav a.active{color:#174f9c;background:#eaf2ff;border-color:#d7e6fb;box-shadow:inset 0 0 0 1px rgba(57,112,190,.04)}
-body.app-staff .agent-workspace-nav a i{font-size:14px}
-body.app-staff .agent-nav-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:20px;background:#dceaff;color:#174f9c;font-size:10px;font-weight:800}
-body.app-staff .agent-overview{margin:0 0 18px}
-body.app-staff .agent-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-body.app-staff .agent-overview-card{min-height:132px}
-body.app-staff .agent-module-page .hero{margin-bottom:8px}
-body.app-staff .agent-module-page .agent-main-grid[hidden],body.app-staff .agent-module-page .agent-overview[hidden],body.app-staff .agent-module-page #availability[hidden],body.app-staff .agent-module-page [data-notification-controls][hidden]{display:none!important}
-body.app-staff .agent-module-page .agent-main-grid{margin-top:0}
-body.app-staff .agent-module-page .inbox{min-width:0}
-body.app-staff .agent-module-page .detail-head{z-index:7}
-body.app-staff .agent-module-page .detail-actions button{white-space:nowrap}
-body.app-staff .agent-module-page .agent-module-back{display:inline-flex;align-items:center;gap:8px;width:max-content;margin-top:12px;color:#245da9;font-size:12px;font-weight:750;text-decoration:none}
-@media(max-width:900px){body.app-staff .agent-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body.app-staff .agent-workspace-nav{margin-bottom:14px}}
-@media(max-width:640px){body.app-staff .agent-workspace-nav{gap:5px;padding:5px;border-radius:11px}body.app-staff .agent-workspace-nav a{min-height:42px;padding:0 11px;font-size:11px}body.app-staff .agent-overview-grid{grid-template-columns:1fr}body.app-staff .agent-overview-card{min-height:108px}body.app-staff .agent-module-page .hero{padding:16px 0 12px}}
-@media(max-width:380px){body.app-staff .agent-workspace-nav a{gap:7px;padding:0 9px}body.app-staff .agent-workspace-nav a i{font-size:13px}}
-
-/* Agent header retained as a compact sticky control bar. */
-body.app-staff header.app-header{position:sticky;top:0;z-index:60;height:auto;min-height:64px;gap:12px;padding:8px max(18px,calc((100% - 1480px)/2));background:rgba(16,44,99,.97);box-shadow:0 8px 26px rgba(11,36,78,.18);backdrop-filter:blur(14px)}
-body.app-staff header.app-header nav{min-width:0;flex:1;justify-content:center;overflow-x:auto;scrollbar-width:none}
-body.app-staff header.app-header nav::-webkit-scrollbar{display:none}
-body.app-staff .agent-header-availability{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;min-height:38px;padding:0 12px;border:1px solid rgba(255,255,255,.26);border-radius:10px;background:rgba(255,255,255,.1);color:#e4efff;font-size:11px;font-weight:800;cursor:pointer}
-body.app-staff .agent-header-availability i{font-size:13px}
-body.app-staff .agent-header-availability.is-available{border-color:rgba(125,225,177,.55);background:rgba(27,139,91,.2);color:#d7ffe9}
-body.app-staff .agent-header-availability:disabled{opacity:.62;cursor:wait}
-body.app-staff .agent-header-availability[hidden]{display:none!important}
-@media(max-width:760px){body.app-staff header.app-header{position:sticky;top:0;flex-wrap:wrap;gap:7px;padding:8px 12px}body.app-staff header.app-header nav{order:3;flex:1 0 100%;justify-content:flex-start}body.app-staff .agent-header-availability{margin-left:auto;min-height:34px}}
+/* HelpCenter agent workspace: one inbox-first screen, readable at desktop, tablet and mobile widths. */
+body.app-staff{background:#f3f6fb;color:#203653}
+body.app-staff header.app-header{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:18px;min-height:68px;height:auto;padding:10px max(16px,calc((100% - 1480px)/2));background:rgba(16,44,99,.97);box-shadow:0 7px 28px rgba(13,37,76,.16);backdrop-filter:blur(14px)}
+body.app-staff header.app-header .brand{display:flex;align-items:center;gap:10px;min-width:0;color:#fff;font-size:15px;font-weight:850;text-decoration:none;white-space:nowrap}
+body.app-staff header.app-header .brand b{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#fff;color:#1c529b;font-size:19px}
+body.app-staff header.app-header .brand small{margin-left:4px;color:#c9d9f3;font-size:9px;letter-spacing:1px}
+body.app-staff header.app-header nav{display:flex;align-items:center;gap:8px;margin-left:auto}
+body.app-staff header.app-header nav a{display:inline-flex;align-items:center;min-height:36px;padding:0 11px;border:1px solid transparent;border-radius:9px;color:#dce8fb;text-decoration:none;font-size:11px;font-weight:750}
+body.app-staff header.app-header nav a:hover{background:#ffffff16;border-color:#ffffff25;color:#fff}
+body.app-staff .agent-header-schedule,body.app-staff .agent-header-availability{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 12px;border:1px solid #ffffff35;border-radius:10px;background:#ffffff12;color:#edf4ff;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap}
+body.app-staff .agent-header-schedule:hover,body.app-staff .agent-header-availability:hover{background:#ffffff20}
+body.app-staff .agent-header-availability.is-available{border-color:#66d6a6;background:#155d48;color:#e3fff2}
+body.app-staff .agent-header-availability[hidden],body.app-staff [data-sign-out][hidden]{display:none!important}
+body.app-staff [data-sign-out]{min-height:36px;padding:0 12px;border:1px solid #ffffff35;border-radius:9px;background:transparent;color:#edf4ff;font-size:11px;font-weight:750}
+body.app-staff main{width:min(100% - 40px,1480px);padding:0;margin-inline:auto}
+body.app-staff .hero{min-height:126px;height:auto;padding:25px 0 20px}
+body.app-staff .hero p{margin:0 0 6px;color:#6686b7;font-size:9px;font-weight:900;letter-spacing:1.35px}
+body.app-staff .hero h1{margin:0;color:#1c365d;font-size:clamp(25px,3vw,32px);letter-spacing:-.75px}
+body.app-staff .hero span{display:block;margin-top:7px;color:#74849b;font-size:12px;line-height:1.55}
+body.app-staff .workspace{display:block;min-height:0;margin:0 0 30px}
+body.app-staff .availability{display:grid;grid-template-columns:minmax(180px,1fr) auto minmax(260px,1.6fr) auto;align-items:center;gap:16px;margin:0 0 16px;padding:16px;border:1px solid #dfe7f2;border-radius:15px;background:#fff;box-shadow:0 8px 24px rgba(21,47,83,.05)}
+body.app-staff .availability[hidden]{display:none!important}
+body.app-staff .availability-state{display:flex;align-items:center;gap:11px}
+body.app-staff .availability-state strong{display:block;color:#264365;font-size:12px}
+body.app-staff .availability-state small{display:block;margin-top:4px;color:#8391a5;font-size:10px}
+body.app-staff .availability-toggle{display:flex;align-items:center;gap:8px;color:#435a78;font-size:11px;font-weight:750;white-space:nowrap}
+body.app-staff .schedule-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+body.app-staff .schedule-fields label{display:grid;gap:5px;color:#76869c;font-size:9px;font-weight:750}
+body.app-staff .schedule-fields input{width:100%;min-width:0;min-height:36px;padding:7px 9px;border:1px solid #dce5f0;border-radius:8px;background:#fbfcfe;color:#294464;font:inherit;font-size:11px}
+body.app-staff #saveAvailability{min-height:38px;padding:0 13px;border:0;border-radius:9px;background:#245eb4;color:#fff;font-size:10px;font-weight:800;cursor:pointer}
+body.app-staff .notification-controls{position:relative;z-index:15;display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid #e1e8f2;border-radius:12px;background:#fff;box-shadow:0 5px 18px rgba(20,48,85,.035)}
+body.app-staff .notification-controls>button{min-height:33px;padding:0 10px;border:1px solid #dce6f2;border-radius:8px;background:#f8faff;color:#4d6687;font-size:10px;font-weight:750}
+body.app-staff .notification-controls label{color:#647894;font-size:10px;font-weight:650}
+body.app-staff .notification-controls [data-push-status]{color:#75859a;font-size:10px}
+body.app-staff .staff-notification-panel{position:absolute;right:0;top:calc(100% + 7px);z-index:20;width:min(420px,calc(100vw - 28px));max-height:65vh;overflow:auto;padding:13px;border:1px solid #dfe7f1;border-radius:13px;background:#fff;box-shadow:0 18px 50px rgba(18,43,78,.17)}
+body.app-staff .agent-main-grid{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:16px;align-items:stretch}
+body.app-staff .agent-main-grid>.inbox,body.app-staff .agent-main-grid>.panel{min-width:0;border:1px solid #dfe7f2;border-radius:16px;background:#fff;box-shadow:0 10px 30px rgba(19,47,86,.055)}
+body.app-staff .inbox{position:sticky;top:82px;align-self:start;max-height:calc(100vh - 98px);overflow:auto;padding:15px}
+body.app-staff .inbox-title{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:11px;border-bottom:1px solid #edf1f6}
+body.app-staff .inbox-title h2{margin:0;color:#254367;font-size:15px;letter-spacing:-.2px}
+body.app-staff .inbox-title #refresh{width:34px;height:34px;border:1px solid #e1e8f2;border-radius:9px;background:#f8faff;color:#315f9d}
+body.app-staff .inbox-switch{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:12px 0 10px;padding:4px;border-radius:10px;background:#f1f5fb}
+body.app-staff .inbox-switch button{min-height:36px;border:0;border-radius:8px;background:transparent;color:#71819a;font-size:10px;font-weight:800}
+body.app-staff .inbox-switch button.active{background:#fff;color:#245da9;box-shadow:0 2px 8px rgba(24,53,92,.08)}
+body.app-staff #ticketQueues,body.app-staff #chatQueues{display:flex;gap:5px;overflow-x:auto;margin:0 0 11px;padding:2px 0 5px;scrollbar-width:thin}
+body.app-staff #ticketQueues button,body.app-staff #chatQueues button{flex:0 0 auto;min-height:30px;padding:0 9px;border:1px solid #e3eaf3;border-radius:7px;background:#fff;color:#72839a;font-size:9px;font-weight:750}
+body.app-staff #ticketQueues button.active,body.app-staff #chatQueues button.active{border-color:#c8daf2;background:#edf4ff;color:#245c9f}
+body.app-staff #search{width:100%;min-height:39px;padding:9px 11px;border:1px solid #dce5f0;border-radius:9px;background:#fbfcfe;color:#243e60;font-size:11px}
+body.app-staff #count{margin:10px 2px;color:#8290a4;font-size:10px}
+body.app-staff #tickets{display:grid;gap:7px;max-height:calc(100vh - 330px);overflow:auto;padding-right:2px;overscroll-behavior:contain}
+body.app-staff .ticket{width:100%;min-width:0;padding:12px;border:1px solid #e8edf4;border-radius:11px;background:#fff;text-align:left;transition:border-color .15s,background .15s,box-shadow .15s}
+body.app-staff .ticket:hover{border-color:#c3d6ef;background:#fbfdff}
+body.app-staff .ticket.selected{border-color:#82a9dc;background:#f1f6ff;box-shadow:inset 3px 0 #3b77c2}
+body.app-staff .ticket strong{color:#294664;font-size:11px;line-height:1.45}
+body.app-staff .ticket small{color:#8492a5;font-size:9px;line-height:1.4}
+body.app-staff .agent-main-grid>.panel{overflow:hidden}
+body.app-staff .detail-head{position:sticky;top:68px;z-index:8;display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:17px 18px;border-bottom:1px solid #e9eef5;background:rgba(255,255,255,.97);backdrop-filter:blur(10px)}
+body.app-staff .detail-head small{color:#7190ba;font-size:9px;font-weight:850;letter-spacing:1px}
+body.app-staff .detail-head h2{margin:5px 0;color:#213d62;font-size:17px;letter-spacing:-.35px;overflow-wrap:anywhere}
+body.app-staff .detail-head p{margin:0;color:#8190a5;font-size:10px;line-height:1.5}
+body.app-staff .detail-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+body.app-staff .detail-actions button{min-height:33px;padding:0 10px;border:1px solid #dce6f1;border-radius:8px;background:#f8faff;color:#496487;font-size:9px;font-weight:750}
+body.app-staff .detail-actions button:not([hidden]):hover{border-color:#aac5e7;background:#edf4ff;color:#245c9f}
+body.app-staff .detail-actions #closeTicket,body.app-staff .detail-actions #send{border-color:#245eb4;background:#245eb4;color:#fff}
+body.app-staff .columns{display:grid;grid-template-columns:minmax(0,1fr) 225px;gap:0;align-items:stretch}
+body.app-staff .columns>section{min-width:0;padding:16px;border-right:1px solid #e9eef5}
+body.app-staff .messages{min-height:300px;max-height:min(60vh,680px);overflow:auto;padding:8px 3px 16px;overscroll-behavior:contain}
+body.app-staff .message{max-width:min(86%,680px);padding:11px 13px;border:1px solid #e5ebf3;border-radius:12px;background:#fff;color:#314b6c;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+body.app-staff .message.agent{margin-left:auto;border-color:#d6e5f7;background:#edf5ff}
+body.app-staff #composer{position:sticky;bottom:0;z-index:5;padding:12px;border:1px solid #e0e8f2;border-radius:12px;background:#fbfcfe;box-shadow:0 -8px 22px rgba(20,48,85,.045)}
+body.app-staff #composer textarea{width:100%;min-height:92px;padding:11px;border:1px solid #dce5f0;border-radius:9px;background:#fff;color:#294464;font:inherit;font-size:11px;line-height:1.55;resize:vertical}
+body.app-staff .mode{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:9px;color:#657b98;font-size:10px}
+body.app-staff .mode>b{color:#365578;font-size:10px}
+body.app-staff .mode select{max-width:210px;min-height:30px;border:1px solid #dce5f0;border-radius:7px;background:#fff;color:#516987;font-size:10px}
+body.app-staff .attachment-picker{display:grid;gap:5px;margin-top:8px;color:#7b8ba0;font-size:9px}
+body.app-staff .attachment-picker input{width:100%;font-size:9px}
+body.app-staff .sendrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;color:#8391a5;font-size:9px}
+body.app-staff #send{min-height:38px;padding:0 15px;border:0;border-radius:9px;background:#245eb4;color:#fff;font-size:10px;font-weight:800}
+body.app-staff .facts{min-width:0;padding:16px;background:#fbfcfe}
+body.app-staff .facts h3{margin:0 0 12px;color:#294667;font-size:12px}
+body.app-staff .facts dl{display:grid;grid-template-columns:1fr;gap:0;margin:0}
+body.app-staff .facts dt{margin-top:10px;color:#8391a4;font-size:9px}
+body.app-staff .facts dd{margin:3px 0 0;color:#314c6d;font-size:10px;font-weight:750;overflow-wrap:anywhere}
+body.app-staff .facts>section{margin-top:18px;padding-top:14px;border-top:1px solid #e4ebf3}
+body.app-staff .facts>p{color:#8a98aa;font-size:9px;line-height:1.45}
+body.app-staff .empty{padding:70px 20px;text-align:center;color:#8391a5}
+body.app-staff .empty h2{color:#2b496d;font-size:18px}
+body.app-staff .transfer-dialog{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:18px;background:rgba(14,31,57,.45);backdrop-filter:blur(5px)}
+body.app-staff .transfer-dialog[hidden]{display:none!important}
+body.app-staff .transfer-card{width:min(100%,520px);padding:20px;border:1px solid #e0e8f2;border-radius:17px;background:#fff;box-shadow:0 25px 80px rgba(10,27,54,.25)}
+body.app-staff #toast{position:fixed;right:20px;bottom:20px;z-index:120;max-width:calc(100vw - 32px);padding:12px 15px;border-radius:10px;background:#173b6d;color:#fff;font-size:11px;box-shadow:0 10px 25px rgba(10,27,54,.2)}
+body.app-staff footer{padding:18px 0 30px;color:#9aa6b6;text-align:center;font-size:10px}
+@media(max-width:1100px){
+ body.app-staff .agent-main-grid{grid-template-columns:minmax(235px,285px) minmax(0,1fr);gap:12px}
+ body.app-staff .columns{grid-template-columns:minmax(0,1fr) 205px}
+ body.app-staff .availability{grid-template-columns:1fr auto}
+ body.app-staff .schedule-fields{grid-column:1/-1}
+ body.app-staff #saveAvailability{grid-column:2;grid-row:1}
+ body.app-staff .detail-head{flex-direction:column}
+ body.app-staff .detail-actions{justify-content:flex-start}
+}
+@media(max-width:820px){
+ body.app-staff main{width:calc(100% - 26px)}
+ body.app-staff .agent-main-grid{grid-template-columns:1fr}
+ body.app-staff .inbox{position:relative;top:auto;max-height:none;overflow:visible}
+ body.app-staff #tickets{grid-template-columns:repeat(2,minmax(0,1fr));max-height:360px}
+ body.app-staff .columns{grid-template-columns:minmax(0,1fr) 220px}
+ body.app-staff .detail-head{position:relative;top:auto}
+}
+@media(max-width:620px){
+ body.app-staff header.app-header{flex-wrap:wrap;gap:7px;padding:8px 12px}
+ body.app-staff header.app-header nav{display:none}
+ body.app-staff header.app-header .brand{margin-right:auto;font-size:13px}
+ body.app-staff header.app-header .brand small{display:none}
+ body.app-staff .agent-header-schedule,body.app-staff .agent-header-availability{min-height:34px;padding:0 9px;font-size:9px}
+ body.app-staff main{width:calc(100% - 20px)}
+ body.app-staff .hero{min-height:100px;padding:16px 0}
+ body.app-staff .hero h1{font-size:24px}
+ body.app-staff .availability{grid-template-columns:1fr;padding:13px}
+ body.app-staff .schedule-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.app-staff #saveAvailability{grid-column:auto;grid-row:auto;width:100%}
+ body.app-staff .notification-controls{align-items:stretch}
+ body.app-staff .agent-main-grid{gap:10px}
+ body.app-staff .inbox{padding:11px}
+ body.app-staff #tickets{grid-template-columns:1fr;max-height:300px}
+ body.app-staff .columns{grid-template-columns:minmax(0,1fr)}
+ body.app-staff .columns>section{padding:11px;border-right:0}
+ body.app-staff .detail-head{padding:13px;gap:10px}
+ body.app-staff .detail-head h2{font-size:15px}
+ body.app-staff .detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ body.app-staff .detail-actions button{width:100%;min-height:38px}
+ body.app-staff .messages{min-height:240px;max-height:48vh;padding-inline:2px}
+ body.app-staff .message{max-width:94%}
+ body.app-staff .facts{border-top:1px solid #e3eaf3;padding:13px}
+ body.app-staff .facts dl{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+ body.app-staff .sendrow{align-items:stretch;flex-direction:column}
+ body.app-staff #send{width:100%}
+}
+@media(max-width:360px){
+ body.app-staff .agent-main-grid{gap:8px}
+ body.app-staff #tickets{max-height:260px}
+ body.app-staff .detail-actions{grid-template-columns:1fr}
+ body.app-staff .facts dl{grid-template-columns:1fr}
+ body.app-staff .schedule-fields{grid-template-columns:1fr}
+}
