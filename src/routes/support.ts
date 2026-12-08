@@ -3,7 +3,7 @@ import { ABLY_SUPPORT_TOKEN_TTL_MS } from "../realtime/ably";
 import { authenticateSupportSession, issueSessionFromAssertion, revokeSupportSessionAndDevicePush } from "../auth/sessions";
 import { readSupportSessionToken, supportSessionSetCookie, supportSessionClearCookie } from "../auth/session-cookie";
 import { verifyWordPressAssertion, type SignedWordPressAssertion } from "../auth/assertion";
-import { exchangeCustomerIdentity } from "../auth/customer-session";\nimport { authenticateStaffPassword } from "../auth/staff-password-login";
+import { exchangeCustomerIdentity } from "../auth/customer-session";\nimport { authenticateStaffPassword } from "../auth/staff-password-login";\nimport { hashStaffPassword } from "../auth/passwords";
 import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
 import { HttpError } from "../http/errors";
 import { jsonResponse } from "../http/json";
@@ -625,6 +625,25 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context } = await auth(request, env);
+  if (sessionStaffPassword && request.method === "PUT") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (context.principalType !== "agent" && context.principalType !== "admin") {
+      throw new HttpError(403, "staff_only", "Only active staff accounts can set a staff password.");
+    }
+    const body = await readJson<{ password?: string }>(request, 4096);
+    if (typeof body.password !== "string") throw new HttpError(400, "staff_password_required", "Enter a new password.");
+    const password = await hashStaffPassword(body.password);
+    const now = new Date().toISOString();
+    const result = await database.prepare(`INSERT INTO support_staff_credentials
+      (principal_id,password_salt,password_hash,password_iterations,created_at,updated_at)
+      VALUES (?,?,?,?,?,?)
+      ON CONFLICT(principal_id) DO UPDATE SET password_salt=excluded.password_salt,
+        password_hash=excluded.password_hash,password_iterations=excluded.password_iterations,
+        updated_at=excluded.updated_at`)
+      .bind(context.principalId,password.salt,password.hash,password.iterations,now,now).run();
+    if (!result.success) throw new HttpError(503, "staff_password_update_failed", "Your password could not be updated.");
+    return jsonResponse({ data: { passwordUpdated: true } }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (integrationReadiness && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);
     return jsonResponse({ data: getIntegrationReadiness(env) }, { headers: { "Cache-Control": "no-store" } });
