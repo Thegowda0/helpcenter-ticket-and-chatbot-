@@ -1,0 +1,12 @@
+import { readFileSync } from "node:fs";
+import { Script } from "node:vm";
+import { describe, expect, it } from "vitest";
+const bootstrap=readFileSync(new URL("../public/assets/session-bootstrap.js",import.meta.url),"utf8");
+const page=readFileSync(new URL("../public/admin/settings.html",import.meta.url),"utf8");
+const script=readFileSync(new URL("../public/assets/admin/settings.js",import.meta.url),"utf8");
+describe("admin settings centre",()=>{
+ it("registers a supervisor/admin protected settings page",()=>{expect(bootstrap).toContain('settings: ["/assets/admin/settings.js"]');expect(bootstrap).toContain('["admin","dashboard","settings"].includes(page)');});
+ it("exposes existing SLA, business-hours and escalation policy sections",()=>{expect(page).toContain('data-page="settings"');expect(page).toContain('id="slaForm"');expect(page).toContain('id="hoursForm"');expect(page).toContain('id="escalationForm"');expect(page).toContain('id="retentionForm"');expect(page).toContain('id="retentionPreview"');});
+ it("uses the existing server-authorized configuration APIs",()=>{expect(script).toContain("/v1/admin/tickets/sla-policy");expect(script).toContain("/v1/admin/tickets/sla-business-hours");expect(script).toContain("/v1/admin/tickets/sla-escalation-policy");expect(script).toContain("/v1/admin/tickets/retention-policy");expect(script).toContain("/v1/admin/tickets/retention-preview");expect(script).toContain('const admin=boot.roles?.includes("admin")===true');});
+ it("keeps browser code syntactically valid",()=>{expect(()=>new Script(script)).not.toThrow();});
+});
