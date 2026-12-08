@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102c63"><title>My account · HelpCenter</title><link rel="stylesheet" href="/assets/customer/account.css"></head>
+<body>
+<header class="topbar"><a class="brand" href="/">HelpCenter <span>SUPPORT</span></a><nav><a href="/">My requests</a><a href="/customer/notifications.html">Notifications</a><a href="/knowledge.html">Help articles</a></nav><button type="button" data-sign-out>Sign out</button></header>
+<main>
+<section id="authNotice" class="notice" hidden><strong>Connecting to your account…</strong><p>Your secure support session is being checked.</p></section>
+<section id="accountView" hidden>
+<a class="back" href="/">← Back to my requests</a>
+<div class="intro"><p class="eyebrow">CUSTOMER PORTAL</p><h1>My account</h1><p>View the customer identity connected to your HelpCenter support requests.</p></div>
+<div class="account-grid">
+<section class="panel identity"><div class="avatar" id="avatar">—</div><div><p class="eyebrow">ACCOUNT PROFILE</p><h2 id="displayName">Loading profile…</h2><p id="email" class="email"></p><span id="accountStatus" class="status">Checking status</span></div></section>
+<section class="panel details"><h2>Account details</h2><dl><dt>Customer name</dt><dd id="nameDetail">—</dd><dt>Email address</dt><dd id="emailDetail">—</dd><dt>Account status</dt><dd id="statusDetail">—</dd><dt>Profile created</dt><dd id="createdAt">—</dd></dl><p class="note">Your sign-in identity is managed by the connected account provider. Profile editing will be available when standalone HelpCenter account management is introduced.</p></section>
+</div>
+<p id="pageError" class="error" role="alert" hidden></p>
+</section>
+</main>
+<script src="/assets/session-bootstrap.js" data-page="account" defer></script></body></html>
