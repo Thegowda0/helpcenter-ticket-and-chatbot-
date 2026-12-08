@@ -11,7 +11,6 @@ function normalizeTag(input:{name?:unknown;color?:unknown}){
  return {name,slug,color:color.toLowerCase()};
 }
 export async function listSupportTicketTags(db:D1Database,includeArchived=false,organizationId?:string):Promise<SupportTicketTag[]>{
- const table=organizationId?"support_organization_ticket_tags":"support_ticket_tags";
  const sql=organizationId
   ? "SELECT tag_id AS tagId,slug,name,color,status,version,created_at AS createdAt,updated_at AS updatedAt FROM support_organization_ticket_tags WHERE organization_id=? AND (?=1 OR status='active') ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,name COLLATE NOCASE"
   : "SELECT tag_id AS tagId,slug,name,color,status,version,created_at AS createdAt,updated_at AS updatedAt FROM support_ticket_tags WHERE (?=1 OR status='active') ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,name COLLATE NOCASE";
