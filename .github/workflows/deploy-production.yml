@@ -43,6 +43,9 @@ jobs:
           node --check public/assets/admin.js
           node --check public/assets/knowledge.js
           node --check public/assets/staff-activate.js
+          node --check public/assets/staff-login.js
+          node --check public/assets/staff-sso-login.js
+          node --check public/assets/staff-password.js
 
       - name: Validate production deployment bundle
         run: npx wrangler deploy --dry-run
@@ -69,7 +72,7 @@ jobs:
               health.checks.r2 !== "ok" || health.checks.queues !== "configured") {
             throw new Error(`Production core bindings are not ready: ${JSON.stringify(health.checks)}`);
           }
-          for (const path of ["/", "/admin.html", "/agent.html", "/staff-activate.html", "/knowledge.html"]) {
+          for (const path of ["/", "/admin.html", "/agent.html", "/staff-login.html", "/staff-sso-login.html", "/staff-activate.html", "/staff-password.html", "/knowledge.html"]) {
             const response = await fetch(base + path);
             const type = response.headers.get("content-type") || "";
             if (!response.ok || !type.includes("text/html")) {
@@ -104,6 +107,6 @@ jobs:
               throw new Error(`Production public article feedback smoke test failed: HTTP ${feedbackResponse.status} ${JSON.stringify(feedbackPayload)}`);
             }
           }
-          console.log("Production health, all 5 portal pages, 4 public Knowledge Base APIs and article feedback summary passed.");
+          console.log("Production health, all 8 portal pages, 4 public Knowledge Base APIs and article feedback summary passed.");
           console.log(JSON.stringify(health, null, 2));
           NODE
