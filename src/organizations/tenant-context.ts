@@ -24,9 +24,22 @@ export async function requireActiveOrganizationContext(
     JOIN support_organization_memberships m
       ON m.organization_id=s.active_organization_id AND m.principal_id=s.principal_id
     JOIN support_organizations o ON o.organization_id=m.organization_id
+    JOIN support_principals p ON p.principal_id=m.principal_id
     WHERE s.session_id=? AND s.principal_id=? AND s.active_organization_id=?
       AND s.revoked_at IS NULL AND s.expires_at>?
-      AND m.status='active' AND o.status='active'
+      AND m.status='active' AND o.status='active' AND p.status='active'
+      AND (
+        (m.role='customer' AND p.principal_type='customer')
+        OR (
+          m.role IN ('owner','admin','agent')
+          AND p.principal_type IN ('agent','admin')
+          AND EXISTS (
+            SELECT 1 FROM principal_roles r
+             WHERE r.principal_id=p.principal_id AND r.revoked_at IS NULL
+               AND r.role IN ('agent','supervisor','admin')
+          )
+        )
+      )
     LIMIT 1`)
     .bind(input.sessionId, input.principalId, input.activeOrganizationId, Math.floor(Date.now()/1000))
     .first<{ role: OrganizationRole }>();
