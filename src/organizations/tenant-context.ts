@@ -54,8 +54,28 @@ export async function requireOrganizationConversation(
   organizationId: string,
   conversationId: string,
 ): Promise<void> {
-  const conversation = await database.prepare(
-    "SELECT 1 AS found FROM support_conversations WHERE conversation_id=? AND organization_id=? LIMIT 1",
-  ).bind(conversationId, organizationId).first<{ found: number }>();
+  const conversation = await database.prepare(`SELECT 1 AS found
+    FROM support_conversations c
+    WHERE c.conversation_id=? AND c.organization_id=?
+      AND NOT EXISTS (
+        SELECT 1 FROM support_tickets t
+        WHERE (t.human_conversation_id=c.conversation_id OR t.origin_ai_conversation_id=c.conversation_id)
+          AND (t.organization_id IS NULL OR t.organization_id<>?)
+      )
+    LIMIT 1`).bind(conversationId, organizationId, organizationId).first<{ found: number }>();
   if (!conversation) throw new HttpError(404, "conversation_not_found", "The conversation was not found.");
+}
+
+/** Legacy URLs may address only records that have not been assigned to a tenant. */
+export async function requireLegacyConversation(database: D1Database, conversationId: string): Promise<void> {
+  const row = await database.prepare("SELECT 1 AS found FROM support_conversations WHERE conversation_id=? AND organization_id IS NULL LIMIT 1")
+    .bind(conversationId).first<{ found: number }>();
+  if (!row) throw new HttpError(404, "conversation_not_found", "The conversation was not found.");
+}
+
+/** Keep tenant-owned tickets out of legacy unscoped mutation and detail endpoints. */
+export async function requireLegacyTicket(database: D1Database, ticketId: string): Promise<void> {
+  const row = await database.prepare("SELECT 1 AS found FROM support_tickets WHERE ticket_id=? AND organization_id IS NULL LIMIT 1")
+    .bind(ticketId).first<{ found: number }>();
+  if (!row) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
 }
