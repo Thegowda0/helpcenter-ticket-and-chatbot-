@@ -9,6 +9,7 @@ const staffLogin = readFileSync(new URL("../public/staff-login.html", import.met
 const staffSso = readFileSync(new URL("../public/staff-sso-login.html", import.meta.url), "utf8");
 const customerAccount = readFileSync(new URL("../public/assets/customer/account.js", import.meta.url), "utf8");
 const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+const deployWorkflow = readFileSync(new URL("../.github/workflows/deploy-production.yml", import.meta.url), "utf8");
 const staffBridge = readFileSync(new URL("../wordpress-plugin/helpcenter-cloudflare-bridge.php", import.meta.url), "utf8");
 
 describe("Worker clean portal URLs and main-site identity handoff", () => {
@@ -26,6 +27,9 @@ describe("Worker clean portal URLs and main-site identity handoff", () => {
     expect(bootstrap).toContain('"create-ticket": ["/assets/attachments.js", "/assets/customer/create-ticket.js"]');
     expect(bootstrap).toContain('"create-ticket"].includes(page)');
     expect(bootstrap).toContain('page === "create-ticket" ? "/assets/customer/create-ticket.js"');
+    expect(deployWorkflow).toContain('"/customer/create-ticket"');
+    expect(deployWorkflow).toContain('["/customer/create-ticket.html", "/customer/create-ticket"]');
+    expect(deployWorkflow).toContain("node --check public/assets/customer/create-ticket.js");
   });
 
   it("keeps customer account errors visible instead of leaving a blank hidden page", () => {
