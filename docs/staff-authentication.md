@@ -9,7 +9,7 @@ HelpCenter provides two separate staff sign-in entry points:
 
 Administrators create a single-use staff invitation from the administration page. The invitation link opens `/staff-activate.html?token=...`, where the invited staff member sets a password. The invitation is claimed once and creates the staff principal, role, PBKDF2 password credential and first session in a D1 batch.
 
-Passwords are salted PBKDF2-HMAC-SHA-256 hashes (310,000 iterations); plaintext passwords are never stored. Login is limited to active staff principals with an active agent, supervisor or admin role. Sessions use the existing random bearer token, hashed-at-rest session table and Secure/HttpOnly/SameSite cookie. Login attempts are throttled by a one-way hash of normalized email and client IP for a 15-minute window.
+Passwords are salted PBKDF2-HMAC-SHA-256 hashes (310,000 iterations); plaintext passwords are never stored. Existing SSO-authenticated staff can set or rotate their own local password at `/staff-password.html` while signed in. The initial administrator provisioning script also accepts `HC_INITIAL_ADMIN_PASSWORD` as a deployment secret to provision or rotate the initial administrator password; do not put that value in source control or logs. Login is limited to active staff principals with an active agent, supervisor or admin role. Sessions use the existing random bearer token, hashed-at-rest session table and Secure/HttpOnly/SameSite cookie. Login attempts are throttled by a one-way hash of normalized email and client IP for a 15-minute window.
 
 ## Enable company SSO
 
@@ -19,7 +19,7 @@ The SSO button remains disabled when `STAFF_SSO_LOGIN_URL` is missing or is not 
 
 ## Routes
 
-- `POST /v1/session/staff-password` — email/password login; returns an HttpOnly support session cookie.
+- `POST /v1/session/staff-password` — email/password login; returns an HttpOnly support session cookie.\n- `PUT /v1/session/staff-password` — set or rotate the current authenticated staff member’s password.
 - `GET /v1/auth/staff-sso-config` — public, no-store SSO enabled/configuration response (never returns a secret).
 - `POST /v1/session/staff-exchange` — existing signed SSO assertion exchange.
 - `POST /v1/invitations/accept-password` — single-use invitation activation and password setup.
