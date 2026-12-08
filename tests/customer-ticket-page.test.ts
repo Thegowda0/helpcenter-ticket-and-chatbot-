@@ -30,7 +30,7 @@ describe("customer ticket detail page", () => {
     expect(script).toContain('"/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after=0&limit=100"');
     expect(script).toContain('messageKind:"message"');
     expect(script).toContain("window.HCAttachments.upload");
-    expect(script).toContain("window.HCAttachments.render");
+    expect(script).toContain("HCAttachments?.render");
     expect(script).toContain("Idempotency-Key");
     expect(script).toContain("wasNearBottom");
     expect(script).toContain("window.HCRealtime?.connect");
