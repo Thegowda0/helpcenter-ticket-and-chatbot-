@@ -68,6 +68,23 @@ describe("staff WordPress session exchange", () => {
     });
   });
 
+  it("loads all active staff roles in the same authenticated session context", async () => {
+    const db = await setup();
+    const response = await exchange(db, "901", "nonce-staff-901-multiple-roles");
+    const cookie = response.headers.get("set-cookie")?.split(";")[0];
+    expect(cookie).toBeTruthy();
+    await database?.prepare(
+      `INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at)
+        VALUES ('role-supervisor-1','agent-1','supervisor',?)`,
+    ).bind(new Date(now * 1000).toISOString()).run();
+    const session = await handleRequest(new Request("https://support.test/v1/session", {
+      headers: { Cookie: cookie },
+    }), { DB: db, APP_ENV: "local" } as never);
+    expect(await session?.json()).toMatchObject({
+      data: { principalId: "agent-1", principalType: "agent", roles: ["agent", "supervisor"] },
+    });
+  });
+
   it("does not provision an uninvited WordPress user as staff", async () => {
     const db = await setup();
     const response = await exchange(db, "902", "nonce-staff-902-uninvited-user");
