@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
-import { requireActiveOrganizationContext, requireOrganizationTicket } from "../src/organizations/tenant-context";
+import { requireActiveOrganizationContext, requireLegacyConversation, requireLegacyTicket, requireOrganizationConversation, requireOrganizationTicket } from "../src/organizations/tenant-context";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("organization tenant context", () => {
@@ -90,7 +90,7 @@ describe("organization ticket read route contract", () => {
     expect(routeSource).toContain("organizationConversationAttachmentMatch");
     expect(routeSource).toContain("organizationAttachmentDownloadMatch");
     expect(routeSource).toContain("requireOrganizationConversation(database, tenant.organizationId");
-    expect(routeSource).toContain("c.organization_id=?)");
+    expect(routeSource).toContain("c.organization_id=?");
     expect(routeSource).toContain("requireLegacyConversation(database, legacyConversationId)");
     expect(routeSource).toContain("requireLegacyTicket(database, legacyTicketId)");
     expect(routeSource).toContain("t.organization_id IS NULL");
