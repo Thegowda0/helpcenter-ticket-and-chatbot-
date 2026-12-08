@@ -3,6 +3,76 @@
 const boot=window.__HC_ADMIN_BOOTSTRAP__||window.__HC_BOOTSTRAP__||{};
 const hasSession=Boolean(boot.principalId);
 const $=id=>document.getElementById(id);
+const adminModules=[
+ {key:"realtime",id:"admin-nav-realtime",label:"System overview"},
+ {key:"knowledge",id:"admin-nav-knowledge",label:"Knowledge base"},
+ {key:"delivery",id:"admin-nav-delivery",label:"Message delivery"},
+ {key:"notifications",id:"admin-nav-notifications",label:"Notifications"},
+ {key:"attachments",id:"admin-nav-attachments",label:"Attachment security"},
+ {key:"staff",id:"admin-nav-staff",label:"Team management"},
+ {key:"tickets",id:"admin-nav-tickets",label:"Ticket management"},
+ {key:"retention",id:"admin-nav-retention",label:"Retention & compliance"},
+ {key:"sla",id:"admin-nav-sla",label:"SLA & performance"},
+ {key:"reliability",id:"admin-nav-reliability",label:"Reliability"}
+];
+let activeAdminModule=null;
+function buildAdminModuleViews(){
+ const dashboard=$("dashboard");
+ if(!dashboard||dashboard.dataset.moduleViewsBuilt==="true")return;
+ const original=Array.from(dashboard.children);
+ const starts=adminModules.map(module=>original.findIndex(node=>node.id===module.id||node.querySelector('[id="'+module.id+'"]')));
+ if(starts.some(index=>index<0))return;
+ for(let i=0;i<adminModules.length;i++){
+  const module=adminModules[i],start=starts[i],end=i+1<starts.length?starts[i+1]:original.length;
+  if(end<=start)continue;
+  const view=document.createElement("section");
+  view.className="admin-module-view";
+  view.dataset.adminView=module.key;
+  view.setAttribute("aria-label",module.label);
+  view.hidden=true;
+  dashboard.insertBefore(view,original[start]);
+  for(let n=start;n<end;n++)view.appendChild(original[n]);
+ }
+ dashboard.dataset.moduleViewsBuilt="true";
+ dashboard.addEventListener("click",event=>{
+  const link=event.target.closest('a[href^="#admin-nav-"]');
+  if(!link||!dashboard.contains(link))return;
+  const target=link.getAttribute("href").slice(1);
+  const module=adminModules.find(item=>item.id===target);
+  if(!module)return;
+  event.preventDefault();
+  activateAdminModule(module.key,true);
+ });
+ $("adminBackToOverview")?.addEventListener("click",()=>{
+  adminModules.forEach(module=>{const view=dashboard.querySelector('[data-admin-view="'+module.key+'"]');if(view)view.hidden=true;});
+  activeAdminModule=null;
+  $("adminModuleStatus").textContent="Choose a module to open its controls. Your operational overview remains available above.";
+  $("adminBackToOverview").hidden=true;
+  dashboard.querySelectorAll(".admin-section-nav a").forEach(link=>link.removeAttribute("aria-current"));
+  history.replaceState(null,"",location.pathname+location.search);
+  $("adminWorkspaceTitle")?.scrollIntoView({behavior:"smooth",block:"start"});
+ });
+ const initial=location.hash.slice(1);
+ const initialModule=adminModules.find(module=>module.id===initial);
+ if(initialModule)activateAdminModule(initialModule.key,false);
+}
+function activateAdminModule(key,scroll){
+ const dashboard=$("dashboard"),module=adminModules.find(item=>item.key===key);
+ if(!dashboard||!module)return;
+ adminModules.forEach(item=>{
+  const view=dashboard.querySelector('[data-admin-view="'+item.key+'"]');
+  if(view)view.hidden=item.key!==key;
+ });
+ activeAdminModule=key;
+ $("adminModuleStatus").textContent=module.label+" · module controls";
+ $("adminBackToOverview").hidden=false;
+ dashboard.querySelectorAll(".admin-section-nav a").forEach(link=>{
+  if(link.getAttribute("href")==="#"+module.id)link.setAttribute("aria-current","page");
+  else link.removeAttribute("aria-current");
+ });
+ if(history.replaceState)history.replaceState(null,"",location.pathname+location.search+"#"+module.id);
+ if(scroll)dashboard.querySelector('[data-admin-view="'+key+'"]')?.scrollIntoView({behavior:"smooth",block:"start"});
+}
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let refreshTimer=null,toastTimer=null,loading=false;
 let retentionCursor=null,retentionLoading=false,retentionHistoryCursor=null,retentionHistoryLoading=false;
@@ -829,6 +899,7 @@ $("ticketTagRows").addEventListener("click",async event=>{
   catch(error){toast(error.message);}
  }
 });
+buildAdminModuleViews();
 if(!hasSession){$("auth").hidden=false;return;}
 const signOutButton=document.querySelector("[data-sign-out]");
 if(signOutButton){
