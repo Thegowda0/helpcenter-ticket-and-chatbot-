@@ -20,6 +20,9 @@ const settingsRefinementStyles = readFileSync(new URL("../public/assets/admin/se
 describe("agent and customer workspace overviews", () => {
   it("renders focused agent navigation and keeps each module in a dedicated view", () => {
     expect(agentPage).toContain("data-agent-nav");
+    expect(agentPage).toContain('id="headerAvailabilityToggle"');
+    expect(agentScript).toContain('$("headerAvailabilityToggle")?.addEventListener("click"');
+    expect(agentRefinementStyles).toContain("position:sticky");
     expect(agentPage).toContain('data-agent-nav-link="overview"');
     expect(agentPage).toContain('data-agent-nav-link="tickets"');
     expect(agentPage).toContain('data-agent-nav-link="chats"');
