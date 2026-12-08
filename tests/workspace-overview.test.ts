@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+import { Script } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+const agentPage = readFileSync(new URL("../public/agent.html", import.meta.url), "utf8");
+const agentScript = readFileSync(new URL("../public/assets/agent.js", import.meta.url), "utf8");
+const agentStyles = readFileSync(new URL("../public/assets/shared/agent-responsive.css", import.meta.url), "utf8");
+const customerPage = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const customerScript = readFileSync(new URL("../public/assets/app.js", import.meta.url), "utf8");
+const customerStyles = readFileSync(new URL("../public/assets/shared/customer-experience.css", import.meta.url), "utf8");
+
+describe("agent and customer workspace overviews", () => {
+  it("renders live agent queue, chat, conversation and availability summaries", () => {
+    expect(agentPage).toContain('id="metricTickets"');
+    expect(agentPage).toContain('id="metricChats"');
+    expect(agentPage).toContain('id="metricMessages"');
+    expect(agentPage).toContain('id="metricAvailability"');
+    expect(agentPage).toContain('class="agent-main-grid"');
+    expect(agentScript).toContain("function renderWorkspaceOverview()");
+    expect(agentScript).toContain("/v1/agent/live-chats?queue=");
+    expect(agentScript).toContain("/v1/tickets?");
+  });
+
+  it("provides the responsive agent workspace layout at tablet and phone widths", () => {
+    expect(agentStyles).toContain(".agent-main-grid");
+    expect(agentStyles).toContain("@media(max-width:900px)");
+    expect(agentStyles).toContain("@media(max-width:760px)");
+    expect(agentStyles).toContain("@media(max-width:360px)");
+  });
+
+  it("summarises customer requests from the current result page and exposes workspace shortcuts", () => {
+    expect(customerPage).toContain('id="customerMetricTotal"');
+    expect(customerPage).toContain('id="customerMetricOpen"');
+    expect(customerPage).toContain('id="customerMetricWaiting"');
+    expect(customerPage).toContain('id="customerMetricClosed"');
+    expect(customerPage).toContain('href="#createTicketPanel"');
+    expect(customerPage).toContain('href="/knowledge.html"');
+    expect(customerPage).toContain('href="/customer/account.html"');
+    expect(customerScript).toContain("function renderCustomerOverview()");
+    expect(customerScript).toContain('"/v1/tickets?');
+  });
+
+  it("keeps both workspace browser scripts syntactically valid", () => {
+    expect(() => new Script(agentScript)).not.toThrow();
+    expect(() => new Script(customerScript)).not.toThrow();
+  });
+});
