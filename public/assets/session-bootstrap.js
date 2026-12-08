@@ -74,10 +74,13 @@
       if (page === "dashboard") window.__HC_DASHBOARD_BOOTSTRAP__ = session;
       if (page === "settings") window.__HC_SETTINGS_BOOTSTRAP__ = session;
       if (page !== "admin" && page !== "settings" && page !== "account" && page !== "notifications") {
-        await loadScript("https://cdn.ably.com/lib/ably.min-2.js").catch(() => {});
+        // Load first-party prerequisites before the app. Realtime loads Ably lazily
+        // so a third-party CDN cannot delay the initial page render.
         await loadScript("/assets/realtime.js");
-        await loadScript("/assets/notifications.js");
-        await loadScript("/assets/attachments.js");
+        await Promise.all([
+          loadScript("/assets/notifications.js"),
+          loadScript("/assets/attachments.js")
+        ]);
       }
       const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
       await loadScript(app);

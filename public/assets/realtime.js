@@ -1,12 +1,48 @@
 (() => {
   "use strict";
 
+  let ablyLoadPromise = null;
+  function ensureAblyLoaded() {
+    if (window.Ably && window.Ably.Realtime) return Promise.resolve(true);
+    if (ablyLoadPromise) return ablyLoadPromise;
+    ablyLoadPromise = new Promise(resolve => {
+      let settled = false;
+      const finish = available => {
+        if (settled) return;
+        settled = true;
+        resolve(Boolean(available && window.Ably && window.Ably.Realtime));
+      };
+      const script = document.createElement("script");
+      script.src = "https://cdn.ably.com/lib/ably.min-2.js";
+      script.async = true;
+      script.onload = () => finish(true);
+      script.onerror = () => finish(false);
+      document.head.appendChild(script);
+      setTimeout(() => finish(false), 1800);
+    });
+    return ablyLoadPromise;
+  }
+
   function connect(options) {
     const settings = options || {};
     const principalId = typeof settings.principalId === "string" ? settings.principalId : "";
-    if (!principalId || !window.Ably || !window.Ably.Realtime) {
+    if (!principalId) {
       settings.onStatus?.("polling");
       return null;
+    }
+    if (!window.Ably || !window.Ably.Realtime) {
+      let cancelled = false;
+      let activeConnection = null;
+      settings.onStatus?.("connecting");
+      ensureAblyLoaded().then(available => {
+        if (cancelled) return;
+        if (!available) {
+          settings.onStatus?.("polling");
+          return;
+        }
+        activeConnection = connect(settings);
+      }).catch(() => settings.onStatus?.("polling"));
+      return { close() { cancelled = true; activeConnection?.close(); } };
     }
 
     let closed = false;

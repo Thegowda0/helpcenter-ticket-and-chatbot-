@@ -92,6 +92,8 @@ function activateAdminModulePage(key){
   if(description)description.textContent="Focused controls and information for this module.";
  }
  document.title=module.label+" · Administration · HelpCenter";
+ activeAdminModule=key;
+ loadAdminModule(key);
 }
 function activateAdminModule(key,scroll){
  const dashboard=$("dashboard"),module=adminModules.find(item=>item.key===key);
@@ -109,6 +111,7 @@ function activateAdminModule(key,scroll){
  });
  if(history.replaceState)history.replaceState(null,"",location.pathname+location.search+"#"+module.id);
  if(scroll)dashboard.querySelector('[data-admin-view="'+key+'"]')?.scrollIntoView({behavior:"smooth",block:"start"});
+ loadAdminModule(key);
 }
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let refreshTimer=null,toastTimer=null,loading=false;
@@ -444,7 +447,57 @@ async function refreshRetentionHistory(append){
  }catch(error){if(!append)$("retentionHistoryRows").innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';$("retentionHistoryMore").hidden=true;$("retentionHistoryPage").textContent="Unable to load history";}
  finally{retentionHistoryLoading=false;}
 }
-async function refresh(silent){if(loading||!hasSession)return;loading=true;$("refresh").disabled=true;$("error").hidden=true;try{const data=await api("/v1/admin/outbox");render(data);await refreshAttachmentScans();await refreshRetentionHolds(false);await refreshRetentionHistory(false);await refreshRetentionPolicy();await refreshRetentionPreview();await refreshQualityReviews();await refreshTicketSatisfaction();await refreshCannedResponses();await refreshSlaPolicy();refreshSlaPolicyHistory();await refreshSlaBusinessHours();await refreshSlaBreaches();await refreshSlaAnalytics();await refreshSlaEscalationPolicy();await refreshSlaEscalations();await refreshAgents();try{await refreshAccounts();await refreshInvitations();}catch(accountError){$("accountRows").innerHTML="<tr><td colspan=\"6\" class=\"empty\">Account management requires administrator permissions.</td></tr>";} $("dashboard").hidden=false;$("auth").hidden=true;}catch(error){$("error").textContent=error.message;$("error").hidden=false;if(!silent){$("auth").hidden=false;$("auth").querySelector("strong").textContent="Unable to load administration data";$("auth").querySelector("p").textContent=error.message;}}finally{loading=false;$("refresh").disabled=false;}}
+async function refresh(silent){
+ if(!hasSession)return;
+ if(loading)return;
+ loading=true;
+ $("dashboard").hidden=false;
+ $("auth").hidden=true;
+ $("refresh").disabled=true;
+ $("error").hidden=true;
+ const overviewTasks=[
+  api("/v1/admin/outbox").then(render),
+  refreshAttachmentScans(),
+  refreshAgents()
+ ];
+ const results=await Promise.allSettled(overviewTasks);
+ const failed=results.find(result=>result.status==="rejected");
+ if(failed){
+  $("error").textContent=failed.reason instanceof Error?failed.reason.message:"Some overview information could not be loaded.";
+  $("error").hidden=false;
+ }
+ loading=false;
+ $("refresh").disabled=false;
+}
+async function loadAdminModule(key){
+ if(!hasSession||!key)return;
+ const run=async tasks=>{const results=await Promise.allSettled(tasks);const failed=results.find(result=>result.status==="rejected");if(failed)throw failed.reason;};
+ try{
+  switch(key){
+   case "realtime":case "delivery":case "notifications":case "reliability":
+    await api("/v1/admin/outbox").then(render);break;
+   case "knowledge":
+    await refreshKnowledgeCategories();
+    await run([refreshKnowledge(),refreshKnowledgeFaqs(),refreshKnowledgeFeedback(),refreshKnowledgeAnalytics(),refreshKnowledgeSynonyms()]);break;
+   case "attachments":await refreshAttachmentScans();break;
+   case "staff":
+    await run([refreshAgents(),refreshAccounts(),refreshInvitations()]);break;
+   case "tickets":await refreshTicketTags();break;
+   case "presence":await refreshAgents();break;
+   case "retention":
+    await run([refreshRetentionHolds(false),refreshRetentionPolicy(),refreshRetentionPreview()]);break;
+   case "retention-history":await refreshRetentionHistory(false);break;
+   case "sla":
+    await run([refreshSlaPolicy(),refreshSlaPolicyHistory(),refreshSlaBusinessHours(),refreshSlaBreaches(),refreshSlaAnalytics(),refreshSlaEscalationPolicy(),refreshSlaEscalations()]);break;
+   case "saved-replies":await refreshCannedResponses();break;
+   case "quality":await refreshQualityReviews();break;
+   case "satisfaction":await refreshTicketSatisfaction();break;
+  }
+ }catch(error){
+  $("error").textContent=error instanceof Error?error.message:"This module could not be loaded.";
+  $("error").hidden=false;
+ }
+}
 $("refreshAttachmentScans").addEventListener("click",refreshAttachmentScans);
 $("attachmentScanRows").addEventListener("click",async event=>{
   const button=event.target.closest("[data-attachment-rescan]");
@@ -458,7 +511,7 @@ $("attachmentScanRows").addEventListener("click",async event=>{
     await refreshAttachmentScans();
   }catch(error){toast(error.message);button.disabled=false;}
 });
-$("refresh").addEventListener("click",()=>refresh(false));
+$("refresh").addEventListener("click",()=>{refresh(false);if(activeAdminModule)loadAdminModule(activeAdminModule);});
 $("retentionFilter").addEventListener("click",()=>{retentionCursor=null;$("retentionCount").dataset.total="0";refreshRetentionHolds(false);});
 $("retentionSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){$("retentionFilter").click();}});
 $("retentionMore").addEventListener("click",()=>refreshRetentionHolds(true));
@@ -938,14 +991,14 @@ $("ticketTagRows").addEventListener("click",async event=>{
 });
 buildAdminModuleViews();
 if(!hasSession){$("auth").hidden=false;return;}
+$("dashboard").hidden=false;
+$("auth").hidden=true;
 const signOutButton=document.querySelector("[data-sign-out]");
 if(signOutButton){
   signOutButton.hidden=false;
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
-refreshTicketTags();
-refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();await refreshKnowledgeFaqs();await refreshKnowledgeFeedback();await refreshKnowledgeAnalytics();await refreshKnowledgeSynonyms();}).catch(error=>{toast(error.message);refreshKnowledge();refreshKnowledgeFaqs();refreshKnowledgeFeedback();refreshKnowledgeAnalytics();});
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
 window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer);},{once:true});

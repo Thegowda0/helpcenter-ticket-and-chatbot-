@@ -45,6 +45,14 @@ describe("admin operational workspace overview", () => {
     expect(styles).toContain(".admin-module-view[hidden]");
   });
 
+  it("renders the authenticated shell immediately and avoids loading every module on startup", () => {
+    expect(script).toContain('$("dashboard").hidden=false;');
+    expect(script).toContain('const results=await Promise.allSettled(overviewTasks);');
+    expect(script).toContain('async function loadAdminModule(key)');
+    expect(script).toContain('case "knowledge":');
+    expect(script).not.toContain('refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();');
+  });
+
   it("styles the summary as responsive cards and keeps browser code valid", () => {
     expect(styles).toContain(".admin-overview-grid");
     expect(styles).toContain("@media(max-width:1100px)");
