@@ -340,7 +340,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const pushSubscriptions = url.pathname === "/v1/push/subscriptions";
   const sessionLogout = url.pathname === "/v1/session/logout";
   const sessionExchange = url.pathname === "/v1/session/exchange";
-  const sessionStaffExchange = url.pathname === "/v1/session/staff-exchange";\n  const sessionStaffPassword = url.pathname === "/v1/session/staff-password";\n  const publicStaffSsoConfig = url.pathname === "/v1/auth/staff-sso-config";\n  const publicInvitationPasswordAccept = url.pathname === "/v1/invitations/accept-password";
+  const sessionStaffExchange = url.pathname === "/v1/session/staff-exchange";
+  const sessionStaffPassword = url.pathname === "/v1/session/staff-password";
+  const publicStaffSsoConfig = url.pathname === "/v1/auth/staff-sso-config";
+  const publicInvitationPasswordAccept = url.pathname === "/v1/invitations/accept-password";
   const sessionInfo = url.pathname === "/v1/session";
   const customerProfileRoute = url.pathname === "/v1/customer/profile";
   const customerNotificationRead = /^\/v1\/notifications\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
