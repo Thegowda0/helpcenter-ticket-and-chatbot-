@@ -62,6 +62,7 @@ describe("support ticket lifecycle", () => {
     await database!.prepare(
       "INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES (?,'lifecycle-tenant','Lifecycle Tenant','agent-1',?,?)",
     ).bind(organizationId,at,at).run();
+    await database!.prepare("UPDATE support_conversations SET organization_id=? WHERE conversation_id='conv-1'").bind(organizationId).run();
     await database!.prepare("UPDATE support_tickets SET organization_id=? WHERE ticket_id='ticket-1'").bind(organizationId).run();
 
     await expect(closeSupportTicket(d1, {
