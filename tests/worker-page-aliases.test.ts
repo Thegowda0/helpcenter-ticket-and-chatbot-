@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 const redirects = readFileSync(new URL("../public/_redirects", import.meta.url), "utf8");
 const bootstrap = readFileSync(new URL("../public/assets/session-bootstrap.js", import.meta.url), "utf8");
 const customerHome = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+const customerCreatePage = readFileSync(new URL("../public/customer/create-ticket.html", import.meta.url), "utf8");
 const staffLogin = readFileSync(new URL("../public/staff-login.html", import.meta.url), "utf8");
 const staffSso = readFileSync(new URL("../public/staff-sso-login.html", import.meta.url), "utf8");
 const customerAccount = readFileSync(new URL("../public/assets/customer/account.js", import.meta.url), "utf8");
@@ -13,11 +14,17 @@ const staffBridge = readFileSync(new URL("../wordpress-plugin/helpcenter-cloudfl
 describe("Worker clean portal URLs and main-site identity handoff", () => {
   it("uses native Workers clean URLs without reverse redirects to .html", () => {
     expect(wrangler).toContain('html_handling = "auto-trailing-slash"');
-    for (const source of ["/admin", "/admin/settings", "/customer/account", "/customer/notifications", "/staff-login", "/staff-sso-login", "/staff-password", "/staff-activate"]) {
+    for (const source of ["/admin", "/admin/settings", "/customer/account", "/customer/notifications", "/customer/create-ticket", "/staff-login", "/staff-sso-login", "/staff-password", "/staff-activate"]) {
       expect(redirects).not.toMatch(new RegExp("^" + source.replaceAll("/", "\\/") + "\\s+.*\\.html", "m"));
     }
     expect(redirects).not.toContain("/admin /admin.html");
     expect(redirects).not.toContain("/customer/account /customer/account.html");
+  });
+
+  it("registers the dedicated customer ticket-creation entry with the SSO bootstrap", () => {
+    expect(customerCreatePage).toContain('data-page="create-ticket"');
+    expect(bootstrap).toContain('"create-ticket": ["/assets/attachments.js", "/assets/customer/create-ticket.js"]');
+    expect(bootstrap).toContain('"create-ticket"].includes(page)');
   });
 
   it("keeps customer account errors visible instead of leaving a blank hidden page", () => {
