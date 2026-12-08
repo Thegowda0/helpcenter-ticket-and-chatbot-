@@ -11,6 +11,7 @@ const customerAccount = readFileSync(new URL("../public/assets/customer/account.
 describe("Worker clean portal URLs and main-site identity handoff", () => {
   it("redirects extensionless portal paths to their actual static HTML assets", () => {
     for (const [source, destination] of [
+      ["/admin", "/admin.html"],
       ["/admin/settings", "/admin/settings.html"],
       ["/customer/account", "/customer/account.html"],
       ["/customer/notifications", "/customer/notifications.html"],
