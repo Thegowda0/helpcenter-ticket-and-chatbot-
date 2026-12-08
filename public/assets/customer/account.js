@@ -7,5 +7,5 @@ async function api(path){const response=await fetch(path,{credentials:"same-orig
 async function load(){const profile=await api("/v1/customer/profile");const name=profile.displayName||"Customer";const email=profile.email||"No verified email on file";$("displayName").textContent=name;$("email").textContent=email;$("avatar").textContent=(name.trim()[0]||"C").toUpperCase();$("nameDetail").textContent=name;$("emailDetail").textContent=email;$("statusDetail").textContent=profile.status||"Unknown";$("createdAt").textContent=date(profile.createdAt);$("accountStatus").textContent=profile.status||"Unknown";if(profile.status!=="active")$("accountStatus").classList.add("inactive");$("accountView").hidden=false;}
 $("pageError").hidden=true;
 document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
-load().catch(error=>{$("pageError").textContent=error.message;$("pageError").hidden=false;});
+load().catch(error=>{$("accountView").hidden=false;$("pageError").textContent=error.message;$("pageError").hidden=false;});
 })();
