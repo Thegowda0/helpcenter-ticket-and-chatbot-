@@ -1,0 +1,37 @@
+/* Focused settings landing page and one-policy-at-a-time workbench. */
+body.settings-module-page main{width:min(100% - 40px,1360px)}
+body.settings-module-page .page-title{align-items:flex-start}
+body.settings-module-page .settings-back{display:inline-flex;align-items:center;gap:8px;margin-top:9px;color:#315d9b;text-decoration:none;font-size:11px;font-weight:750}
+body.settings-module-page .settings-overview{margin:20px 0 30px}
+body.settings-module-page .settings-overview-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:16px}
+body.settings-module-page .settings-overview-heading .eyebrow{margin:0 0 6px;font-size:10px;font-weight:850;letter-spacing:1.2px;color:#6485b7}
+body.settings-module-page .settings-overview-heading h2{margin:0;color:#1d365a;font-size:22px;letter-spacing:-.5px}
+body.settings-module-page .settings-overview-heading p:last-child{max-width:680px;margin:7px 0 0;color:#73829a;font-size:12px;line-height:1.55}
+body.settings-module-page .settings-overview-count{padding:7px 11px;border:1px solid #e0e8f3;border-radius:30px;background:#fff;color:#657994;font-size:10px;font-weight:750;white-space:nowrap}
+body.settings-module-page .settings-overview-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+body.settings-module-page .settings-overview-card{display:flex;align-items:center;gap:12px;min-width:0;min-height:92px;padding:15px;border:1px solid #e0e8f2;border-radius:14px;background:#fff;color:#294467;text-decoration:none;box-shadow:0 8px 23px rgba(24,53,92,.045);transition:border-color .16s,box-shadow .16s,transform .16s}
+body.settings-module-page .settings-overview-card:hover{transform:translateY(-2px);border-color:#b4cbea;box-shadow:0 13px 28px rgba(24,53,92,.09)}
+body.settings-module-page .settings-overview-icon{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border:1px solid #deebfb;border-radius:12px;background:#eef5ff;color:#346db7;font-size:16px}
+body.settings-module-page .settings-overview-card>span:nth-child(2){display:grid;gap:5px;min-width:0}
+body.settings-module-page .settings-overview-card strong{color:#244365;font-size:12px}
+body.settings-module-page .settings-overview-card small{color:#8090a6;font-size:10px;line-height:1.45}
+body.settings-module-page .settings-overview-card>i:last-child{margin-left:auto;color:#8da1bb;font-size:11px}
+body.settings-module-page .settings-section-nav{display:flex;align-items:center;gap:7px;overflow-x:auto;margin:0 0 17px;padding:7px;border:1px solid #e1e8f2;border-radius:13px;background:#fff;scrollbar-width:thin}
+body.settings-module-page .settings-section-nav a{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 13px;border:1px solid transparent;border-radius:9px;color:#586e8a;text-decoration:none;font-size:11px;font-weight:750;white-space:nowrap}
+body.settings-module-page .settings-section-nav a.active,body.settings-module-page .settings-section-nav a:hover{border-color:#d8e7fa;background:#edf4ff;color:#215da8}
+body.settings-module-page .settings-grid{grid-template-columns:minmax(0,1fr);max-width:1020px;margin:0 auto;align-items:start}
+body.settings-module-page .setting-card{grid-column:auto!important;min-height:unset}
+body.settings-module-page .setting-card .card-head{min-height:0}
+body.settings-module-page .settings-grid>[data-settings-section][hidden]{display:none!important}
+body.settings-module-page #permissionNotice{padding:12px 14px;border:1px solid #e7d7aa;border-radius:10px;background:#fffbef;color:#856b35}
+@media(max-width:1000px){body.settings-module-page .settings-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){
+ body.settings-module-page main{width:calc(100% - 24px);padding-inline:0}
+ body.settings-module-page .page-title{flex-direction:column}
+ body.settings-module-page .settings-overview-heading{align-items:flex-start;flex-direction:column}
+ body.settings-module-page .settings-overview-grid{grid-template-columns:1fr;gap:9px}
+ body.settings-module-page .settings-overview-card{min-height:82px;padding:12px}
+ body.settings-module-page .settings-section-nav{margin-inline:-2px}
+ body.settings-module-page .settings-section-nav a{min-height:40px;padding-inline:10px}
+ body.settings-module-page .setting-card{padding:15px}
+}
