@@ -51,3 +51,29 @@
 .ticket-tag-chips{display:flex;gap:6px;flex-wrap:wrap}
 .ticket-tag-chip{display:inline-flex;align-items:center;border-left:4px solid var(--tag-color,#64748b);background:#f1f5f9;border-radius:6px;padding:5px 8px;font-size:12px;color:#1e293b}
 .ticket-tags-empty{font-size:12px;color:#94a3b8}
+
+/* Agent ticket customer context and SLA health */
+.customer-info-panel{margin-top:20px;padding-top:15px;border-top:1px solid #dbe4f0;display:grid;gap:7px}
+.customer-info-panel h3{margin:0;font-size:14px;color:#18345f}
+.customer-name{margin:2px 0 0;font-size:13px;font-weight:750;color:#17243c}
+.customer-email{margin:0;font-size:11px;color:#64748b;overflow-wrap:anywhere}
+.customer-history-heading{display:flex;justify-content:space-between;align-items:center;margin-top:7px;font-size:11px;color:#33445e}
+.customer-history-heading span{border-radius:20px;background:#edf3fc;padding:2px 8px;font-weight:750}
+.customer-ticket-history{display:grid;gap:6px}
+.customer-ticket-history article{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;padding:8px;border:1px solid #e5ebf4;border-radius:8px;background:#fbfcff}
+.customer-ticket-history article strong{font-size:10px;color:#2459a8}
+.customer-ticket-history article span{font-size:10px;color:#334155;overflow:hidden;text-overflow:ellipsis}
+.customer-ticket-history article small{grid-column:1/-1;font-size:9px;color:#8290a6}
+.customer-history-empty{font-size:10px;color:#94a3b8}
+.sla-state{display:inline-flex;align-items:center;border-radius:6px;padding:4px 7px;font-size:10px;font-weight:750;line-height:1.35}
+.sla-met,.sla-on-track{background:#eaf6ef;color:#187343}
+.sla-soon{background:#fff5df;color:#96620c}
+.sla-breached{background:#fff0f0;color:#b42318}
+.sla-paused{background:#edf2f8;color:#53657d}
+.sla-unset{background:#f1f5f9;color:#64748b}
+
+.customer-info-panel[hidden]{display:none}
+
+.load-older-messages{display:block;margin:8px auto 12px;padding:7px 13px;border:1px solid #d5dfec;border-radius:18px;background:#f7faff;color:#34547e;font-size:11px;font-weight:700;cursor:pointer}
+.load-older-messages[hidden]{display:none}
+.load-older-messages:disabled{opacity:.65;cursor:wait}
