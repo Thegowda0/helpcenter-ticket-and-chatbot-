@@ -56,15 +56,22 @@
     $("ticketList").innerHTML=state.tickets.length?state.tickets.map(t=>`<button type="button" class="ticket-item ${state.selected===t.ticketId?"selected":""}" data-ticket="${esc(t.ticketId)}"><div class="ticket-top"><span class="ticket-number">#${esc(t.ticketNumber)}</span><span class="status-pill status-${esc(t.status)}">${esc(statusLabel(t.status))}</span></div><div class="ticket-title">${esc(t.subject)}</div><div class="ticket-preview">${esc(t.latestMessage||"No messages yet")}</div><div class="ticket-date">${esc(dateLabel(t.lastActivityAt))}</div></button>`).join(""):'<div class="empty-conversation"><h3>No requests yet</h3><p>Your support requests will appear here when you contact our team.</p></div>';
     $("loadMore").hidden=!state.cursor;
   }
-  function renderMessages(){
+  function renderMessages(forceBottom=false){
     const list=$("messageList");
+    const oldHeight=list.scrollHeight,oldTop=list.scrollTop;
+    const nearBottom=oldHeight-oldTop-list.clientHeight<80;
     if(!state.messages.length){list.innerHTML='<div class="empty-conversation"><h3>Start the conversation</h3><p>Send a message below and our support team will see it.</p></div>';return;}
     list.innerHTML=state.messages.map(m=>{const mine=m.senderPrincipalId===bootstrap.principalId;const author=mine?"You":m.senderType==="agent"?"Support team":"You";return `<article class="message ${mine?"mine":""}"><span class="message-author">${esc(author)}</span><div class="message-bubble">${esc(m.content)}</div>${window.HCAttachments?.render(m.attachments)}<span class="message-time">${esc(dateLabel(m.createdAt))}</span></article>`;}).join("");
-    list.scrollTop=list.scrollHeight;
+    if(forceBottom||nearBottom)list.scrollTop=list.scrollHeight;
+    else list.scrollTop=oldTop+(list.scrollHeight-oldHeight);
   }
-  async function refreshMessages(){
-    const page=await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages?after=0&limit=100`);
-    state.messages=page.messages||[];renderMessages();
+  async function refreshMessages(forceBottom=false){
+    const conversationId=state.ticket?.humanConversationId;
+    if(!conversationId)return;
+    const page=await api(`/v1/conversations/${encodeURIComponent(conversationId)}/messages?after=0&limit=100`);
+    if(state.ticket?.humanConversationId!==conversationId)return;
+    state.messages=page.messages||[];
+    renderMessages(forceBottom);
   }
   async function openTicket(id){
     state.selected=id;renderTickets();$("emptyConversation").hidden=true;$("conversationView").hidden=false;$("ticketSubject").textContent="Loading request…";$("ticketMeta").textContent="";$("messageList").innerHTML="";
@@ -92,7 +99,7 @@
       const hasFeedback=state.ticketSatisfaction?.ticketId===ticket.ticketId;
       $("satisfactionStatus").textContent=hasFeedback?"Thank you for your feedback. You can update it below.":"How was your support experience?";
       $("satisfactionSubmit").textContent=hasFeedback?"Update feedback":"Submit feedback";
-      $("replyForm").hidden=["closed","archived","converted"].includes(ticket.status);await refreshMessages();
+      $("replyForm").hidden=["closed","archived","converted"].includes(ticket.status);await refreshMessages(true);
     }catch(error){toast(error.message);}
   }
 
@@ -407,7 +414,7 @@
     state.sending=true;$("sendButton").disabled=true;
     try{
       const signature=files.map(file=>file.name+":"+file.size+":"+file.lastModified).join("|");if(!pendingCustomerAttempt||pendingCustomerAttempt.content!==content||pendingCustomerAttempt.signature!==signature)pendingCustomerAttempt={content,signature,key:crypto.randomUUID()};const key=pendingCustomerAttempt.key,attachmentIds=await window.HCAttachments.upload(state.ticket.humanConversationId,files,key);await api(`/v1/conversations/${encodeURIComponent(state.ticket.humanConversationId)}/messages`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({content,attachmentIds})});
-      window.HCAttachments.clear(key);pendingCustomerAttempt=null;input.value="";$("replyFiles").value="";$("attachmentStatus").textContent="";await refreshMessages();await loadTickets();toast("Message sent");
+      window.HCAttachments.clear(key);pendingCustomerAttempt=null;input.value="";$("replyFiles").value="";$("attachmentStatus").textContent="";await refreshMessages(true);await loadTickets();toast("Message sent");
     }catch(error){toast(error.message);}finally{state.sending=false;$("sendButton").disabled=false;}
   });
   if(!hasSession){$("authNotice").hidden=false;return;}
