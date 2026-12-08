@@ -696,6 +696,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       }
       const result = await transferSupportTicket(database, {
         ticketId,
+        organizationId: tenant.organizationId,
         targetAgentPrincipalId: body.agentPrincipalId as string | null,
         actorPrincipalId: context.principalId,
         canTransferAny: elevated,
@@ -706,6 +707,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     if (action === "close") {
       const result = await closeSupportTicket(database, {
         ticketId,
+        organizationId: tenant.organizationId,
         actorPrincipalId: context.principalId,
         canCloseAny: elevated,
       });
@@ -715,6 +717,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     if (action === "reopen") {
       const result = await reopenSupportTicket(database, {
         ticketId,
+        organizationId: tenant.organizationId,
         actorPrincipalId: context.principalId,
         canReopenAny: elevated,
       });
