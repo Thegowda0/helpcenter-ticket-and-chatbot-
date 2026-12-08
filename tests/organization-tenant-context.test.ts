@@ -136,7 +136,7 @@ describe("organization ticket read route contract", () => {
     expect(workerSource).toContain("organization_capacity_released_dispatch");
     expect(workerSource).toContain("scheduled_organization_queue_dispatch");
     expect(workerSource).toContain("mayCreateOutboxEvent");
-    expect(workerSource).toContain("(assignment|claim|transfer|close|reopen|priority)$/.test(path)");
+    expect(workerSource).toContain("(assignment|claim|transfer|close|reopen|priority|tags)$/.test(path)");
 
     expect(routeSource).toContain("c.organization_id IS NULL");
   });
