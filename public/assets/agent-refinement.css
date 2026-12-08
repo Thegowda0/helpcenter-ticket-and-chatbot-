@@ -18,3 +18,14 @@ body.app-staff .agent-module-page .agent-module-back{display:inline-flex;align-i
 @media(max-width:900px){body.app-staff .agent-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body.app-staff .agent-workspace-nav{margin-bottom:14px}}
 @media(max-width:640px){body.app-staff .agent-workspace-nav{gap:5px;padding:5px;border-radius:11px}body.app-staff .agent-workspace-nav a{min-height:42px;padding:0 11px;font-size:11px}body.app-staff .agent-overview-grid{grid-template-columns:1fr}body.app-staff .agent-overview-card{min-height:108px}body.app-staff .agent-module-page .hero{padding:16px 0 12px}}
 @media(max-width:380px){body.app-staff .agent-workspace-nav a{gap:7px;padding:0 9px}body.app-staff .agent-workspace-nav a i{font-size:13px}}
+
+/* Agent header retained as a compact sticky control bar. */
+body.app-staff header.app-header{position:sticky;top:0;z-index:60;height:auto;min-height:64px;gap:12px;padding:8px max(18px,calc((100% - 1480px)/2));background:rgba(16,44,99,.97);box-shadow:0 8px 26px rgba(11,36,78,.18);backdrop-filter:blur(14px)}
+body.app-staff header.app-header nav{min-width:0;flex:1;justify-content:center;overflow-x:auto;scrollbar-width:none}
+body.app-staff header.app-header nav::-webkit-scrollbar{display:none}
+body.app-staff .agent-header-availability{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;min-height:38px;padding:0 12px;border:1px solid rgba(255,255,255,.26);border-radius:10px;background:rgba(255,255,255,.1);color:#e4efff;font-size:11px;font-weight:800;cursor:pointer}
+body.app-staff .agent-header-availability i{font-size:13px}
+body.app-staff .agent-header-availability.is-available{border-color:rgba(125,225,177,.55);background:rgba(27,139,91,.2);color:#d7ffe9}
+body.app-staff .agent-header-availability:disabled{opacity:.62;cursor:wait}
+body.app-staff .agent-header-availability[hidden]{display:none!important}
+@media(max-width:760px){body.app-staff header.app-header{position:sticky;top:0;flex-wrap:wrap;gap:7px;padding:8px 12px}body.app-staff header.app-header nav{order:3;flex:1 0 100%;justify-content:flex-start}body.app-staff .agent-header-availability{margin-left:auto;min-height:34px}}
