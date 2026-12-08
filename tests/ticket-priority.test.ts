@@ -44,4 +44,19 @@ describe("ticket priority changes",()=>{
   const result=await updateSupportTicketPriority(db,{ticketId:"ticket-1",priority:"low",actorPrincipalId:"supervisor-1",canUpdateAny:true});
   expect(result.priority).toBe("low");
  });
+ it("scopes tenant priority changes to the exact organization and leaves legacy scope isolated",async()=>{
+  const {db,at}=await setup();
+  const organizationId="00000000-0000-4000-8000-000000000011";
+  const otherOrganizationId="00000000-0000-4000-8000-000000000012";
+  await database!.prepare("INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES (?,'priority-tenant','Priority Tenant','supervisor-1',?,?)").bind(organizationId,at,at).run();
+  await database!.prepare("INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES (?,'priority-other','Priority Other','supervisor-1',?,?)").bind(otherOrganizationId,at,at).run();
+  await database!.prepare("UPDATE support_tickets SET organization_id=? WHERE ticket_id='ticket-1'").bind(organizationId).run();
+  await expect(updateSupportTicketPriority(db,{ticketId:"ticket-1",organizationId,priority:"urgent",actorPrincipalId:"agent-1",canUpdateAny:false},new Date(at)))
+   .resolves.toMatchObject({priority:"urgent"});
+  await expect(updateSupportTicketPriority(db,{ticketId:"ticket-1",organizationId:otherOrganizationId,priority:"low",actorPrincipalId:"supervisor-1",canUpdateAny:true}))
+   .rejects.toMatchObject({status:404,code:"ticket_not_found"});
+  await expect(updateSupportTicketPriority(db,{ticketId:"ticket-1",priority:"low",actorPrincipalId:"supervisor-1",canUpdateAny:true}))
+   .rejects.toMatchObject({status:404,code:"ticket_not_found"});
+ });
+
 });
