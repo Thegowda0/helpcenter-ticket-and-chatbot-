@@ -16,37 +16,37 @@ const customerCreateScript = readFileSync(new URL("../public/assets/customer/cre
 const settingsPage = readFileSync(new URL("../public/admin/settings.html", import.meta.url), "utf8");
 const settingsScript = readFileSync(new URL("../public/assets/admin/settings.js", import.meta.url), "utf8");
 const settingsRefinementStyles = readFileSync(new URL("../public/assets/admin/settings-refinement.css", import.meta.url), "utf8");
+const adminPage = readFileSync(new URL("../public/admin.html", import.meta.url), "utf8");
+const adminScript = readFileSync(new URL("../public/assets/admin.js", import.meta.url), "utf8");
+const adminStyles = readFileSync(new URL("../public/assets/admin.css", import.meta.url), "utf8");
+const knowledgeAdminStyles = readFileSync(new URL("../public/assets/knowledge-admin-refinement.css", import.meta.url), "utf8");
 
 describe("agent and customer workspace overviews", () => {
-  it("renders focused agent navigation and keeps each module in a dedicated view", () => {
-    expect(agentPage).toContain("data-agent-nav");
+  it("keeps the agent dashboard as one inbox-first workspace", () => {
+    expect(agentPage).toContain('id="workspace" class="workspace"');
+    expect(agentPage).toContain('class="agent-main-grid"');
+    expect(agentPage).toContain('id="tickets"');
+    expect(agentPage).toContain('id="messages"');
+    expect(agentPage).toContain('class="facts"');
+    expect(agentPage).toContain('id="agentScheduleButton"');
     expect(agentPage).toContain('id="headerAvailabilityToggle"');
-    expect(agentScript).toContain('$("headerAvailabilityToggle")?.addEventListener("click"');
-    expect(agentRefinementStyles).toContain("position:sticky");
-    expect(agentPage).toContain('data-agent-nav-link="overview"');
-    expect(agentPage).toContain('data-agent-nav-link="tickets"');
-    expect(agentPage).toContain('data-agent-nav-link="chats"');
-    expect(agentScript).toContain('get("view")||"overview"');
-    expect(agentScript).toContain('const isOverview=agentModuleView==="overview"');
-    expect(agentScript).toContain('agentModuleView==="overview"||!agentModuleView');
-    expect(agentRefinementStyles).toContain(".agent-workspace-nav");
+    expect(agentPage).not.toContain("agent-workspace-nav");
+    expect(agentPage).not.toContain("agent-overview-card");
+    expect(agentPage).not.toContain('target="_blank"');
+    expect(agentScript).toContain('const agentModuleView=""');
+    expect(agentScript).toContain('scheduleButton.addEventListener("click"');
+    expect(agentRefinementStyles).toContain(".agent-main-grid");
+    expect(agentRefinementStyles).toContain("@media(max-width:620px)");
   });
 
-  it("renders live agent queue, chat, conversation and availability summaries", () => {
-    expect(agentPage).toContain('id="metricTickets"');
-    expect(agentPage).toContain('id="metricChats"');
-    expect(agentPage).toContain('id="metricMessages"');
-    expect(agentPage).toContain('id="metricAvailability"');
-    expect(agentPage).toContain('id="metricSlaBreached"');
-    expect(agentPage).toContain('id="metricSlaPaused"');
-    expect(agentPage).toContain('href="/agent.html?view=availability"');
-    expect(agentPage).toContain('href="/agent.html?view=sla-breached"');
-    expect(agentScript).toContain('const agentModuleView=new URLSearchParams(location.search).get("view")');
-    expect(agentScript).toContain('state.moduleFilter=agentModuleView==="sla-breached"?"breached":agentModuleView==="sla-paused"?"paused":null');
+  it("keeps ticket, live-chat, conversation and SLA operations available inside the inbox", () => {
+    expect(agentPage).toContain('data-workspace="tickets"');
+    expect(agentPage).toContain('data-workspace="chats"');
+    expect(agentPage).toContain('data-queue="assigned"');
+    expect(agentPage).toContain('data-queue="unassigned"');
+    expect(agentPage).toContain('data-queue="closed_by_me"');
     expect(agentScript).toContain("function ticketSlaSummary(ticket)");
     expect(agentScript).toContain("SLA breached");
-    expect(agentPage).toContain('class="agent-main-grid"');
-    expect(agentScript).toContain("function renderWorkspaceOverview()");
     expect(agentScript).toContain("/v1/agent/live-chats?queue=");
     expect(agentScript).toContain("/v1/tickets?");
     expect(supportRoutes).toContain("t.first_response_due_at AS firstResponseDueAt");
@@ -66,6 +66,10 @@ describe("agent and customer workspace overviews", () => {
     expect(customerPage).toContain("data-customer-nav=\"overview\"");
     expect(customerPage).toContain("data-customer-nav=\"create\"");
     expect(customerPage).toContain('href="/?view=live-support"');
+    expect(customerPage).not.toContain('target="_blank"');
+    expect(customerScript).toContain('$("aiSupportPanel").hidden=!isOverview');
+    expect(customerScript).toContain("if(isOverview)initializeAiSupport()");
+    expect(customerScript).toContain("if(notificationSection)notificationSection.hidden=false");
     expect(customerScript).toContain("const hasRequestedTicket=Boolean(customerParams.get(\"ticket\"))");
     expect(customerScript).toContain("const hasRequestedLiveChat=Boolean(customerParams.get(\"liveChat\"))");
     expect(customerScript).toContain('get("view")||"overview"');
@@ -100,6 +104,8 @@ describe("agent and customer workspace overviews", () => {
 
   it("organizes settings into a category overview and focused policy pages", () => {
     expect(settingsPage).toContain("settings-overview-grid");
+    expect(settingsPage).not.toContain('target="_blank"');
+    expect(settingsPage).toContain('href="/admin.html?module=knowledge"');
     expect(settingsPage).toContain('data-settings-section="sla"');
     expect(settingsPage).toContain('data-settings-section="hours"');
     expect(settingsScript).toContain('get("section")||"overview"');
@@ -110,10 +116,24 @@ describe("agent and customer workspace overviews", () => {
     expect(settingsRefinementStyles).toContain("@media(max-width:650px)");
   });
 
-  it("keeps both workspace browser scripts syntactically valid", () => {
+  it("keeps admin modules in the current tab and gives Knowledge Base separate work areas", () => {
+    expect(adminPage).not.toContain('target="_blank"');
+    expect(adminScript).toContain('initializeKnowledgeAdminNavigation()');
+    expect(adminScript).toContain('await openKnowledgeAdminSection("home")');
+    expect(adminScript).toContain('data-kb-admin-open');
+    expect(adminScript).toContain('data-kb-admin-nav');
+    expect(adminScript).toContain('articles:async()=>{await refreshKnowledgeCategories();await refreshKnowledge();}');
+    expect(adminScript).toContain('faqs:async()=>{await refreshKnowledgeCategories();await refreshKnowledgeFaqs();}');
+    expect(adminScript).not.toContain('run([refreshKnowledge(),refreshKnowledgeFaqs(),refreshKnowledgeFeedback(),refreshKnowledgeAnalytics(),refreshKnowledgeSynonyms()])');
+    expect(knowledgeAdminStyles).toContain(".knowledge-admin-card-grid");
+    expect(adminStyles).toContain(".admin-module-card:hover");
+  });
+
+  it("keeps all workspace browser scripts syntactically valid", () => {
     expect(() => new Script(agentScript)).not.toThrow();
     expect(() => new Script(customerScript)).not.toThrow();
     expect(() => new Script(customerCreateScript)).not.toThrow();
     expect(() => new Script(settingsScript)).not.toThrow();
+    expect(() => new Script(adminScript)).not.toThrow();
   });
 });

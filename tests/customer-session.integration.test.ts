@@ -106,6 +106,59 @@ describe("customer WordPress identity exchange", () => {
     ).bind(body.data.principalId).all<{role:string}>();
     expect(roles?.results.map((row)=>row.role)).toEqual(["customer"]);
   });
+  it("creates a separate customer identity when the WordPress user already has a staff account", async () => {
+    const db = await setup();
+    const createdAt = new Date(now * 1000).toISOString();
+    await database?.prepare(
+      `INSERT INTO support_principals
+        (principal_id,principal_type,status,display_name,email_normalized,created_at,updated_at)
+        VALUES ('agent-seed','agent','active','Existing Agent','customer106@example.com',?,?)`,
+    ).bind(createdAt, createdAt).run();
+    await database?.prepare(
+      `INSERT INTO principal_roles
+        (assignment_id,principal_id,role,granted_by_principal_id,granted_at)
+        VALUES ('agent-role-seed','agent-seed','agent',NULL,?)`,
+    ).bind(createdAt).run();
+    await database?.prepare(
+      `INSERT INTO external_identities
+        (identity_id,principal_id,provider,external_subject,created_at)
+        VALUES ('agent-identity-seed','agent-seed','wordpress','106',?)`,
+    ).bind(createdAt).run();
+
+    const response = await exchange(db, "106", "nonce-customer-106-first-customer-login");
+    expect(response?.status).toBe(201);
+    const body = await response?.json() as {data:{principalId:string;created:boolean}};
+    expect(body.data.created).toBe(true);
+    expect(body.data.principalId).not.toBe("agent-seed");
+
+    const cookie = response?.headers.get("set-cookie")?.split(";")[0];
+    expect(cookie).toBeTruthy();
+    const session = await handleRequest(new Request("https://support.test/v1/session", { headers:{Cookie:cookie || ""} }), {
+      DB:db, APP_ENV:"local",
+    } as never);
+    expect(await session?.json()).toMatchObject({
+      data:{principalId:body.data.principalId,principalType:"customer",roles:["customer"]},
+    });
+
+    const repeated = await exchange(db, "106", "nonce-customer-106-return-login");
+    expect(repeated?.status).toBe(200);
+    const repeatedBody = await repeated?.json() as {data:{principalId:string;created:boolean}};
+    expect(repeatedBody.data.principalId).toBe(body.data.principalId);
+    expect(repeatedBody.data.created).toBe(false);
+
+    const staffRoles = await database?.prepare(
+      "SELECT role FROM principal_roles WHERE principal_id='agent-seed' AND revoked_at IS NULL",
+    ).all<{role:string}>();
+    expect(staffRoles?.results.map(row=>row.role)).toEqual(["agent"]);
+    const identities = await database?.prepare(
+      "SELECT provider,principal_id FROM external_identities WHERE external_subject='106' ORDER BY provider",
+    ).all<{provider:string;principal_id:string}>();
+    expect(identities?.results).toEqual([
+      {provider:"wordpress",principal_id:"agent-seed"},
+      {provider:"wordpress_customer",principal_id:body.data.principalId},
+    ]);
+  });
+
   it("does not auto-provision a customer when a pending staff invitation exists", async () => {
     const db = await setup();
     const createdAt = new Date(now * 1000).toISOString();

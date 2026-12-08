@@ -451,48 +451,47 @@
   window.addEventListener("pagehide", () => realtime?.close(), { once: true });
   $("authNotice").hidden=true;$("portal").hidden=false;
   const customerParams=new URLSearchParams(location.search);
-   state.moduleView=customerParams.get("view")||"overview";
-   const customerModules={
-    "overview":["Support overview","A clear summary of your support activity and shortcuts"],
+  state.moduleView=customerParams.get("view")||"overview";
+  const customerModules={
+    "overview":["Support overview","Your support requests, saved conversations and quick ways to get help"],
     "requests":["All support requests","Review your submitted requests and continue a conversation"],
     "in-progress":["Requests in progress","Track requests currently being handled by support"],
     "waiting":["Waiting for your reply","These requests need your response to move forward"],
     "closed":["Closed request history","Review completed, archived and converted requests"],
     "live-support":["Live support","Start or continue a conversation with our support team"]
-   };
-   const hasRequestedTicket=Boolean(customerParams.get("ticket"));
-    const hasRequestedLiveChat=Boolean(customerParams.get("liveChat"));
-    const customerModule=hasRequestedTicket?customerModules.requests:customerModules[state.moduleView]||customerModules.overview;
-    const isOverview=state.moduleView==="overview"&&!hasRequestedTicket&&!hasRequestedLiveChat;
-    const isLiveSupport=state.moduleView==="live-support"||hasRequestedLiveChat;
-    const isRequestList=["requests","in-progress","waiting","closed"].includes(state.moduleView)||hasRequestedTicket;
-   document.body.classList.add("customer-module-page");
-   document.body.dataset.customerView=customerModules[state.moduleView]?state.moduleView:"overview";
-   const welcome=document.querySelector(".welcome"),overview=document.querySelector(".customer-overview");
-   const notificationSection=document.querySelector("#portal>[aria-labelledby=notificationHeading]");
-   const portalGrid=document.querySelector("#portal .portal-grid");
-   if(welcome)welcome.hidden=!isOverview;
-   if(overview)overview.hidden=!isOverview;
-   $("aiSupportPanel").hidden=true;
-   $("liveChatPanel").hidden=!isLiveSupport;
-   $("createTicketPanel").hidden=true;
-   if(notificationSection)notificationSection.hidden=true;
-   if(portalGrid)portalGrid.hidden=!isRequestList;
-   const heading=document.querySelector("#portal>.section-heading");
-   if(heading){
-    heading.querySelector("h2").textContent=isOverview?"Your support overview":isLiveSupport?"Live support":customerModule[0];
+  };
+  const hasRequestedTicket=Boolean(customerParams.get("ticket"));
+  const hasRequestedLiveChat=Boolean(customerParams.get("liveChat"));
+  const customerModule=hasRequestedTicket?customerModules.requests:customerModules[state.moduleView]||customerModules.overview;
+  const isOverview=state.moduleView==="overview"&&!hasRequestedTicket&&!hasRequestedLiveChat;
+  const isLiveSupport=state.moduleView==="live-support"||hasRequestedLiveChat;
+  const isRequestList=["overview","requests","in-progress","waiting","closed"].includes(state.moduleView)||hasRequestedTicket;
+  document.body.classList.add("customer-workspace-ready");
+  const welcome=document.querySelector(".welcome"),overview=document.querySelector(".customer-overview");
+  const notificationSection=document.querySelector("#portal>[aria-labelledby=notificationHeading]");
+  const portalGrid=document.querySelector("#portal .portal-grid");
+  if(welcome)welcome.hidden=!isOverview;
+  if(overview)overview.hidden=!isOverview;
+  $("aiSupportPanel").hidden=!isOverview;
+  $("liveChatPanel").hidden=!isLiveSupport;
+  $("createTicketPanel").hidden=true;
+  if(notificationSection)notificationSection.hidden=false;
+  if(portalGrid)portalGrid.hidden=!isRequestList;
+  const heading=document.querySelector("#portal>.section-heading");
+  if(heading){
+    heading.querySelector("h2").textContent=isOverview?"Recent requests":isLiveSupport?"Live support":customerModule[0];
     const existing=heading.querySelector(".customer-module-back");if(existing)existing.remove();
-    if(!isOverview){const back=document.createElement("a");back.className="customer-module-back";back.href="/";back.innerHTML='<i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to support overview';heading.append(back);}
-   }
-   document.querySelectorAll("[data-customer-nav]").forEach(link=>{
-    const key=link.dataset.customerNav,active=(key==="overview"&&isOverview)||(key==="requests"&&isRequestList)||(key==="create"&&location.pathname.includes("create-ticket"))||(key==="notifications"&&location.pathname.includes("notifications"))||(key==="account"&&location.pathname.includes("account"));
-    link.classList.toggle("active",active);if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
-   });
-   document.title=customerModule[0]+" · HelpCenter";
-   const liveChatPanel=$("liveChatPanel");
-   if(liveChatPanel)liveChatPanel.hidden=!isLiveSupport;
-   const initialLiveChatLoad=isLiveSupport?refreshLiveChat().catch(error=>toast(error.message)):Promise.resolve();
-   loadTickets().then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedLiveChat=params.get("liveChat");if(requestedTicket)openTicket(requestedTicket);else if(isRequestList){const first=customerModuleTickets()[0];if(first)openTicket(first.ticketId);}await initialLiveChatLoad;if(requestedLiveChat&&state.liveChat?.liveChatId===requestedLiveChat){$("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});toast("Your support agent has connected.");}if(isLiveSupport){setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});});
+  }
+  document.querySelectorAll("[data-customer-nav]").forEach(link=>{
+    const key=link.dataset.customerNav;
+    const active=(key==="overview"&&isOverview)||(key==="requests"&&isRequestList&&!isOverview)||(key==="create"&&location.pathname.includes("create-ticket"))||(key==="notifications"&&location.pathname.includes("notifications"))||(key==="account"&&location.pathname.includes("account"));
+    link.classList.toggle("active",active);
+    if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+  });
+  document.title=customerModule[0]+" · HelpCenter";
+  const initialLiveChatLoad=isLiveSupport?refreshLiveChat().catch(error=>toast(error.message)):Promise.resolve();
+  if(isOverview)initializeAiSupport().catch(error=>{ $("aiSupportStatus").textContent=error.message||"AI support is temporarily unavailable."; });
+  loadTickets().then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedLiveChat=params.get("liveChat");if(requestedTicket)openTicket(requestedTicket);else if(isRequestList&&state.moduleView!=="overview"){const first=customerModuleTickets()[0];if(first)openTicket(first.ticketId);}await initialLiveChatLoad;if(requestedLiveChat&&state.liveChat?.liveChatId===requestedLiveChat){$("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});toast("Your support agent has connected.");}if(isLiveSupport){setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});});
       const reconcileCustomerWorkspace=()=>{if(document.hidden||!navigator.onLine)return;refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});if(state.ticket?.humanConversationId)refreshMessages().catch(()=>{});if(state.aiConversation?.status==="active")refreshAiConversation().catch(()=>{});loadTickets().catch(()=>{});};
       window.addEventListener("online",reconcileCustomerWorkspace);
       window.addEventListener("pageshow",reconcileCustomerWorkspace);}}).catch(error=>{

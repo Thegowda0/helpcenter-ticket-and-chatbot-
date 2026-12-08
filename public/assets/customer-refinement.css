@@ -44,3 +44,202 @@
 @media(max-width:520px){.customer-module-page .customer-overview-grid{grid-template-columns:1fr}.customer-module-page .customer-overview-card{min-height:unset}.customer-module-page .customer-quick-links{grid-template-columns:1fr}.customer-create-actions{align-items:stretch;flex-direction:column-reverse}.customer-create-actions>*{width:100%;min-height:43px;display:inline-flex;align-items:center;justify-content:center}.customer-create-heading{padding-top:21px}.customer-create-form{gap:8px;padding-bottom:20px}}
 
 .ticket-created-notice{margin:0 0 16px;padding:13px 15px;border:1px solid #cfe7d8;border-radius:11px;background:#f0faf4;color:#286445;font-size:12px;font-weight:650;line-height:1.55}
+
+/* Customer portal refinement: one continuous HelpCenter support home. */
+body.customer-workspace-ready{background:#f3f6fb;color:#233b5e}
+body.customer-workspace-ready .topbar{position:sticky;top:0;z-index:50;min-height:68px;padding:10px max(16px,calc((100% - 1240px)/2));background:rgba(15,43,91,.97);box-shadow:0 8px 26px rgba(11,40,80,.15);backdrop-filter:blur(14px)}
+body.customer-workspace-ready .topbar .brand{font-size:15px;font-weight:850}
+body.customer-workspace-ready .customer-workspace-nav{display:flex;align-items:center;gap:4px;margin-left:auto}
+body.customer-workspace-ready .customer-workspace-nav a{min-height:38px;padding:0 11px;font-size:11px;font-weight:750}
+body.customer-workspace-ready .customer-workspace-nav a.active{background:#ffffff1b;border-color:#ffffff24;color:#fff}
+body.customer-workspace-ready .shell{width:min(100% - 40px,1240px);padding-bottom:55px}
+body.customer-workspace-ready .welcome{min-height:165px;margin:24px 0 18px;padding:28px 32px;border:1px solid #dbe6f3;border-radius:19px;background:linear-gradient(112deg,#fff 0%,#f3f7ff 75%,#e9f2ff 100%);box-shadow:0 13px 35px rgba(20,48,87,.055)}
+body.customer-workspace-ready .welcome h1{color:#1c3a64;font-size:clamp(27px,4vw,36px);letter-spacing:-1px}
+body.customer-workspace-ready .welcome-copy{max-width:560px;color:#73839a;font-size:13px;line-height:1.6}
+body.customer-workspace-ready .customer-overview{margin:0 0 18px}
+body.customer-workspace-ready .customer-overview-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+body.customer-workspace-ready .customer-overview-card{position:relative;display:grid;gap:10px;min-width:0;min-height:144px;padding:17px 18px;border:1px solid #e0e8f2;border-radius:15px;background:#fff;color:#2a486d;text-decoration:none;box-shadow:0 9px 26px rgba(20,48,87,.045);transition:transform .17s,border-color .17s,box-shadow .17s}
+body.customer-workspace-ready .customer-overview-card:hover{transform:translateY(-2px);border-color:#b8cfe9;box-shadow:0 14px 32px rgba(20,48,87,.085)}
+body.customer-workspace-ready .customer-overview-card>span:first-child{display:flex;align-items:center;gap:8px;color:#6d8099;font-size:10px;font-weight:800}
+body.customer-workspace-ready .customer-overview-card>span:first-child i{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#edf4ff;color:#2e67ad;font-size:12px}
+body.customer-workspace-ready .customer-overview-card>strong{color:#203e65;font-size:30px;line-height:1;letter-spacing:-.7px}
+body.customer-workspace-ready .customer-overview-card>small{color:#8a98aa;font-size:9px}
+body.customer-workspace-ready .customer-overview-card>em{display:flex;align-items:center;justify-content:space-between;margin-top:auto;color:#2f67a9;font-size:10px;font-style:normal;font-weight:800}
+body.customer-workspace-ready .customer-quick-links{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:13px}
+body.customer-workspace-ready .customer-quick-links>a{display:flex;align-items:center;gap:10px;min-width:0;min-height:64px;padding:12px;border:1px solid #e1e9f3;border-radius:12px;background:#fff;color:#385577;text-decoration:none;box-shadow:0 6px 18px rgba(22,48,83,.035);transition:border-color .16s,background .16s,transform .16s}
+body.customer-workspace-ready .customer-quick-links>a:hover{transform:translateY(-1px);border-color:#bed2ec;background:#fbfdff}
+body.customer-workspace-ready .customer-quick-links>a>i:first-child{display:grid;place-items:center;width:32px;height:32px;flex:0 0 32px;border-radius:9px;background:#edf4ff;color:#2b65aa;font-size:14px}
+body.customer-workspace-ready .customer-quick-links>a>span{display:grid;gap:3px;min-width:0}
+body.customer-workspace-ready .customer-quick-links strong{color:#2a486a;font-size:10px}
+body.customer-workspace-ready .customer-quick-links small{color:#8795a7;font-size:9px;line-height:1.35}
+body.customer-workspace-ready .customer-quick-links>a>i:last-child{margin-left:auto;color:#8ba0b9;font-size:10px}
+body.customer-workspace-ready .customer-overview-note{margin:10px 2px 0;color:#93a0b0;font-size:9px}
+body.customer-workspace-ready .portal{display:block;margin-top:18px}
+body.customer-workspace-ready .section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:22px 0 12px}
+body.customer-workspace-ready .section-heading h2{color:#234264;font-size:19px;letter-spacing:-.4px}
+body.customer-workspace-ready .portal-grid{display:grid;grid-template-columns:minmax(260px,350px) minmax(0,1fr);gap:14px;align-items:stretch}
+body.customer-workspace-ready .ticket-panel,body.customer-workspace-ready .conversation-panel{min-width:0;border:1px solid #e0e8f2;border-radius:15px;background:#fff;box-shadow:0 9px 27px rgba(20,48,87,.045)}
+body.customer-workspace-ready .ticket-panel{padding:14px}
+body.customer-workspace-ready .panel-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid #edf1f6;color:#2d4b70}
+body.customer-workspace-ready .panel-toolbar>span,body.customer-workspace-ready .panel-toolbar>strong{font-size:12px;font-weight:850}
+body.customer-workspace-ready .ticket-filters{display:grid;grid-template-columns:1fr;gap:6px;margin:12px 0}
+body.customer-workspace-ready .ticket-search-label{color:#7c8ba0;font-size:9px;font-weight:750}
+body.customer-workspace-ready .ticket-filters input,body.customer-workspace-ready .ticket-filters select{width:100%;min-height:38px;padding:8px 10px;border:1px solid #dce5f0;border-radius:8px;background:#fbfcfe;color:#294767;font-size:11px}
+body.customer-workspace-ready .ticket-list{display:grid;gap:7px;max-height:590px;overflow:auto}
+body.customer-workspace-ready .ticket-item{padding:11px;border:1px solid #e7edf4;border-radius:10px;background:#fff;text-align:left;transition:border-color .15s,background .15s}
+body.customer-workspace-ready .ticket-item:hover{border-color:#c6d8ee;background:#fbfdff}
+body.customer-workspace-ready .ticket-item.selected{border-color:#8cb0dc;background:#f0f6ff;box-shadow:inset 3px 0 #3a78bf}
+body.customer-workspace-ready .conversation-panel{min-height:500px;padding:17px}
+body.customer-workspace-ready .conversation-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:13px;border-bottom:1px solid #edf1f6}
+body.customer-workspace-ready .conversation-header h2{color:#264565;font-size:17px;overflow-wrap:anywhere}
+body.customer-workspace-ready .message-list{min-height:260px;max-height:510px;overflow:auto;padding:14px 4px}
+body.customer-workspace-ready .message-bubble{max-width:min(86%,700px);padding:11px 13px;border:1px solid #e4ebf3;border-radius:12px;background:#fff;color:#35516f;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+body.customer-workspace-ready .message.mine .message-bubble{margin-left:auto;border-color:#d5e4f7;background:#edf5ff}
+body.customer-workspace-ready .reply-form{padding:12px;border:1px solid #e0e8f2;border-radius:12px;background:#fbfcfe}
+body.customer-workspace-ready .reply-form textarea{width:100%;min-height:88px;padding:10px;border:1px solid #dce5f0;border-radius:9px;background:#fff;color:#294767;font-size:11px}
+body.customer-workspace-ready .customer-notifications-panel{margin:0 0 16px;padding:14px}
+body.customer-workspace-ready .notification-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #edf1f6}
+body.customer-workspace-ready .notification-controls button{min-height:32px;padding:0 10px;border:1px solid #dce6f2;border-radius:8px;background:#f8faff;color:#4a6688;font-size:10px;font-weight:750}
+body.customer-workspace-ready .customer-sound-toggle{display:inline-flex;align-items:center;gap:6px;color:#6f8199;font-size:10px}
+body.customer-workspace-ready #aiSupportPanel{margin:0 0 18px;border:1px solid #dce6f2;border-radius:17px;background:#fff;box-shadow:0 12px 32px rgba(20,48,87,.055)}
+body.customer-workspace-ready #aiSupportPanel[hidden],body.customer-workspace-ready #liveChatPanel[hidden],body.customer-workspace-ready #portal[hidden],body.customer-workspace-ready .portal-grid[hidden],body.customer-workspace-ready .customer-overview[hidden]{display:none!important}
+body.customer-workspace-ready .ai-support-heading,body.customer-workspace-ready .live-chat-heading{padding:18px 20px;border-bottom:1px solid #edf1f6}
+body.customer-workspace-ready .ai-support-heading h2,body.customer-workspace-ready .live-chat-heading h2{color:#27496e;font-size:19px}
+body.customer-workspace-ready .ai-support-layout{grid-template-columns:220px minmax(0,1fr);padding:14px;gap:14px}
+body.customer-workspace-ready .ai-history-panel{border:1px solid #e7edf4;border-radius:11px;background:#fbfcfe}
+body.customer-workspace-ready .ai-chat-column{min-width:0}
+body.customer-workspace-ready .ai-messages{min-height:250px;max-height:430px}
+body.customer-workspace-ready .ai-message-form{padding:12px;border:1px solid #e2eaf4;border-radius:12px;background:#fbfcfe}
+body.customer-workspace-ready .ai-message-form textarea{width:100%;border:1px solid #dce5f0;border-radius:9px;background:#fff;color:#294767;font-size:12px}
+body.customer-workspace-ready .live-chat-panel{margin:0 0 18px;border:1px solid #dfe8f2;border-radius:16px;background:#fff;box-shadow:0 12px 34px rgba(20,48,87,.05)}
+body.customer-workspace-ready .live-chat-messages{min-height:240px;max-height:420px}
+@media(max-width:1000px){
+ body.customer-workspace-ready .customer-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.customer-workspace-ready .customer-quick-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.customer-workspace-ready .portal-grid{grid-template-columns:minmax(245px,310px) minmax(0,1fr)}
+ body.customer-workspace-ready .ai-support-layout{grid-template-columns:180px minmax(0,1fr)}
+}
+@media(max-width:760px){
+ body.customer-workspace-ready .topbar{position:sticky;flex-wrap:wrap;padding:9px 12px}
+ body.customer-workspace-ready .customer-workspace-nav{order:3;flex:1 0 100%;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
+ body.customer-workspace-ready .customer-workspace-nav::-webkit-scrollbar{display:none}
+ body.customer-workspace-ready .customer-workspace-nav a{min-height:36px;padding-inline:9px;font-size:10px}
+ body.customer-workspace-ready .shell{width:calc(100% - 22px)}
+ body.customer-workspace-ready .welcome{min-height:unset;margin:13px 0;padding:20px}
+ body.customer-workspace-ready .customer-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ body.customer-workspace-ready .customer-overview-card{min-height:124px;padding:13px}
+ body.customer-workspace-ready .customer-overview-card>strong{font-size:27px}
+ body.customer-workspace-ready .customer-quick-links{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ body.customer-workspace-ready .portal-grid{grid-template-columns:1fr}
+ body.customer-workspace-ready .ticket-list{max-height:330px}
+ body.customer-workspace-ready .conversation-panel{min-height:420px;padding:12px}
+ body.customer-workspace-ready .ai-support-layout{grid-template-columns:1fr}
+ body.customer-workspace-ready .ai-history-panel{max-height:140px;overflow:auto}
+ body.customer-workspace-ready .ai-messages{min-height:210px}
+}
+@media(max-width:420px){
+ body.customer-workspace-ready .customer-overview-grid{grid-template-columns:1fr 1fr}
+ body.customer-workspace-ready .customer-overview-card{min-height:116px;padding:11px}
+ body.customer-workspace-ready .customer-overview-card>span:first-child{font-size:9px}
+ body.customer-workspace-ready .customer-quick-links{grid-template-columns:1fr}
+ body.customer-workspace-ready .section-heading{align-items:flex-start}
+ body.customer-workspace-ready .notification-controls{align-items:stretch}
+}
+
+/* Shared customer sub-pages: ticket detail, account profile and notifications. */
+body.hc-customer-shell .topbar{position:sticky;top:0;z-index:50;min-height:66px;padding:10px max(16px,calc((100% - 1240px)/2));background:rgba(15,43,91,.97);box-shadow:0 8px 26px rgba(11,40,80,.14);backdrop-filter:blur(14px)}
+body.hc-customer-shell .topbar .brand{color:#fff;font-weight:850;font-size:14px}
+body.hc-customer-shell .topbar nav.customer-workspace-nav{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0;margin-left:auto}
+body.hc-customer-shell .topbar nav.customer-workspace-nav a{display:inline-flex;align-items:center;gap:7px;min-height:37px;padding:0 10px;border:1px solid transparent;border-radius:9px;color:#dce8fb;font-size:10px;font-weight:750;text-decoration:none;white-space:nowrap}
+body.hc-customer-shell .topbar nav.customer-workspace-nav a:hover,body.hc-customer-shell .topbar nav.customer-workspace-nav a[aria-current=page]{border-color:#ffffff25;background:#ffffff1b;color:#fff}
+body.hc-customer-shell .topbar [data-sign-out]{min-height:36px;padding:0 12px;border:1px solid #ffffff35;border-radius:9px;background:#ffffff12;color:#fff;font-size:10px;font-weight:750}
+body.hc-customer-shell main{width:min(100% - 40px,1120px);margin:0 auto;padding:28px 0 60px}
+body.hc-customer-shell .back,body.hc-customer-shell .customer-back-link{display:inline-flex;align-items:center;gap:8px;margin:0 0 18px;color:#315e9a;text-decoration:none;font-size:11px;font-weight:800}
+body.hc-customer-shell .intro,body.hc-customer-shell .heading,body.hc-customer-shell .ticket-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 20px}
+body.hc-customer-shell .intro h1,body.hc-customer-shell .heading h1,body.hc-customer-shell .ticket-heading h1{margin:2px 0 8px;color:#1e3c63;font-size:clamp(25px,3.4vw,34px);letter-spacing:-.8px}
+body.hc-customer-shell .intro p:not(.eyebrow),body.hc-customer-shell .heading p:not(.eyebrow),body.hc-customer-shell .ticket-heading p:not(.eyebrow){margin:0;color:#7a8ba3;font-size:12px;line-height:1.6}
+body.hc-customer-shell .account-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:15px;align-items:stretch}
+body.hc-customer-shell .account-grid>.panel,body.hc-customer-shell #notificationView .notification,body.hc-customer-shell .ticket-layout>.panel{min-width:0;border:1px solid #e0e8f2;border-radius:16px;background:#fff;box-shadow:0 10px 30px rgba(20,48,87,.055)}
+body.hc-customer-shell .account-grid>.identity{display:flex;align-items:center;gap:17px;min-height:180px;padding:24px}
+body.hc-customer-shell .account-grid .avatar{display:grid;place-items:center;width:66px;height:66px;flex:0 0 66px;border-radius:18px;background:linear-gradient(145deg,#eaf2ff,#dceaff);color:#285d9d;font-size:27px;font-weight:850}
+body.hc-customer-shell .account-grid .identity h2{margin:3px 0;color:#284768;font-size:19px;overflow-wrap:anywhere}
+body.hc-customer-shell .account-grid .email{margin:5px 0;color:#7c8ba0;font-size:11px;overflow-wrap:anywhere}
+body.hc-customer-shell .account-grid .status{display:inline-flex;margin-top:10px;padding:5px 9px;border:1px solid #d6eddf;border-radius:20px;background:#f0faf4;color:#397454;font-size:9px;font-weight:800}
+body.hc-customer-shell .account-grid .status.inactive{border-color:#f0d7d3;background:#fff5f3;color:#9d4b40}
+body.hc-customer-shell .account-grid .details{padding:22px}
+body.hc-customer-shell .account-grid .details h2{margin:0 0 16px;color:#294869;font-size:15px}
+body.hc-customer-shell .account-grid dl,body.hc-customer-shell .ticket-layout .details dl{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(0,1.2fr);gap:0;margin:0}
+body.hc-customer-shell .account-grid dt,body.hc-customer-shell .ticket-layout .details dt{padding:11px 0;border-bottom:1px solid #edf1f6;color:#8391a5;font-size:10px}
+body.hc-customer-shell .account-grid dd,body.hc-customer-shell .ticket-layout .details dd{min-width:0;margin:0;padding:11px 0;border-bottom:1px solid #edf1f6;color:#304c6d;font-size:10px;font-weight:750;overflow-wrap:anywhere}
+body.hc-customer-shell .account-grid .note{margin:15px 0 0;padding:11px;border-radius:9px;background:#f5f8fd;color:#7c8da4;font-size:10px;line-height:1.6}
+body.hc-customer-shell #notificationView .heading{align-items:center}
+body.hc-customer-shell #notificationView .heading .secondary{min-height:38px;padding:0 12px;border:1px solid #dbe6f4;border-radius:9px;background:#edf4ff;color:#2c5f9e;font-size:10px;font-weight:800}
+body.hc-customer-shell #notificationView .summary{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:13px 15px;border:1px solid #e0e8f2;border-radius:12px;background:#fff;color:#73839a;font-size:10px}
+body.hc-customer-shell #notificationView .summary strong{color:#2e4e73;font-size:12px}
+body.hc-customer-shell #notificationView .notification-list{display:grid;gap:9px}
+body.hc-customer-shell #notificationView .notification{display:flex;gap:12px;padding:15px 16px}
+body.hc-customer-shell #notificationView .notification.unread{border-color:#bed2ec;background:#fafdff}
+body.hc-customer-shell #notificationView .notification .dot{width:9px;height:9px;flex:0 0 9px;margin-top:7px;border-radius:50%;background:#397fc4;box-shadow:0 0 0 4px #eaf3ff}
+body.hc-customer-shell #notificationView .notification .dot.read{background:#c2ccd8;box-shadow:0 0 0 4px #f1f4f7}
+body.hc-customer-shell #notificationView .notification-main{min-width:0;flex:1}
+body.hc-customer-shell #notificationView .notification h2{margin:0 0 5px;color:#2b486b;font-size:12px}
+body.hc-customer-shell #notificationView .notification p{margin:0;color:#71839c;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+body.hc-customer-shell #notificationView .notification time{display:block;margin-top:7px;color:#91a0b2;font-size:9px}
+body.hc-customer-shell #notificationView .notification-actions{display:flex;gap:13px;flex-wrap:wrap;margin-top:9px}
+body.hc-customer-shell #notificationView .notification-actions a,body.hc-customer-shell #notificationView .notification-actions button{padding:0;border:0;background:none;color:#2c65a7;font-size:10px;font-weight:800;text-decoration:none}
+body.hc-customer-shell #notificationView .notification-actions button:hover,body.hc-customer-shell #notificationView .notification-actions a:hover{text-decoration:underline}
+body.hc-customer-shell .load-more-wrap{display:flex;justify-content:center;margin-top:17px}
+body.hc-customer-shell .load-more-wrap button{min-height:39px;padding:0 18px;border:1px solid #d9e5f4;border-radius:9px;background:#fff;color:#315f9e;font-size:10px;font-weight:800}
+body.hc-customer-shell .ticket-heading{align-items:flex-start}
+body.hc-customer-shell .ticket-heading .status{padding:7px 11px;border:1px solid #dbe6f5;border-radius:24px;background:#f0f5fd;color:#315f9c;font-size:10px;font-weight:800;white-space:nowrap}
+body.hc-customer-shell .ticket-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;align-items:start}
+body.hc-customer-shell .ticket-layout>.conversation{padding:18px}
+body.hc-customer-shell .ticket-layout>.details{position:sticky;top:86px;padding:18px}
+body.hc-customer-shell .ticket-layout .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid #edf1f6}
+body.hc-customer-shell .ticket-layout .panel-heading h2,body.hc-customer-shell .ticket-layout .details h2{margin:0;color:#2a496c;font-size:14px}
+body.hc-customer-shell .ticket-layout .panel-heading span{color:#8a99ab;font-size:9px}
+body.hc-customer-shell .ticket-layout .messages{min-height:280px;max-height:600px;overflow:auto;padding:14px 2px;overscroll-behavior:contain}
+body.hc-customer-shell .ticket-layout .message{max-width:86%;margin:0 0 12px;padding:10px 12px;border:1px solid #e5ecf4;border-radius:12px;background:#fff;color:#36516f}
+body.hc-customer-shell .ticket-layout .message.mine{margin-left:auto;border-color:#d7e6f7;background:#edf5ff}
+body.hc-customer-shell .ticket-layout .message-author{display:block;margin-bottom:5px;color:#6f88a8;font-size:9px;font-weight:800}
+body.hc-customer-shell .ticket-layout .message-bubble{font-size:11px;line-height:1.65;overflow-wrap:anywhere}
+body.hc-customer-shell .ticket-layout .message-time{display:block;margin-top:6px;color:#94a1b2;font-size:8px;text-align:right}
+body.hc-customer-shell #replyForm{margin-top:12px;padding:13px;border:1px solid #e2eaf4;border-radius:12px;background:#fbfcfe}
+body.hc-customer-shell #replyForm>label{display:block;margin-bottom:8px;color:#425c7d;font-size:10px;font-weight:800}
+body.hc-customer-shell #replyForm textarea{width:100%;min-height:100px;padding:11px;border:1px solid #dae4f0;border-radius:9px;background:#fff;color:#294667;font:inherit;font-size:11px;line-height:1.55;resize:vertical}
+body.hc-customer-shell .ticket-attachment-picker{display:grid;gap:6px;margin:10px 0;color:#7b8ca2;font-size:9px}
+body.hc-customer-shell .ticket-attachment-picker input{max-width:100%;font-size:9px}
+body.hc-customer-shell .composer-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:9px}
+body.hc-customer-shell .composer-footer button{min-height:39px;padding:0 15px;border:0;border-radius:9px;background:#245eb4;color:#fff;font-size:10px;font-weight:850}
+body.hc-customer-shell .ticket-layout .details h2{margin-bottom:13px}
+body.hc-customer-shell .ticket-layout .concern{margin-top:15px;padding:12px;border-radius:10px;background:#f4f8fd;color:#627a97;font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+body.hc-customer-shell .error{margin-top:14px;padding:12px 14px;border:1px solid #f0d5d2;border-radius:10px;background:#fff6f4;color:#9c4a40;font-size:11px;line-height:1.55}
+body.hc-customer-shell #accountView[hidden],body.hc-customer-shell #notificationView[hidden],body.hc-customer-shell #ticketView[hidden]{display:none!important}
+@media(max-width:900px){
+ body.hc-customer-shell .ticket-layout{grid-template-columns:minmax(0,1fr) 240px}
+ body.hc-customer-shell .account-grid{grid-template-columns:1fr}
+ body.hc-customer-shell .ticket-layout>.details{top:82px}
+}
+@media(max-width:760px){
+ body.hc-customer-shell .topbar{position:sticky;flex-wrap:wrap;gap:8px;padding:9px 12px}
+ body.hc-customer-shell .topbar nav.customer-workspace-nav{order:3;flex:1 0 100%;justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
+ body.hc-customer-shell .topbar nav.customer-workspace-nav::-webkit-scrollbar{display:none}
+ body.hc-customer-shell .topbar nav.customer-workspace-nav a{min-height:35px;padding-inline:9px;font-size:9px}
+ body.hc-customer-shell .topbar [data-sign-out]{margin-left:auto}
+ body.hc-customer-shell main{width:calc(100% - 24px);padding:20px 0 42px}
+ body.hc-customer-shell .ticket-layout{grid-template-columns:1fr}
+ body.hc-customer-shell .ticket-layout>.details{position:relative;top:auto}
+ body.hc-customer-shell .ticket-layout .messages{max-height:52vh}
+ body.hc-customer-shell .intro,body.hc-customer-shell .heading,body.hc-customer-shell .ticket-heading{align-items:flex-start}
+}
+@media(max-width:520px){
+ body.hc-customer-shell .intro,body.hc-customer-shell .heading,body.hc-customer-shell .ticket-heading{flex-direction:column;gap:9px}
+ body.hc-customer-shell .account-grid>.identity,body.hc-customer-shell .account-grid .details,body.hc-customer-shell .ticket-layout>.conversation,body.hc-customer-shell .ticket-layout>.details{padding:14px}
+ body.hc-customer-shell .account-grid .avatar{width:54px;height:54px;flex-basis:54px;border-radius:14px}
+ body.hc-customer-shell .account-grid dl,body.hc-customer-shell .ticket-layout .details dl{grid-template-columns:minmax(95px,.75fr) minmax(0,1.25fr)}
+ body.hc-customer-shell #notificationView .heading .secondary{width:100%}
+ body.hc-customer-shell #notificationView .heading{align-items:stretch}
+ body.hc-customer-shell .ticket-layout .message{max-width:94%}
+ body.hc-customer-shell .composer-footer{align-items:stretch;flex-direction:column}
+ body.hc-customer-shell .composer-footer button{width:100%}
+}

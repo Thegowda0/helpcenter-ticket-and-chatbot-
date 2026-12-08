@@ -50,8 +50,22 @@ describe("support domain migration", () => {
       "0041_canned_responses",
       "0042_ticket_tags",
       "0047_staff_password_auth",
+      "0048_customer_sso_identity_link",
     ]);
     expect(support).toBeDefined();
+  });
+
+  it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {
+    const migration = migrations.find(item => item.id === "0048_customer_sso_identity_link");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("wordpress_customer");
+    expect(migrationSql).toContain("provider IN ('wordpress', 'wordpress_customer')");
+    expect(migrationSql).toContain("INSERT INTO external_identities");
+    expect(migrationSql).toContain("FROM external_identities_legacy");
+    expect(migrationSql).toContain("UNIQUE (provider, external_subject)");
+    expect(migrationSql).toContain("UNIQUE (provider, principal_id)");
+    expect(migrationSql).toContain("CREATE INDEX idx_external_identities_principal");
   });
 
   it("adds an administrator-owned search synonym dictionary without changing article content", () => {

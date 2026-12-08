@@ -108,7 +108,7 @@ async function loadChats(){
   const p=await api("/v1/agent/live-chats?queue="+queue);
   if(requestId!==state.chatListRequestId||queue!==state.chatQueue)return;
   state.chats=p.items||[];
-  if(queue==="waiting"){ $("waitingBadge").textContent=state.chats.length?String(state.chats.length):"";const navBadge=$("agentNavChatCount");if(navBadge)navBadge.textContent=state.chats.length?String(state.chats.length):"";}
+  if(queue==="waiting") $("waitingBadge").textContent=state.chats.length?String(state.chats.length):"";
   // Realtime may refresh chat data while the ticket workspace is visible.
   // Never let a background chat refresh replace the active ticket list.
   if(state.mode==="chats")drawChats();else renderWorkspaceOverview();
@@ -734,37 +734,18 @@ $("availabilityEnabled").addEventListener("change",()=>{const on=$("availability
 if(!hasSession){$("auth").hidden=false;return;}
 $("auth").hidden=true;$("workspace").hidden=false;$("availability").hidden=false;
 $("headerAvailabilityToggle").hidden=false;
-const agentModuleView=new URLSearchParams(location.search).get("view")||"overview";
-{
-  const modules={
-   "overview":["Agent workspace","Your support workload, live-chat queue and service-level health at a glance"],
-   "tickets":["Ticket inbox","Work tickets assigned to you and manage customer replies"],
-   "chats":["Live chats","Accept waiting customers and handle active conversations"],
-   "conversation":["Conversations","Open a ticket or live-chat transcript and respond"],
-   "availability":["Availability settings","Control live-chat routing and your daily schedule"],
-   "sla-breached":["Breached SLA","Tickets requiring immediate SLA attention"],
-   "sla-paused":["Paused SLA","Tickets whose SLA clock is currently paused"]
-  };
-  const module=modules[agentModuleView]||modules.overview;
-  document.body.classList.add("agent-module-page");
-  document.body.dataset.agentView=modules[agentModuleView]?agentModuleView:"overview";
-  const hero=document.querySelector("main>.hero"),title=hero?.querySelector("h1"),eyebrow=hero?.querySelector("p"),description=hero?.querySelector("span");
-  if(title)title.textContent=module[0];if(eyebrow)eyebrow.textContent=agentModuleView==="overview"?"SUPPORT OPERATIONS":"AGENT WORKSPACE / "+agentModuleView.replace(/-/g," ").toUpperCase();if(description)description.textContent=module[1];
-  if(hero&&agentModuleView!=="overview"){const back=document.createElement("a");back.className="agent-module-back";back.href="/agent.html?view=overview";back.innerHTML='<i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to overview';hero.append(back);}
-  const overview=document.querySelector(".agent-overview"),notifications=document.querySelector("[data-notification-controls]"),mainGrid=document.querySelector(".agent-main-grid");
-  const isOverview=agentModuleView==="overview",isAvailability=agentModuleView==="availability";
-  if(overview)overview.hidden=!isOverview;
-  if(notifications)notifications.hidden=isOverview||isAvailability;
-  $("availability").hidden=!isAvailability;
-  if(mainGrid)mainGrid.hidden=isOverview||isAvailability;
-  document.querySelectorAll("[data-agent-nav-link]").forEach(link=>{
-   const active=link.dataset.agentNavLink===agentModuleView;
-   link.classList.toggle("active",active);
-   if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
-  });
-  if(agentModuleView==="chats"){state.mode="chats";state.chatQueue="waiting";$("ticketQueues").hidden=true;$("chatQueues").hidden=false;$("inboxHeading").textContent="Live chats";}
-  else{state.mode="tickets";state.queue="assigned";state.moduleFilter=agentModuleView==="sla-breached"?"breached":agentModuleView==="sla-paused"?"paused":null;}
-  document.title=module[0]+" · Agent workspace · HelpCenter";
+// Keep tickets and chats in the single inbox-first workspace, as in the original HelpCenter agent layout.
+const agentModuleView="";
+const availabilityPanel=$("availability");
+if(availabilityPanel)availabilityPanel.hidden=true;
+const scheduleButton=$("agentScheduleButton");
+if(scheduleButton){
+ scheduleButton.addEventListener("click",()=>{
+  const open=availabilityPanel.hidden;
+  availabilityPanel.hidden=!open;
+  scheduleButton.setAttribute("aria-expanded",String(open));
+  if(open)availabilityPanel.scrollIntoView({behavior:"smooth",block:"nearest"});
+ });
 }
 loadPresence().catch(error=>{toast("Could not load availability: "+error.message);$("availabilityHint").textContent="Availability settings could not be loaded.";});
 renewPresenceLease().catch(()=>{});
