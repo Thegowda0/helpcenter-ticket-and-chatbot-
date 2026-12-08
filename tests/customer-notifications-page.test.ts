@@ -7,7 +7,7 @@ const script=readFileSync(new URL("../public/assets/customer/notifications.js",i
 describe("customer notification centre",()=>{
  it("uses the customer-only portal bootstrap",()=>{
   expect(bootstrap).toContain('notifications: ["/assets/customer/notifications.js"]');
-  expect(bootstrap).toContain('["customer","ticket","account","notifications"].includes(page)');
+  expect(bootstrap).toContain('["customer","ticket","account","notifications","create-ticket"].includes(page)');
   expect(bootstrap).toContain('page === "notifications" ? "/assets/customer/notifications.js"');
   expect(page).toContain('data-page="notifications"');
  });
