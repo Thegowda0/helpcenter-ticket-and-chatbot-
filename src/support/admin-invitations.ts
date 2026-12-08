@@ -167,9 +167,13 @@ export async function acceptStaffInvitationWithPassword(
   if (!/^[A-Za-z0-9_-]{40,64}$/.test(input.token)) {
     throw new HttpError(401, "invalid_staff_invitation", "The invitation is invalid, expired or already used.");
   }
+  const tokenHash = await sha256(input.token);
+  const invitation = await database.prepare(`SELECT invitation_id FROM support_staff_invitations
+    WHERE token_hash=? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at>? LIMIT 1`)
+    .bind(tokenHash,nowSeconds).first<{ invitation_id: string }>();
+  if (!invitation) throw new HttpError(401, "invalid_staff_invitation", "The invitation is invalid, expired or already used.");
   validateStaffPassword(input.password);
   const password = await hashStaffPassword(input.password);
-  const tokenHash = await sha256(input.token);
   const claimId = crypto.randomUUID();
   const principalId = crypto.randomUUID();
   const sessionId = crypto.randomUUID();
