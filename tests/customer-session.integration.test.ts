@@ -21,10 +21,10 @@ describe("customer WordPress identity exchange", () => {
     return db;
   }
 
-  async function exchange(db: D1Database, subject: string, nonce: string) {
+  async function exchange(db: D1Database, subject: string, nonce: string, emailVerified = true) {
     const assertion = await signWordPressAssertion({
       iss: issuer, aud: audience, sub: subject, iat: now, exp: now + 60,
-      nonce, email: "customer" + subject + "@example.com", email_verified: true, name: "Test Customer",
+      nonce, email: "customer" + subject + "@example.com", email_verified: emailVerified, name: "Test Customer",
     }, secret);
     return handleRequest(new Request("https://support.test/v1/session/exchange", {
       method: "POST", headers: { "content-type": "application/json" },
@@ -89,20 +89,22 @@ describe("customer WordPress identity exchange", () => {
     expect(counts).toEqual({principals:1,identities:1});
   });
 
-  it("does not auto-provision a customer from an unverified email assertion", async () => {
+  it("allows any authenticated WordPress user to create a customer account without email-verification metadata", async () => {
     const db = await setup();
-    const assertion = await signWordPressAssertion({
-      iss: issuer, aud: audience, sub: "103", iat: now, exp: now + 60,
-      nonce: "nonce-customer-103-unverified", email: "customer@example.com", email_verified: false,
-    }, secret);
-    const response = await handleRequest(new Request("https://support.test/v1/session/exchange", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({assertion}),
-    }), {DB:db,WP_ASSERTION_HMAC_SECRET:secret,WP_ASSERTION_ISSUER:issuer,WP_ASSERTION_AUDIENCE:audience} as never);
-    expect(response?.status).toBe(403);
-    expect(await response?.json()).toMatchObject({error:"verified_customer_identity_required"});
-    const count = await database?.prepare("SELECT COUNT(*) AS total FROM support_principals").first<{total:number}>();
-    expect(count?.total).toBe(0);
+    const response = await exchange(db, "103", "nonce-customer-103-unverified", false);
+    expect(response?.status).toBe(201);
+    const body = await response?.json() as {data:{principalId:string;created:boolean}};
+    expect(body.data.created).toBe(true);
+    const principal = await database?.prepare(
+      "SELECT principal_type,status,email_normalized FROM support_principals WHERE principal_id=?",
+    ).bind(body.data.principalId).first<{principal_type:string;status:string;email_normalized:string}>();
+    expect(principal).toEqual({
+      principal_type:"customer",status:"active",email_normalized:"customer103@example.com",
+    });
+    const roles = await database?.prepare(
+      "SELECT role FROM principal_roles WHERE principal_id=? AND revoked_at IS NULL",
+    ).bind(body.data.principalId).all<{role:string}>();
+    expect(roles?.results.map((row)=>row.role)).toEqual(["customer"]);
   });
   it("does not auto-provision a customer when a pending staff invitation exists", async () => {
     const db = await setup();

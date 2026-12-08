@@ -33,8 +33,8 @@ The two sign-in pages only route to the agent or administrator workspace after t
 
 The Worker does not accept the WordPress password directly. Use the HelpCenter portal links on the main site so WordPress can authenticate the user and issue a short-lived signed identity assertion to the Worker:
 
-- Customers: https://hckimg.site/help-center/
+- Customers: https://hckimg.site/help-center/ (any authenticated WordPress account; first login creates a customer profile automatically)
 - Staff: https://hckimg.site/support-agent/
 - Administrators: https://hckimg.site/support-administration/
 
-The initial administrator is linked to the WordPress user ID supplied during setup. Other staff identities must first be provisioned through a HelpCenter invitation and accepted while signed in to WordPress. The Worker verifies the signed assertion and reads roles from D1; it does not trust browser-supplied roles or automatically grant staff access to every WordPress user. The HelpCenter email/password form uses a separately configured HelpCenter password, not the WordPress password.
+The initial administrator is linked to the WordPress user ID supplied during setup. Other staff identities must first be provisioned through a HelpCenter invitation and accepted while signed in to WordPress. This staff-only invitation rule does not restrict customer access: any authenticated WordPress account can open the customer portal and is automatically provisioned with the customer role. The Worker verifies the signed assertion and reads roles from D1; it does not trust browser-supplied roles or automatically grant staff access to every WordPress user. The HelpCenter email/password form uses a separately configured HelpCenter password, not the WordPress password.

@@ -28,3 +28,8 @@ Ticket details and notification APIs also enforce customer ownership server-side
 - Customer identity is still issued by the existing WordPress-backed identity bridge; standalone SaaS registration and sign-in are separate platform work.
 - Customer profile fields are read-only.
 - Notification delivery preferences are not configurable from this page; this page manages the in-app notification inbox and read state.
+
+
+## WordPress account access
+
+Every authenticated WordPress account can open the customer portal through the WordPress Help Center page. On first sign-in, HelpCenter creates a customer-only principal linked to the signed WordPress user ID; no HelpCenter invitation or separate password is required. Email verification metadata is not required for customer portal access because the signed WordPress login establishes the identity. The WordPress profile must contain a usable email address. Existing staff identities keep their explicitly assigned staff roles, and ordinary WordPress users are never granted agent, supervisor or administrator permissions.

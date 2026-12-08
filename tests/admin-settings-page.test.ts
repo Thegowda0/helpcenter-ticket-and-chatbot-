@@ -7,6 +7,7 @@ const script=readFileSync(new URL("../public/assets/admin/settings.js",import.me
 describe("admin settings centre",()=>{
  it("registers a supervisor/admin protected settings page",()=>{expect(bootstrap).toContain('settings: ["/assets/admin/settings.js"]');expect(bootstrap).toContain('["admin","dashboard","settings"].includes(page)');});
  it("exposes existing SLA, business-hours and escalation policy sections",()=>{expect(page).toContain('data-page="settings"');expect(page).toContain('id="slaForm"');expect(page).toContain('id="hoursForm"');expect(page).toContain('id="escalationForm"');expect(page).toContain('id="retentionForm"');expect(page).toContain('id="retentionPreview"');});
+ it("explains supervisor read-only access and reapplies permissions to dynamically loaded fields",()=>{expect(page).toContain('id="permissionNotice"');expect(script).toContain("document.querySelectorAll(\"#settings input,#settings select,#settings textarea\")");expect(script).toContain("controls();");});
  it("uses the existing server-authorized configuration APIs",()=>{expect(script).toContain("/v1/admin/tickets/sla-policy");expect(script).toContain("/v1/admin/tickets/sla-business-hours");expect(script).toContain("/v1/admin/tickets/sla-escalation-policy");expect(script).toContain("/v1/admin/tickets/retention-policy");expect(script).toContain("/v1/admin/tickets/retention-preview");expect(script).toContain('const admin=boot.roles?.includes("admin")===true');});
  it("keeps browser code syntactically valid",()=>{expect(()=>new Script(script)).not.toThrow();});
 });

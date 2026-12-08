@@ -11,13 +11,14 @@
   };
   const customerPage = ["customer","ticket","account","notifications"].includes(page);
   const notice = document.getElementById(customerPage ? "authNotice" : "auth");
-  function showNotice(title, message) {
+  function showNotice(title, message, includeBridge = true) {
     if (!notice) return;
     notice.hidden = false;
     const heading = notice.querySelector("strong"), detail = notice.querySelector("p");
     if (heading) heading.textContent = title;
     if (detail) detail.textContent = message;
     notice.querySelector(".hc-main-site-login, .customer-main-site-login")?.closest("p")?.remove();
+    if (!includeBridge) return;
     const bridge = customerPage
       ? { href:"https://hckimg.site/help-center/", label:"Sign in with your main-site customer account" }
       : page === "agent"
@@ -85,7 +86,12 @@
       const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
       await loadScript(app);
     } catch (error) {
-      showNotice("Sign-in required", error instanceof Error ? error.message : "Please sign in through your account.");
+      const message = error instanceof Error ? error.message : "Please sign in through your account.";
+      if (page === "customer" && message.includes("Add a valid email address")) {
+        showNotice("Add an email address to your WordPress profile", "Your WordPress account is signed in, but it does not have a usable email address. Add one in your WordPress profile and open HelpCenter again.", false);
+        return;
+      }
+      showNotice("Sign-in required", message);
     }
   }
   start();

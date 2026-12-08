@@ -23,9 +23,10 @@ function randomToken(): string {
 }
 
 /**
- * Creates a customer principal on first verified WordPress login, or issues a
- * session for an existing linked identity. Staff identities are never
- * auto-provisioned here; they must use the administrator invitation workflow.
+ * Creates a customer principal for any authenticated WordPress account on first
+ * customer-portal login, or issues a session for an existing linked identity.
+ * The signed WordPress user ID is the identity proof; email verification is not
+ * required for customer access. Staff identities remain invitation-controlled.
  */
 export async function exchangeCustomerIdentity(
   database: D1Database,
@@ -54,8 +55,8 @@ export async function exchangeCustomerIdentity(
 
   let email: string | null;
   try { email = normalizeEmail(assertion.email); } catch { email = null; }
-  if (!email || assertion.email_verified !== true) {
-    throw new HttpError(403, "verified_customer_identity_required", "A verified WordPress email is required to create a HelpCenter account.");
+  if (!email) {
+    throw new HttpError(403, "wordpress_email_required", "Add a valid email address to your WordPress profile before opening HelpCenter.");
   }
 
   // Do not accidentally create a customer principal for a person who was invited
