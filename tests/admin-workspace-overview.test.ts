@@ -35,7 +35,7 @@ describe("admin operational workspace overview", () => {
     expect(page).toContain('id="adminBackToOverview"');
     expect(script).toContain("function buildAdminModuleViews()");
     expect(script).toContain("function activateAdminModule(key,scroll)");
-    expect(script).toContain('data-admin-view');
+    expect(script).toContain('view.dataset.adminView=module.key');
     expect(styles).toContain(".admin-module-toolbar");
     expect(styles).toContain(".admin-module-view[hidden]");
   });
