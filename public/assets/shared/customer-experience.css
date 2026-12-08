@@ -137,3 +137,13 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .customer-overview-note{margin:8px 2px 0;color:#8996a9;font-size:9px}
 @media(max-width:900px){.customer-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.customer-quick-links{grid-template-columns:1fr}}
 @media(max-width:520px){.customer-overview-grid{gap:8px}.customer-overview-card{padding:13px;border-radius:12px}.customer-overview-card>strong{font-size:24px}.customer-quick-links>a{padding:11px}}
+
+/* Focused customer request pages opened from overview cards. */
+.customer-overview-card{display:flex;flex-direction:column;text-align:left;color:inherit;text-decoration:none;cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.customer-overview-card:hover{transform:translateY(-2px);border-color:#a9c5e9;box-shadow:0 12px 28px rgba(26,54,93,.09)}
+.customer-overview-card em{display:flex;align-items:center;gap:6px;margin-top:12px;color:#2b64b7;font-size:10px;font-style:normal;font-weight:750}
+body.customer-module-page .shell{padding-top:18px}
+body.customer-module-page .customer-module-back{display:inline-flex;align-items:center;gap:8px;margin-left:auto;padding:9px 12px;border:1px solid #dce6f4;border-radius:9px;background:#fff;color:#315b91;text-decoration:none;font-size:11px;font-weight:750}
+body.customer-module-page .section-heading{gap:12px;flex-wrap:wrap}
+body.customer-module-page .portal-grid{margin-top:0}
+@media(max-width:640px){body.customer-module-page .customer-module-back{width:100%;justify-content:center;margin:8px 0 0}body.customer-module-page .section-heading{align-items:stretch}}
