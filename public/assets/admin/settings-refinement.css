@@ -35,3 +35,6 @@ body.settings-module-page #permissionNotice{padding:12px 14px;border:1px solid #
  body.settings-module-page .settings-section-nav a{min-height:40px;padding-inline:10px}
  body.settings-module-page .setting-card{padding:15px}
 }
+
+/* Author styles must not override the hidden attribute when switching settings pages. */
+body.settings-module-page #settingsOverview[hidden],body.settings-module-page #settingsSectionNav[hidden],body.settings-module-page #settingsGrid[hidden]{display:none!important}
