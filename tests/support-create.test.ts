@@ -64,6 +64,23 @@ describe("support conversation and ticket creation", () => {
     expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(8);
   });
 
+  it("persists organization ownership on both ticket and human conversation", async () => {
+    const db = fakeDb();
+    await createSupportTicket(db, {
+      customerPrincipalId: "principal_customer_1",
+      organizationId: "00000000-0000-4000-8000-000000000001",
+      subject: "Organization support request",
+      initialConcern: "Please help with this order.",
+      year: 2026,
+      idempotencyKey: "org-customer-ticket-key-0001",
+    });
+    const statements = (db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0] as Array<{ }>;
+    const sql = (db.prepare as unknown as ReturnType<typeof vi.fn>).mock.calls.map((call: unknown[]) => String(call[0])).join("\\n");
+    expect(sql).toContain("customer_principal_id, guest_key_hash, organization_id");
+    expect(sql).toContain("title, organization_id");
+    expect(statements).toHaveLength(8);
+  });
+
   it("requires either an internal customer principal or a hashed guest identity", async () => {
     await expect(createSupportTicket(fakeDb(), { subject: "Need help", idempotencyKey: "customer-ticket-key-0001" }))
       .rejects.toMatchObject({ status: 400, code: "ticket_customer_required" });
