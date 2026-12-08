@@ -53,6 +53,8 @@ describe("ticket priority changes",()=>{
   await database!.prepare("UPDATE support_tickets SET organization_id=? WHERE ticket_id='ticket-1'").bind(organizationId).run();
   await expect(updateSupportTicketPriority(db,{ticketId:"ticket-1",organizationId,priority:"urgent",actorPrincipalId:"agent-1",canUpdateAny:false},new Date(at)))
    .resolves.toMatchObject({priority:"urgent"});
+  const tenantEvent=await database!.prepare("SELECT payload_json FROM support_outbox WHERE aggregate_id='ticket-1' AND event_type='ticket.priority_changed' ORDER BY created_at DESC LIMIT 1").first<{payload_json:string}>();
+  expect(JSON.parse(tenantEvent!.payload_json)).toMatchObject({organization_id:organizationId});
   await expect(updateSupportTicketPriority(db,{ticketId:"ticket-1",organizationId:otherOrganizationId,priority:"low",actorPrincipalId:"supervisor-1",canUpdateAny:true}))
    .rejects.toMatchObject({status:404,code:"ticket_not_found"});
   await expect(updateSupportTicketPriority(db,{ticketId:"ticket-1",priority:"low",actorPrincipalId:"supervisor-1",canUpdateAny:true}))
