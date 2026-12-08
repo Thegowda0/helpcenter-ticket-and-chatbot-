@@ -18,6 +18,10 @@ describe("agent and customer workspace overviews", () => {
     expect(agentPage).toContain('id="metricAvailability"');
     expect(agentPage).toContain('id="metricSlaBreached"');
     expect(agentPage).toContain('id="metricSlaPaused"');
+    expect(agentPage).toContain('href="/agent.html?view=availability"');
+    expect(agentPage).toContain('href="/agent.html?view=sla-breached"');
+    expect(agentScript).toContain('const agentModuleView=new URLSearchParams(location.search).get("view")');
+    expect(agentScript).toContain('state.moduleFilter=agentModuleView==="sla-breached"?"breached":agentModuleView==="sla-paused"?"paused":null');
     expect(agentScript).toContain("function ticketSlaSummary(ticket)");
     expect(agentScript).toContain("SLA breached");
     expect(agentPage).toContain('class="agent-main-grid"');
@@ -41,6 +45,10 @@ describe("agent and customer workspace overviews", () => {
     expect(customerPage).toContain('id="customerMetricOpen"');
     expect(customerPage).toContain('id="customerMetricWaiting"');
     expect(customerPage).toContain('id="customerMetricClosed"');
+    expect(customerPage).toContain('href="/?view=waiting"');
+    expect(customerPage).toContain('href="/?view=closed"');
+    expect(customerScript).toContain("function customerModuleTickets()");
+    expect(customerScript).toContain('state.moduleView==="waiting"');
     expect(customerPage).toContain('href="#createTicketPanel"');
     expect(customerPage).toContain('href="/knowledge.html"');
     expect(customerPage).toContain('href="/customer/account.html"');
