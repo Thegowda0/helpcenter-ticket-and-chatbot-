@@ -77,16 +77,32 @@ Authenticated members with the selected active organization can now use organiza
 
 The organization in the URL must match the authenticated session active organization. Membership and organization status are revalidated on every request. Conversation and attachment IDs belonging to another organization are not accepted through these routes.
 
-The legacy unscoped conversation, message and attachment URLs remain supported for compatibility and are not made tenant-safe by this increment. AI conversation listing/current-conversation routes, live-chat routes, attachment scanning/background jobs, realtime token/channel authorization and all ticket write/assignment/SLA/queue paths still need explicit tenant migration. Do not consider the entire support surface tenant-isolated yet.
+The legacy unscoped conversation, message and attachment URLs remain supported for compatibility and are not made tenant-safe by this increment. AI conversation listing/current-conversation routes, live-chat routes, attachment scanning/background jobs, realtime token/channel authorization, SLA policy/deadline operations and queue dispatch still need explicit tenant migration. Do not consider the entire support surface tenant-isolated yet.
 
 
 ## Legacy and organization route separation
 
 The general ticket list/detail and ticket-ID mutation routes now reject tenant-owned tickets; the unscoped ticket list is limited to records with no organization assignment. Likewise, legacy conversation message, read-receipt, upload and download routes are limited to conversations with no organization assignment. Organization-specific routes require the selected active membership and match the organization owner field. An organization-scoped conversation linked to any ticket whose organization does not match is rejected. This prevents the older unscoped entry points from bypassing the new organization paths for these ticket/conversation operations.
 
-This partition does not yet cover all support modules: organization-scoped ticket mutations, assignment/transfer workflows, knowledge base, aggregated reports, live chat, AI conversation lists, realtime channels and background jobs still require tenant enforcement before production tenant data can be considered isolated.
+This partition does not yet cover all support modules: organization-scoped ticket priority/tags/retention/SLA administration, queue dispatch, knowledge base, aggregated reports, live chat, AI conversation lists, realtime channels and background jobs still require tenant enforcement before production tenant data can be considered isolated.
 
 
 ## Organization customer ticket creation
 
 `POST /v1/organizations/:organizationId/tickets` creates a ticket only when the authenticated customer has an active customer membership in the selected organization. The ticket and its human conversation receive the same `organization_id` in the creation batch. AI handoff is accepted only when the source AI conversation belongs to that same organization and customer. Idempotency keys are tenant-prefixed so a retry in one organization cannot collide with another organization's ticket request. Organization-created tickets remain queued until organization-aware assignment and dispatch are implemented; the legacy global auto-router is deliberately not invoked for tenant tickets.
+
+
+## Organization ticket assignment and lifecycle
+
+The following staff-only endpoints now operate on tickets owned by the active organization. The organization ID in the URL must match the authenticated session's active organization, and the ticket must have the same `organization_id`.
+
+- `POST /v1/organizations/:organizationId/tickets/:ticketId/assignment` assigns a ticket to an active staff member of that same organization. Only an owner or administrator can make a manual assignment.
+- `POST /v1/organizations/:organizationId/tickets/:ticketId/claim` lets an available organization staff member claim an unassigned ticket using the existing capacity and availability checks.
+- `POST /v1/organizations/:organizationId/tickets/:ticketId/transfer` transfers the ticket to another active staff member in the same organization. An assigned agent may transfer their own ticket; an owner or administrator may transfer any ticket or send it back to the unassigned queue by passing `agentPrincipalId: null`.
+- `POST /v1/organizations/:organizationId/tickets/:ticketId/close` closes a ticket for its assigned agent or an organization owner/administrator.
+- `POST /v1/organizations/:organizationId/tickets/:ticketId/reopen` reopens a closed ticket for its assigned agent, closing agent or an organization owner/administrator, following the existing lifecycle rules.
+- `GET /v1/organizations/:organizationId/tickets/:ticketId/assignments` returns assignment history only for that organization-owned ticket.
+
+Assignee IDs are validated against active organization membership, active staff identity and the platform staff role. Customer members cannot invoke staff lifecycle operations. The general legacy ticket-ID mutation routes continue to reject organization-owned tickets, so they cannot be used as an alternate path around the organization routes.
+
+This increment reuses the existing transactional assignment/transfer and ticket lifecycle services after a tenant ownership check. Ticket creation is the only application path that sets `organization_id`; no application route currently moves a ticket between organizations. Tenant-aware automated queue dispatch, organization-specific agent workload accounting, ticket priority/tags/retention, SLA policy/deadline management and background worker enforcement remain outstanding. Do not treat all ticket or support data as fully tenant-isolated until those areas are migrated.
