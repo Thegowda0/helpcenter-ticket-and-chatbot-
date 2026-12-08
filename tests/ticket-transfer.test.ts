@@ -38,6 +38,23 @@ describe("support ticket transfer", () => {
     return { d1, at };
   }
 
+  async function seedTenant() {
+    database = new SQLiteD1();
+    const d1 = database as unknown as D1Database;
+    await applyMigrations(d1, migrations);
+    const at = "2026-12-07T12:00:00.000Z";
+    const organizationId = "00000000-0000-4000-8000-000000000002";
+    await database.prepare("INSERT INTO support_principals (principal_id,principal_type,status,display_name,created_at,updated_at) VALUES ('customer-1','customer','active','Customer',?,?),('agent-1','agent','active','Agent One',?,?),('agent-2','agent','active','Agent Two',?,?),('supervisor-1','admin','active','Supervisor',?,?)").bind(at,at,at,at,at,at,at,at).run();
+    await database.prepare("INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES ('role-agent-1','agent-1','agent',?),('role-agent-2','agent-2','agent',?),('role-supervisor','supervisor-1','supervisor',?)").bind(at,at,at).run();
+    await database.prepare("INSERT INTO support_agent_presence (principal_id,is_available,last_seen_at,cooldown_until,force_logged_out,daily_available_from,daily_available_until,updated_at,timezone) VALUES ('agent-2',1,?,NULL,0,NULL,NULL,?,'UTC')").bind(at,at).run();
+    await database.prepare("INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES (?,'transfer-tenant','Transfer Tenant','supervisor-1',?,?)").bind(organizationId,at,at).run();
+    await database.prepare("INSERT INTO support_organization_memberships (organization_id,principal_id,role,status,joined_at,created_at,updated_at) VALUES (?,'agent-1','agent','active',?,?,?),(?,'agent-2','agent','active',?,?,?)").bind(organizationId,at,at,at,organizationId,at,at,at).run();
+    await database.prepare("INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,organization_id,created_at,updated_at) VALUES ('conv-1','customer-1','human','active','Ticket conversation',?,?,?)").bind(organizationId,at,at).run();
+    await database.prepare("INSERT INTO support_conversation_participants (conversation_id,principal_id,participant_role,joined_at) VALUES ('conv-1','customer-1','customer',?),('conv-1','agent-1','agent',?),('conv-1','supervisor-1','supervisor',?)").bind(at,at,at).run();
+    await database.prepare("INSERT INTO support_tickets (ticket_id,ticket_number,customer_principal_id,human_conversation_id,subject,status,assigned_agent_principal_id,assigned_agent_name_snapshot,organization_id,last_activity_at,created_at,updated_at) VALUES ('ticket-1','HC-2026-000001','customer-1','conv-1','Order issue','active','agent-1','Agent One',?,?,?,?)").bind(organizationId,at,at,at).run();
+    await database.prepare("INSERT INTO support_ticket_assignments (assignment_id,ticket_id,agent_principal_id,assigned_by_principal_id,assignment_type,assigned_at) VALUES ('assignment-1','ticket-1','agent-1','supervisor-1','manual',?)").bind(at).run();
+    return { d1, at, organizationId };
+  }
   it("transfers ownership and updates membership, history, audit and outbox atomically", async () => {
     const { d1, at } = await seed();
     const result = await transferSupportTicket(d1, {
@@ -228,15 +245,7 @@ describe("support ticket transfer", () => {
   });
 
   it("scopes a tenant transfer to active assignees in the same organization", async () => {
-    const { d1, at } = await seed();
-    const organizationId = "00000000-0000-4000-8000-000000000002";
-    await database!.prepare(
-      "INSERT INTO support_organizations (organization_id,slug,name,created_by_principal_id,created_at,updated_at) VALUES (?,'transfer-tenant','Transfer Tenant','supervisor-1',?,?)",
-    ).bind(organizationId,at,at).run();
-    await database!.prepare(
-      "INSERT INTO support_organization_memberships (organization_id,principal_id,role,status,joined_at,created_at,updated_at) VALUES (?,'agent-1','agent','active',?,?,?),(?,'agent-2','agent','active',?,?,?)",
-    ).bind(organizationId,at,at,at,organizationId,at,at,at).run();
-    await database!.prepare("UPDATE support_tickets SET organization_id=? WHERE ticket_id='ticket-1'").bind(organizationId).run();
+    const { d1, at, organizationId } = await seedTenant();
 
     await expect(transferSupportTicket(d1, {
       ticketId:"ticket-1", organizationId, targetAgentPrincipalId:"agent-2",
