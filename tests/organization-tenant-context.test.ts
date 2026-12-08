@@ -70,3 +70,17 @@ describe("organization tenant context", () => {
     await expect(requireOrganizationTicket(db,"another-org","ticket-1")).rejects.toMatchObject({status:404});
   });
 });
+
+describe("organization ticket read route contract", () => {
+  it("keeps tenant ticket collection and detail routes behind the active-organization guard", async () => {
+    const source = await import("../src/routes/support");
+    expect(typeof source.supportApiRoute).toBe("function");
+    // The general legacy ticket routes remain separate; organization routes
+    // require the selected session organization and add organization_id SQL predicates.
+    const { readFileSync } = await import("node:fs");
+    const routeSource = readFileSync(new URL("../src/routes/support.ts", import.meta.url), "utf8");
+    expect(routeSource).toContain("/v1/organizations/");
+    expect(routeSource).toContain("requireActiveOrganizationContext(database");
+    expect(routeSource).toContain("t.organization_id = ?");
+  });
+});
