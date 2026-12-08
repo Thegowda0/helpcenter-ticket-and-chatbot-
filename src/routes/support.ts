@@ -621,6 +621,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const elevated = tenant.role === "owner" || tenant.role === "admin";
 
     if (action === "assignments" && request.method === "GET") {
+      if (!elevated) {
+        const assigned = await database.prepare(
+          "SELECT 1 AS found FROM support_tickets WHERE ticket_id=? AND organization_id=? AND assigned_agent_principal_id=? LIMIT 1",
+        ).bind(ticketId, tenant.organizationId, context.principalId).first<{ found: number }>();
+        if (!assigned) throw new HttpError(403, "ticket_assignment_required", "Agents can view assignment history only for tickets assigned to them.");
+      }
       const history = await database.prepare(
         `SELECT a.assignment_id AS assignmentId, a.assignment_type AS assignmentType,
                 a.assigned_at AS assignedAt, a.ended_at AS endedAt,
