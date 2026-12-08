@@ -315,7 +315,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketListMatch = url.pathname === "/v1/tickets";
   const organizationTicketListMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets$/.exec(url.pathname);
   const organizationTicketDetailMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  const organizationTicketOperationMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets\/([A-Za-z0-9._:-]{1,128})\/(assignment|claim|transfer|close|reopen|assignments)$/.exec(url.pathname);
+  const organizationTicketOperationMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets\/([A-Za-z0-9._:-]{1,128})\/(assignment|claim|transfer|close|reopen|assignments|priority)$/.exec(url.pathname);
   const customerNotifications = url.pathname === "/v1/notifications";
   const pushConfig = url.pathname === "/v1/push/config";
   const pushSubscriptions = url.pathname === "/v1/push/subscriptions";
@@ -700,6 +700,21 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
         targetAgentPrincipalId: body.agentPrincipalId as string | null,
         actorPrincipalId: context.principalId,
         canTransferAny: elevated,
+      });
+      return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    if (action === "priority") {
+      const body = await readJson<{ priority?: unknown }>(request, 2048);
+      if (typeof body.priority !== "string" || !["low", "normal", "high", "urgent"].includes(body.priority)) {
+        throw new HttpError(400, "invalid_ticket_priority", "Choose low, normal, high or urgent priority.");
+      }
+      const result = await updateSupportTicketPriority(database, {
+        ticketId,
+        organizationId: tenant.organizationId,
+        priority: body.priority as "low" | "normal" | "high" | "urgent",
+        actorPrincipalId: context.principalId,
+        canUpdateAny: elevated,
       });
       return jsonResponse({ data: result }, { headers: { "Cache-Control": "no-store" } });
     }
