@@ -7,6 +7,8 @@
   <meta name="description" content="Contact support and follow your HelpCenter requests.">
   <title>HelpCenter · Customer Support</title>
   <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/shared/customer-shell.css">
+  <link rel="stylesheet" href="/assets/shared/customer-experience.css">
 </head>
 <body>
   <div class="page-glow" aria-hidden="true"></div>
@@ -14,7 +16,7 @@
     <a class="brand" href="/" aria-label="HelpCenter home">
       <span class="brand-mark">H</span><span>HelpCenter</span>
     </a>
-    <div class="topbar-right"><a href="/knowledge.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">Help articles</a><a href="/customer/account.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">My account</a><a href="/customer/notifications.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">Notifications</a><span class="secure-dot"></span><span>Support portal</span><button type="button" data-sign-out hidden>Sign out</button></div>
+    <div class="topbar-right"><a href="/knowledge.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">Help articles</a><a href="/customer/account.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">My account</a><a href="/customer/notifications.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">Notifications</a><span class="secure-dot"></span><a href="/" aria-label="Support portal">Support portal</a><button type="button" data-sign-out hidden>Sign out</button></div>
   </header>
   <main class="shell">
     <section class="welcome">
@@ -140,5 +142,6 @@
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/assets/session-bootstrap.js" data-page="customer" defer></script>
+  <script src="/assets/shared/customer-shell.js" defer></script>
 </body>
 </html>

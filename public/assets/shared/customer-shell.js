@@ -1,11 +1,10 @@
 (() => {
- const path = window.location.pathname.replace(/\\/+$/, "") || "/";
- document.querySelectorAll("header a[href]").forEach(link => {
-   let target;
-   try { target = new URL(link.getAttribute("href"), window.location.origin).pathname.replace(/\\/+$/, "") || "/"; }
-   catch { return; }
-   if (target === path) link.setAttribute("aria-current", "page");
-   else link.removeAttribute("aria-current");
- });
+ const path=location.pathname.replace(/\/+$/,"")||"/";
+ document.querySelectorAll("header nav a[href]").forEach(a=>{let target;try{target=new URL(a.getAttribute("href"),location.origin).pathname.replace(/\/+$/,"")||"/"}catch{target=a.getAttribute("href")}if(target===path)a.setAttribute("aria-current","page")});
+ const font=document.createElement("link");font.rel="stylesheet";font.href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css";font.crossOrigin="anonymous";document.head.append(font);
+ const rules=[[/sign out|log out/i,"fa-right-from-bracket"],[/notification/i,"fa-bell"],[/account|profile/i,"fa-user"],[/help article|knowledge|support portal/i,"fa-book-open"],[/my requests|ticket/i,"fa-ticket"],[/back/i,"fa-arrow-left"],[/search/i,"fa-magnifying-glass"],[/send|submit|save/i,"fa-paper-plane"],[/refresh|reload/i,"fa-rotate"],[/share/i,"fa-share-nodes"],[/print/i,"fa-print"],[/yes|helpful/i,"fa-thumbs-up"],[/not quite|no, it/i,"fa-thumbs-down"],[/contact support|live support|live agent|chat with/i,"fa-headset"],[/mark all/i,"fa-check-double"],[/load more|load older/i,"fa-chevron-down"],[/create.*ticket|new ticket/i,"fa-circle-plus"],[/new chat|start.*chat/i,"fa-comments"],[/attach|upload file/i,"fa-paperclip"],[/browse.*categor|explore topics/i,"fa-layer-group"],[/article|read more/i,"fa-file-lines"],[/open full page/i,"fa-arrow-up-right-from-square"],[/close|end chat/i,"fa-xmark"],[/feedback/i,"fa-comment-dots"]];
+ const apply=root=>(root.matches?.("button,a")?[root]:[]).concat([...root.querySelectorAll?.("button,a")||[]]).forEach(el=>{if(el.querySelector(":scope > .fa-icon"))return;const label=[el.getAttribute("aria-label"),el.getAttribute("title"),el.textContent].filter(Boolean).join(" ").trim();const cls=String(el.className||"");const hit=rules.find(([re])=>re.test(label))||(cls.includes("ticket")?[/./,"fa-ticket"]:cls.includes("notification")?[/./,"fa-bell"]:cls.includes("category")?[/./,"fa-folder-open"]:cls.includes("article")?[/./,"fa-file-lines"]:null);if(!hit)return;const i=document.createElement("i");i.className="fa-solid "+hit[1]+" fa-icon";i.setAttribute("aria-hidden","true");el.prepend(i)});
+ apply(document);new MutationObserver(records=>records.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1)apply(n)}))).observe(document.body,{childList:true,subtree:true});
  document.body.classList.add("hc-customer-shell");
+ document.body.classList.toggle("kb-page",!!document.querySelector(".kb-shell"));
 })();
