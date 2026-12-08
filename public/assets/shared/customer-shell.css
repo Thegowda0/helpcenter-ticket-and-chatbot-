@@ -1,0 +1,32 @@
+/* Premium customer portal shell: mobile-first, shared across support, account and knowledge pages. */
+:root{--customer-ink:#172b4d;--customer-muted:#71809a;--customer-line:#e4eaf3;--customer-blue:#2563eb;--customer-surface:#fff}
+html{scroll-behavior:smooth;scroll-padding-top:88px}
+body{color:var(--customer-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.topbar,.kb-topbar{position:sticky;top:0;z-index:40;min-height:66px;height:auto;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px max(18px,calc((100% - 1180px)/2));background:rgba(15,43,91,.97);border-bottom:1px solid #ffffff20;box-shadow:0 8px 24px #0b28501c;backdrop-filter:blur(14px)}
+.topbar .brand,.kb-brand{display:flex;align-items:center;gap:9px;color:#fff;text-decoration:none;font-weight:800;white-space:nowrap}
+.topbar .brand span{font-size:9px;letter-spacing:1.2px;color:#c5d9ff}
+.topbar nav,.kb-topbar nav{display:flex;align-items:center;gap:5px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.topbar nav::-webkit-scrollbar,.kb-topbar nav::-webkit-scrollbar{display:none}
+.topbar nav a,.kb-topbar nav a{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 11px;border:1px solid transparent;border-radius:9px;color:#dce8fb;text-decoration:none;white-space:nowrap;font-size:12px;font-weight:650}
+.topbar nav a:hover,.kb-topbar nav a:hover,.topbar nav a[aria-current=page],.kb-topbar nav a[aria-current=page]{background:#ffffff1b;border-color:#ffffff24;color:#fff}
+.topbar [data-sign-out]{flex:0 0 auto;min-height:36px;padding:0 13px;border:1px solid #ffffff40;border-radius:9px;background:#ffffff12;color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+body:not(.kb-page) main{width:min(100% - 40px,1180px);margin-inline:auto}
+.topbar a:focus-visible,.topbar button:focus-visible,.kb-topbar a:focus-visible,.kb-topbar button:focus-visible,body a:focus-visible,body button:focus-visible,body input:focus-visible,body select:focus-visible,body textarea:focus-visible{outline:3px solid #83b4ff;outline-offset:3px}
+body .panel,body .notice,body .ticket-panel,body .conversation-panel{border-color:var(--customer-line);box-shadow:0 12px 34px #18375e0d}
+body button{transition:transform .16s,box-shadow .16s,background .16s}
+body button:not(:disabled):active{transform:translateY(1px)}
+.fa-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;margin-right:.48em;line-height:1}
+@media(max-width:760px){
+ .topbar,.kb-topbar{position:relative;align-items:center;flex-wrap:wrap;gap:8px;padding:11px 14px}
+ .topbar .brand,.kb-brand{min-height:34px}
+ .topbar nav,.kb-topbar nav{order:3;flex:1 0 100%;justify-content:flex-start;padding:2px 0 1px}
+ .topbar nav a,.kb-topbar nav a{min-height:36px;padding:0 10px;font-size:11px}
+ .topbar [data-sign-out]{margin-left:auto;min-height:34px}
+ body:not(.kb-page) main{width:calc(100% - 24px)}
+}
+@media(max-width:420px){
+ .topbar,.kb-topbar{padding-inline:11px}
+ .topbar nav,.kb-topbar nav{margin-inline:-2px}
+ .topbar nav a,.kb-topbar nav a{font-size:10px;padding-inline:9px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}body *{transition:none!important;animation:none!important}}
