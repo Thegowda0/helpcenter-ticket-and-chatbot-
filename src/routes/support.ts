@@ -55,6 +55,7 @@ import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowle
 import { createOrganization, listOrganizations } from "../organizations/service";
 import { acceptOrganizationInvitation, createOrganizationInvitation, listOrganizationInvitations, revokeOrganizationInvitation } from "../organizations/invitations";
 import { listSessionOrganizations, selectSessionOrganization } from "../organizations/session-context";
+import { requireActiveOrganizationContext } from "../organizations/tenant-context";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 type KnowledgeArticleRequestBody = {
@@ -123,6 +124,7 @@ async function listTickets(
   database: D1Database,
   context: { principalId: string; principalType: string; roles: string[] },
   url: URL,
+  organizationId?: string,
 ): Promise<Response> {
   const customer = context.principalType === "customer";
   if (customer) requireAnyRole(context as never, ["customer"]);
@@ -176,7 +178,8 @@ async function listTickets(
                FROM support_ticket_tag_links l JOIN support_ticket_tags g ON g.tag_id=l.tag_id
               WHERE l.ticket_id=t.ticket_id) AS tagsJson
        FROM support_tickets t
-      WHERE (? IS NULL OR t.customer_principal_id = ?)
+      WHERE (? IS NULL OR t.organization_id = ?)
+        AND (? IS NULL OR t.customer_principal_id = ?)
         AND (? IS NULL OR t.status = ?)
         AND (? = '' OR t.ticket_number LIKE '%' || ? || '%' OR t.subject LIKE '%' || ? || '%')
         AND (? = '' OR EXISTS (
@@ -194,6 +197,7 @@ async function listTickets(
       ORDER BY t.last_activity_at DESC, t.ticket_id DESC
       LIMIT ?`,
   ).bind(
+    organizationId ?? null, organizationId ?? null,
     customer ? context.principalId : null, customer ? context.principalId : null,
     status, status, search, search, search, tagSlug, tagSlug,
     customer ? 'all' : queue,
@@ -227,6 +231,7 @@ async function ticketDetail(
   database: D1Database,
   context: { principalId: string; principalType: string; roles: string[] },
   ticketId: string,
+  organizationId?: string,
 ): Promise<Response> {
   if (context.principalType === "customer") requireAnyRole(context as never, ["customer"]);
   else requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
@@ -249,8 +254,8 @@ async function ticketDetail(
             t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
             t.unread_customer_count AS unreadCustomerCount,
             t.unread_agent_count AS unreadAgentCount
-       FROM support_tickets t WHERE t.ticket_id = ? LIMIT 1`,
-  ).bind(ticketId).first<{
+       FROM support_tickets t WHERE t.ticket_id = ? AND (? IS NULL OR t.organization_id = ?) LIMIT 1`,
+  ).bind(ticketId, organizationId ?? null, organizationId ?? null).first<{
     ticketId: string; ticketNumber: string; customerPrincipalId: string | null;
     subject: string; initialConcern: string; status: string; priority: string;
     assignedAgentPrincipalId: string | null; assignedAgentName: string | null;
@@ -304,6 +309,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
+  const organizationTicketListMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets$/.exec(url.pathname);
+  const organizationTicketDetailMatch = /^\/v1\/organizations\/([A-Za-z0-9-]{36})\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const customerNotifications = url.pathname === "/v1/notifications";
   const pushConfig = url.pathname === "/v1/push/config";
   const pushSubscriptions = url.pathname === "/v1/push/subscriptions";
@@ -375,7 +382,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !adminOrganizations && !organizationInvitationCollection && !organizationInvitationItem && !organizationInvitationAccept && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !sessionOrganization && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !organizationTicketListMatch && !organizationTicketDetailMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !adminOrganizations && !organizationInvitationCollection && !organizationInvitationItem && !organizationInvitationAccept && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionInfo && !sessionOrganization && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -563,6 +570,16 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context, session } = await auth(request, env);
+  if (organizationTicketListMatch || organizationTicketDetailMatch) {
+    if (request.method !== "GET") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    const tenant = await requireActiveOrganizationContext(database, { sessionId: session.session_id, principalId: context.principalId, activeOrganizationId: session.active_organization_id });
+    const requestedOrganizationId = organizationTicketListMatch?.[1] ?? organizationTicketDetailMatch?.[1];
+    if (tenant.organizationId !== requestedOrganizationId) throw new HttpError(404, "organization_not_found", "The organization was not found.");
+    if (context.principalType === "customer" && tenant.role !== "customer") throw new HttpError(403, "organization_role_required", "Customer membership is required.");
+    if (context.principalType !== "customer" && !["owner", "admin", "agent"].includes(tenant.role)) throw new HttpError(403, "organization_role_required", "Staff membership is required.");
+    if (organizationTicketListMatch) return listTickets(database, context, url, tenant.organizationId);
+    return ticketDetail(database, context, organizationTicketDetailMatch![2], tenant.organizationId);
+  }
   if (sessionOrganization) {
     const body = await readJson<{ organizationId?: unknown }>(request, 4096);
     if (!Object.prototype.hasOwnProperty.call(body, "organizationId")) throw new HttpError(400, "organization_selection_required", "Provide an organizationId or null to clear the active organization.");
