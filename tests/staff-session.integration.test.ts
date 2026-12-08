@@ -72,7 +72,7 @@ describe("staff WordPress session exchange", () => {
     const db = await setup();
     const response = await exchange(db, "901", "nonce-staff-901-multiple-roles");
     const cookie = response.headers.get("set-cookie")?.split(";")[0];
-    expect(cookie).toBeTruthy();
+    if (!cookie) throw new Error("Staff session cookie was not issued.");
     await database?.prepare(
       `INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at)
         VALUES ('role-supervisor-1','agent-1','supervisor',?)`,
