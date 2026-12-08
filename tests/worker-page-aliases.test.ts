@@ -7,22 +7,16 @@ const customerHome = readFileSync(new URL("../public/index.html", import.meta.ur
 const staffLogin = readFileSync(new URL("../public/staff-login.html", import.meta.url), "utf8");
 const staffSso = readFileSync(new URL("../public/staff-sso-login.html", import.meta.url), "utf8");
 const customerAccount = readFileSync(new URL("../public/assets/customer/account.js", import.meta.url), "utf8");
+const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 
 describe("Worker clean portal URLs and main-site identity handoff", () => {
-  it("redirects extensionless portal paths to their actual static HTML assets", () => {
-    for (const [source, destination] of [
-      ["/admin", "/admin.html"],
-      ["/admin/settings", "/admin/settings.html"],
-      ["/customer/account", "/customer/account.html"],
-      ["/customer/notifications", "/customer/notifications.html"],
-      ["/staff-login", "/staff-login.html"],
-      ["/staff-sso-login", "/staff-sso-login.html"],
-      ["/staff-password", "/staff-password.html"],
-      ["/staff-activate", "/staff-activate.html"]
-    ]) {
-      expect(redirects).toContain(source + " " + destination + " 302");
-      expect(redirects).toContain(source + "/ " + destination + " 302");
+  it("uses native Workers clean URLs without reverse redirects to .html", () => {
+    expect(wrangler).toContain('html_handling = "auto-trailing-slash"');
+    for (const source of ["/admin", "/admin/settings", "/customer/account", "/customer/notifications", "/staff-login", "/staff-sso-login", "/staff-password", "/staff-activate"]) {
+      expect(redirects).not.toMatch(new RegExp("^" + source.replaceAll("/", "\\/") + "\\s+.*\\.html", "m"));
     }
+    expect(redirects).not.toContain("/admin /admin.html");
+    expect(redirects).not.toContain("/customer/account /customer/account.html");
   });
 
   it("keeps customer account errors visible instead of leaving a blank hidden page", () => {
