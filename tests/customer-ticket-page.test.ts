@@ -19,6 +19,8 @@ describe("customer ticket detail page", () => {
     expect(page).toContain('data-page="ticket"');
     expect(page).toContain('id="messages"');
     expect(page).toContain('id="replyForm"');
+    expect(page).toContain('id="replyFiles"');
+    expect(page).toContain('id="attachmentStatus"');
     expect(page).toContain('id="ticketMeta"');
     expect(styles).toContain(".ticket-layout");
   });
@@ -27,6 +29,11 @@ describe("customer ticket detail page", () => {
     expect(script).toContain('"/v1/tickets/"+encodeURIComponent(id)');
     expect(script).toContain('"/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?after=0&limit=100"');
     expect(script).toContain('messageKind:"message"');
+    expect(script).toContain("window.HCAttachments.upload");
+    expect(script).toContain("window.HCAttachments.render");
+    expect(script).toContain("Idempotency-Key");
+    expect(script).toContain("wasNearBottom");
+    expect(script).toContain("window.HCRealtime?.connect");
     expect(script).not.toContain("internal_note");
   });
 
