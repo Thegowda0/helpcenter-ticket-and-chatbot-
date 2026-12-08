@@ -83,7 +83,8 @@ describe("agent and customer workspace overviews", () => {
     expect(customerPage).toContain('href="/?view=closed"');
     expect(customerScript).toContain("function customerModuleTickets()");
     expect(customerScript).toContain('state.moduleView==="waiting"');
-    expect(customerPage).toContain('href="#createTicketPanel"');
+    expect(customerPage).toContain('href="/customer/create-ticket.html"');
+    expect(customerPage).toContain('id="createTicketPanel" class="create-ticket-panel" aria-labelledby="createTicketTitle" hidden');
     expect(customerPage).toContain('href="/knowledge.html"');
     expect(customerPage).toContain('href="/customer/account.html"');
     expect(customerScript).toContain("function renderCustomerOverview()");
