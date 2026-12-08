@@ -19,5 +19,42 @@ $("retentionForm").addEventListener("submit",async e=>{e.preventDefault();const 
 $("refreshRetentionPreview").addEventListener("click",async()=>{const button=$("refreshRetentionPreview");button.disabled=true;try{renderRetentionPreview(await api("/v1/admin/tickets/retention-preview?limit=10"));}catch(x){$("retentionPreview").textContent=x.message;}finally{button.disabled=false;}});
 $("escalationForm").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;$("escalationStatus").textContent="Saving…";try{const levels=Array.from($("levels").querySelectorAll(".level-row")).map(row=>({afterMinutes:Number(row.querySelector("[data-after]").value),roles:Array.from(row.querySelectorAll(".roles input:checked")).map(i=>i.value)}));await api("/v1/admin/tickets/sla-escalation-policy",{method:"PUT",body:JSON.stringify({enabled:$("escalationEnabled").checked,warningMinutes:Number($("warningMinutes").value),notifyOnBreach:$("notifyBreach").checked,levels})});await loadEscalation();$("escalationStatus").textContent="Saved successfully.";}catch(x){$("escalationStatus").textContent=x.message;}finally{button.disabled=!admin;}});
 document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
-async function start(){if(!boot.principalId)return;$("auth").hidden=true;$("settings").hidden=false;$("roleBadge").textContent=admin?"Administrator":"Supervisor · read only";$("roleBadge").hidden=false;controls();const results=await Promise.allSettled([loadSla(),loadHours(),loadEscalation(),loadRetention()]);const failures=results.filter(x=>x.status==="rejected");if(failures.length)err(new Error(failures.map(x=>x.reason.message).join(" · ")));controls();}start();
+async function start(){
+ if(!boot.principalId)return;
+ $("auth").hidden=true;$("settings").hidden=false;
+ $("roleBadge").textContent=admin?"Administrator":"Supervisor · read only";$("roleBadge").hidden=false;
+ controls();
+ const allowed=["overview","sla","hours","escalation","retention"];
+ const requested=new URLSearchParams(location.search).get("section")||"overview";
+ const section=allowed.includes(requested)?requested:"overview";
+ document.body.classList.add("settings-module-page");
+ document.body.dataset.settingsSection=section;
+ const overview=$("settingsOverview"),nav=$("settingsSectionNav"),grid=$("settingsGrid"),back=$("settingsBack");
+ const title=$("settingsPageTitle"),description=$("settingsPageDescription");
+ const names={overview:["Settings","Configure support policies or open a dedicated workspace control module."],sla:["SLA targets","Set first-response and resolution targets by ticket priority."],hours:["Business hours","Configure the working calendar used for SLA calculations."],escalation:["SLA escalation","Set warning windows and staff escalation levels."],retention:["Ticket retention","Configure archive retention and review eligibility."]};
+ const isOverview=section==="overview";
+ if(overview)overview.hidden=!isOverview;
+ if(nav)nav.hidden=isOverview;
+ if(grid)grid.hidden=isOverview;
+ if(back)back.hidden=isOverview;
+ if(title)title.textContent=names[section][0];
+ if(description)description.textContent=names[section][1];
+ if(!isOverview){
+  document.querySelectorAll("[data-settings-section]").forEach(card=>card.hidden=card.dataset.settingsSection!==section);
+  document.querySelectorAll("[data-settings-nav]").forEach(link=>{
+   const active=link.dataset.settingsNav===section;
+   link.classList.toggle("active",active);
+   if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+  });
+  document.title=names[section][0]+" · Workspace settings · HelpCenter";
+ }else{
+  document.title="Workspace settings · HelpCenter";
+ }
+ const loaders={sla:loadSla,hours:loadHours,escalation:loadEscalation,retention:loadRetention};
+ if(!isOverview){
+  try{await loaders[section]();}catch(error){err(error);}
+ }
+ controls();
+}
+start().catch(err);
 })();

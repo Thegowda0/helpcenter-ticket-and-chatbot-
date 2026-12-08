@@ -6,15 +6,17 @@
   <link rel="stylesheet" href="/assets/customer/ticket.css">
   <link rel="stylesheet" href="/assets/shared/customer-shell.css">
   <link rel="stylesheet" href="/assets/shared/customer-experience.css">
+  <link rel="stylesheet" href="/assets/customer-refinement.css">
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="/">HelpCenter <span>SUPPORT</span></a><nav><a href="/">My requests</a><a href="/customer/account.html">My account</a><a href="/customer/notifications.html">Notifications</a><a href="/knowledge.html">Help articles</a></nav><button type="button" data-sign-out>Sign out</button></header>
+  <header class="topbar"><a class="brand" href="/">HelpCenter <span>SUPPORT</span></a><nav class="customer-workspace-nav" aria-label="Customer support navigation"><a href="/">Overview</a><a href="/?view=requests">My requests</a><a href="/customer/create-ticket.html">Create request</a><a href="/customer/notifications.html">Notifications</a><a href="/customer/account.html">My account</a><a href="/knowledge.html">Help articles</a></nav><button type="button" data-sign-out>Sign out</button></header>
   <main>
     <section id="authNotice" class="notice" hidden><strong>Connecting to your account…</strong><p>Your secure support session is being checked.</p></section>
     <section id="ticketView" hidden>
       <a class="back" href="/">← Back to my requests</a>
       <div class="ticket-heading"><div><p class="eyebrow">CUSTOMER SUPPORT</p><h1 id="subject">Loading ticket…</h1><p id="ticketMeta" class="muted"></p></div><span id="status" class="status">Loading</span></div>
-      <div class="ticket-layout">
+      <p id="ticketCreatedNotice" class="ticket-created-notice" role="status" hidden></p>
+       <div class="ticket-layout">
         <section class="conversation panel"><div class="panel-heading"><h2>Conversation</h2><span id="messageCount">Loading messages…</span></div><div id="messages" class="messages" aria-live="polite"><p class="muted">Loading conversation…</p></div>
           <form id="replyForm"><label for="reply">Your reply</label><textarea id="reply" rows="4" maxlength="12000" placeholder="Write your message to the support team…"></textarea><div class="ticket-attachment-picker"><label for="replyFiles">Attach files (PDF, JPG, PNG, GIF, WebP, TXT · max 5 files, 10 MB each)</label><input id="replyFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain"><span id="attachmentStatus" role="status" aria-live="polite"></span></div><div class="composer-footer"><span id="sendStatus" role="status"></span><button id="send" type="submit">Send reply</button></div></form>
         </section>

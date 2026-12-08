@@ -1,0 +1,31 @@
+/* Focused agent workspace navigation and single-view layout. */
+body.app-staff .agent-workspace-nav{display:flex;align-items:center;gap:7px;flex-wrap:nowrap;overflow-x:auto;padding:8px;margin:0 0 18px;border:1px solid #e1e9f4;border-radius:14px;background:rgba(255,255,255,.94);box-shadow:0 8px 24px rgba(21,48,86,.055);scrollbar-width:thin;overscroll-behavior-x:contain}
+body.app-staff .agent-workspace-nav a{display:inline-flex;align-items:center;justify-content:center;gap:9px;flex:0 0 auto;min-height:42px;padding:0 14px;border:1px solid transparent;border-radius:10px;color:#4c607d;text-decoration:none;font-size:12px;font-weight:750;white-space:nowrap;transition:background .16s,border-color .16s,color .16s}
+body.app-staff .agent-workspace-nav a:hover{background:#f1f6fd;color:#174d92}
+body.app-staff .agent-workspace-nav a.active{color:#174f9c;background:#eaf2ff;border-color:#d7e6fb;box-shadow:inset 0 0 0 1px rgba(57,112,190,.04)}
+body.app-staff .agent-workspace-nav a i{font-size:14px}
+body.app-staff .agent-nav-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:20px;background:#dceaff;color:#174f9c;font-size:10px;font-weight:800}
+body.app-staff .agent-overview{margin:0 0 18px}
+body.app-staff .agent-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.app-staff .agent-overview-card{min-height:132px}
+body.app-staff .agent-module-page .hero{margin-bottom:8px}
+body.app-staff .agent-module-page .agent-main-grid[hidden],body.app-staff .agent-module-page .agent-overview[hidden],body.app-staff .agent-module-page #availability[hidden],body.app-staff .agent-module-page [data-notification-controls][hidden]{display:none!important}
+body.app-staff .agent-module-page .agent-main-grid{margin-top:0}
+body.app-staff .agent-module-page .inbox{min-width:0}
+body.app-staff .agent-module-page .detail-head{z-index:7}
+body.app-staff .agent-module-page .detail-actions button{white-space:nowrap}
+body.app-staff .agent-module-page .agent-module-back{display:inline-flex;align-items:center;gap:8px;width:max-content;margin-top:12px;color:#245da9;font-size:12px;font-weight:750;text-decoration:none}
+@media(max-width:900px){body.app-staff .agent-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body.app-staff .agent-workspace-nav{margin-bottom:14px}}
+@media(max-width:640px){body.app-staff .agent-workspace-nav{gap:5px;padding:5px;border-radius:11px}body.app-staff .agent-workspace-nav a{min-height:42px;padding:0 11px;font-size:11px}body.app-staff .agent-overview-grid{grid-template-columns:1fr}body.app-staff .agent-overview-card{min-height:108px}body.app-staff .agent-module-page .hero{padding:16px 0 12px}}
+@media(max-width:380px){body.app-staff .agent-workspace-nav a{gap:7px;padding:0 9px}body.app-staff .agent-workspace-nav a i{font-size:13px}}
+
+/* Agent header retained as a compact sticky control bar. */
+body.app-staff header.app-header{position:sticky;top:0;z-index:60;height:auto;min-height:64px;gap:12px;padding:8px max(18px,calc((100% - 1480px)/2));background:rgba(16,44,99,.97);box-shadow:0 8px 26px rgba(11,36,78,.18);backdrop-filter:blur(14px)}
+body.app-staff header.app-header nav{min-width:0;flex:1;justify-content:center;overflow-x:auto;scrollbar-width:none}
+body.app-staff header.app-header nav::-webkit-scrollbar{display:none}
+body.app-staff .agent-header-availability{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;min-height:38px;padding:0 12px;border:1px solid rgba(255,255,255,.26);border-radius:10px;background:rgba(255,255,255,.1);color:#e4efff;font-size:11px;font-weight:800;cursor:pointer}
+body.app-staff .agent-header-availability i{font-size:13px}
+body.app-staff .agent-header-availability.is-available{border-color:rgba(125,225,177,.55);background:rgba(27,139,91,.2);color:#d7ffe9}
+body.app-staff .agent-header-availability:disabled{opacity:.62;cursor:wait}
+body.app-staff .agent-header-availability[hidden]{display:none!important}
+@media(max-width:760px){body.app-staff header.app-header{position:sticky;top:0;flex-wrap:wrap;gap:7px;padding:8px 12px}body.app-staff header.app-header nav{order:3;flex:1 0 100%;justify-content:flex-start}body.app-staff .agent-header-availability{margin-left:auto;min-height:34px}}

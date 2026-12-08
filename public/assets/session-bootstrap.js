@@ -3,13 +3,14 @@
   const page = document.currentScript?.dataset?.page || "customer";
   const portalScripts = {
     customer: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/app.js"],
+    "create-ticket": ["/assets/attachments.js", "/assets/customer/create-ticket.js"],
     ticket: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/customer/ticket.js"],
     account: ["/assets/customer/account.js"],
     notifications: ["/assets/customer/notifications.js"],
     agent: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/agent.js"],
     admin: ["/assets/admin.js"], dashboard: ["/assets/dashboard.js"], settings: ["/assets/admin/settings.js"]
   };
-  const customerPage = ["customer","ticket","account","notifications"].includes(page);
+  const customerPage = ["customer","ticket","account","notifications","create-ticket"].includes(page);
   const notice = document.getElementById(customerPage ? "authNotice" : "auth");
   function showNotice(title, message, includeBridge = true) {
     if (!notice) return;
@@ -86,7 +87,7 @@
           loadScript("/assets/attachments.js")
         ]);
       }
-      const app = page === "customer" ? "/assets/app.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
+      const app = page === "customer" ? "/assets/app.js" : page === "create-ticket" ? "/assets/customer/create-ticket.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
       await loadScript(app);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Please sign in through your account.";

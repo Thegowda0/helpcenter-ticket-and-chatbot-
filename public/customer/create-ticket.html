@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102c63">
+  <meta name="description" content="Create a support request with the HelpCenter team.">
+  <title>Create a support request · HelpCenter</title>
+  <link rel="stylesheet" href="/assets/shared/customer-shell.css">
+  <link rel="stylesheet" href="/assets/customer-refinement.css">
+</head>
+<body class="customer-create-page">
+  <header class="topbar">
+    <a class="brand" href="/">HelpCenter <span>SUPPORT</span></a>
+    <nav class="customer-workspace-nav" aria-label="Customer support navigation">
+      <a href="/">Overview</a><a href="/?view=requests">My requests</a><a href="/customer/create-ticket.html" aria-current="page">Create request</a><a href="/customer/notifications.html">Notifications</a><a href="/customer/account.html">My account</a><a href="/knowledge.html">Help articles</a>
+    </nav>
+    <button type="button" data-sign-out hidden>Sign out</button>
+  </header>
+  <main class="customer-create-shell">
+    <a class="customer-back-link" href="/"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to overview</a>
+    <section id="authNotice" class="notice" hidden><strong>Connect your customer account</strong><p>Sign in with your main-site account to create a support request.</p><p><a href="https://hckimg.site/help-center/" rel="noopener">Sign in with your main-site account</a></p></section>
+    <section id="createTicketView" class="customer-create-card" hidden>
+      <div class="customer-create-heading"><p class="eyebrow">CUSTOMER SUPPORT</p><h1>Create a support request</h1><p>Tell us what happened. Your request and replies will be available in your customer portal.</p></div>
+      <form id="customerCreateTicketForm" class="customer-create-form">
+        <label for="customerTicketSubject">Subject <span>Required</span></label>
+        <input id="customerTicketSubject" name="subject" type="text" maxlength="180" required autocomplete="off" placeholder="Briefly describe the issue">
+        <label for="customerTicketConcern">Description <span>Required</span></label>
+        <textarea id="customerTicketConcern" name="initialConcern" rows="7" maxlength="12000" required placeholder="Include relevant details, what you expected and what happened…"></textarea>
+        <label for="customerTicketPriority">Priority</label>
+        <select id="customerTicketPriority" name="priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select>
+        <label for="customerTicketFiles">Attachments <span>Optional · up to 5 files, 10 MB each</span></label>
+        <input id="customerTicketFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain">
+        <p class="customer-field-hint">Supported: PDF, JPG, PNG, GIF, WebP and TXT. Files are security-scanned before downloads are enabled.</p>
+        <div id="customerTicketFormStatus" class="customer-form-status" role="status" aria-live="polite"></div>
+        <div class="customer-create-actions"><a href="/?view=requests">Cancel</a><button id="customerCreateTicketSubmit" class="customer-primary-button" type="submit"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Submit request</button></div>
+      </form>
+    </section>
+    <div id="customerCreateTicketToast" class="customer-create-toast" role="status" aria-live="polite"></div>
+  </main>
+  <script src="/assets/session-bootstrap.js" data-page="create-ticket" defer></script>
+  <script src="/assets/shared/customer-shell.js" defer></script>
+</body>
+</html>

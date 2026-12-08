@@ -6,11 +6,32 @@ const agentPage = readFileSync(new URL("../public/agent.html", import.meta.url),
 const agentScript = readFileSync(new URL("../public/assets/agent.js", import.meta.url), "utf8");
 const agentStyles = readFileSync(new URL("../public/assets/shared/agent-responsive.css", import.meta.url), "utf8");
 const supportRoutes = readFileSync(new URL("../src/routes/support.ts", import.meta.url), "utf8");
+const agentRefinementStyles = readFileSync(new URL("../public/assets/agent-refinement.css", import.meta.url), "utf8");
 const customerPage = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
 const customerScript = readFileSync(new URL("../public/assets/app.js", import.meta.url), "utf8");
 const customerStyles = readFileSync(new URL("../public/assets/shared/customer-experience.css", import.meta.url), "utf8");
+const customerRefinementStyles = readFileSync(new URL("../public/assets/customer-refinement.css", import.meta.url), "utf8");
+const customerCreatePage = readFileSync(new URL("../public/customer/create-ticket.html", import.meta.url), "utf8");
+const customerCreateScript = readFileSync(new URL("../public/assets/customer/create-ticket.js", import.meta.url), "utf8");
+const settingsPage = readFileSync(new URL("../public/admin/settings.html", import.meta.url), "utf8");
+const settingsScript = readFileSync(new URL("../public/assets/admin/settings.js", import.meta.url), "utf8");
+const settingsRefinementStyles = readFileSync(new URL("../public/assets/admin/settings-refinement.css", import.meta.url), "utf8");
 
 describe("agent and customer workspace overviews", () => {
+  it("renders focused agent navigation and keeps each module in a dedicated view", () => {
+    expect(agentPage).toContain("data-agent-nav");
+    expect(agentPage).toContain('id="headerAvailabilityToggle"');
+    expect(agentScript).toContain('$("headerAvailabilityToggle")?.addEventListener("click"');
+    expect(agentRefinementStyles).toContain("position:sticky");
+    expect(agentPage).toContain('data-agent-nav-link="overview"');
+    expect(agentPage).toContain('data-agent-nav-link="tickets"');
+    expect(agentPage).toContain('data-agent-nav-link="chats"');
+    expect(agentScript).toContain('get("view")||"overview"');
+    expect(agentScript).toContain('const isOverview=agentModuleView==="overview"');
+    expect(agentScript).toContain('agentModuleView==="overview"||!agentModuleView');
+    expect(agentRefinementStyles).toContain(".agent-workspace-nav");
+  });
+
   it("renders live agent queue, chat, conversation and availability summaries", () => {
     expect(agentPage).toContain('id="metricTickets"');
     expect(agentPage).toContain('id="metricChats"');
@@ -40,6 +61,22 @@ describe("agent and customer workspace overviews", () => {
     expect(agentStyles).toContain("@media(max-width:360px)");
   });
 
+  it("provides a focused customer portal and dedicated request creation page", () => {
+    expect(customerPage).toContain("customer-workspace-nav");
+    expect(customerPage).toContain("data-customer-nav=\"overview\"");
+    expect(customerPage).toContain("data-customer-nav=\"create\"");
+    expect(customerPage).toContain('href="/?view=live-support"');
+    expect(customerScript).toContain("const hasRequestedTicket=Boolean(customerParams.get(\"ticket\"))");
+    expect(customerScript).toContain("const hasRequestedLiveChat=Boolean(customerParams.get(\"liveChat\"))");
+    expect(customerScript).toContain('get("view")||"overview"');
+    expect(customerScript).toContain("const isOverview=state.moduleView===\"overview\"");
+    expect(customerCreatePage).toContain('data-page="create-ticket"');
+    expect(customerCreatePage).toContain('id="customerTicketPriority"');
+    expect(customerCreateScript).toContain('api("/v1/tickets"');
+    expect(customerCreateScript).toContain("window.HCAttachments.upload");
+    expect(customerRefinementStyles).toContain(".customer-create-card");
+  });
+
   it("summarises customer requests from the current result page and exposes workspace shortcuts", () => {
     expect(customerPage).toContain('id="customerMetricTotal"');
     expect(customerPage).toContain('id="customerMetricOpen"');
@@ -49,7 +86,8 @@ describe("agent and customer workspace overviews", () => {
     expect(customerPage).toContain('href="/?view=closed"');
     expect(customerScript).toContain("function customerModuleTickets()");
     expect(customerScript).toContain('state.moduleView==="waiting"');
-    expect(customerPage).toContain('href="#createTicketPanel"');
+    expect(customerPage).toContain('href="/customer/create-ticket.html"');
+    expect(customerPage).toContain('id="createTicketPanel" class="create-ticket-panel" aria-labelledby="createTicketTitle" hidden');
     expect(customerPage).toContain('href="/knowledge.html"');
     expect(customerPage).toContain('href="/customer/account.html"');
     expect(customerScript).toContain("function renderCustomerOverview()");
@@ -60,8 +98,20 @@ describe("agent and customer workspace overviews", () => {
     expect(customerScript).toContain("if(state.ticket?.humanConversationId!==conversationId)return");
   });
 
+  it("organizes settings into a category overview and focused policy pages", () => {
+    expect(settingsPage).toContain("settings-overview-grid");
+    expect(settingsPage).toContain('data-settings-section="sla"');
+    expect(settingsPage).toContain('data-settings-section="hours"');
+    expect(settingsScript).toContain('get("section")||"overview"');
+    expect(settingsScript).toContain("loaders[section]");
+    expect(settingsRefinementStyles).toContain(".settings-overview-grid");
+    expect(settingsRefinementStyles).toContain("@media(max-width:650px)");
+  });
+
   it("keeps both workspace browser scripts syntactically valid", () => {
     expect(() => new Script(agentScript)).not.toThrow();
     expect(() => new Script(customerScript)).not.toThrow();
+    expect(() => new Script(customerCreateScript)).not.toThrow();
+    expect(() => new Script(settingsScript)).not.toThrow();
   });
 });
