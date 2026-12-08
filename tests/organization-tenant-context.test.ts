@@ -122,6 +122,11 @@ describe("organization ticket read route contract", () => {
     expect(routeSource).toContain("closeSupportTicket(database, {");
     expect(routeSource).toContain("reopenSupportTicket(database, {");
     expect(routeSource).toContain("t.organization_id IS NULL");
+    const workerSource = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+    expect(workerSource).toContain("dispatchWaitingOrganizationSupportTickets");
+    expect(workerSource).toContain("/organizations\\\\/[A-Za-z0-9-]{36}\\\\/tickets$");
+    expect(workerSource).toContain("/organizations\\\\/[A-Za-z0-9-]{36}\\\\/conversations");
+
     expect(routeSource).toContain("c.organization_id IS NULL");
   });
 });
