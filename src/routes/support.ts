@@ -640,7 +640,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       if (!history.success) throw new HttpError(503, "ticket_assignment_history_unavailable", "Assignment history could not be loaded.");
       return jsonResponse({ data: history.results }, { headers: { "Cache-Control": "no-store" } });
     }
-    if (request.method !== "POST") {
+    if (action === "priority" && request.method !== "PUT") {
+      throw new HttpError(405, "method_not_allowed", "Use PUT to update organization ticket priority.");
+    }
+    if (action !== "priority" && request.method !== "POST") {
       throw new HttpError(405, "method_not_allowed", "Use POST for this organization ticket action.");
     }
 
