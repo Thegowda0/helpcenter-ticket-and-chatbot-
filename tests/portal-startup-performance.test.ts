@@ -16,6 +16,12 @@ describe("portal startup performance", () => {
     expect(realtime).toContain('script.src = "https://cdn.ably.com/lib/ably.min-2.js"');
   });
 
+  it("explains why first-time customer provisioning is blocked by unverified WordPress email", () => {
+    expect(bootstrap).toContain("Customer email verification is required");
+    expect(bootstrap).toContain("verified-email user-meta key");
+    expect(bootstrap).toContain("trust for existing WordPress emails");
+  });
+
   it("keeps browser bootstrap and realtime code syntactically valid", () => {
     expect(() => new Script(bootstrap)).not.toThrow();
     expect(() => new Script(realtime)).not.toThrow();
