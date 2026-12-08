@@ -7,6 +7,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 
 export interface TicketAssignmentInput {
   ticketId: string;
+  organizationId?: string;
   agentPrincipalId: string;
   actorPrincipalId: string | null;
   onlyIfUnassigned?: boolean;
@@ -44,8 +45,8 @@ export async function assignSupportTicket(
   }
 
   const ticket = await database.prepare(
-    "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? LIMIT 1",
-  ).bind(input.ticketId).first<{assignedAgentPrincipalId:string|null;status:string}>();
+    "SELECT assigned_agent_principal_id AS assignedAgentPrincipalId, status FROM support_tickets WHERE ticket_id=? AND organization_id IS ? LIMIT 1",
+  ).bind(input.ticketId, input.organizationId ?? null).first<{assignedAgentPrincipalId:string|null;status:string}>();
   if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
   if (["closed", "archived", "converted"].includes(ticket.status)) {
     throw new HttpError(409, "ticket_not_assignable", "Closed or converted tickets cannot be reassigned.");
