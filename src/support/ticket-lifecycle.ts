@@ -8,7 +8,7 @@ export interface ClosedSupportTicket {
 
 export async function closeSupportTicket(
   database: D1Database,
-  input: { ticketId: string; actorPrincipalId: string; canCloseAny: boolean },
+  input: { ticketId: string; actorPrincipalId: string; canCloseAny: boolean; organizationId?: string },
   now = new Date(),
 ): Promise<ClosedSupportTicket> {
   const closedAt = now.toISOString();
@@ -17,9 +17,10 @@ export async function closeSupportTicket(
       `UPDATE support_tickets SET status='closed', closed_at=?,
           resolved_at=COALESCE(resolved_at,?), closed_by_principal_id=?, updated_at=?
         WHERE ticket_id=? AND status NOT IN ('closed','archived','converted')
-          AND (assigned_agent_principal_id=? OR ?=1)`,
+          AND (assigned_agent_principal_id=? OR ?=1)
+          AND organization_id IS ?`,
     ).bind(closedAt, closedAt, input.actorPrincipalId, closedAt, input.ticketId,
-      input.actorPrincipalId, input.canCloseAny ? 1 : 0),
+      input.actorPrincipalId, input.canCloseAny ? 1 : 0, input.organizationId ?? null),
     database.prepare(
       `UPDATE support_conversations SET status='closed',updated_at=?
         WHERE conversation_id=(SELECT human_conversation_id FROM support_tickets
