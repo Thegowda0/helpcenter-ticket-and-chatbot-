@@ -1055,6 +1055,39 @@ export const migrations: readonly Migration[] = [
 
   ,
   {
+    id: "0045_support_domain_organization_scope",
+    statements: [
+      "ALTER TABLE support_conversations ADD COLUMN organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
+      "ALTER TABLE support_tickets ADD COLUMN organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
+      "CREATE INDEX idx_support_conversations_organization_updated ON support_conversations (organization_id, updated_at DESC)",
+      "CREATE INDEX idx_support_tickets_organization_activity ON support_tickets (organization_id, last_activity_at DESC)",
+      `CREATE TRIGGER trg_support_ticket_organization_insert BEFORE INSERT ON support_tickets
+       WHEN NEW.organization_id IS NOT NULL
+       BEGIN
+         SELECT CASE WHEN NEW.human_conversation_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id=NEW.human_conversation_id AND c.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'ticket_conversation_organization_mismatch') END;
+         SELECT CASE WHEN NEW.origin_ai_conversation_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id=NEW.origin_ai_conversation_id AND c.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'ticket_ai_conversation_organization_mismatch') END;
+       END`,
+      `CREATE TRIGGER trg_support_ticket_organization_update BEFORE UPDATE OF organization_id,human_conversation_id,origin_ai_conversation_id ON support_tickets
+       WHEN NEW.organization_id IS NOT NULL
+       BEGIN
+         SELECT CASE WHEN NEW.human_conversation_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id=NEW.human_conversation_id AND c.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'ticket_conversation_organization_mismatch') END;
+         SELECT CASE WHEN NEW.origin_ai_conversation_id IS NOT NULL AND NOT EXISTS (
+           SELECT 1 FROM support_conversations c
+            WHERE c.conversation_id=NEW.origin_ai_conversation_id AND c.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'ticket_ai_conversation_organization_mismatch') END;
+       END`,
+    ],
+  }
+  {
     id: "0046_organization_ticket_tags",
     statements: [
       `CREATE TABLE support_organization_ticket_tags (
@@ -1093,37 +1126,4 @@ export const migrations: readonly Migration[] = [
        END`,
     ],
   },
-  {
-    id: "0045_support_domain_organization_scope",
-    statements: [
-      "ALTER TABLE support_conversations ADD COLUMN organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
-      "ALTER TABLE support_tickets ADD COLUMN organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
-      "CREATE INDEX idx_support_conversations_organization_updated ON support_conversations (organization_id, updated_at DESC)",
-      "CREATE INDEX idx_support_tickets_organization_activity ON support_tickets (organization_id, last_activity_at DESC)",
-      `CREATE TRIGGER trg_support_ticket_organization_insert BEFORE INSERT ON support_tickets
-       WHEN NEW.organization_id IS NOT NULL
-       BEGIN
-         SELECT CASE WHEN NEW.human_conversation_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM support_conversations c
-            WHERE c.conversation_id=NEW.human_conversation_id AND c.organization_id=NEW.organization_id
-         ) THEN RAISE(ABORT, 'ticket_conversation_organization_mismatch') END;
-         SELECT CASE WHEN NEW.origin_ai_conversation_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM support_conversations c
-            WHERE c.conversation_id=NEW.origin_ai_conversation_id AND c.organization_id=NEW.organization_id
-         ) THEN RAISE(ABORT, 'ticket_ai_conversation_organization_mismatch') END;
-       END`,
-      `CREATE TRIGGER trg_support_ticket_organization_update BEFORE UPDATE OF organization_id,human_conversation_id,origin_ai_conversation_id ON support_tickets
-       WHEN NEW.organization_id IS NOT NULL
-       BEGIN
-         SELECT CASE WHEN NEW.human_conversation_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM support_conversations c
-            WHERE c.conversation_id=NEW.human_conversation_id AND c.organization_id=NEW.organization_id
-         ) THEN RAISE(ABORT, 'ticket_conversation_organization_mismatch') END;
-         SELECT CASE WHEN NEW.origin_ai_conversation_id IS NOT NULL AND NOT EXISTS (
-           SELECT 1 FROM support_conversations c
-            WHERE c.conversation_id=NEW.origin_ai_conversation_id AND c.organization_id=NEW.organization_id
-         ) THEN RAISE(ABORT, 'ticket_ai_conversation_organization_mismatch') END;
-       END`,
-    ],
-  }
 ];
