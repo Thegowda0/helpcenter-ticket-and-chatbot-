@@ -109,7 +109,7 @@ describe("organization ticket read route contract", () => {
     expect(routeSource).toContain("requireLegacyTicket(database, legacyTicketId)");
     expect(routeSource).toContain("organizationTicketOperationMatch");
     expect(routeSource).toContain("requireOrganizationAssignableStaff(database, tenant.organizationId");
-    expect(routeSource).toContain("ticketClaimUnavailable");
+    expect(routeSource).toContain("ticket_claim_unavailable");
     expect(routeSource).toContain("closeSupportTicket(database, {");
     expect(routeSource).toContain("reopenSupportTicket(database, {");
     expect(routeSource).toContain("t.organization_id IS NULL");
