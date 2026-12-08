@@ -989,5 +989,25 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_ticket_tag_links_tag_ticket ON support_ticket_tag_links (tag_id,ticket_id)",
       "CREATE INDEX idx_support_ticket_tags_status_name ON support_ticket_tags (status,name)"
     ]
+  },
+  {
+    id: "0047_staff_password_auth",
+    statements: [
+      `CREATE TABLE support_staff_credentials (
+        principal_id TEXT PRIMARY KEY NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        password_salt TEXT NOT NULL CHECK (length(password_salt) BETWEEN 20 AND 64),
+        password_hash TEXT NOT NULL CHECK (length(password_hash) BETWEEN 40 AND 64),
+        password_iterations INTEGER NOT NULL CHECK (password_iterations BETWEEN 100000 AND 600000),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE support_staff_login_throttles (
+        throttle_key TEXT PRIMARY KEY NOT NULL CHECK (length(throttle_key)=64),
+        window_started_at INTEGER NOT NULL,
+        attempts INTEGER NOT NULL CHECK (attempts BETWEEN 1 AND 1000),
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_staff_credentials_updated ON support_staff_credentials (updated_at)"
+    ]
   }
 ];
