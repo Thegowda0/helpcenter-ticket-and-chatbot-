@@ -78,3 +78,10 @@ Authenticated members with the selected active organization can now use organiza
 The organization in the URL must match the authenticated session active organization. Membership and organization status are revalidated on every request. Conversation and attachment IDs belonging to another organization are not accepted through these routes.
 
 The legacy unscoped conversation, message and attachment URLs remain supported for compatibility and are not made tenant-safe by this increment. AI conversation listing/current-conversation routes, live-chat routes, attachment scanning/background jobs, realtime token/channel authorization and all ticket write/assignment/SLA/queue paths still need explicit tenant migration. Do not consider the entire support surface tenant-isolated yet.
+
+
+## Legacy and organization route separation
+
+The general ticket list/detail and ticket-ID mutation routes now reject tenant-owned tickets; the unscoped ticket list is limited to records with no organization assignment. Likewise, legacy conversation message, read-receipt, upload and download routes are limited to conversations with no organization assignment. Organization-specific routes require the selected active membership and match the organization owner field. An organization-scoped conversation linked to any ticket whose organization does not match is rejected. This prevents the older unscoped entry points from bypassing the new organization paths for these ticket/conversation operations.
+
+This partition does not yet cover all support modules: organization-scoped ticket mutations, assignment/transfer workflows, knowledge base, aggregated reports, live chat, AI conversation lists, realtime channels and background jobs still require tenant enforcement before production tenant data can be considered isolated.
