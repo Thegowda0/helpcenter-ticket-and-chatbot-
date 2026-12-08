@@ -16,7 +16,7 @@ function mayReleaseTicketCapacity(request: Request): boolean {
   if (request.method !== "POST") return false;
   const path = new URL(request.url).pathname;
   return /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/(close|archive|transfer|assignment)$/.test(path) ||
-    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets\/[A-Za-z0-9._:-]{1,128}\/(close|transfer|assignment)$/.test(path);
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets(?:\/[A-Za-z0-9._:-]{1,128}\/(close|transfer|assignment))?$/.test(path);
 }
 
 function mayReleaseLiveChatCapacity(request: Request): boolean {
@@ -40,7 +40,9 @@ function mayCreateOutboxEvent(request: Request): boolean {
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/close$/.test(path) ||
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/reopen$/.test(path) ||
     /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/archive$/.test(path) ||
-    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets\/[A-Za-z0-9._:-]{1,128}\/(assignment|claim|transfer|close|reopen)$/.test(path)
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets$/.test(path) ||
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/tickets\/[A-Za-z0-9._:-]{1,128}\/(assignment|claim|transfer|close|reopen)$/.test(path) ||
+    /^\/v1\/organizations\/[A-Za-z0-9-]{36}\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path)
 }
 
 export default {
