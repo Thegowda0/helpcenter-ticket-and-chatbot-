@@ -4,7 +4,7 @@
   const hasSession=Boolean(bootstrap.principalId);
   let sessionExpired=false;
   window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const portal=$("portal"),notice=$("authNotice");if(portal)portal.hidden=true;if(notice){notice.hidden=false;notice.querySelector("strong").textContent="Your support session has expired";notice.querySelector("p").textContent="Please sign in again to continue. Your conversation history remains saved.";} });
-  const state={tickets:[],cursor:null,ticketSearch:"",ticketStatus:"",ticketListRequest:0,selected:null,ticket:null,messages:[],satisfactionSubmittedFor:null,ticketSatisfaction:null,sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[]};
+  const state={tickets:[],cursor:null,ticketSearch:"",ticketStatus:"",ticketListRequest:0,selected:null,ticket:null,messages:[],satisfactionSubmittedFor:null,ticketSatisfaction:null,sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[],moduleView:null};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const statusLabel=s=>String(s||"open").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase());
@@ -50,10 +50,18 @@
     $("customerMetricWaiting").textContent=String(waiting);
     $("customerMetricClosed").textContent=String(closed);
   }
+  function customerModuleTickets(){
+    const items=state.tickets||[];
+    if(state.moduleView==="waiting")return items.filter(t=>String(t.status||"").toLowerCase()==="waiting_customer");
+    if(state.moduleView==="closed")return items.filter(t=>["closed","archived","converted"].includes(String(t.status||"").toLowerCase()));
+    if(state.moduleView==="in-progress")return items.filter(t=>!["closed","archived","converted","waiting_customer"].includes(String(t.status||"").toLowerCase()));
+    return items;
+  }
   function renderTickets(){
     renderCustomerOverview();
-    $("ticketCount").textContent=`${state.tickets.length}${state.cursor?"+":""} request${state.tickets.length===1?"":"s"}`;
-    $("ticketList").innerHTML=state.tickets.length?state.tickets.map(t=>`<button type="button" class="ticket-item ${state.selected===t.ticketId?"selected":""}" data-ticket="${esc(t.ticketId)}"><div class="ticket-top"><span class="ticket-number">#${esc(t.ticketNumber)}</span><span class="status-pill status-${esc(t.status)}">${esc(statusLabel(t.status))}</span></div><div class="ticket-title">${esc(t.subject)}</div><div class="ticket-preview">${esc(t.latestMessage||"No messages yet")}</div><div class="ticket-date">${esc(dateLabel(t.lastActivityAt))}</div></button>`).join(""):'<div class="empty-conversation"><h3>No requests yet</h3><p>Your support requests will appear here when you contact our team.</p></div>';
+    const visibleTickets=customerModuleTickets();
+    $("ticketCount").textContent=`${visibleTickets.length}${state.cursor?"+":""} request${visibleTickets.length===1?"":"s"}`;
+    $("ticketList").innerHTML=visibleTickets.length?visibleTickets.map(t=>`<button type="button" class="ticket-item ${state.selected===t.ticketId?"selected":""}" data-ticket="${esc(t.ticketId)}"><div class="ticket-top"><span class="ticket-number">#${esc(t.ticketNumber)}</span><span class="status-pill status-${esc(t.status)}">${esc(statusLabel(t.status))}</span></div><div class="ticket-title">${esc(t.subject)}</div><div class="ticket-preview">${esc(t.latestMessage||"No messages yet")}</div><div class="ticket-date">${esc(dateLabel(t.lastActivityAt))}</div></button>`).join(""):'<div class="empty-conversation"><h3>No requests yet</h3><p>Your support requests will appear here when you contact our team.</p></div>';
     $("loadMore").hidden=!state.cursor;
   }
   function renderMessages(forceBottom=false){
@@ -442,9 +450,24 @@
   });
   window.addEventListener("pagehide", () => realtime?.close(), { once: true });
   $("authNotice").hidden=true;$("portal").hidden=false;
+  const customerParams=new URLSearchParams(location.search);state.moduleView=customerParams.get("view");
+  const customerModules={"requests":["All support requests","Review your submitted requests and continue a conversation"],"in-progress":["Requests in progress","Track requests currently being handled by support"],"waiting":["Waiting for your reply","These requests need your response to move forward"],"closed":["Closed request history","Review completed, archived and converted requests"]};
+  const customerModule=customerModules[state.moduleView];
+  if(customerModule){
+   document.body.classList.add("customer-module-page");
+   document.querySelector(".welcome")?.setAttribute("hidden","");
+   document.querySelector(".customer-overview")?.setAttribute("hidden","");
+   document.querySelector("#aiSupportPanel")?.setAttribute("hidden","");
+   document.querySelector("#liveChatPanel")?.setAttribute("hidden","");
+   document.querySelector("#createTicketPanel")?.setAttribute("hidden","");
+   document.querySelector("#portal>[aria-labelledby=notificationHeading]")?.setAttribute("hidden","");
+   const heading=document.querySelector("#portal>.section-heading");
+   if(heading){heading.querySelector("h2").textContent=customerModule[0];const back=document.createElement("a");back.className="customer-module-back";back.href="/";back.innerHTML='<i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to support overview';heading.append(back);}
+   document.title=customerModule[0]+" · HelpCenter";
+  }
   $("liveChatPanel").hidden=false;
   initializeAiSupport();refreshNotifications().catch(()=>{});
-  loadTickets().then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedLiveChat=params.get("liveChat");if(requestedTicket)openTicket(requestedTicket);else if(state.tickets.length)openTicket(state.tickets[0].ticketId);await refreshLiveChat();if(requestedLiveChat&&state.liveChat?.liveChatId===requestedLiveChat){$("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});toast("Your support agent has connected.");}setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});
+  loadTickets().then(async()=>{const params=new URLSearchParams(location.search),requestedTicket=params.get("ticket"),requestedLiveChat=params.get("liveChat");if(requestedTicket)openTicket(requestedTicket);else{const first=customerModuleTickets()[0];if(first)openTicket(first.ticketId);}await refreshLiveChat();if(requestedLiveChat&&state.liveChat?.liveChatId===requestedLiveChat){$("liveChatPanel").scrollIntoView({behavior:"smooth",block:"center"});toast("Your support agent has connected.");}setInterval(()=>{if(!document.hidden)refreshLiveChat().catch(()=>{});},4000);document.addEventListener("visibilitychange",()=>{if(!document.hidden){refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});refreshAiConversation().catch(()=>{});}});
       const reconcileCustomerWorkspace=()=>{if(document.hidden||!navigator.onLine)return;refreshNotifications().catch(()=>{});refreshLiveChat().catch(()=>{});if(state.ticket?.humanConversationId)refreshMessages().catch(()=>{});if(state.aiConversation?.status==="active")refreshAiConversation().catch(()=>{});loadTickets().catch(()=>{});};
       window.addEventListener("online",reconcileCustomerWorkspace);
       window.addEventListener("pageshow",reconcileCustomerWorkspace);}).catch(error=>{
