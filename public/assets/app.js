@@ -460,10 +460,12 @@
     "closed":["Closed request history","Review completed, archived and converted requests"],
     "live-support":["Live support","Start or continue a conversation with our support team"]
    };
-   const customerModule=customerModules[state.moduleView]||customerModules.overview;
-   const isOverview=state.moduleView==="overview";
-   const isLiveSupport=state.moduleView==="live-support";
-   const isRequestList=["requests","in-progress","waiting","closed"].includes(state.moduleView);
+   const hasRequestedTicket=Boolean(customerParams.get("ticket"));
+    const hasRequestedLiveChat=Boolean(customerParams.get("liveChat"));
+    const customerModule=hasRequestedTicket?customerModules.requests:customerModules[state.moduleView]||customerModules.overview;
+    const isOverview=state.moduleView==="overview"&&!hasRequestedTicket&&!hasRequestedLiveChat;
+    const isLiveSupport=state.moduleView==="live-support"||hasRequestedLiveChat;
+    const isRequestList=["requests","in-progress","waiting","closed"].includes(state.moduleView)||hasRequestedTicket;
    document.body.classList.add("customer-module-page");
    document.body.dataset.customerView=customerModules[state.moduleView]?state.moduleView:"overview";
    const welcome=document.querySelector(".welcome"),overview=document.querySelector(".customer-overview");
