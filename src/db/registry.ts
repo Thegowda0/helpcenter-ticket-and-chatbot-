@@ -1086,7 +1086,7 @@ export const migrations: readonly Migration[] = [
          ) THEN RAISE(ABORT, 'ticket_ai_conversation_organization_mismatch') END;
        END`,
     ],
-  }
+  },
   {
     id: "0046_organization_ticket_tags",
     statements: [
