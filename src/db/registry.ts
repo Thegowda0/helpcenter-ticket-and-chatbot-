@@ -1055,6 +1055,45 @@ export const migrations: readonly Migration[] = [
 
   ,
   {
+    id: "0046_organization_ticket_tags",
+    statements: [
+      `CREATE TABLE support_organization_ticket_tags (
+        organization_id TEXT NOT NULL REFERENCES support_organizations(organization_id) ON DELETE RESTRICT,
+        tag_id TEXT NOT NULL,
+        slug TEXT NOT NULL CHECK (length(slug) BETWEEN 1 AND 80),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 60),
+        color TEXT NOT NULL DEFAULT '#64748b' CHECK (length(color)=7),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id,tag_id),
+        UNIQUE (organization_id,slug),
+        UNIQUE (organization_id,name)
+      )`,
+      `CREATE TABLE support_organization_ticket_tag_links (
+        organization_id TEXT NOT NULL,
+        ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        tag_id TEXT NOT NULL,
+        assigned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (organization_id,ticket_id,tag_id),
+        FOREIGN KEY (organization_id,tag_id) REFERENCES support_organization_ticket_tags(organization_id,tag_id) ON DELETE RESTRICT
+      )`,
+      "CREATE INDEX idx_support_org_ticket_tags_status_name ON support_organization_ticket_tags (organization_id,status,name)",
+      "CREATE INDEX idx_support_org_ticket_tag_links_tag_ticket ON support_organization_ticket_tag_links (organization_id,tag_id,ticket_id)",
+      `CREATE TRIGGER trg_support_org_ticket_tag_link_owner BEFORE INSERT ON support_organization_ticket_tag_links
+       BEGIN
+         SELECT CASE WHEN NOT EXISTS (
+           SELECT 1 FROM support_tickets t
+            WHERE t.ticket_id=NEW.ticket_id AND t.organization_id=NEW.organization_id
+         ) THEN RAISE(ABORT, 'organization_ticket_tag_owner_mismatch') END;
+       END`,
+    ],
+  },
+  {
     id: "0045_support_domain_organization_scope",
     statements: [
       "ALTER TABLE support_conversations ADD COLUMN organization_id TEXT REFERENCES support_organizations(organization_id) ON DELETE RESTRICT",
