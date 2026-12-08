@@ -13,6 +13,9 @@ const customerStyles = readFileSync(new URL("../public/assets/shared/customer-ex
 const customerRefinementStyles = readFileSync(new URL("../public/assets/customer-refinement.css", import.meta.url), "utf8");
 const customerCreatePage = readFileSync(new URL("../public/customer/create-ticket.html", import.meta.url), "utf8");
 const customerCreateScript = readFileSync(new URL("../public/assets/customer/create-ticket.js", import.meta.url), "utf8");
+const settingsPage = readFileSync(new URL("../public/admin/settings.html", import.meta.url), "utf8");
+const settingsScript = readFileSync(new URL("../public/assets/admin/settings.js", import.meta.url), "utf8");
+const settingsRefinementStyles = readFileSync(new URL("../public/assets/admin/settings-refinement.css", import.meta.url), "utf8");
 
 describe("agent and customer workspace overviews", () => {
   it("renders focused agent navigation and keeps each module in a dedicated view", () => {
@@ -86,6 +89,16 @@ describe("agent and customer workspace overviews", () => {
     expect(customerScript).toContain("oldTop+(list.scrollHeight-oldHeight)");
     expect(customerScript).toContain("if(forceBottom||nearBottom)list.scrollTop=list.scrollHeight");
     expect(customerScript).toContain("if(state.ticket?.humanConversationId!==conversationId)return");
+  });
+
+  it("organizes settings into a category overview and focused policy pages", () => {
+    expect(settingsPage).toContain("settings-overview-grid");
+    expect(settingsPage).toContain('data-settings-section="sla"');
+    expect(settingsPage).toContain('data-settings-section="hours"');
+    expect(settingsScript).toContain('get("section")||"overview"');
+    expect(settingsScript).toContain("loaders[section]");
+    expect(settingsRefinementStyles).toContain(".settings-overview-grid");
+    expect(settingsRefinementStyles).toContain("@media(max-width:650px)");
   });
 
   it("keeps both workspace browser scripts syntactically valid", () => {
