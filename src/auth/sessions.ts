@@ -1,5 +1,5 @@
 import { HttpError } from "../http/errors";
-import { normalizeEmail } from "../identity/types";
+import { normalizeEmail, type SupportRole } from "../identity/types";
 import type { WordPressAssertion } from "./assertion";
 
 export interface IssuedSupportSession {
@@ -15,6 +15,7 @@ export interface AuthenticatedSession {
   principal_type: "customer" | "agent" | "admin" | "service";
   status: "pending" | "active" | "suspended" | "closed";
   expires_at: number;
+  roles: SupportRole[];
 }
 
 function unauthorized(): HttpError {
@@ -93,17 +94,40 @@ export async function authenticateSupportSession(
 ): Promise<AuthenticatedSession> {
   if (!/^[A-Za-z0-9_-]{40,64}$/.test(token)) throw unauthorized();
   const tokenHash = await sha256(token);
+  // Resolve the session and its active authorization roles in one D1 read.
+  // The previous implementation performed a second sequential query in the
+  // route layer, adding a database round-trip to every authenticated API call.
   const session = await database.prepare(
     `SELECT s.session_id, s.principal_id, s.expires_at,
-            p.principal_type, p.status
+            p.principal_type, p.status,
+            COALESCE((
+              SELECT json_group_array(r.role)
+                FROM principal_roles r
+               WHERE r.principal_id = p.principal_id
+                 AND r.revoked_at IS NULL
+                 AND r.role IN ('customer', 'agent', 'supervisor', 'admin')
+            ), '[]') AS roles_json
        FROM support_sessions s
        JOIN support_principals p ON p.principal_id = s.principal_id
       WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?
       LIMIT 1`,
-  ).bind(tokenHash, nowSeconds).first<AuthenticatedSession>();
+  ).bind(tokenHash, nowSeconds).first<Omit<AuthenticatedSession, "roles"> & { roles_json: string }>();
 
   if (!session || session.status !== "active") throw unauthorized();
-  return session;
+  let roles: SupportRole[];
+  try {
+    roles = JSON.parse(session.roles_json) as SupportRole[];
+  } catch {
+    throw new HttpError(503, "authorization_unavailable", "Permissions could not be verified.");
+  }
+  return {
+    session_id: session.session_id,
+    principal_id: session.principal_id,
+    principal_type: session.principal_type,
+    status: session.status,
+    expires_at: session.expires_at,
+    roles,
+  };
 }
 
 export async function revokeSupportSession(
