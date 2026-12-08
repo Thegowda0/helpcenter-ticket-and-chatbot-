@@ -94,6 +94,14 @@ function applyKnowledgeMarkdownAction(textarea,action){
  textarea.dispatchEvent(new Event("input",{bubbles:true}));
 }
 function metric(id,value){$(id).textContent=Number(value||0).toLocaleString();}
+function setOverviewMetric(key,value,hint,attention=false){
+ const valueNode=$("adminOverview"+key),hintNode=$("adminOverview"+key+"Hint");
+ if(!valueNode||!hintNode)return;
+ valueNode.textContent=typeof value==="number"?value.toLocaleString():String(value??"—");
+ hintNode.textContent=hint||"";
+ const card=valueNode.closest(".admin-overview-card");
+ if(card)card.classList.toggle("needs-attention",!!attention);
+}
 function render(data){
  const events=data.events||{},recipients=data.recipients||{},dead=Array.isArray(data.deadLetters)?data.deadLetters:[];
  metric("pending",events.pending);metric("processing",events.processing);metric("delivered",events.delivered);metric("dead",events.dead);
@@ -109,6 +117,9 @@ function render(data){
  const pushProblems=Number(pd.dead||0)+Number(pd.ready||0)+Number(ps.repeatedFailures||0)+Number(ps.expired||0);
  $("pushHealth").textContent=pushProblems?"Attention required":"No queue issues detected";
  $("pushHealth").className=pushProblems?"push-health warning-text":"push-health healthy-text";
+ setOverviewMetric("Outbox",Number(events.pending||0),Number(events.processing||0)+" currently processing · "+(data.oldestPendingAt?"Oldest "+age(data.oldestPendingAt):"No pending age"),Number(events.pending||0)>0);
+ setOverviewMetric("Dead",Number(events.dead||0),Number(recipients.dead||0)+" dead recipients require review",Number(events.dead||0)>0);
+ setOverviewMetric("Push",Number(pd.pending||0),Number(pd.ready||0)+" ready to retry · "+Number(pd.dead||0)+" dead",Number(pd.ready||0)+Number(pd.dead||0)>0);
  $("updated").textContent="Updated "+new Date().toLocaleTimeString();
 }
 
@@ -123,6 +134,7 @@ async function refreshAttachmentScans(){
     $("scanOldest").textContent=data.oldestPendingAt?age(data.oldestPendingAt)+" · "+date(data.oldestPendingAt):"No pending attachments";
     const failures=Array.isArray(data.recentFailures)?data.recentFailures:[];
     const needsAttention=Number(counts.pendingDue||0)+Number(counts.rejected||0)+Number(counts.error||0);
+    setOverviewMetric("Scans",needsAttention,Number(counts.pendingDue||0)+" due · "+Number(counts.rejected||0)+" rejected · "+Number(counts.error||0)+" errors",needsAttention>0||data.scannerConfigured!==true);
     if(data.scannerConfigured!==true){
       $("attachmentScanHealth").textContent="Scanner service binding missing · quarantine enforced";
       $("attachmentScanHealth").className="warning-text";
@@ -160,6 +172,8 @@ async function refreshAttachmentScans(){
 async function refreshAgents(){
  const data=await api("/v1/admin/agents/presence");
  const agents=Array.isArray(data.items)?data.items:[];
+ const available=agents.filter(agent=>agent.effectiveAvailable===true).length;
+ setOverviewMetric("Agents",available,agents.length+" active team members · "+(agents.length-available)+" not currently routable",available===0&&agents.length>0);
  $("agentCount").textContent=agents.length+" agents";
  $("agentRows").innerHTML=agents.length?agents.map(agent=>{
   const schedule=agent.dailyAvailableFrom&&agent.dailyAvailableUntil?agent.dailyAvailableFrom+"–"+agent.dailyAvailableUntil+" ("+agent.timezone+")":"No daily restriction";
