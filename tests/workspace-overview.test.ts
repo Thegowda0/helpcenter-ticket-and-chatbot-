@@ -46,6 +46,10 @@ describe("agent and customer workspace overviews", () => {
     expect(customerPage).toContain('href="/customer/account.html"');
     expect(customerScript).toContain("function renderCustomerOverview()");
     expect(customerScript).toContain('limit:"25"');
+    expect(customerScript).toContain("function renderMessages(forceBottom=false)");
+    expect(customerScript).toContain("oldTop+(list.scrollHeight-oldHeight)");
+    expect(customerScript).toContain("if(forceBottom||nearBottom)list.scrollTop=list.scrollHeight");
+    expect(customerScript).toContain("if(state.ticket?.humanConversationId!==conversationId)return");
   });
 
   it("keeps both workspace browser scripts syntactically valid", () => {
