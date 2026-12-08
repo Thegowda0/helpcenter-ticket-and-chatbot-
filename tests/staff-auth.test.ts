@@ -1,59 +1,44 @@
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { hashStaffPassword, validateStaffPassword, verifyStaffPassword } from "../src/auth/passwords";
 
 const loginPage=readFileSync(new URL("../public/staff-login.html",import.meta.url),"utf8");
 const ssoPage=readFileSync(new URL("../public/staff-sso-login.html",import.meta.url),"utf8");
-const loginScript=readFileSync(new URL("../public/assets/staff-login.js",import.meta.url),"utf8");
-const ssoScript=readFileSync(new URL("../public/assets/staff-sso-login.js",import.meta.url),"utf8");
+const activationPage=readFileSync(new URL("../public/staff-activate.html",import.meta.url),"utf8");
 const activationScript=readFileSync(new URL("../public/assets/staff-activate.js",import.meta.url),"utf8");
-const passwordScript=readFileSync(new URL("../public/assets/staff-password.js",import.meta.url),"utf8");
+const passwordPage=readFileSync(new URL("../public/staff-password.html",import.meta.url),"utf8");
 const routes=readFileSync(new URL("../src/routes/support.ts",import.meta.url),"utf8");
+const bridge=readFileSync(new URL("../wordpress-plugin/helpcenter-cloudflare-bridge.php",import.meta.url),"utf8");
 
-describe("separate staff authentication experiences",()=>{
- it("provides distinct SSO and username/password pages",()=>{
-  expect(loginPage).toContain('id="staffLoginForm"');
-  expect(loginPage).toContain('autocomplete="username"');
-  expect(ssoPage).toContain("SINGLE SIGN-ON");
-  expect(ssoPage).toContain('id="ssoButton"');
-  expect(loginPage).toContain("/staff-sso-login.html");
-  expect(ssoPage).toContain("/staff-login.html");
+describe("WordPress SSO-only staff authentication",()=>{
+ it("offers only the main-site WordPress identity bridge for staff and administrators",()=>{
+  expect(loginPage).toContain("WORDPRESS SINGLE SIGN-ON");
+  expect(loginPage).toContain("https://hckimg.site/support-agent/");
+  expect(loginPage).toContain("https://hckimg.site/support-administration/");
+  expect(loginPage).not.toContain('id="staffLoginForm"');
+  expect(loginPage).not.toContain('type="password"');
+  expect(ssoPage).toContain("Separate company SSO has been retired");
+  expect(ssoPage).not.toContain('id="ssoButton"');
+  expect(passwordPage).toContain("HelpCenter no longer uses local staff passwords");
  });
- it("uses server-side staff session issuance and role-aware routing",()=>{
-  expect(loginScript).toContain("/v1/session/staff-password");
-  expect(ssoScript).toContain("/v1/session/staff-exchange");
-  expect(ssoScript).toContain("/v1/auth/staff-sso-config");
-  expect(loginScript).toContain('["admin","supervisor"].includes(role)');
-  expect(routes).toContain("authenticateStaffPassword");
-  expect(routes).toContain("supportSessionSetCookie");
+ it("rejects legacy local password login and password rotation endpoints",()=>{
+  expect(routes).toContain("sso_only_staff_authentication");
+  expect(routes).not.toContain("authenticateStaffPassword");
+  expect(routes).not.toContain("hashStaffPassword");
+  expect(routes).toContain('url.pathname === "/v1/session/staff-password"');
+  expect(routes).toContain('url.pathname === "/v1/session/staff-exchange"');
  });
- it("supports token-bound password activation and authenticated password rotation",()=>{
-  expect(activationScript).toContain("/v1/invitations/accept-password");
-  expect(passwordScript).toContain("/v1/session/staff-password");
-  expect(passwordScript).toContain('method:"PUT"');
-  expect(routes).toContain("passwordUpdated: true");
+ it("activates staff invitations only through a signed WordPress identity assertion",()=>{
+  expect(activationPage).toContain("Continue with WordPress");
+  expect(activationPage).not.toContain('type="password"');
+  expect(activationScript).toContain("hc_assertion");
+  expect(activationScript).toContain("/v1/invitations/accept");
+  expect(activationScript).not.toContain("/v1/invitations/accept-password");
+  expect(bridge).toContain("isset($_GET['invite'])");
+  expect(bridge).toContain("$target = 'activate';");
+  expect(routes).toContain("acceptStaffInvitation(env.DB");
  });
- it("keeps browser authentication scripts syntactically valid",()=>{
-  expect(()=>new Script(loginScript)).not.toThrow();
-  expect(()=>new Script(ssoScript)).not.toThrow();
+ it("keeps the staff activation browser script syntactically valid",()=>{
   expect(()=>new Script(activationScript)).not.toThrow();
-  expect(()=>new Script(passwordScript)).not.toThrow();
- });
-});
-
-describe("staff password hashing",()=>{
- it("stores a salted PBKDF2 hash and verifies only the matching password",async()=>{
-  const password="CorrectHorseBattery9";
-  const record=await hashStaffPassword(password);
-  expect(record.salt).not.toBe(record.hash);
-  expect(record.iterations).toBeGreaterThanOrEqual(300000);
-  await expect(verifyStaffPassword(password,record.salt,record.hash,record.iterations)).resolves.toBe(true);
-  await expect(verifyStaffPassword("IncorrectHorseBattery9",record.salt,record.hash,record.iterations)).resolves.toBe(false);
- });
- it("rejects weak passwords",()=>{
-  expect(()=>validateStaffPassword("short")).toThrow();
-  expect(()=>validateStaffPassword("alllowercaseletters123")).toThrow();
-  expect(()=>validateStaffPassword("ALLUPPERCASELETTERS123")).toThrow();
  });
 });
