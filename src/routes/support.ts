@@ -6,7 +6,7 @@ import { verifyWordPressAssertion, type SignedWordPressAssertion } from "../auth
 import { exchangeCustomerIdentity } from "../auth/customer-session";
 import { authenticateStaffPassword } from "../auth/staff-password-login";
 import { hashStaffPassword } from "../auth/passwords";
-import { loadAuthorizationContext, requireAnyRole } from "../auth/authorization";
+import { requireAnyRole } from "../auth/authorization";
 import { HttpError } from "../http/errors";
 import { jsonResponse } from "../http/json";
 import { readJson } from "../http/body";
@@ -79,7 +79,11 @@ type KnowledgeFaqRequestBody = KnowledgeFaqInput;
 async function auth(request: Request, env: Env) {
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
   const session = await authenticateSupportSession(env.DB, readSupportSessionToken(request));
-  const context = await loadAuthorizationContext(env.DB, session);
+  const context = {
+    principalId: session.principal_id,
+    principalType: session.principal_type,
+    roles: session.roles,
+  };
   return { database: env.DB, context };
 }
 
