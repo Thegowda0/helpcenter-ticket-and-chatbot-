@@ -13,7 +13,7 @@ describe("customer account profile",()=>{
  });
  it("registers an account page using customer identity exchange and role validation",()=>{
   expect(bootstrap).toContain('account: ["/assets/customer/account.js"]');
-  expect(bootstrap).toContain('["customer","ticket","account","notifications"].includes(page)');
+  expect(bootstrap).toContain('["customer","ticket","account","notifications","create-ticket"].includes(page)');
   expect(bootstrap).toContain('page === "account" ? "/assets/customer/account.js"');
   expect(page).toContain('data-page="account"');
  });
