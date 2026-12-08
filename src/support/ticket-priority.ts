@@ -37,8 +37,9 @@ export async function updateSupportTicketPriority(
   const auditId=crypto.randomUUID();
   const eventKey="ticket.priority_changed:"+input.ticketId+":"+eventId;
   const payload=JSON.stringify({
-    ticket_id:input.ticketId,previous_priority:ticket.priority,
-    priority:input.priority,changed_by_principal_id:input.actorPrincipalId,
+    ticket_id:input.ticketId,organization_id:input.organizationId??null,
+    previous_priority:ticket.priority,priority:input.priority,
+    changed_by_principal_id:input.actorPrincipalId,
   });
   const results=await database.batch([
     database.prepare(`
