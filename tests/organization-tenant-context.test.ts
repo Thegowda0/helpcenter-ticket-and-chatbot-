@@ -19,7 +19,7 @@ describe("organization tenant context", () => {
       .bind(now,now).run();
     await database.prepare("INSERT INTO support_organization_memberships (organization_id,principal_id,role,status,joined_at,created_at,updated_at) VALUES ('org-1','owner-1','owner','active',?,?,?),('org-1','customer-1','customer','active',?,?,?),('org-1','agent-1','agent','active',?,?,?)")
       .bind(now,now,now,now,now,now,now,now,now).run();
-    await database.prepare("INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES ('role-agent-1','agent-1','agent',?)").bind(now).run();
+    await database.prepare("INSERT INTO principal_roles (assignment_id,principal_id,role,granted_at) VALUES ('role-agent-1','agent-1','agent',?),('role-owner-1','owner-1','admin',?)").bind(now,now).run();
     await database.prepare("INSERT INTO support_sessions (session_id,token_hash,principal_id,issued_at,expires_at,revoked_at,last_seen_at,active_organization_id) VALUES ('session-1','hash','owner-1',1,2000000000,NULL,1,'org-1'),('session-2','hash-2','customer-1',1,2000000000,NULL,1,'org-1')")
       .run();
     return db;
@@ -43,6 +43,15 @@ describe("organization tenant context", () => {
     })).resolves.toEqual({organizationId:"org-1",role:"owner"});
     await expect(requireActiveOrganizationContext(db, {
       sessionId:"session-1",principalId:"customer-1",activeOrganizationId:"org-1",
+    })).rejects.toMatchObject({code:"active_organization_membership_required"});
+    await database!.prepare("UPDATE support_principals SET status='suspended' WHERE principal_id='owner-1'").run();
+    await expect(requireActiveOrganizationContext(db, {
+      sessionId:"session-1",principalId:"owner-1",activeOrganizationId:"org-1",
+    })).rejects.toMatchObject({code:"active_organization_membership_required"});
+    await database!.prepare("UPDATE support_principals SET status='active' WHERE principal_id='owner-1'").run();
+    await database!.prepare("UPDATE support_organization_memberships SET role='customer' WHERE organization_id='org-1' AND principal_id='owner-1'").run();
+    await expect(requireActiveOrganizationContext(db, {
+      sessionId:"session-1",principalId:"owner-1",activeOrganizationId:"org-1",
     })).rejects.toMatchObject({code:"active_organization_membership_required"});
   });
 
