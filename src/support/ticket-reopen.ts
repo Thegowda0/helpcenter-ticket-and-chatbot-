@@ -9,7 +9,7 @@ export interface ReopenedSupportTicket {
 /** Reopen a closed ticket and restore its linked human conversation atomically. */
 export async function reopenSupportTicket(
   database: D1Database,
-  input: { ticketId: string; actorPrincipalId: string; canReopenAny: boolean },
+  input: { ticketId: string; actorPrincipalId: string; canReopenAny: boolean; organizationId?: string },
   now = new Date(),
 ): Promise<ReopenedSupportTicket> {
   const reopenedAt = now.toISOString();
@@ -19,9 +19,10 @@ export async function reopenSupportTicket(
           SET status='active', resolved_at=NULL, closed_at=NULL, closed_by_principal_id=NULL,
               last_activity_at=?, updated_at=?
         WHERE ticket_id=? AND status='closed'
-          AND (assigned_agent_principal_id=? OR closed_by_principal_id=? OR ?=1)`,
+          AND (assigned_agent_principal_id=? OR closed_by_principal_id=? OR ?=1)
+          AND organization_id IS ?`,
     ).bind(reopenedAt, reopenedAt, input.ticketId, input.actorPrincipalId,
-      input.actorPrincipalId, input.canReopenAny ? 1 : 0),
+      input.actorPrincipalId, input.canReopenAny ? 1 : 0, input.organizationId ?? null),
     database.prepare(
       `UPDATE support_conversations SET status='active',updated_at=?
         WHERE conversation_id=(SELECT human_conversation_id FROM support_tickets
