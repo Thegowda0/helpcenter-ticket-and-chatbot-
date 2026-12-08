@@ -62,6 +62,9 @@
     if (!response.ok) throw new Error(body.message || "HelpCenter sign-in failed. Please sign in again.");
   }
   async function start() {
+    // Existing sessions are validated silently. Only reveal the sign-in notice
+    // if the server rejects the session or the identity handoff fails.
+    if (notice) notice.hidden = true;
     if (!portalScripts[page]) { showNotice("Portal configuration error", "This HelpCenter page is not configured."); return; }
     try {
       await exchangeFragmentAssertion();
