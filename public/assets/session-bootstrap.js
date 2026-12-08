@@ -87,8 +87,8 @@
       await loadScript(app);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Please sign in through your account.";
-      if (page === "customer" && message.includes("A verified WordPress email is required")) {
-        showNotice("Customer email verification is required", "Your WordPress sign-in succeeded, but HelpCenter cannot create the customer profile because WordPress did not mark this email as verified. In WordPress → HelpCenter Cloudflare setup, configure the verified-email user-meta key used by your verification plugin, or enable trust for existing WordPress emails only if your store already verifies email ownership.", false);
+      if (page === "customer" && message.includes("Add a valid email address")) {
+        showNotice("Add an email address to your WordPress profile", "Your WordPress account is signed in, but it does not have a usable email address. Add one in your WordPress profile and open HelpCenter again.", false);
         return;
       }
       showNotice("Sign-in required", message);
