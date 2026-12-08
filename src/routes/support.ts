@@ -128,7 +128,7 @@ async function listTickets(
 ): Promise<Response> {
   const customer = context.principalType === "customer";
   if (customer) requireAnyRole(context as never, ["customer"]);
-  else requireAnyRole({ ...context, roles: conversationRoles } as never, ["agent", "supervisor", "admin"]);
+  else requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
 
   const rawLimit = url.searchParams.get("limit");
   const limit = rawLimit === null ? 25 : Number(rawLimit);
@@ -1472,7 +1472,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       "SELECT a.conversation_id AS conversationId,a.status,m.visibility AS visibility FROM support_attachments a JOIN support_conversations c ON c.conversation_id=a.conversation_id LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? AND ((? = 1 AND c.organization_id IS NULL) OR (? = 0 AND c.organization_id=?)) LIMIT 1",
     ).bind(attachmentId, organizationAttachmentDownloadMatch ? 0 : 1, organizationAttachmentDownloadMatch ? 0 : 1, organizationAttachmentDownloadMatch?.[1] ?? null).first<{conversationId:string;status:string;visibility:string|null}>();
     if (!attachment || attachment.status !== "attached") throw new HttpError(404, "attachment_not_found", "The attachment was not found.");
-    const access = await canReadConversation(database, attachment.conversationId, context.principalId, context.roles);
+    const access = await canReadConversation(database, attachment.conversationId, context.principalId, conversationRoles);
     if ((!access.participant && !access.internal) || (attachment.visibility === "internal" && !access.internal)) throw new HttpError(403, "attachment_download_forbidden", "You cannot access this attachment.");
     return readSupportAttachment(env, database, attachmentId);
   }
@@ -1558,7 +1558,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   if ((messageMatch || organizationMessageMatch) && request.method === "GET") {
     const conversationId = messageConversationId!;
-    const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+    const access = await canReadConversation(database, conversationId, context.principalId, conversationRoles);
     const rawAfter = url.searchParams.get("after");
     const rawLimit = url.searchParams.get("limit");
     const afterSequence = rawAfter === null ? 0 : Number(rawAfter);
