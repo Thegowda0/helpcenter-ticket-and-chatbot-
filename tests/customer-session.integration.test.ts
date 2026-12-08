@@ -132,7 +132,8 @@ describe("customer WordPress identity exchange", () => {
     expect(body.data.principalId).not.toBe("agent-seed");
 
     const cookie = response?.headers.get("set-cookie")?.split(";")[0];
-    const session = await handleRequest(new Request("https://support.test/v1/session", { headers:{Cookie:cookie} }), {
+    expect(cookie).toBeTruthy();
+    const session = await handleRequest(new Request("https://support.test/v1/session", { headers:{Cookie:cookie || ""} }), {
       DB:db, APP_ENV:"local",
     } as never);
     expect(await session?.json()).toMatchObject({
