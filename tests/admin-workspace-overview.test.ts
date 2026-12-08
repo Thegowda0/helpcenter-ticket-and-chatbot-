@@ -33,7 +33,8 @@ describe("admin operational workspace overview", () => {
       expect(page).toContain('href="/admin.html?module='+id+'"');
     }
     expect(page).toContain('id="adminBackToOverview"');
-    expect(page).toContain('target="_blank" rel="noopener noreferrer"');
+    expect(page).not.toContain('target="_blank"');
+    expect(page).toContain('href="/admin.html?module=knowledge"');
     expect(script).toContain("function activateAdminModulePage(key)");
     expect(script).toContain('new URLSearchParams(location.search).get("module")');
     expect(script).toContain('document.body.classList.add("admin-module-page")');
@@ -50,6 +51,9 @@ describe("admin operational workspace overview", () => {
     expect(script).toContain('const results=await Promise.allSettled(overviewTasks);');
     expect(script).toContain('async function loadAdminModule(key)');
     expect(script).toContain('case "knowledge":');
+    expect(script).toContain("initializeKnowledgeAdminNavigation()");
+    expect(script).toContain('await openKnowledgeAdminSection("home")');
+    expect(script).not.toContain('run([refreshKnowledge(),refreshKnowledgeFaqs(),refreshKnowledgeFeedback(),refreshKnowledgeAnalytics(),refreshKnowledgeSynonyms()])');
     expect(script).not.toContain('refreshKnowledgeCategories().then(async()=>{await refreshKnowledge();');
   });
 
