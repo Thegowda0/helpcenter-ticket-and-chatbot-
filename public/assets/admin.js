@@ -57,9 +57,41 @@ function buildAdminModuleViews(){
   history.replaceState(null,"",location.pathname+location.search);
   $("adminWorkspaceTitle")?.scrollIntoView({behavior:"smooth",block:"start"});
  });
- const initial=location.hash.slice(1);
- const initialModule=adminModules.find(module=>module.id===initial);
- if(initialModule)activateAdminModule(initialModule.key,false);
+ const requestedModule=new URLSearchParams(location.search).get("module");
+ const standaloneModule=adminModules.find(module=>module.key===requestedModule);
+ if(standaloneModule)activateAdminModulePage(standaloneModule.key);
+ else{
+  const initial=location.hash.slice(1);
+  const initialModule=adminModules.find(module=>module.id===initial);
+  if(initialModule)activateAdminModule(initialModule.key,false);
+ }
+}
+function activateAdminModulePage(key){
+ const dashboard=$("dashboard"),module=adminModules.find(item=>item.key===key);
+ if(!dashboard||!module)return;
+ document.body.classList.add("admin-module-page");
+ dashboard.querySelector(".admin-workspace")?.setAttribute("hidden","");
+ dashboard.querySelector(".admin-section-nav")?.setAttribute("hidden","");
+ dashboard.querySelector(".admin-module-toolbar")?.setAttribute("hidden","");
+ adminModules.forEach(item=>{
+  const view=dashboard.querySelector('[data-admin-view="'+item.key+'"]');
+  if(view)view.hidden=item.key!==key;
+ });
+ const view=dashboard.querySelector('[data-admin-view="'+key+'"]');
+ if(!view)return;
+ const back=document.createElement("a");
+ back.className="admin-module-back";
+ back.href="/admin.html";
+ back.innerHTML='<i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to administration';
+ view.insertBefore(back,view.firstChild);
+ const hero=document.querySelector("main>.hero");
+ if(hero){
+  const title=hero.querySelector("h1"),eyebrow=hero.querySelector("p"),description=hero.querySelector("span");
+  if(title)title.textContent=module.label;
+  if(eyebrow)eyebrow.textContent="ADMINISTRATION / WORKSPACE";
+  if(description)description.textContent="Focused controls and information for this module.";
+ }
+ document.title=module.label+" · Administration · HelpCenter";
 }
 function activateAdminModule(key,scroll){
  const dashboard=$("dashboard"),module=adminModules.find(item=>item.key===key);

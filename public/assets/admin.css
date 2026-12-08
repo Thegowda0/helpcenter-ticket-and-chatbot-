@@ -165,3 +165,24 @@ body.app-staff .admin-module-view>.section-head:first-child{margin-top:0}
 body.app-staff .admin-module-view>.panel:last-child{margin-bottom:28px}
 body.app-staff .admin-module-view .section-head{scroll-margin-top:100px}
 @media(max-width:700px){body.app-staff .admin-module-toolbar{align-items:stretch;flex-direction:column}body.app-staff .admin-module-toolbar button{justify-content:center;width:100%}}
+
+
+/* Dedicated administration module pages opened from dashboard cards. */
+body.admin-module-page main{max-width:1120px}
+body.admin-module-page>.app-header{position:relative}
+body.admin-module-page .hero{min-height:118px;align-items:center}
+body.admin-module-page .hero h1{font-size:clamp(24px,3vw,32px);letter-spacing:-.6px}
+body.admin-module-page .admin-module-view{padding:0 0 24px}
+body.admin-module-page .admin-module-back{display:inline-flex;align-items:center;gap:8px;min-height:38px;margin:0 0 16px;padding:0 12px;border:1px solid #dce6f4;border-radius:9px;background:#fff;color:#315b91;text-decoration:none;font-size:11px;font-weight:750;box-shadow:0 4px 14px rgba(26,54,93,.04)}
+body.admin-module-page .admin-module-back:hover{border-color:#a9c5e9;background:#f5f9ff}
+body.admin-module-page .admin-module-view>.section-head:first-of-type{margin-top:0}
+body.admin-module-page .admin-module-view>.panel{margin-bottom:18px}
+@media(max-width:700px){
+ body.admin-module-page main{padding-inline:12px}
+ body.admin-module-page .hero{min-height:100px;padding:16px 0;gap:12px}
+ body.admin-module-page .hero h1{font-size:23px}
+ body.admin-module-page .hero button{min-height:40px;padding:8px 10px}
+ body.admin-module-page .admin-module-back{width:100%;justify-content:center}
+ body.admin-module-page .admin-module-view .section-head{align-items:flex-start;flex-direction:column;gap:6px}
+}
+@media(max-width:380px){body.admin-module-page main{padding-inline:9px}body.admin-module-page .hero h1{font-size:20px}}
