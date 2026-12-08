@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/assets/app.css">
   <link rel="stylesheet" href="/assets/shared/customer-shell.css">
   <link rel="stylesheet" href="/assets/shared/customer-experience.css">
+  <link rel="stylesheet" href="/assets/customer-refinement.css">
 </head>
 <body>
   <div class="page-glow" aria-hidden="true"></div>
@@ -16,7 +17,7 @@
     <a class="brand" href="/" aria-label="HelpCenter home">
       <span class="brand-mark">H</span><span>HelpCenter</span>
     </a>
-    <div class="topbar-right"><a href="/knowledge.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">Help articles</a><a href="/customer/account.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">My account</a><a href="/customer/notifications.html" style="color:#dce8ff;text-decoration:none;font-size:12px;font-weight:650">Notifications</a><span class="secure-dot"></span><a href="/" aria-label="Support portal">Support portal</a><button type="button" data-sign-out hidden>Sign out</button></div>
+    <nav class="topbar-right customer-workspace-nav" aria-label="Customer support navigation"><a href="/" data-customer-nav="overview">Overview</a><a href="/?view=requests" data-customer-nav="requests">My requests</a><a href="/customer/create-ticket.html" data-customer-nav="create">Create request</a><a href="/customer/notifications.html" data-customer-nav="notifications">Notifications</a><a href="/customer/account.html" data-customer-nav="account">My account</a><a href="/knowledge.html">Help articles</a><button type="button" data-sign-out hidden>Sign out</button></nav>
   </header>
   <main class="shell">
     <section class="welcome">
