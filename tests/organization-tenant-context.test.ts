@@ -82,5 +82,11 @@ describe("organization ticket read route contract", () => {
     expect(routeSource).toContain("/v1/organizations/");
     expect(routeSource).toContain("requireActiveOrganizationContext(database");
     expect(routeSource).toContain("t.organization_id = ?");
+    expect(routeSource).toContain("organizationMessageMatch");
+    expect(routeSource).toContain("organizationReadMatch");
+    expect(routeSource).toContain("organizationConversationAttachmentMatch");
+    expect(routeSource).toContain("organizationAttachmentDownloadMatch");
+    expect(routeSource).toContain("requireOrganizationConversation(database, tenant.organizationId");
+    expect(routeSource).toContain("c.organization_id=?)");
   });
 });
