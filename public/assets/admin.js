@@ -3,6 +3,81 @@
 const boot=window.__HC_ADMIN_BOOTSTRAP__||window.__HC_BOOTSTRAP__||{};
 const hasSession=Boolean(boot.principalId);
 const $=id=>document.getElementById(id);
+const adminModules=[
+ {key:"realtime",id:"admin-nav-realtime",label:"System overview"},
+ {key:"knowledge",id:"admin-nav-knowledge",label:"Knowledge base"},
+ {key:"delivery",id:"admin-nav-delivery",label:"Message delivery"},
+ {key:"notifications",id:"admin-nav-notifications",label:"Notifications"},
+ {key:"attachments",id:"admin-nav-attachments",label:"Attachment security"},
+ {key:"staff",id:"admin-nav-staff",label:"Team management"},
+ {key:"tickets",id:"admin-nav-tickets",label:"Ticket management"},
+ {key:"presence",id:"admin-nav-presence",label:"Agent presence"},
+ {key:"retention",id:"admin-nav-retention",label:"Retention & compliance"},
+ {key:"sla",id:"admin-nav-sla",label:"SLA & performance"},
+ {key:"saved-replies",id:"admin-nav-saved-replies",label:"Agent saved replies"},
+ {key:"quality",id:"admin-nav-quality",label:"Ticket quality review"},
+ {key:"satisfaction",id:"admin-nav-satisfaction",label:"Customer satisfaction"},
+ {key:"retention-history",id:"admin-nav-retention-history",label:"Retention hold history"},
+ {key:"reliability",id:"admin-nav-reliability",label:"Reliability"}
+];
+let activeAdminModule=null;
+function buildAdminModuleViews(){
+ const dashboard=$("dashboard");
+ if(!dashboard||dashboard.dataset.moduleViewsBuilt==="true")return;
+ const original=Array.from(dashboard.children);
+ const starts=adminModules.map(module=>original.findIndex(node=>node.id===module.id||node.querySelector('[id="'+module.id+'"]')));
+ if(starts.some(index=>index<0))return;
+ for(let i=0;i<adminModules.length;i++){
+  const module=adminModules[i],start=starts[i],end=i+1<starts.length?starts[i+1]:original.length;
+  if(end<=start)continue;
+  const view=document.createElement("section");
+  view.className="admin-module-view";
+  view.dataset.adminView=module.key;
+  view.setAttribute("aria-label",module.label);
+  view.hidden=true;
+  dashboard.insertBefore(view,original[start]);
+  for(let n=start;n<end;n++)view.appendChild(original[n]);
+ }
+ dashboard.dataset.moduleViewsBuilt="true";
+ dashboard.addEventListener("click",event=>{
+  const link=event.target.closest('a[href^="#admin-nav-"]');
+  if(!link||!dashboard.contains(link))return;
+  const target=link.getAttribute("href").slice(1);
+  const module=adminModules.find(item=>item.id===target);
+  if(!module)return;
+  event.preventDefault();
+  activateAdminModule(module.key,true);
+ });
+ $("adminBackToOverview")?.addEventListener("click",()=>{
+  adminModules.forEach(module=>{const view=dashboard.querySelector('[data-admin-view="'+module.key+'"]');if(view)view.hidden=true;});
+  activeAdminModule=null;
+  $("adminModuleStatus").textContent="Choose a module to open its controls. Your operational overview remains available above.";
+  $("adminBackToOverview").hidden=true;
+  dashboard.querySelectorAll(".admin-section-nav a").forEach(link=>link.removeAttribute("aria-current"));
+  history.replaceState(null,"",location.pathname+location.search);
+  $("adminWorkspaceTitle")?.scrollIntoView({behavior:"smooth",block:"start"});
+ });
+ const initial=location.hash.slice(1);
+ const initialModule=adminModules.find(module=>module.id===initial);
+ if(initialModule)activateAdminModule(initialModule.key,false);
+}
+function activateAdminModule(key,scroll){
+ const dashboard=$("dashboard"),module=adminModules.find(item=>item.key===key);
+ if(!dashboard||!module)return;
+ adminModules.forEach(item=>{
+  const view=dashboard.querySelector('[data-admin-view="'+item.key+'"]');
+  if(view)view.hidden=item.key!==key;
+ });
+ activeAdminModule=key;
+ $("adminModuleStatus").textContent=module.label+" · module controls";
+ $("adminBackToOverview").hidden=false;
+ dashboard.querySelectorAll(".admin-section-nav a").forEach(link=>{
+  if(link.getAttribute("href")==="#"+module.id)link.setAttribute("aria-current","page");
+  else link.removeAttribute("aria-current");
+ });
+ if(history.replaceState)history.replaceState(null,"",location.pathname+location.search+"#"+module.id);
+ if(scroll)dashboard.querySelector('[data-admin-view="'+key+'"]')?.scrollIntoView({behavior:"smooth",block:"start"});
+}
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let refreshTimer=null,toastTimer=null,loading=false;
 let retentionCursor=null,retentionLoading=false,retentionHistoryCursor=null,retentionHistoryLoading=false;
@@ -94,6 +169,14 @@ function applyKnowledgeMarkdownAction(textarea,action){
  textarea.dispatchEvent(new Event("input",{bubbles:true}));
 }
 function metric(id,value){$(id).textContent=Number(value||0).toLocaleString();}
+function setOverviewMetric(key,value,hint,attention=false){
+ const valueNode=$("adminOverview"+key),hintNode=$("adminOverview"+key+"Hint");
+ if(!valueNode||!hintNode)return;
+ valueNode.textContent=typeof value==="number"?value.toLocaleString():String(value??"—");
+ hintNode.textContent=hint||"";
+ const card=valueNode.closest(".admin-overview-card");
+ if(card)card.classList.toggle("needs-attention",!!attention);
+}
 function render(data){
  const events=data.events||{},recipients=data.recipients||{},dead=Array.isArray(data.deadLetters)?data.deadLetters:[];
  metric("pending",events.pending);metric("processing",events.processing);metric("delivered",events.delivered);metric("dead",events.dead);
@@ -109,6 +192,9 @@ function render(data){
  const pushProblems=Number(pd.dead||0)+Number(pd.ready||0)+Number(ps.repeatedFailures||0)+Number(ps.expired||0);
  $("pushHealth").textContent=pushProblems?"Attention required":"No queue issues detected";
  $("pushHealth").className=pushProblems?"push-health warning-text":"push-health healthy-text";
+ setOverviewMetric("Outbox",Number(events.pending||0),Number(events.processing||0)+" currently processing · "+(data.oldestPendingAt?"Oldest "+age(data.oldestPendingAt):"No pending age"),Number(events.pending||0)>0);
+ setOverviewMetric("Dead",Number(events.dead||0),Number(recipients.dead||0)+" dead recipients require review",Number(events.dead||0)>0);
+ setOverviewMetric("Push",Number(pd.pending||0),Number(pd.ready||0)+" ready to retry · "+Number(pd.dead||0)+" dead",Number(pd.ready||0)+Number(pd.dead||0)>0);
  $("updated").textContent="Updated "+new Date().toLocaleTimeString();
 }
 
@@ -123,6 +209,7 @@ async function refreshAttachmentScans(){
     $("scanOldest").textContent=data.oldestPendingAt?age(data.oldestPendingAt)+" · "+date(data.oldestPendingAt):"No pending attachments";
     const failures=Array.isArray(data.recentFailures)?data.recentFailures:[];
     const needsAttention=Number(counts.pendingDue||0)+Number(counts.rejected||0)+Number(counts.error||0);
+    setOverviewMetric("Scans",needsAttention,Number(counts.pendingDue||0)+" due · "+Number(counts.rejected||0)+" rejected · "+Number(counts.error||0)+" errors",needsAttention>0||data.scannerConfigured!==true);
     if(data.scannerConfigured!==true){
       $("attachmentScanHealth").textContent="Scanner service binding missing · quarantine enforced";
       $("attachmentScanHealth").className="warning-text";
@@ -160,6 +247,8 @@ async function refreshAttachmentScans(){
 async function refreshAgents(){
  const data=await api("/v1/admin/agents/presence");
  const agents=Array.isArray(data.items)?data.items:[];
+ const available=agents.filter(agent=>agent.effectiveAvailable===true).length;
+ setOverviewMetric("Agents",available,agents.length+" active team members · "+(agents.length-available)+" not currently routable",available===0&&agents.length>0);
  $("agentCount").textContent=agents.length+" agents";
  $("agentRows").innerHTML=agents.length?agents.map(agent=>{
   const schedule=agent.dailyAvailableFrom&&agent.dailyAvailableUntil?agent.dailyAvailableFrom+"–"+agent.dailyAvailableUntil+" ("+agent.timezone+")":"No daily restriction";
@@ -815,6 +904,7 @@ $("ticketTagRows").addEventListener("click",async event=>{
   catch(error){toast(error.message);}
  }
 });
+buildAdminModuleViews();
 if(!hasSession){$("auth").hidden=false;return;}
 const signOutButton=document.querySelector("[data-sign-out]");
 if(signOutButton){

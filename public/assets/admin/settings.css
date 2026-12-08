@@ -29,3 +29,23 @@ body.app-staff .preview-result{overflow-wrap:anywhere}
  body.app-staff .preview-result ul{grid-template-columns:1fr}
  body.app-staff .weekdays{gap:10px}
 }
+
+
+/* Settings workspace card system: consistent hierarchy and responsive card surfaces */
+body.app-staff .settings-grid{gap:20px;align-items:stretch}
+body.app-staff .setting-card{display:flex;flex-direction:column;min-height:100%;padding:22px;border:1px solid #e0e8f3;border-radius:17px;background:#fff;box-shadow:0 12px 32px rgba(25,54,94,.065)}
+body.app-staff .setting-card .card-head{min-height:88px;align-items:flex-start}
+body.app-staff .setting-card .card-head>div{min-width:0}
+body.app-staff .setting-card .card-head h2{font-size:17px;letter-spacing:-.3px;color:#1c3559}
+body.app-staff .setting-card .card-head p{max-width:440px;font-size:11px;line-height:1.6}
+body.app-staff .setting-card .number{display:inline-grid;place-items:center;min-width:30px;height:24px;padding:0 7px;border-radius:7px;background:#edf4ff;color:#3168b2}
+body.app-staff .setting-card .version{padding:5px 8px;border:1px solid #e5ebf3;border-radius:20px;background:#f8faff;color:#74839b;font-size:9px;white-space:nowrap}
+body.app-staff .setting-card form{flex:1}
+body.app-staff .setting-card .actions{margin-top:auto;padding-top:18px}
+body.app-staff .setting-card .primary{background:#245eb4;box-shadow:0 5px 12px rgba(36,94,180,.15)}
+body.app-staff .setting-card .primary:hover{background:#194d9c}
+body.app-staff .setting-card .secondary{border:1px solid #dbe6f5;background:#f2f6fd;color:#315b91}
+body.app-staff .setting-card fieldset{border-color:#e4eaf2;background:#fbfcfe}
+body.app-staff .setting-card .retention-note{background:#f5f8fd;border-color:#e3eaf4}
+@media(min-width:1100px){body.app-staff .settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){body.app-staff .setting-card{padding:16px}body.app-staff .setting-card .card-head{min-height:0}}

@@ -117,3 +117,23 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
  .kb-article-tools button{width:100%}
 }
 @media(prefers-reduced-motion:reduce){.kb-category-card,.kb-article-card{transition:none}}
+
+/* Customer portal dashboard: live request summary and fast workspace entry points. */
+.customer-overview{margin:-2px 0 22px}
+.customer-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.customer-overview-card{min-width:0;padding:16px;border:1px solid #dfe8f4;border-radius:14px;background:linear-gradient(145deg,#fff,#f8fbff);box-shadow:0 10px 28px rgba(25,54,94,.045)}
+.customer-overview-card>span{display:flex;align-items:center;gap:8px;color:#5f7391;font-size:11px;font-weight:750}
+.customer-overview-card>span i{color:#4275b8;font-size:13px}
+.customer-overview-card>strong{display:block;margin:12px 0 4px;color:#1c3559;font-size:27px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.customer-overview-card>small{color:#8290a4;font-size:10px;line-height:1.45}
+.customer-quick-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-top:12px}
+.customer-quick-links>a{display:flex;align-items:center;gap:11px;min-width:0;padding:13px;border:1px solid #e0e8f3;border-radius:12px;background:#fff;color:#29466f;text-decoration:none;transition:border-color .16s,box-shadow .16s,transform .16s}
+.customer-quick-links>a:hover{border-color:#a9c4e9;box-shadow:0 8px 20px rgba(25,54,94,.07);transform:translateY(-1px)}
+.customer-quick-links>a>i:first-child{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:#edf4ff;color:#356db7;font-size:14px}
+.customer-quick-links>a>span{display:grid;gap:3px;min-width:0}
+.customer-quick-links>a strong{color:#244267;font-size:11px}
+.customer-quick-links>a small{color:#8090a6;font-size:9px;line-height:1.4}
+.customer-quick-links>a>i:last-child{margin-left:auto;color:#8ba0bc;font-size:11px}
+.customer-overview-note{margin:8px 2px 0;color:#8996a9;font-size:9px}
+@media(max-width:900px){.customer-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.customer-quick-links{grid-template-columns:1fr}}
+@media(max-width:520px){.customer-overview-grid{gap:8px}.customer-overview-card{padding:13px;border-radius:12px}.customer-overview-card>strong{font-size:24px}.customer-quick-links>a{padding:11px}}

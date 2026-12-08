@@ -78,6 +78,20 @@
         <div><p class="eyebrow">YOUR SUPPORT</p><h2>Recent requests</h2></div>
         <span id="ticketCount" class="count-pill">0 requests</span>
       </div>
+      <section class="customer-overview" aria-label="Support request overview">
+        <div class="customer-overview-grid">
+          <article class="customer-overview-card"><span><i class="fa-solid fa-ticket" aria-hidden="true"></i> Requests loaded</span><strong id="customerMetricTotal">—</strong><small id="customerMetricTotalHint">Current result page</small></article>
+          <article class="customer-overview-card"><span><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i> In progress</span><strong id="customerMetricOpen">—</strong><small>Requests not yet closed</small></article>
+          <article class="customer-overview-card"><span><i class="fa-solid fa-reply" aria-hidden="true"></i> Waiting on you</span><strong id="customerMetricWaiting">—</strong><small>Support needs your reply</small></article>
+          <article class="customer-overview-card"><span><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Closed</span><strong id="customerMetricClosed">—</strong><small>Closed, archived or converted</small></article>
+        </div>
+        <div class="customer-quick-links" aria-label="Customer workspace shortcuts">
+          <a href="#createTicketPanel"><i class="fa-solid fa-plus-circle" aria-hidden="true"></i><span><strong>Create a request</strong><small>Send a new issue to support</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          <a href="/knowledge.html"><i class="fa-solid fa-book-open" aria-hidden="true"></i><span><strong>Help articles</strong><small>Find an answer in the knowledge base</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          <a href="/customer/account.html"><i class="fa-solid fa-user-circle" aria-hidden="true"></i><span><strong>Account settings</strong><small>Manage your support profile</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+        </div>
+        <p class="customer-overview-note">Summary counts reflect the current filters and requests loaded on this page.</p>
+      </section>
       <section class="ticket-panel" style="margin-bottom:18px;padding:16px" aria-labelledby="notificationHeading"><div data-notification-controls class="notification-controls" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0"><button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status role="status" aria-live="polite"></span></div><div class="panel-toolbar"><strong id="notificationHeading">Notifications</strong><div><span id="notificationUnread" class="count-pill">0 unread</span> <button id="markNotificationsRead" class="icon-button" type="button">Mark all read</button></div></div><div id="notificationList" class="ticket-list" aria-live="polite"><p class="empty-conversation">Loading notifications…</p></div></section>
       <div class="portal-grid">
         <aside class="ticket-panel">

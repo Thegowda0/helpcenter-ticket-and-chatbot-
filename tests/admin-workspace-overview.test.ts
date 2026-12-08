@@ -1,0 +1,50 @@
+import { readFileSync } from "node:fs";
+import { Script } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+const page = readFileSync(new URL("../public/admin.html", import.meta.url), "utf8");
+const script = readFileSync(new URL("../public/assets/admin.js", import.meta.url), "utf8");
+const styles = readFileSync(new URL("../public/assets/admin.css", import.meta.url), "utf8");
+
+describe("admin operational workspace overview", () => {
+  it("shows live operational summary cards in the authenticated workspace", () => {
+    for (const id of [
+      "adminOverviewOutbox",
+      "adminOverviewDead",
+      "adminOverviewPush",
+      "adminOverviewScans",
+      "adminOverviewAgents"
+    ]) expect(page).toContain(`id="${id}"`);
+    expect(page).toContain('aria-label="Live operational overview"');
+  });
+
+  it("derives the summary values from the existing admin API responses", () => {
+    expect(script).toContain('setOverviewMetric("Outbox",Number(events.pending||0)');
+    expect(script).toContain('setOverviewMetric("Dead",Number(events.dead||0)');
+    expect(script).toContain('setOverviewMetric("Push",Number(pd.pending||0)');
+    expect(script).toContain('setOverviewMetric("Scans",needsAttention');
+    expect(script).toContain('setOverviewMetric("Agents",available');
+    expect(script).toContain('agent.effectiveAvailable===true');
+  });
+
+  it("organises administration into separately navigable module views", () => {
+    for (const id of ["realtime","knowledge","delivery","notifications","attachments","staff","tickets","presence","retention","sla","saved-replies","quality","satisfaction","retention-history","reliability"]) {
+      expect(script).toContain('key:"'+id+'"');
+      expect(page).toContain('href="#admin-nav-'+id+'"');
+    }
+    expect(page).toContain('id="adminBackToOverview"');
+    expect(script).toContain("function buildAdminModuleViews()");
+    expect(script).toContain("function activateAdminModule(key,scroll)");
+    expect(script).toContain('view.dataset.adminView=module.key');
+    expect(styles).toContain(".admin-module-toolbar");
+    expect(styles).toContain(".admin-module-view[hidden]");
+  });
+
+  it("styles the summary as responsive cards and keeps browser code valid", () => {
+    expect(styles).toContain(".admin-overview-grid");
+    expect(styles).toContain("@media(max-width:1100px)");
+    expect(styles).toContain("@media(max-width:760px)");
+    expect(styles).toContain("@media(max-width:420px)");
+    expect(() => new Script(script)).not.toThrow();
+  });
+});

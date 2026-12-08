@@ -103,3 +103,65 @@ body.app-staff .metrics strong{font-size:clamp(23px,3vw,32px);letter-spacing:-.6
  body.app-staff .metrics{grid-template-columns:1fr}
  body.app-staff .hero h1{font-size:22px}
 }
+
+
+/* Admin workspace: clear module cards and stronger visual hierarchy */
+body.app-staff .admin-workspace{margin:0 0 26px;padding:22px;border:1px solid #dfe7f2;border-radius:20px;background:rgba(255,255,255,.82);box-shadow:0 16px 42px rgba(22,48,88,.07)}
+body.app-staff .admin-workspace-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px}
+body.app-staff .admin-workspace-heading>div{min-width:0}
+body.app-staff .admin-eyebrow{margin:0 0 6px;color:#4775b7;font-size:10px;font-weight:850;letter-spacing:.12em}
+body.app-staff .admin-workspace-heading h2{margin:0;color:#172f54;font-size:clamp(19px,2.2vw,25px);letter-spacing:-.5px}
+body.app-staff .admin-workspace-heading p:not(.admin-eyebrow){margin:6px 0 0;color:#73819a;font-size:12px;line-height:1.6}
+body.app-staff .admin-settings-card{display:flex;align-items:center;gap:12px;max-width:360px;min-width:260px;padding:13px 15px;border:1px solid #dce6f4;border-radius:13px;background:linear-gradient(135deg,#f7faff,#edf4ff);color:#24518e;text-decoration:none}
+body.app-staff .admin-settings-card>.fa-gear{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#dceaff;color:#245db4;font-size:16px}
+body.app-staff .admin-settings-card span{display:grid;gap:4px;flex:1;min-width:0}
+body.app-staff .admin-settings-card strong{font-size:12px}
+body.app-staff .admin-settings-card small{color:#71809a;font-size:10px;line-height:1.45}
+body.app-staff .admin-settings-card>.fa-arrow-up-right-from-square{font-size:11px;color:#8298b8}
+body.app-staff .admin-module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+body.app-staff .admin-module-card{display:flex;align-items:center;gap:12px;min-width:0;min-height:104px;padding:15px;border:1px solid #e2e9f3;border-radius:14px;background:#fff;color:#203858;text-decoration:none;box-shadow:0 5px 16px rgba(26,54,93,.035);transition:transform .16s,border-color .16s,box-shadow .16s}
+body.app-staff .admin-module-card:hover{transform:translateY(-2px);border-color:#b9d0f1;box-shadow:0 12px 24px rgba(26,74,135,.09)}
+body.app-staff .admin-module-icon{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:12px;background:#edf4ff;color:#2c65b5;font-size:16px}
+body.app-staff .admin-module-copy{display:grid;gap:5px;flex:1;min-width:0}
+body.app-staff .admin-module-copy strong{font-size:12px;font-weight:800;color:#203858}
+body.app-staff .admin-module-copy small{font-size:10px;line-height:1.5;color:#7b879b}
+body.app-staff .admin-module-arrow{flex:0 0 auto;color:#9aabc2;font-size:11px}
+body.app-staff .admin-section-nav{margin-top:0}
+body.app-staff .section-head[id],body.app-staff h2[id],body.app-staff h3[id]{scroll-margin-top:116px}
+@media(max-width:1000px){body.app-staff .admin-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){
+ body.app-staff .admin-workspace{padding:15px;border-radius:15px}
+ body.app-staff .admin-workspace-heading{align-items:stretch;flex-direction:column}
+ body.app-staff .admin-settings-card{max-width:none;min-width:0}
+ body.app-staff .admin-module-grid{grid-template-columns:1fr;gap:9px}
+ body.app-staff .admin-module-card{min-height:82px;padding:12px}
+}
+@media(max-width:380px){body.app-staff .admin-workspace{padding:12px}body.app-staff .admin-module-card{gap:9px}.admin-module-icon{width:36px;height:36px;flex-basis:36px}}
+
+
+/* Admin operational overview: live queue counts and actionable health state. */
+body.app-staff .admin-overview-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:0 0 18px}
+body.app-staff .admin-overview-card{display:flex;flex-direction:column;min-width:0;min-height:114px;padding:14px;border:1px solid #e2e9f3;border-radius:13px;background:linear-gradient(145deg,#fff,#f8fbff);box-shadow:0 7px 20px rgba(26,54,93,.035)}
+body.app-staff .admin-overview-card>span{display:flex;align-items:center;gap:7px;color:#667994;font-size:10px;font-weight:750;line-height:1.4}
+body.app-staff .admin-overview-card>span i{color:#4c79b8;font-size:12px}
+body.app-staff .admin-overview-card>strong{display:block;margin:11px 0 5px;color:#1d385f;font-size:25px;line-height:1;font-weight:850;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+body.app-staff .admin-overview-card>small{margin-top:auto;color:#8794a8;font-size:9px;line-height:1.45;overflow-wrap:anywhere}
+body.app-staff .admin-overview-card.needs-attention{border-color:#f0d9b9;background:linear-gradient(145deg,#fff,#fffaf3)}
+body.app-staff .admin-overview-card.needs-attention>strong{color:#a35b13}
+@media(max-width:1100px){body.app-staff .admin-overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){body.app-staff .admin-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}body.app-staff .admin-overview-card{min-height:104px;padding:12px}}
+@media(max-width:420px){body.app-staff .admin-overview-grid{grid-template-columns:1fr}body.app-staff .admin-overview-card{min-height:84px}}
+
+
+/* Administration is arranged as focused module views; only the selected module is expanded. */
+body.app-staff .admin-module-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-6px 0 14px;padding:10px 13px;border:1px solid #e0e8f3;border-radius:11px;background:#f8fbff}
+body.app-staff .admin-module-toolbar p{margin:0;color:#6f8099;font-size:11px;line-height:1.5}
+body.app-staff .admin-module-toolbar button{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;min-height:34px;padding:7px 11px;border:1px solid #d8e4f3;border-radius:9px;background:#fff;color:#315b91;font-size:10px;font-weight:750}
+body.app-staff .admin-module-toolbar button:hover{border-color:#a9c5e9;background:#f2f7ff}
+body.app-staff .admin-section-nav a[aria-current="page"]{color:#174f9f;border-bottom-color:#3479e5;background:#edf4ff}
+body.app-staff .admin-module-view{min-width:0;scroll-margin-top:104px}
+body.app-staff .admin-module-view[hidden]{display:none!important}
+body.app-staff .admin-module-view>.section-head:first-child{margin-top:0}
+body.app-staff .admin-module-view>.panel:last-child{margin-bottom:28px}
+body.app-staff .admin-module-view .section-head{scroll-margin-top:100px}
+@media(max-width:700px){body.app-staff .admin-module-toolbar{align-items:stretch;flex-direction:column}body.app-staff .admin-module-toolbar button{justify-content:center;width:100%}}

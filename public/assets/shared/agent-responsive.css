@@ -79,3 +79,29 @@ body.app-staff button,body.app-staff input,body.app-staff select,body.app-staff 
  body.app-staff .schedule-fields{grid-template-columns:1fr}
  body.app-staff .schedule-fields label:last-child{grid-column:auto}
 }
+
+/* Agent dashboard overview cards: data-backed, compact and responsive. */
+body.app-staff .agent-overview{margin:0 0 18px;padding:19px;border:1px solid #dfe8f5;border-radius:17px;background:linear-gradient(135deg,#fff 0%,#f8fbff 100%);box-shadow:0 12px 32px rgba(25,54,94,.055)}
+body.app-staff .agent-overview-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:15px}
+body.app-staff .agent-overview-heading p{margin:0 0 5px;color:#6484b5;font-size:9px;font-weight:850;letter-spacing:1.25px}
+body.app-staff .agent-overview-heading h2{margin:0;color:#1d3558;font-size:18px;letter-spacing:-.35px}
+body.app-staff .agent-overview-heading>div>span{display:block;margin-top:5px;color:#7d8ba1;font-size:11px;line-height:1.5}
+body.app-staff .agent-overview-live{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid #d7e7fa;border-radius:30px;background:#eff6ff;color:#3468a9;font-size:10px;font-weight:750;white-space:nowrap}
+body.app-staff .agent-overview-live i{font-size:7px;color:#26835d}
+body.app-staff .agent-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+body.app-staff .agent-overview-card{min-width:0;padding:14px;border:1px solid #e5ebf4;border-radius:12px;background:#fff}
+body.app-staff .agent-overview-label{display:flex;align-items:center;gap:7px;color:#60728d;font-size:10px;font-weight:700;line-height:1.35}
+body.app-staff .agent-overview-label i{color:#4778bc;font-size:12px}
+body.app-staff .agent-overview-card>strong{display:block;margin:11px 0 4px;color:#1c3559;font-size:26px;line-height:1.05;letter-spacing:-.7px;font-variant-numeric:tabular-nums}
+body.app-staff .agent-overview-card>small{display:block;color:#8290a4;font-size:9px;line-height:1.45;overflow-wrap:anywhere}
+@media(max-width:1000px){body.app-staff .agent-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){body.app-staff .agent-overview{padding:13px;border-radius:13px}body.app-staff .agent-overview-heading{align-items:flex-start;flex-direction:column}body.app-staff .agent-overview-grid{gap:8px}body.app-staff .agent-overview-card{padding:11px}body.app-staff .agent-overview-card>strong{font-size:23px}}
+@media(max-width:360px){body.app-staff .agent-overview-grid{grid-template-columns:1fr}}
+
+/* Keep the workspace hierarchy explicit: overview and controls span above the two-pane inbox. */
+body.app-staff .workspace{display:block;min-height:0}
+body.app-staff .agent-main-grid{display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);gap:18px;align-items:start}
+body.app-staff .agent-main-grid>.panel{min-width:0}
+body.app-staff .workspace>.notification-controls{margin:0 0 14px;min-height:38px}
+@media(max-width:900px){body.app-staff .agent-main-grid{grid-template-columns:minmax(235px,300px) minmax(0,1fr);gap:12px}}
+@media(max-width:760px){body.app-staff .agent-main-grid{grid-template-columns:1fr}body.app-staff .agent-main-grid .inbox{position:static;max-height:none}body.app-staff .agent-main-grid #tickets{max-height:420px}body.app-staff .agent-main-grid>.panel{min-height:420px}}

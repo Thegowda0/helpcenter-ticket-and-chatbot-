@@ -61,7 +61,23 @@ document.querySelector("[data-notification-list]")?.addEventListener("click",asy
  location.href=url;
 });
 
-function draw(){ $("count").textContent=state.items.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=state.items.length?state.items.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+(t.retentionHoldAt?' · RETENTION HOLD':'')+'</span></div><strong>'+esc(t.subject)+'</strong>'+(t.retentionHoldAt?'<small class="retention-list-note" title="'+esc(t.retentionHoldReason||"Preservation hold")+'">Preservation hold · '+esc(t.retentionHoldReason||"Reason not recorded")+'</small>':'')+'<p>'+esc(t.latestMessage||"No public reply yet")+'</p><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets in this queue.</p>';$("more").hidden=!state.cursor;}
+function renderWorkspaceOverview(){
+  if(!$("metricTickets"))return;
+  const queueNames={assigned:"Assigned to me",unassigned:"Unassigned",closed_by_me:"Closed by me",archived:"Archived"};
+  $("metricTicketsLabel").textContent=queueNames[state.queue]||"Current ticket queue";
+  $("metricTickets").textContent=String(state.items.length)+(state.cursor?"+":"");
+  $("metricTicketsHint").textContent=state.search?"Matching tickets in the current search":"Visible tickets"+(state.cursor?" · more available":"");
+  $("metricChatsLabel").textContent=state.chatQueue==="waiting"?"Waiting live chats":"Active live chats";
+  $("metricChats").textContent=String(state.chats.length);
+  $("metricChatsHint").textContent=state.chatQueue==="waiting"?"Customers waiting in the loaded queue":"Chats assigned to you in the loaded queue";
+  $("metricMessages").textContent=state.selected||state.selectedChat?String(state.messages.length):"—";
+  $("metricMessagesHint").textContent=state.selectedChat?"Messages in selected live chat":state.selected?"Messages in selected ticket":"Select a ticket or live chat";
+  const enabled=$("availabilityEnabled")?.checked===true;
+  const effective=$("availabilityDot")?.classList.contains("on")===true;
+  $("metricAvailability").textContent=effective?"Available":enabled?"Restricted / off schedule":"Unavailable";
+  $("metricAvailabilityHint").textContent=effective?"Eligible for new live-chat routing":enabled?"Schedule or routing policy prevents assignment":"Turn on availability to accept new chats";
+}
+function draw(){ $("count").textContent=state.items.length+(state.cursor?"+":"")+" tickets";$("tickets").innerHTML=state.items.length?state.items.map(t=>'<button class="ticket '+(state.selected===t.ticketId?"selected":"")+'" data-id="'+esc(t.ticketId)+'"><div class="ticket-top"><span>#'+esc(t.ticketNumber)+'</span><span>'+esc(label(t.status))+(t.retentionHoldAt?' · RETENTION HOLD':'')+'</span></div><strong>'+esc(t.subject)+'</strong>'+(t.retentionHoldAt?'<small class="retention-list-note" title="'+esc(t.retentionHoldReason||"Preservation hold")+'">Preservation hold · '+esc(t.retentionHoldReason||"Reason not recorded")+'</small>':'')+'<p>'+esc(t.latestMessage||"No public reply yet")+'</p><time>'+esc(date(t.lastActivityAt))+' · '+esc(t.priority)+'</time></button>').join(""):'<p class="empty">No tickets in this queue.</p>';$("more").hidden=!state.cursor;renderWorkspaceOverview();}
 async function load(append){
   const requestId=++state.listRequestId;
   const queue=state.queue,search=state.search,cursor=append?state.cursor:null;
@@ -77,7 +93,7 @@ async function load(append){
 function drawChats(){
   $("count").textContent=state.chats.length+" "+(state.chatQueue==="waiting"?"waiting":"active")+" live chats";
   $("tickets").innerHTML=state.chats.length?state.chats.map(c=>'<article class="chat-card"><button class="chat-open" data-chat-open="'+esc(c.liveChatId)+'"><div class="ticket-top"><span>LIVE CHAT</span><span>'+esc(label(c.status))+'</span></div><strong>'+esc(c.customerName||"Customer")+'</strong><p>'+esc("Requested "+date(c.requestedAt))+'</p></button>'+(state.chatQueue==="waiting"?'<button class="chat-accept" data-chat-accept="'+esc(c.liveChatId)+'">Accept chat</button>':'')+'</article>').join(""):'<p class="empty">No '+(state.chatQueue==="waiting"?"customers are waiting.":"active chats assigned to you.")+'</p>';
-  $("more").hidden=true;
+  $("more").hidden=true;renderWorkspaceOverview();
 }
 async function loadChats(){
   const requestId=++state.chatListRequestId;
@@ -293,6 +309,7 @@ function drawMessages(forceBottom=false,preserveTop=false){
   else if(forceBottom||wasNearBottom)el.scrollTop=el.scrollHeight;
   const older=$("loadOlderMessages");
   if(older){older.hidden=!state.hasOlderMessages;older.disabled=state.loadingOlderMessages;older.textContent=state.loadingOlderMessages?"Loading earlier messages…":"Load earlier messages";}
+  renderWorkspaceOverview();
 }
 async function loadLatestConversationMessages(conversationId){
   const page=await api("/v1/conversations/"+encodeURIComponent(conversationId)+"/messages?before=9007199254740991&limit=100");
@@ -665,6 +682,7 @@ function renderPresence(p){
   $("availabilityDot").classList.toggle("on",effective);
   $("availabilityLabel").textContent=effective?"Available for live chats":enabled?"Unavailable · outside schedule or restricted":"Not accepting live chats";
   $("availabilityHint").textContent=enabled&&!effective?"Your daily schedule, cooldown or admin restriction currently prevents routing.":"Manual availability controls whether new live chats can be routed to you.";
+  renderWorkspaceOverview();
 }
 async function savePresence(){
   const from=$("scheduleFrom").value||null,until=$("scheduleUntil").value||null;

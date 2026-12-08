@@ -38,7 +38,20 @@
   window.addEventListener("focus",()=>refreshNotifications().catch(()=>{}));
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshNotifications().catch(()=>{});});
   window.setInterval(()=>{if(!document.hidden)refreshNotifications().catch(()=>{});},60000);
+  function renderCustomerOverview(){
+    const items=state.tickets||[];
+    const closedStatuses=new Set(["closed","archived","converted"]);
+    const closed=items.filter(ticket=>closedStatuses.has(String(ticket.status||"").toLowerCase())).length;
+    const waiting=items.filter(ticket=>String(ticket.status||"").toLowerCase()==="waiting_customer").length;
+    if(!$("customerMetricTotal"))return;
+    $("customerMetricTotal").textContent=String(items.length)+(state.cursor?"+":"");
+    $("customerMetricTotalHint").textContent=state.cursor?"More requests are available":"Current result page";
+    $("customerMetricOpen").textContent=String(Math.max(0,items.length-closed-waiting));
+    $("customerMetricWaiting").textContent=String(waiting);
+    $("customerMetricClosed").textContent=String(closed);
+  }
   function renderTickets(){
+    renderCustomerOverview();
     $("ticketCount").textContent=`${state.tickets.length}${state.cursor?"+":""} request${state.tickets.length===1?"":"s"}`;
     $("ticketList").innerHTML=state.tickets.length?state.tickets.map(t=>`<button type="button" class="ticket-item ${state.selected===t.ticketId?"selected":""}" data-ticket="${esc(t.ticketId)}"><div class="ticket-top"><span class="ticket-number">#${esc(t.ticketNumber)}</span><span class="status-pill status-${esc(t.status)}">${esc(statusLabel(t.status))}</span></div><div class="ticket-title">${esc(t.subject)}</div><div class="ticket-preview">${esc(t.latestMessage||"No messages yet")}</div><div class="ticket-date">${esc(dateLabel(t.lastActivityAt))}</div></button>`).join(""):'<div class="empty-conversation"><h3>No requests yet</h3><p>Your support requests will appear here when you contact our team.</p></div>';
     $("loadMore").hidden=!state.cursor;
