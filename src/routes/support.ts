@@ -1571,7 +1571,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   if ((messageMatch || organizationMessageMatch) && request.method === "POST") {
     const conversationId = messageConversationId!;
-    await canReadConversation(database, conversationId, context.principalId, context.roles);
+    await canReadConversation(database, conversationId, context.principalId, conversationRoles);
     const body = await readJson<{
       content?: string;
       clientMessageId?: string;
@@ -1634,11 +1634,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       }
       senderType = "customer";
     } else {
-      requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+      requireAnyRole({ ...context, roles: conversationRoles } as never, ["agent", "supervisor", "admin"]);
       if (target.conversationType !== "human" || (!target.ticketId && !(target.liveChatStatus === "accepted" && target.liveChatAgentId === context.principalId))) {
         throw new HttpError(403, "agent_conversation_write_denied", "Agents can only reply to assigned human tickets or live chats.");
       }
-      const access = await canReadConversation(database, conversationId, context.principalId, context.roles);
+      const access = await canReadConversation(database, conversationId, context.principalId, conversationRoles);
       if (!access.internal) {
         throw new HttpError(403, "ticket_assignment_required", "Only the assigned agent or an elevated support user can reply.");
       }
