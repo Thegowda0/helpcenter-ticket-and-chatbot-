@@ -113,3 +113,16 @@ body.app-staff .ticket-sla-soon{background:#fff7e8;color:#965b00;border:1px soli
 body.app-staff .ticket-sla-paused{background:#f0f3f8;color:#58677d;border:1px solid #dce3ed}
 body.app-staff .ticket-sla-on-track{background:#edf7f2;color:#23664a;border:1px solid #d1eadc}
 body.app-staff .agent-overview-sla-breached>strong{color:#b42318}
+
+/* Dedicated agent module pages opened from workload cards. */
+.agent-overview-card{position:relative;display:flex;text-align:left;color:inherit;text-decoration:none;cursor:pointer;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.agent-overview-card:hover{transform:translateY(-2px);border-color:#a9c5e9;box-shadow:0 12px 28px rgba(26,54,93,.09)}
+.agent-overview-card .agent-card-open{display:flex;align-items:center;gap:6px;margin-top:12px;color:#2b64b7;font-size:10px;font-weight:750}
+.agent-overview-card .agent-card-open i{font-size:10px}
+body.agent-module-page main{max-width:1480px}
+body.agent-module-page .hero{min-height:118px}
+body.agent-module-page .agent-module-back{display:inline-flex;align-items:center;gap:8px;min-height:38px;margin-top:14px;padding:0 12px;border:1px solid rgba(219,232,255,.5);border-radius:9px;color:#eaf2ff;text-decoration:none;font-size:11px;font-weight:750}
+body.agent-module-page .agent-module-back:hover{background:rgba(255,255,255,.12)}
+body.agent-module-page #availability{margin:0 0 20px}
+body.agent-module-page .agent-main-grid{margin-top:0}
+@media(max-width:760px){body.agent-module-page main{padding-inline:12px}body.agent-module-page .hero{min-height:100px;padding:14px 0}body.agent-module-page .agent-module-back{width:100%;justify-content:center}}
