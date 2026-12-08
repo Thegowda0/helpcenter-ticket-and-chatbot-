@@ -653,6 +653,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       await requireOrganizationAssignableStaff(database, tenant.organizationId, body.agentPrincipalId);
       const result = await assignSupportTicket(database, {
         ticketId,
+        organizationId: tenant.organizationId,
         agentPrincipalId: body.agentPrincipalId,
         actorPrincipalId: context.principalId,
         assignmentType: "manual",
@@ -668,6 +669,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       try {
         const result = await assignSupportTicket(database, {
           ticketId,
+          organizationId: tenant.organizationId,
           agentPrincipalId: context.principalId,
           actorPrincipalId: context.principalId,
           onlyIfUnassigned: true,
