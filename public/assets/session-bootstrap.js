@@ -17,6 +17,20 @@
     const heading = notice.querySelector("strong"), detail = notice.querySelector("p");
     if (heading) heading.textContent = title;
     if (detail) detail.textContent = message;
+    notice.querySelector(".hc-main-site-login")?.remove();
+    const bridge = customerPage
+      ? { href:"https://hckimg.site/help-center/", label:"Sign in with your main-site customer account" }
+      : page === "agent"
+        ? { href:"https://hckimg.site/support-agent/", label:"Continue with your main-site staff account" }
+        : { href:"https://hckimg.site/support-administration/", label:"Continue with your main-site administrator account" };
+    const linkRow = document.createElement("p");
+    linkRow.className = "hc-main-site-login";
+    const link = document.createElement("a");
+    link.href = bridge.href;
+    link.textContent = bridge.label;
+    link.rel = "noopener";
+    linkRow.append(link);
+    notice.append(linkRow);
   }
   function loadScript(src) {
     return new Promise((resolve, reject) => {
