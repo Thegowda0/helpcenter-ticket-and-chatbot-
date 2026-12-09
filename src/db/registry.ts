@@ -1044,7 +1044,6 @@ export const migrations: readonly Migration[] = [
       )`
     ]
   },
-,
   {
     id: "0050_knowledge_faq_article_context",
     statements: [
