@@ -160,3 +160,7 @@ Adds administrator-managed ticket tags and ticket/tag associations. Tag archival
 ## Staff password authentication (`0047_staff_password_auth`)
 
 Adds separate staff credential and login-throttle tables. Password hashes are salted PBKDF2-HMAC-SHA-256 values; the migration does not populate passwords or alter existing WordPress identities. Existing SSO sessions remain valid. The migration is additive and must be applied through the normal migration runner before enabling password login.
+
+### 0050_knowledge_faq_article_context
+
+Adds a nullable article association to administrator-managed Knowledge Base FAQs. An FAQ is scoped to exactly one display context: Help Center home (no category or article reference), a category, or an article. Public endpoints only return published FAQs belonging to the requested context and hide FAQs assigned to draft or archived content. Existing home and category FAQ records are preserved. The migration is additive and does not alter article, ticket, conversation, or customer data.
