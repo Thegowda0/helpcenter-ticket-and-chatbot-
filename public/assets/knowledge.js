@@ -57,10 +57,17 @@
   const tags=(article.tags||[]).map(name=>{const slug=String(name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");return '<span class="kb-tag">'+esc(name)+'</span>';}).join("");
   return '<a class="kb-article-card" href="/knowledge.html?article='+encodeURIComponent(article.slug)+'"><div><strong>'+esc(article.title)+'</strong><p>'+esc(article.summary||"Read this support guide for more information.")+'</p><small>'+esc(names.join(" · ")||article.category||"Help article")+(date?" · Updated "+esc(date):"")+'</small>'+(tags?'<div class="kb-tags">'+tags+'</div>':"")+'</div><span class="kb-arrow" aria-hidden="true">›</span></a>';
  }
+ function fontAwesomeClass(value,fallback="fa-folder"){
+  let name=String(value||fallback).trim();
+  if(!name)name=fallback;
+  if(/^fa-[a-z0-9-]+$/i.test(name))return "fa-solid "+name;
+  if(/^fas\\s+/i.test(name))return name.replace(/^fas\\s+/i,"fa-solid ");
+  return name;
+ }
  function categoryCard(category){
   const children=state.categories.filter(item=>item.parentCategoryId===category.categoryId);
   const articleCount=Number(category.articleCount||0);
-  const icon=category.iconClass||category.icon||"fa-solid fa-folder";
+  const icon=fontAwesomeClass(category.iconClass||category.icon,"fa-folder");
   return '<a class="hc-cat-card" href="/knowledge.html?category='+encodeURIComponent(category.slug)+'"><span class="hc-cat-card-icon"><i class="'+esc(icon)+'" aria-hidden="true"></i></span><span class="hc-cat-card-body"><h3>'+esc(category.name)+'</h3><p>'+esc(category.description||"Browse help articles in this category.")+'</p><span class="hc-cat-card-meta"><span><i class="fa-solid fa-file-lines" aria-hidden="true"></i> '+articleCount+' articles</span>'+(children.length?'<span><i class="fa-solid fa-folder-tree" aria-hidden="true"></i> '+children.length+' subcategories</span>':"")+'</span></span><i class="fa-solid fa-arrow-right hc-cat-card-arrow" aria-hidden="true"></i></a>';
  }
  function homeArticleRow(article,index,isPopular){
@@ -112,7 +119,7 @@
   list.innerHTML=items.map(faq=>'<details class="kb-faq-item"><summary>'+esc(faq.question)+'</summary><div class="kb-faq-answer kb-markdown">'+renderMarkdown(faq.answerMarkdown)+'</div></details>').join("");
  }
  function showHome(showAllCategories=false){
-  $("kbHome").hidden=false;$("kbListing").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=true;
+  $("kbHome").hidden=false;$("kbCategoryPage").hidden=true;$("kbListing").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=true;
   $("kbFaqSection").hidden=false;
   setBreadcrumb([]);
   const topCategories=state.categories.filter(item=>!item.parentCategoryId);
@@ -143,12 +150,77 @@
   $("kbPopularList").innerHTML=popular.length?popular.map((item,index)=>homeArticleRow(item,index,true)).join(""):'';
   $("kbPopularSection").hidden=showAllCategories||!popular.length;
  }
+ async function showCategoryPage(category,page=1){
+  const parent=category.parentCategoryId?state.categories.find(item=>item.categoryId===category.parentCategoryId):null;
+  const childCategories=state.categories.filter(item=>item.parentCategoryId===category.categoryId&&item.status==="published");
+  const parts=[];
+  if(parent)parts.push({label:parent.name,href:"/knowledge.html?category="+encodeURIComponent(parent.slug)});
+  parts.push({label:category.name});
+  setBreadcrumb(parts);
+  $("kbHome").hidden=true;$("kbCategoryPage").hidden=false;$("kbListing").hidden=true;
+  $("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=true;
+  $("kbFaqSection").hidden=true;
+  $("kbCategoryIcon").className=fontAwesomeClass(category.iconClass,category.parentCategoryId?"fa-folder-open":"fa-folder");
+  $("kbCategoryTitle").textContent=category.name;
+  $("kbCategoryDescription").textContent=category.description||"";
+  $("kbCategoryDescription").hidden=!category.description;
+  const articleCount=Number(category.articleCount||0);
+  $("kbCategoryArticleCount").textContent=String(articleCount);
+  $("kbCategoryArticleLabel").textContent=articleCount===1?"article":"articles";
+  $("kbCategorySubcategoryCount").textContent=String(childCategories.length);
+  $("kbCategorySubcategoryLabel").textContent=childCategories.length===1?"subcategory":"subcategories";
+  $("kbCategorySubcategoryMeta").hidden=!childCategories.length;
+  $("kbSubcategoriesSection").hidden=!childCategories.length;
+  $("kbSubcategoryGrid").innerHTML=childCategories.map(child=>{
+   const icon=fontAwesomeClass(child.iconClass,"fa-folder-open");
+   return '<a href="/knowledge.html?category='+encodeURIComponent(child.slug)+'" class="hc-subcat-card"><i class="'+esc(icon)+'" aria-hidden="true"></i><div><h4>'+esc(child.name)+'</h4><span>'+Number(child.articleCount||0)+' '+(Number(child.articleCount||0)===1?"article":"articles")+'</span></div><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>';
+  }).join("");
+  $("kbCategoryArticleList").innerHTML='<p class="kb-status">Loading articles…</p>';
+  $("kbCategoryPagination").hidden=true;
+  $("kbCategoryEmpty").hidden=true;
+  try{
+   const result=await api("/v1/public/knowledge/categories/"+encodeURIComponent(category.slug)+"/articles?page="+encodeURIComponent(page));
+   const items=Array.isArray(result.items)?result.items:[];
+   $("kbCategoryListCount").textContent=Number(result.total||0)+" "+(Number(result.total||0)===1?"article":"articles");
+   $("kbCategoryArticleList").innerHTML=items.map(item=>{
+    const minutes=Number(item.readingTimeMinutes)||estimateReadingMinutes(item.bodyMarkdown);
+    const views=Number(item.viewCount||0);
+    const updated=relativeArticleDate(item.updatedAt);
+    return '<a href="/knowledge.html?article='+encodeURIComponent(item.slug)+'" class="hc-article-row">'+
+     '<span class="hc-article-row-icon"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span>'+
+     '<span class="hc-article-row-body"><h3>'+esc(item.title)+'</h3>'+
+     (item.summary?'<p>'+esc(item.summary)+'</p>':"")+
+     '<span class="hc-article-row-meta"><span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+minutes+' min read</span>'+
+     '<span><i class="fa-regular fa-eye" aria-hidden="true"></i> '+views+' views</span>'+
+     '<span><i class="fa-regular fa-calendar" aria-hidden="true"></i> '+esc(updated)+'</span></span></span>'+
+     '<i class="fa-solid fa-chevron-right hc-article-row-arrow" aria-hidden="true"></i></a>';
+   }).join("");
+   $("kbCategoryEmpty").hidden=items.length>0;
+   if(Number(result.totalPages||0)>1){
+    const current=Number(result.page||page),total=Number(result.totalPages||0);
+    const urlFor=next=>"/knowledge.html?category="+encodeURIComponent(category.slug)+"&paged="+next;
+    let pagination="";
+    if(current>1)pagination+='<a href="'+urlFor(current-1)+'" rel="prev">← Previous</a>';
+    pagination+='<span class="current" aria-current="page">Page '+current+' of '+total+'</span>';
+    if(current<total)pagination+='<a href="'+urlFor(current+1)+'" rel="next">Next →</a>';
+    $("kbCategoryPagination").innerHTML=pagination;
+    $("kbCategoryPagination").hidden=false;
+   }
+   await showFaqs({category:category.slug});
+  }catch(error){
+   $("kbCategoryArticleList").innerHTML="";
+   $("kbCategoryListCount").textContent="Unavailable";
+   $("kbCategoryEmpty").hidden=false;
+   $("kbCategoryEmpty").querySelector("p").textContent=error.message||"Category articles could not be loaded.";
+   renderFaqs([]);
+  }
+ }
  async function showListing(categorySlug,query,tagSlug){
   const category=categorySlug?state.categories.find(item=>item.slug===categorySlug):null;
   if(categorySlug&&!category){showEmpty("This category could not be found.");return;}
   const title=category?category.name:(tagSlug?"Tagged: "+tagSlug.replace(/-/g," "):(query?"Search results":"All help articles"));
   setBreadcrumb([{label:title}]);
-  $("kbHome").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbListing").hidden=false;$("kbEmpty").hidden=true;
+  $("kbHome").hidden=true;$("kbCategoryPage").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbListing").hidden=false;$("kbEmpty").hidden=true;
   $("kbListingEyebrow").textContent=category?"CATEGORY":tagSlug?"TAG":query?"SEARCH":"HELP ARTICLES";
   $("kbListingTitle").textContent=title;
   $("kbListingDescription").textContent=category?(category.description||"Browse articles in this category."):query?'Results for “'+query+'”':"Browse all published support guides and answers.";
@@ -413,7 +485,7 @@
  }
  function showEmpty(message){
   renderFaqs([]);
-  $("kbHome").hidden=true;$("kbListing").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=false;
+  $("kbHome").hidden=true;$("kbCategoryPage").hidden=true;$("kbListing").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=false;
   $("kbEmpty").querySelector("p").textContent=message||"Try another search or browse the available categories.";
  }
  $("kbSearchForm").addEventListener("submit",event=>{
@@ -493,6 +565,7 @@
    await Promise.all([loadCategories(),loadWorkspaceBranding()]);
    setStatus("");
    if(article)await showArticle(article);
+   else if(category&&!query&&!tag)await showCategoryPage(state.categories.find(item=>item.slug===category),Math.max(1,Number(params.get("paged")||"1")));
    else if(category||query||tag)await showListing(category,query,tag);
    else{
     showHome(categoriesOnly);
