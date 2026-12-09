@@ -88,7 +88,8 @@ async function deliver(event,id){
  const important=type==="message.created"||["ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired","ticket.sla_escalated","ticket.sla_escalation_level"].includes(type);
  if(!important)return false;
  const background=document.hidden||!document.hasFocus();
- const requestedUrl=typeof event.url==="string"&&event.url.startsWith("/")&&!event.url.startsWith("//")?event.url:(bootstrap.principalType==="customer"?"/":"/agent.html");
+ const liveChatId=typeof data.liveChatId==="string"?data.liveChatId:typeof data.live_chat_id==="string"?data.live_chat_id:"";
+ const requestedUrl=typeof event.url==="string"&&event.url.startsWith("/")&&!event.url.startsWith("//")?event.url:(bootstrap.principalType==="customer"&&liveChatId?"/?liveChat="+encodeURIComponent(liveChatId):bootstrap.principalType==="customer"?"/":"/agent.html");
  playSound();
  if(background){
   if(!("Notification"in window)||Notification.permission!=="granted")return false;
