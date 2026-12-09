@@ -19,7 +19,7 @@ describe("public workspace profile endpoint", () => {
     const db = await setup();
     const response = await handleRequest(new Request("https://support.test/v1/public/workspace-profile"), { DB: db } as never);
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toContain("public");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(await response.json()).toMatchObject({
       data: { organizationName: "HelpCenter", supportEmail: "", supportWebsite: "" },
     });
