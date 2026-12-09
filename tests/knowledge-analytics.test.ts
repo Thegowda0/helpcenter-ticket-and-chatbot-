@@ -4,6 +4,7 @@ import { migrations } from "../src/db/registry";
 import { createKnowledgeArticle } from "../src/support/knowledge-base";
 import {
   getKnowledgeAnalytics,
+  listPopularPublishedKnowledgeArticles,
   recordKnowledgeArticleView,
   recordKnowledgeSearchActivity,
 } from "../src/support/knowledge-analytics";
@@ -50,6 +51,17 @@ describe("Knowledge Base usage analytics", () => {
     const report = await getKnowledgeAnalytics(db, 7, "2026-12-08T12:00:00.000Z");
     expect(report.summary.articleViews).toBe(3);
     expect(report.topArticles[0]).toMatchObject({ slug: article.slug, views: 3 });
+  });
+
+
+  it("ranks the public homepage popular list by deduplicated published-article views", async () => {
+    const { db, article, second, at } = await setup();
+    await recordKnowledgeArticleView(db, second.slug, keyA, at);
+    await recordKnowledgeArticleView(db, article.slug, keyA, at);
+    await recordKnowledgeArticleView(db, article.slug, keyB, at);
+    const items = await listPopularPublishedKnowledgeArticles(db, 6);
+    expect(items[0]).toMatchObject({ slug: article.slug, views: 2, readingTimeMinutes: 1 });
+    expect(items[1]).toMatchObject({ slug: second.slug, views: 1 });
   });
 
   it("deduplicates search activity within 15-minute windows and records zero-result sessions", async () => {
