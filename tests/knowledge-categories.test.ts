@@ -52,6 +52,32 @@ describe("knowledge category taxonomy", () => {
     });
   });
 
+  it("stores custom Font Awesome icons and retains them when an edit omits the icon field", async () => {
+    const { db, at } = await setup();
+    const root = await createKnowledgeCategory(db, {
+      name: "Delivery", iconClass: "fa-truck",
+    }, "admin-1", at);
+    expect(root.iconClass).toBe("fa-truck");
+    const custom = await createKnowledgeCategory(db, {
+      name: "Open orders", iconClass: "fa-solid fa-box-open",
+      parentCategoryId: root.categoryId,
+    }, "admin-1", at);
+    expect(custom.iconClass).toBe("fa-solid fa-box-open");
+    const updated = await updateKnowledgeCategory(db, root.categoryId, {
+      name: "Delivery and shipping", description: "Delivery help and tracking.",
+    }, "admin-1", at);
+    expect(updated.iconClass).toBe("fa-truck");
+    expect((await listPublishedKnowledgeCategories(db)).items.find(item=>item.categoryId===custom.categoryId)?.iconClass)
+      .toBe("fa-solid fa-box-open");
+  });
+
+  it("rejects unsafe Font Awesome category class values", async () => {
+    const { db, at } = await setup();
+    await expect(createKnowledgeCategory(db, {
+      name: "Unsafe icon", iconClass: 'fa-folder" onclick="alert(1)',
+    }, "admin-1", at)).rejects.toMatchObject({ status: 400, code: "knowledge_category_icon_invalid" });
+  });
+
   it("rejects self/descendant parenting and prevents archiving a parent with active children", async () => {
     const { db, at } = await setup();
     const root = await createKnowledgeCategory(db, { name: "Orders" }, "admin-1", at);
