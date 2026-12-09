@@ -7,4 +7,63 @@
  apply(document);new MutationObserver(records=>records.forEach(r=>r.addedNodes.forEach(n=>{if(n.nodeType===1)apply(n)}))).observe(document.body,{childList:true,subtree:true});
  document.body.classList.add("hc-customer-shell");
  document.body.classList.toggle("kb-page",!!document.querySelector(".kb-shell"));
+
+ async function loadWorkspaceIdentity(){
+  try{
+   const response=await fetch("/v1/public/workspace-profile",{method:"GET",credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});
+   if(!response.ok)return;
+   const payload=await response.json();
+   const profile=payload&&payload.data?payload.data:{};
+   const name=typeof profile.organizationName==="string"?profile.organizationName.trim():"";
+   if(name.length<2||name.length>120)return;
+   document.querySelectorAll("header .brand,header .kb-brand").forEach(brand=>{
+    const textNode=Array.from(brand.childNodes).find(node=>node.nodeType===3&&node.textContent.trim());
+    if(textNode)textNode.textContent=" "+name+" ";
+    else{
+     const nameElement=Array.from(brand.querySelectorAll("span")).find(node=>!node.classList.contains("brand-mark"));
+     if(nameElement)nameElement.textContent=name;
+    }
+    brand.setAttribute("aria-label",name+" support home");
+   });
+   if(document.title.includes("HelpCenter"))document.title=document.title.replaceAll("HelpCenter",name);
+   const main=document.querySelector("main");
+   if(!main)return;
+   let footer=main.querySelector(":scope > footer");
+   if(!footer){footer=document.createElement("footer");main.append(footer);}
+   footer.classList.add("workspace-profile-footer");
+   footer.dataset.workspaceProfileFooter="true";
+   footer.replaceChildren();
+   const identity=document.createElement("span");
+   identity.className="workspace-profile-identity";
+   identity.textContent=name+" · Secure customer support";
+   footer.append(identity);
+   const contacts=document.createElement("div");
+   contacts.className="workspace-profile-links";
+   const email=typeof profile.supportEmail==="string"?profile.supportEmail.trim():"";
+   if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    const link=document.createElement("a");
+    link.href="mailto:"+email;
+    link.textContent=email;
+    contacts.append(link);
+   }
+   let website="";
+   try{
+    const parsed=new URL(typeof profile.supportWebsite==="string"?profile.supportWebsite:"");
+    if(parsed.protocol==="https:"&&!parsed.username&&!parsed.password)website=parsed.toString();
+   }catch{}
+   if(website){
+    const link=document.createElement("a");
+    link.href=website;
+    link.target="_blank";
+    link.rel="noopener noreferrer";
+    link.textContent="Support website";
+    contacts.append(link);
+   }
+   if(contacts.childElementCount)footer.append(contacts);
+  }catch{
+   // Branding is progressive enhancement; a temporary profile API failure
+   // must never block customer sign-in or the support portal.
+  }
+ }
+ loadWorkspaceIdentity();
 })();
