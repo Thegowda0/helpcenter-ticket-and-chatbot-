@@ -16,6 +16,8 @@
    const brand=$("kbBrandName"),hero=$("kbHeroTitle");
    if(brand)brand.textContent=name;
    if(hero)hero.textContent=name;
+   const footer=$("kbFooterCopyright");
+   if(footer)footer.textContent="© "+new Date().getFullYear()+" · "+name;
    document.title=name+" · Help Center";
   }catch(error){
    // The public reference copy remains usable when optional organization branding is unavailable.
@@ -45,6 +47,9 @@
   input.addEventListener("focus",()=>{stop();input.placeholder=base;});
   input.addEventListener("input",()=>{stop();if(!input.value){phraseIndex=0;charIndex=0;deleting=false;timer=window.setTimeout(tick,500);}});
   input.addEventListener("blur",()=>{if(!input.value){charIndex=0;deleting=false;stop();timer=window.setTimeout(tick,500);}});
+ }
+ function setPageChrome(isHome){
+  document.body.classList.toggle("hc-home-page",Boolean(isHome));
  }
  function setStatus(message){$("kbStatus").textContent=message;$("kbStatus").hidden=!message;}
  function setBreadcrumb(parts){
@@ -119,6 +124,7 @@
   list.innerHTML=items.map(faq=>'<details class="kb-faq-item"><summary>'+esc(faq.question)+'</summary><div class="kb-faq-answer kb-markdown">'+renderMarkdown(faq.answerMarkdown)+'</div></details>').join("");
  }
  function showHome(showAllCategories=false){
+  setPageChrome(!showAllCategories);
   $("kbHome").hidden=false;$("kbCategoryPage").hidden=true;$("kbListing").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=true;
   $("kbFaqSection").hidden=false;
   setBreadcrumb([]);
@@ -151,6 +157,7 @@
   $("kbPopularSection").hidden=showAllCategories||!popular.length;
  }
  async function showCategoryPage(category,page=1){
+  setPageChrome(false);
   const parent=category.parentCategoryId?state.categories.find(item=>item.categoryId===category.parentCategoryId):null;
   const childCategories=state.categories.filter(item=>item.parentCategoryId===category.categoryId&&item.status==="published");
   const parts=[];
@@ -216,6 +223,7 @@
   }
  }
  async function showListing(categorySlug,query,tagSlug){
+  setPageChrome(false);
   const category=categorySlug?state.categories.find(item=>item.slug===categorySlug):null;
   if(categorySlug&&!category){showEmpty("This category could not be found.");return;}
   const title=category?category.name:(tagSlug?"Tagged: "+tagSlug.replace(/-/g," "):(query?"Search results":"All help articles"));
@@ -389,6 +397,7 @@
   }
  }
  async function showArticle(slug){
+  setPageChrome(false);
   const article=await api("/v1/public/knowledge/articles/"+encodeURIComponent(slug));
   state.currentArticle=article;
   recordKnowledgeAnalytics("/v1/public/knowledge/articles/"+encodeURIComponent(article.slug)+"/view",{});
@@ -484,15 +493,83 @@
   refreshArticleFeedback(article.slug);
  }
  function showEmpty(message){
+  setPageChrome(false);
   renderFaqs([]);
   $("kbHome").hidden=true;$("kbCategoryPage").hidden=true;$("kbListing").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=false;
   $("kbEmpty").querySelector("p").textContent=message||"Try another search or browse the available categories.";
  }
- $("kbSearchForm").addEventListener("submit",event=>{
-  event.preventDefault();const query=$("kbSearch").value.trim();
-  if(!query){location.href="/knowledge.html";return;}
-  location.href="/knowledge.html?q="+encodeURIComponent(query);
- });
+ function navigateKnowledgeSearch(query){
+  const value=String(query||"").trim();
+  location.href=value?"/knowledge.html?q="+encodeURIComponent(value):"/knowledge.html";
+ }
+ function bindKnowledgeSearch(inputId,formId,dropdownId){
+  const input=$(inputId),form=$(formId),dropdown=$(dropdownId);
+  if(!input||!form)return;
+  let timer=null,requestId=0;
+  const hide=()=>{
+   if(dropdown){dropdown.innerHTML="";dropdown.hidden=true;}
+   input.setAttribute("aria-expanded","false");
+  };
+  const render=(result,query)=>{
+   if(!dropdown)return;
+   const articles=Array.isArray(result.items)?result.items.slice(0,5):[];
+   const categories=state.categories.filter(item=>
+    item.name.toLowerCase().includes(query.toLowerCase())||
+    String(item.description||"").toLowerCase().includes(query.toLowerCase())
+   ).slice(0,3);
+   let html="";
+   if(categories.length){
+    html+='<div class="hc-search-dropdown-group"><div class="hc-search-dropdown-label">Categories</div>';
+    html+=categories.map(item=>'<a class="hc-search-dropdown-item" href="/knowledge.html?category='+encodeURIComponent(item.slug)+'"><i class="'+esc(fontAwesomeClass(item.iconClass,"fa-folder"))+'" aria-hidden="true"></i><span><strong>'+esc(item.name)+'</strong><small>'+Number(item.articleCount||0)+' articles</small></span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>').join("");
+    html+="</div>";
+   }
+   if(articles.length){
+    html+='<div class="hc-search-dropdown-group"><div class="hc-search-dropdown-label">Articles</div>';
+    html+=articles.map(item=>'<a class="hc-search-dropdown-item" href="/knowledge.html?article='+encodeURIComponent(item.slug)+'"><i class="fa-solid fa-file-lines" aria-hidden="true"></i><span><strong>'+esc(item.title)+'</strong><small>'+esc(item.summary||"Help article")+'</small></span><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>').join("");
+    html+="</div>";
+   }
+   if(result.suggestedQuery){
+    html+='<div class="hc-search-dropdown-correction">Did you mean <a href="/knowledge.html?q='+encodeURIComponent(result.suggestedQuery)+'">'+esc(result.suggestedQuery)+'</a>?</div>';
+   }
+   html+='<a class="hc-search-dropdown-all" href="/knowledge.html?q='+encodeURIComponent(query)+'">View all results for “'+esc(query)+'” <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>';
+   if(!categories.length&&!articles.length&&!result.suggestedQuery){
+    html='<div class="hc-search-dropdown-empty">No matching articles or categories.</div>';
+   }
+   dropdown.innerHTML=html;
+   dropdown.hidden=false;
+   input.setAttribute("aria-expanded","true");
+  };
+  form.addEventListener("submit",event=>{
+   event.preventDefault();
+   navigateKnowledgeSearch(input.value);
+  });
+  input.addEventListener("input",()=>{
+   const query=input.value.trim();
+   if(timer!==null)window.clearTimeout(timer);
+   const id=++requestId;
+   if(query.length<2){hide();return;}
+   if(dropdown){dropdown.innerHTML='<div class="hc-search-dropdown-loading">Searching…</div>';dropdown.hidden=false;}
+   timer=window.setTimeout(async()=>{
+    try{
+     const result=await api("/v1/public/knowledge/articles?q="+encodeURIComponent(query));
+     if(id!==requestId)return;
+     render(result,query);
+    }catch(error){
+     if(id!==requestId)return;
+     if(dropdown){dropdown.innerHTML='<div class="hc-search-dropdown-empty">Search is temporarily unavailable.</div>';dropdown.hidden=false;}
+    }
+   },220);
+  });
+  input.addEventListener("keydown",event=>{if(event.key==="Escape")hide();});
+  input.addEventListener("blur",()=>window.setTimeout(hide,160));
+  input.addEventListener("focus",()=>{if(input.value.trim().length>=2)input.dispatchEvent(new Event("input"));});
+ }
+ bindKnowledgeSearch("kbSearch","kbSearchForm","kbHeroSearchDropdown");
+ bindKnowledgeSearch("kbHeaderSearch","kbHeaderSearchForm","kbHeaderSearchDropdown");
+ $("kbBackTop").addEventListener("click",()=>window.scrollTo({top:0,behavior:"smooth"}));
+ window.addEventListener("scroll",()=>{
+  $("kbBackTop").classList.toggle("is-visible",window.scrollY>420);
+ },{passive:true});
  $("kbShare").addEventListener("click",async()=>{
   try{
    await navigator.clipboard.writeText(location.href);
@@ -558,7 +635,8 @@
   const params=new URLSearchParams(location.search);
   const article=params.get("article"),category=params.get("category"),tag=params.get("tag"),query=(params.get("q")||"").slice(0,300);
   const categoriesOnly=params.get("view")==="categories";
-  if(query)$("kbSearch").value=query;
+  if(query){$("kbSearch").value=query;$("kbHeaderSearch").value=query;}
+  setPageChrome(!(article||category||query||tag||categoriesOnly));
   initHeroPlaceholderTypewriter();
   try{
    setStatus("Loading help articles…");
