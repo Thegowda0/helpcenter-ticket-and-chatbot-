@@ -42,7 +42,7 @@ describe("notification controls preserve the staff and customer inboxes", () => 
 
   it("styles the nested settings group at desktop and mobile sizes", () => {
     expect(agentCss).toContain('.notification-controls>[data-push-settings]');
-    expect(agentCss).toContain('@media(max-width:640px)');
+    expect(agentCss).toContain('@media(max-width:620px)');
     expect(customerCss).toContain('.notification-controls>[data-push-settings]');
     expect(customerCss).toContain('@media(max-width:520px)');
   });
