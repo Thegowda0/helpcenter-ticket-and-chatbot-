@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { createKnowledgeCategory } from "../src/support/knowledge-categories";
+import { createKnowledgeArticle } from "../src/support/knowledge-base";
 import {
   archiveKnowledgeFaq,
   createKnowledgeFaq,
@@ -63,9 +64,13 @@ describe("Knowledge Base FAQ management", () => {
       answerMarkdown: "Open account settings and choose the password update option.",
       status: "draft",
     }, "admin-1", at);
+    const homeFaq = await createKnowledgeFaq(db, {
+      question: "How can I contact support?", answerMarkdown: "Open the Contact Support page to send a message.", status: "published",
+    }, "admin-1", at);
     const all = await listPublishedKnowledgeFaqs(db);
-    expect(all.items.map(item => item.faqId)).toEqual([published.faqId]);
-    expect((await listPublishedKnowledgeFaqs(db, { search: "tracking" })).total).toBe(1);
+    expect(all.items.map(item => item.faqId)).toEqual([homeFaq.faqId]);
+    expect((await listPublishedKnowledgeFaqs(db, { search: "contact" })).total).toBe(1);
+    expect((await listPublishedKnowledgeFaqs(db, { categoryId: category.categoryId, search: "tracking" })).items[0].faqId).toBe(published.faqId);
     expect((await listPublishedKnowledgeFaqs(db, { categoryId: category.categoryId })).items[0].faqId).toBe(published.faqId);
     expect((await listPublishedKnowledgeFaqs(db, { search: "password" })).total).toBe(0);
   });
@@ -88,6 +93,49 @@ describe("Knowledge Base FAQ management", () => {
     expect(history.map(item => item.version)).toEqual([2, 1]);
     expect(history[1].snapshot.question).toBe(faq.question);
     expect(history[0].snapshot.question).toBe(updated.question);
+  });
+
+
+  it("attaches published FAQs to a specific published article and records the article in revisions", async () => {
+    const { db, at, category } = await setup();
+    const article = await createKnowledgeArticle(db, {
+      title: "Track an order",
+      summary: "Find the latest tracking status for your order.",
+      bodyMarkdown: "Open your account and select the order to view its latest tracking details.",
+      categoryIds: [category.categoryId],
+      status: "published",
+    }, "admin-1", at);
+    const articleFaq = await createKnowledgeFaq(db, {
+      question: "Where do I find the tracking number?",
+      answerMarkdown: "Open **My Orders** and select the order.",
+      articleId: article.articleId,
+      status: "published",
+    }, "admin-1", at);
+    expect(articleFaq).toMatchObject({ articleId: article.articleId, articleTitle: article.title, categoryId: null });
+    expect((await listPublishedKnowledgeFaqs(db, { articleId: article.articleId })).items[0].faqId).toBe(articleFaq.faqId);
+    expect((await listPublishedKnowledgeFaqs(db, { categoryId: category.categoryId })).items).toHaveLength(0);
+    expect((await listPublishedKnowledgeFaqs(db)).items).toHaveLength(0);
+    expect((await listKnowledgeFaqRevisions(db, articleFaq.faqId))[0].snapshot.articleId).toBe(article.articleId);
+    expect((await listKnowledgeFaqs(db)).items[0].articleTitle).toBe(article.title);
+  });
+
+  it("prevents assigning one FAQ to both a category and an article", async () => {
+    const { db, at, category } = await setup();
+    const article = await createKnowledgeArticle(db, {
+      title: "Track an order",
+      summary: "Find the latest tracking status for your order.",
+      bodyMarkdown: "Open your account and select the order to view its latest tracking details.",
+      categoryIds: [category.categoryId],
+      status: "published",
+    }, "admin-1", at);
+    await expect(createKnowledgeFaq(db, {
+      question: "Where do I find the tracking number?",
+      answerMarkdown: "Open **My Orders** and select the order.",
+      articleId: article.articleId,
+      categoryId: category.categoryId,
+    }, "admin-1", at)).rejects.toMatchObject({
+      status: 400, code: "knowledge_faq_context_conflict",
+    });
   });
 
   it("retains FAQ content when archived and removes it from public results", async () => {
