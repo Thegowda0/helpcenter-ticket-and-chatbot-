@@ -108,7 +108,7 @@
   setBreadcrumb([]);
   const topCategories=state.categories.filter(item=>!item.parentCategoryId);
   const visibleCategories=showAllCategories?topCategories:topCategories.slice(0,6);
-  $("kbCategoryCount").textContent=topCategories.length+" topics";
+  const categoryCount=$("kbCategoryCount");if(categoryCount)categoryCount.textContent=topCategories.length+" topics";
   $("kbCategoryGrid").innerHTML=visibleCategories.length?visibleCategories.map(categoryCard).join(""):'<p class="kb-status">Help categories are being prepared.</p>';
   const viewAll=$("kbCategoryViewAll");
   if(viewAll){viewAll.hidden=showAllCategories||topCategories.length<=6;}
