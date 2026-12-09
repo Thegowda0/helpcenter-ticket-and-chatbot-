@@ -20,6 +20,18 @@ describe("supervisor operations dashboard", () => {
     expect(dashboard).toContain("/v1/agent/live-chats?queue=waiting");
   });
 
+  it("exposes a selectable agent performance window and clearly labelled operational metrics", () => {
+    expect(page).toContain('id="performanceDays"');
+    expect(page).toContain('id="performanceRows"');
+    expect(page).toContain("Avg. first response");
+    expect(page).toContain("SLA breaches");
+    expect(page).toContain("Metrics are shown separately");
+    expect(dashboard).toContain("/v1/admin/agents/performance?days=");
+    expect(dashboard).toContain("function renderAgentPerformance(data)");
+    expect(dashboard).toContain('$("performanceDays").addEventListener("change"');
+    expect(dashboard).toContain("Tickets closed are attributed to the recorded closing actor.");
+  });
+
   it("contains syntactically valid browser JavaScript", () => {
     expect(() => new Script(dashboard)).not.toThrow();
   });
