@@ -1,0 +1,72 @@
+# Reference-faithful rebuild baseline
+
+## Authority and scope
+
+The uploaded `elessi-theme-child-3 (1)(1).zip` archive is the source of truth for the HelpCenter/HCK support subsystem. The archive contains three top-level implementation areas:
+
+- `helpcenter/`: public knowledge center, AI support, human live support, agent portal, admin console, CSS/JS assets, and database integration.
+- `hck-ticket/`: ticket portal, ticket administration, customer/agent pages, email, SLA, attachment handling, R2/Cloudflare integration.
+- `cloudflare-worker/`: legacy Worker implementation and SQL migrations.
+
+The archive does not contain the entire Elessi storefront theme. Rebuild scope is the supplied HelpCenter/HCK subsystem and its documented integrations.
+
+## Reference page and workflow inventory
+
+### Public HelpCenter
+- Home: configurable title/tagline/search; top-level category cards; popular articles; latest updates; context FAQs; contact-support CTA.
+- Category: breadcrumb, category icon/description/counts, subcategory cards, articles, FAQs, pagination.
+- Article: article content, table of contents/reading metadata, helpful vote, related articles, FAQ and share/print behavior as configured.
+- Search: query results, category matches, result metadata and empty state.
+- Contact: support methods and contact workflow.
+
+Reference implementation: `helpcenter/templates/{wrapper,home,category,article,search,contact}.php`, `helpcenter/assets/css/frontend*.css`, `helpcenter/assets/js/frontend.js`.
+
+### HelpCenter administration
+- Persistent grouped sidebar and top bar.
+- Dashboard statistics and dedicated workspace cards.
+- Knowledge Base, Analytics & Quality, AI Platform, Support Operations, Agents & Team, and Settings workspaces.
+- Individual pages for articles, categories, FAQs, revisions, search logs, SEO/performance, AI configuration, human support, agents, settings and web push.
+
+Reference implementation: `helpcenter/admin/{wrapper,dashboard,section-hub,...}.php`, `helpcenter/assets/css/admin*.css`, `helpcenter/assets/js/admin.js`.
+
+### Agent portal and live support
+- Agent login/recovery and agent workspace.
+- Ticket/live-chat queues, conversation history, customer context, assignment/transfer, presence, notes, attachments, close/archive and SLA.
+- Stable per-ticket human-session restoration, generation guards, older-message pagination, acknowledgement after rendering, visibility recovery and cross-tab synchronization.
+
+Reference implementation: `helpcenter/class-hc-agent-portal.php`, `helpcenter/class-hc-live-support.php`, `helpcenter/class-hc-realtime.php`, `helpcenter/assets/js/live-support-admin.js`, `helpcenter/assets/js/hc-realtime-client.js`, and patch notes v155-v202.
+
+### HCK ticketing
+- Customer login/recovery, dashboard, create ticket, my tickets, ticket detail and secure file access.
+- Agent dashboard and admin dashboard, ticket list/detail, customer detail, team, SLA, settings and workspace hubs.
+- Ticket creation/reply, polling/realtime, assignment, status/priority changes, internal notes, bulk assignment, proxy login, guest claim/access, email and R2 attachment operations.
+
+Reference implementation: `hck-ticket/hck-loader.php`, `hck-ticket/hck-rewrite.php`, `hck-ticket/hck-ajax.php`, `hck-ticket/hck-integration.php`, `hck-ticket/admin/*.php`, `hck-ticket/customer/*.php`, and `hck-ticket/assets/*`.
+
+## Confirmed reference visual system
+
+- HelpCenter public shell uses Inter and Font Awesome 7.3.1, a white sticky header, centered header search, Home/Contact navigation, configurable brand colors, a centered content container, and a full-width hero.
+- Public home order is: hero/search; Browse by Category; Popular Articles; Latest Updates; Frequently Asked Questions; Still need help/Contact Support CTA.
+- Category cards include icon, description, article count, optional subcategory count and arrow affordance.
+- HelpCenter admin uses a dark left sidebar, grouped navigation, active states and badges, a top bar with page title/user, and a page-specific content area.
+- The source CSS includes mobile breakpoints and explicit responsive refinements in `frontend-final.css` and `admin-final.css`. Preserve those layouts rather than substituting a new visual system.
+- Theme colors are configurable in the original package; the defaults in the source CSS must not be mistaken for a user-selected live-site setting.
+
+## Current Cloudflare implementation: confirmed differences
+
+- `public/knowledge.html` currently uses a dark-blue header and hero, a simplified category grid and generic article list. It does not reproduce the original home composition, header search placement, original category-card structure, separate popular/latest sections, or original contact CTA presentation.
+- `public/assets/knowledge.css` uses a separate blue design system rather than the reference HelpCenter CSS and design tokens.
+- `public/admin.html`, `public/agent.html`, and `public/dashboard.html` use separate blue portal shells. They require page-by-page comparison against the reference HelpCenter/HCK layouts; they are not assumed to be equivalent.
+- The Worker already has public knowledge category/article/FAQ/search/view/feedback routes and D1-backed knowledge modules. Reuse these domain operations where semantics match; add missing behavior only after confirming the source behavior and data requirements.
+- Current public knowledge APIs provide published categories, articles and FAQs. The original homepage also has curated popular ordering and latest-article ordering. The Cloudflare data/API parity for curated popular ordering must be verified before implementing that section; do not silently label a different ranking as identical.
+- Existing customer/agent/admin APIs and tests are useful implementation foundations, but their presence alone does not establish frontend or workflow parity.
+
+## Implementation controls
+
+1. Compare the exact reference template, CSS, JS, route, and server behavior before changing a module.
+2. Preserve the original wording, order, labels, icons, colors, spacing, interactions, responsive behavior and access rules unless the source itself makes them configurable.
+3. Reuse the existing Cloudflare domain services and D1 schema when behavior is equivalent. Do not bypass server authorization or trust browser-supplied ownership/roles.
+4. Do not remove or replace existing features to make a page look similar.
+5. Implement one bounded module at a time. Add/adjust tests for the changed behavior and run the repository check suite before calling the module complete.
+6. Keep work on `rebuild/reference-faithful-implementation` until review. Do not merge or deploy without explicit release verification.
+7. Report visual parity as unverified until compared against the live/reference browser rendering at desktop and mobile sizes.
