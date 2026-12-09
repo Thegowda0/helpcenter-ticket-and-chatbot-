@@ -24,7 +24,7 @@ describe("customer notification centre",()=>{
  });
  it("refreshes the customer notification centre over realtime and a visible-tab polling fallback",()=>{
   expect(script).toContain("window.HCRealtime?.connect");
-  expect(script).toContain('new Set(["message.created","ticket.closed","ticket.reopened","ticket.archived"])');
+  expect(script).toContain('new Set(["message.created","ticket.closed","ticket.reopened","ticket.archived","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.expired"])');
   expect(script).toContain("window.HCNotifications?.notify(event)");
   expect(script).toContain('document.addEventListener("visibilitychange",fallbackRefresh)');
   expect(script).toContain("setPollInterval(12000)");
@@ -40,5 +40,7 @@ describe("customer notification centre",()=>{
   expect(script).toContain("esc(item.title)");
   expect(script).toContain("esc(item.body)");
   expect(script).toContain("/customer/ticket.html?id=");
+  expect(script).toContain("/?liveChat=");
+  expect(script).toContain("Open live chat");
  });
 });
