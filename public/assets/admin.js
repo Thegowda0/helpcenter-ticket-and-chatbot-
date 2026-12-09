@@ -796,16 +796,34 @@ $("knowledgeCategoryRows").addEventListener("click",async event=>{
  }
 });
 
+async function refreshKnowledgeFaqArticleOptions(){
+ const select=$("knowledgeFaqArticleId");
+ if(!select)return;
+ const previous=select.value;
+ const data=await api("/v1/admin/knowledge/articles?status=all&limit=100");
+ const items=(Array.isArray(data.items)?data.items:[]).filter(item=>item.status!=="archived");
+ select.innerHTML='<option value="">Choose an article</option>'+items.map(item=>'<option value="'+esc(item.articleId)+'">'+esc(item.title+(item.status==="draft"?" (draft)":""))+'</option>').join("");
+ if(items.some(item=>item.articleId===previous))select.value=previous;
+}
+function syncKnowledgeFaqContextFields(){
+ const context=$("knowledgeFaqContext")?.value||"home";
+ const categoryField=$("knowledgeFaqCategoryField"),articleField=$("knowledgeFaqArticleField");
+ if(categoryField)categoryField.hidden=context!=="category";
+ if(articleField)articleField.hidden=context!=="article";
+ if(context!=="category")$("knowledgeFaqCategoryId").value="";
+ if(context!=="article")$("knowledgeFaqArticleId").value="";
+}
 async function refreshKnowledgeFaqs(){
  const rows=$("knowledgeFaqRows");
  try{
+  await refreshKnowledgeFaqArticleOptions();
   const query=new URLSearchParams({status:$("knowledgeFaqFilterStatus").value,q:$("knowledgeFaqSearch").value.trim(),limit:"100"});
   const data=await api("/v1/admin/knowledge/faqs?"+query.toString());
   const items=Array.isArray(data.items)?data.items:[];
   $("knowledgeFaqCount").textContent=Number(data.total||0)+" FAQs";
   rows.innerHTML=items.length?items.map(item=>{
    const statusClass=item.status==="published"?"effective-on":item.status==="draft"?"effective-off":"manual-off";
-   return '<tr><td class="event">'+esc(item.question)+'</td><td>'+esc(item.categoryName||"Uncategorized")+'</td><td><span class="presence-pill '+statusClass+'">'+esc(item.status)+'</span></td><td>'+esc(item.sortOrder)+'</td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status!=="archived"?'<button type="button" class="replay" data-knowledge-faq-edit="'+esc(item.faqId)+'">Edit</button> <button type="button" class="replay" data-knowledge-faq-archive="'+esc(item.faqId)+'">Archive</button> ':'')+'<button type="button" class="replay" data-knowledge-faq-history="'+esc(item.faqId)+'">History</button></td></tr>';
+   return '<tr><td class="event">'+esc(item.question)+'</td><td>'+esc(item.articleTitle||item.categoryName||"Help Center home")+'</td><td><span class="presence-pill '+statusClass+'">'+esc(item.status)+'</span></td><td>'+esc(item.sortOrder)+'</td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status!=="archived"?'<button type="button" class="replay" data-knowledge-faq-edit="'+esc(item.faqId)+'">Edit</button> <button type="button" class="replay" data-knowledge-faq-archive="'+esc(item.faqId)+'">Archive</button> ':'')+'<button type="button" class="replay" data-knowledge-faq-history="'+esc(item.faqId)+'">History</button></td></tr>';
   }).join(""):'<tr><td colspan="6" class="empty">No FAQs match this filter.</td></tr>';
   window.__HC_KNOWLEDGE_FAQ_CACHE__=items;
  }catch(error){
@@ -816,17 +834,23 @@ async function refreshKnowledgeFaqs(){
 function resetKnowledgeFaqForm(){
  $("knowledgeFaqId").value="";$("knowledgeFaqVersion").value="";
  $("knowledgeFaqQuestion").value="";$("knowledgeFaqAnswer").value="";
- $("knowledgeFaqCategoryId").value="";$("knowledgeFaqStatus").value="draft";
- $("knowledgeFaqSortOrder").value="0";$("knowledgeFaqSave").textContent="Save FAQ";
+ $("knowledgeFaqContext").value="home";
+ $("knowledgeFaqCategoryId").value="";$("knowledgeFaqArticleId").value="";
+ $("knowledgeFaqStatus").value="draft";$("knowledgeFaqSortOrder").value="0";
+ $("knowledgeFaqSave").textContent="Save FAQ";
+ syncKnowledgeFaqContextFields();
  refreshKnowledgeMarkdownPreview("knowledgeFaqAnswer","knowledgeFaqAnswerPreview");
  $("knowledgeFaqHistoryPanel").hidden=true;
 }
 function fillKnowledgeFaqForm(item){
  $("knowledgeFaqId").value=item.faqId;$("knowledgeFaqVersion").value=String(item.version||1);
  $("knowledgeFaqQuestion").value=item.question;$("knowledgeFaqAnswer").value=item.answerMarkdown;
- $("knowledgeFaqCategoryId").value=item.categoryId||"";$("knowledgeFaqStatus").value=item.status;
- $("knowledgeFaqSortOrder").value=String(item.sortOrder||0);
- $("knowledgeFaqSave").textContent="Update FAQ";refreshKnowledgeMarkdownPreview("knowledgeFaqAnswer","knowledgeFaqAnswerPreview");$("knowledgeFaqQuestion").focus();
+ $("knowledgeFaqContext").value=item.articleId?"article":item.categoryId?"category":"home";
+ $("knowledgeFaqCategoryId").value=item.categoryId||"";$("knowledgeFaqArticleId").value=item.articleId||"";
+ $("knowledgeFaqStatus").value=item.status;$("knowledgeFaqSortOrder").value=String(item.sortOrder||0);
+ syncKnowledgeFaqContextFields();
+ $("knowledgeFaqSave").textContent="Update FAQ";
+ refreshKnowledgeMarkdownPreview("knowledgeFaqAnswer","knowledgeFaqAnswerPreview");$("knowledgeFaqQuestion").focus();
 }
 async function refreshKnowledgeFaqHistory(faqId){
  const panel=$("knowledgeFaqHistoryPanel"),rows=$("knowledgeFaqHistoryRows");
@@ -847,7 +871,8 @@ $("knowledgeFaqForm").addEventListener("submit",async event=>{
  const payload={
   question:$("knowledgeFaqQuestion").value,
   answerMarkdown:$("knowledgeFaqAnswer").value,
-  categoryId:$("knowledgeFaqCategoryId").value||null,
+  categoryId:$("knowledgeFaqContext").value==="category"?($("knowledgeFaqCategoryId").value||null):null,
+  articleId:$("knowledgeFaqContext").value==="article"?($("knowledgeFaqArticleId").value||null):null,
   status:$("knowledgeFaqStatus").value,
   sortOrder:Number($("knowledgeFaqSortOrder").value||0)
  };
@@ -863,6 +888,7 @@ $("knowledgeFaqForm").addEventListener("submit",async event=>{
  finally{button.disabled=false;}
 });
 $("knowledgeFaqReset").addEventListener("click",resetKnowledgeFaqForm);
+$("knowledgeFaqContext").addEventListener("change",syncKnowledgeFaqContextFields);
 $("knowledgeFaqFilter").addEventListener("click",refreshKnowledgeFaqs);
 $("knowledgeFaqSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshKnowledgeFaqs();});
 $("knowledgeFaqRows").addEventListener("click",async event=>{
