@@ -34,6 +34,19 @@ describe("reference HelpCenter public knowledge home", () => {
     expect(() => new Script(script)).not.toThrow();
   });
 
+  it("matches the wrapper search placement and footer chrome for home and inner pages", () => {
+    expect(page).toContain('class="hc-body hc-home-page"');
+    expect(page).toContain('id="kbHeaderSearchForm"');
+    expect(page).toContain('id="kbHeaderSearch"');
+    expect(page).toContain('id="kbHeroSearchDropdown"');
+    expect(page).toContain('id="kbBackTop"');
+    expect(script).toContain("function setPageChrome(isHome)");
+    expect(script).toContain('bindKnowledgeSearch("kbHeaderSearch","kbHeaderSearchForm","kbHeaderSearchDropdown")');
+    expect(script).toContain('bindKnowledgeSearch("kbSearch","kbSearchForm","kbHeroSearchDropdown")');
+    expect(styles).toContain('body.hc-body:not(.hc-home-page) .hc-hero{display:none}');
+    expect(styles).toContain('body.hc-body.hc-home-page .hc-header-search{display:none}');
+  });
+
   it("preserves reference responsive shell and small-screen navigation behavior", () => {
     expect(page).toContain('class="hc-header"');
     expect(page).toContain('class="hc-hero"');
