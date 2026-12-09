@@ -24,7 +24,7 @@ describe("public Knowledge Base search suggestions", () => {
       bodyMarkdown: "Review the return window and submit the required details to the support team.",
       status: "published",
     }, "admin-1", at);
-    return { db, article };
+    return { db, article, at };
   }
 
   it("returns typo-tolerant article results and a corrected query suggestion", async () => {
