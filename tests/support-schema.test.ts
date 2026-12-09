@@ -53,6 +53,7 @@ describe("support domain migration", () => {
       "0048_customer_sso_identity_link",
       "0049_workspace_profile_settings",
       "0050_knowledge_faq_article_context",
+      "0051_knowledge_category_icons",
     ]);
     expect(support).toBeDefined();
   });
@@ -101,6 +102,16 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("ALTER TABLE support_knowledge_faqs ADD COLUMN article_id");
     expect(migrationSql).toContain("REFERENCES support_knowledge_articles(article_id)");
     expect(migrationSql).toContain("idx_support_knowledge_faq_article_status_order");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds a safe default Font Awesome icon class to support categories", () => {
+    const migration = migrations.find(item => item.id === "0051_knowledge_category_icons");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_knowledge_categories ADD COLUMN icon_class");
+    expect(migrationSql).toContain("DEFAULT 'fa-folder'");
+    expect(migrationSql).toContain("CHECK (length(icon_class) BETWEEN 1 AND 120)");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
