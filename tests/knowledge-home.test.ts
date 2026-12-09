@@ -84,3 +84,37 @@ describe("reference HelpCenter article detail", () => {
     expect(routes).toContain('readingTimeMinutes');
   });
 });
+
+describe("reference HelpCenter category detail", () => {
+  it("provides category icon, hierarchy, article list, pagination, FAQ and contact structure", () => {
+    expect(page).toContain('id="kbCategoryPage" class="hc-category-page" hidden');
+    expect(page).toContain('id="kbCategoryIcon"');
+    expect(page).toContain('id="kbCategoryTitle"');
+    expect(page).toContain('id="kbSubcategoryGrid"');
+    expect(page).toContain('id="kbCategoryArticleList"');
+    expect(page).toContain('id="kbCategoryPagination"');
+    expect(page).toContain('id="kbCategoryEmpty"');
+    expect(page).toContain('href="/customer/create-ticket.html"');
+  });
+
+  it("loads exact published category articles and renders source-like category cards and metadata", () => {
+    expect(script).toContain("async function showCategoryPage(category,page=1)");
+    expect(script).toContain('fontAwesomeClass(category.iconClass');
+    expect(script).toContain('state.categories.filter(item=>item.parentCategoryId===category.categoryId&&item.status==="published")');
+    expect(script).toContain('/v1/public/knowledge/categories/"+encodeURIComponent(category.slug)+"/articles?page=');
+    expect(script).toContain('class="hc-article-row"');
+    expect(script).toContain('min read');
+    expect(script).toContain('views');
+    expect(script).toContain('await showFaqs({category:category.slug})');
+    expect(() => new Script(script)).not.toThrow();
+  });
+
+  it("exposes a ten-article paginated public category API", () => {
+    expect(routes).toContain('publicKnowledgeCategoryArticlesMatch');
+    expect(routes).toContain('listPublishedKnowledgeCategoryArticles(env.DB, category.category_id, page, 10)');
+    expect(styles).toContain('.hc-cat-header');
+    expect(styles).toContain('.hc-subcat-card');
+    expect(styles).toContain('.hc-article-row');
+    expect(styles).toContain('.hc-pagination');
+  });
+});
