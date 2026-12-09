@@ -92,8 +92,8 @@ async function deliver(event,id){
  playSound();
  if(background){
   if(!("Notification"in window)||Notification.permission!=="granted")return false;
-  const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):type==="live_chat.accepted"?"A support agent has connected":"HelpCenter update";
-  const body=type==="message.created"?"A new message has arrived in your support conversation.":type==="live_chat.accepted"?"A support agent has joined your live chat.":"A support update needs your attention.";
+  const title=type==="message.created"?(location.pathname.includes("agent")?"New customer message":"New reply from support"):type==="live_chat.accepted"?"A support agent has connected":type==="live_chat.transferred"?"Your live chat was transferred":type==="live_chat.ended"?"Your live chat has ended":type==="live_chat.expired"?"Your live chat request expired":"HelpCenter update";
+  const body=type==="message.created"?"A new message has arrived in your support conversation.":type==="live_chat.accepted"?"A support agent has joined your live chat.":type==="live_chat.transferred"?"Another support agent is now handling your chat.":type==="live_chat.ended"?"Your live support conversation has ended.":type==="live_chat.expired"?"We could not connect you to an agent before the waiting limit.":"A support update needs your attention.";
   try{
    if("serviceWorker"in navigator){const registration=await navigator.serviceWorker.ready;await registration.showNotification(title,{body,tag:id||type,renotify:false,data:{url:requestedUrl}});}
    else new Notification(title,{body,tag:id||type,renotify:false});
