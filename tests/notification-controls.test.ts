@@ -58,6 +58,13 @@ describe("notification controls preserve the staff and customer inboxes", () => 
     expect(notifications).toContain('refreshPushStatus(status,controls).catch(()=>{})');
   });
 
+  it("rechecks push status when the tab regains focus or browser permission changes", () => {
+    expect(notifications).toContain('window.addEventListener("focus",refresh)');
+    expect(notifications).toContain('document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();})');
+    expect(notifications).toContain('permission.addEventListener("change",refresh)');
+    expect(notifications).toContain('syncNotificationPermission(status).finally(()=>refreshPushStatus(status,controls).catch(()=>{}))');
+  });
+
   it("keeps the browser notification client syntactically valid", () => {
     expect(() => new Script(notifications)).not.toThrow();
   });
