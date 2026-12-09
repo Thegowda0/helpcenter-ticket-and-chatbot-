@@ -47,6 +47,17 @@ describe("notification controls preserve the staff and customer inboxes", () => 
     expect(customerCss).toContain('@media(max-width:520px)');
   });
 
+  it("reports the real browser permission and subscription state instead of assuming notifications are enabled", () => {
+    expect(notifications).toContain("async function refreshPushStatus(status,controls)");
+    expect(notifications).toContain('Notification.permission==="denied"');
+    expect(notifications).toContain('const active=Boolean(subscription)&&!pushDisabled&&!sessionEndAnnounced');
+    expect(notifications).toContain('setState("active","Browser notifications are active on this device.")');
+    expect(notifications).toContain('setState("blocked","Notifications are blocked in browser settings.');
+    expect(notifications).toContain('setState("disabled","Browser notifications are off for this account on this device.")');
+    expect(notifications).toContain('setState("waiting","Permission is granted, but this device is not registered.');
+    expect(notifications).toContain('refreshPushStatus(status,controls).catch(()=>{})');
+  });
+
   it("keeps the browser notification client syntactically valid", () => {
     expect(() => new Script(notifications)).not.toThrow();
   });
