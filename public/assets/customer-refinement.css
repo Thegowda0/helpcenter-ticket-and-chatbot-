@@ -251,3 +251,8 @@ body.hc-customer-shell #accountView[hidden],body.hc-customer-shell #notification
 .customer-create-form .customer-file-summary.has-files{border-style:solid;border-color:#c7d9ef;background:#f0f6ff;color:#315f9a;font-weight:750}
 .customer-create-form input:focus-visible,.customer-create-form textarea:focus-visible,.customer-create-form select:focus-visible{outline:3px solid rgba(55,119,196,.2);outline-offset:1px;border-color:#78a4d8}
 @media(max-width:520px){.customer-create-form .customer-create-actions{align-items:stretch;flex-direction:column-reverse}.customer-create-form .customer-create-actions>*{width:100%;justify-content:center;text-align:center}}
+
+
+/* Keep browser push settings as a dedicated row inside the customer notifications panel. */
+body.customer-workspace-ready .notification-controls>[data-push-settings]{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+body.customer-workspace-ready .notification-controls>[data-push-settings]>label{display:inline-flex;align-items:center;gap:6px}
