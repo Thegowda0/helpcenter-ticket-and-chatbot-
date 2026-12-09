@@ -496,7 +496,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       const query = url.searchParams.get("q") ?? "";
       if (query.length > 200) throw new HttpError(400, "knowledge_faq_search_invalid", "FAQ search must be 200 characters or fewer.");
       const categorySlug = url.searchParams.get("category") ?? "";
+      const articleSlug = url.searchParams.get("article") ?? "";
+      if (categorySlug && articleSlug) {
+        throw new HttpError(400, "knowledge_faq_context_conflict", "Choose FAQs for either a category or an article.");
+      }
       let categoryId: string | undefined;
+      let articleId: string | undefined;
       if (categorySlug) {
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug)) {
           throw new HttpError(400, "knowledge_faq_category_invalid", "Choose a valid FAQ category.");
@@ -506,7 +511,16 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
         if (!category) return jsonResponse({ data: { items: [], total: 0 } }, { headers: { "Cache-Control": "public, max-age=30, s-maxage=60" } });
         categoryId = category.category_id;
       }
-      const data = await listPublishedKnowledgeFaqs(env.DB, { search: query, categoryId, limit: 100 });
+      if (articleSlug) {
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(articleSlug)) {
+          throw new HttpError(400, "knowledge_faq_article_invalid", "Choose a valid article.");
+        }
+        const article = await env.DB.prepare("SELECT article_id FROM support_knowledge_articles WHERE slug=? AND status='published' LIMIT 1")
+          .bind(articleSlug).first<{ article_id: string }>();
+        if (!article) return jsonResponse({ data: { items: [], total: 0 } }, { headers: { "Cache-Control": "public, max-age=30, s-maxage=60" } });
+        articleId = article.article_id;
+      }
+      const data = await listPublishedKnowledgeFaqs(env.DB, { search: query, categoryId, articleId, limit: 100 });
       return jsonResponse({ data }, { headers: { "Cache-Control": "public, max-age=30, s-maxage=60" } });
     }
     if (publicKnowledgeArticleMatch) {
@@ -710,6 +724,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       status: url.searchParams.get("status") ?? "all",
       search: url.searchParams.get("q") ?? "",
       categoryId: url.searchParams.get("categoryId") ?? undefined,
+      articleId: url.searchParams.get("articleId") ?? undefined,
       limit: Number(url.searchParams.get("limit") ?? 100),
     });
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
