@@ -312,6 +312,24 @@ async function ticketDetail(
 
 export async function supportApiRoute(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
+
+  // Public workspace identity contains only the organization name and deliberately
+  // public support contact fields. Never expose the administrative time zone,
+  // version, or audit metadata through this endpoint.
+  if (url.pathname === "/v1/public/workspace-profile") {
+    if (request.method !== "GET") {
+      throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    }
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const profile = await getWorkspaceSettings(env.DB);
+    return jsonResponse({
+      data: {
+        organizationName: profile.organizationName,
+        supportEmail: profile.supportEmail,
+        supportWebsite: profile.supportWebsite,
+      },
+    }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } });
+  }
   const messageMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const readMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const conversationAttachmentMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
