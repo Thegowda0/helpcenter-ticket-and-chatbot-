@@ -39,7 +39,7 @@ describe("customer historical live-chat access", () => {
     const otherToken = await session("customer-2", "session-other", "B");
 
     await sqlite.prepare(
-      "INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conversation-ended','customer-1','human','closed','Ended live chat',?,?),('conversation-expired','customer-1','human','closed','Expired live chat',?,?)",
+      "INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conversation-ended','customer-1','human','active','Ended live chat',?,?),('conversation-expired','customer-1','human','active','Expired live chat',?,?)",
     ).bind(at, at, at, at).run();
     await sqlite.prepare(
       "INSERT INTO support_live_chat_requests(live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,ended_at,updated_at) VALUES ('chat-ended','conversation-ended','customer-1','ended','agent-1',?,?,?,?),('chat-expired','conversation-expired','customer-1','expired',NULL,?,NULL,?,?)",
@@ -50,6 +50,7 @@ describe("customer historical live-chat access", () => {
     await sqlite.prepare(
       "INSERT INTO support_messages(message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('ended-message','conversation-ended',NULL,'agent-1','agent','public','message','The chat has ended.',1,NULL,?),('expired-message','conversation-expired',NULL,'customer-1','customer','public','message','Waiting for support.',1,NULL,?)",
     ).bind(at, at).run();
+    await sqlite.prepare("UPDATE support_conversations SET status='closed' WHERE conversation_id IN ('conversation-ended','conversation-expired')").run();
     return { db, ownerToken, otherToken };
   }
 
