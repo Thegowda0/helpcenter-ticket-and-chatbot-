@@ -8,10 +8,10 @@ const realtime = readFileSync(new URL("../public/assets/realtime.js", import.met
 describe("portal startup performance", () => {
   it("does not block portal app loading on the third-party realtime CDN", () => {
     expect(bootstrap).not.toContain('await loadScript("https://cdn.ably.com/lib/ably.min-2.js")');
-    expect(bootstrap).toContain('await loadScript("/assets/realtime.js")');
-    expect(bootstrap).toContain("await Promise.all([");
-    expect(bootstrap).toContain('loadScript("/assets/notifications.js")');
-    expect(bootstrap).toContain('loadScript("/assets/attachments.js")');
+    expect(bootstrap).toContain('prerequisites.push(loadScript("/assets/realtime.js"))');
+    expect(bootstrap).toContain("await Promise.all(prerequisites)");
+    expect(bootstrap).toContain('prerequisites.push(loadScript("/assets/notifications.js"))');
+    expect(bootstrap).toContain('prerequisites.push(loadScript("/assets/attachments.js"))');
     expect(realtime).toContain("function ensureAblyLoaded()");
     expect(realtime).toContain('script.src = "https://cdn.ably.com/lib/ably.min-2.js"');
   });

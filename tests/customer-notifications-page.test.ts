@@ -9,7 +9,11 @@ describe("customer notification centre",()=>{
   expect(bootstrap).toContain('notifications: ["/assets/customer/notifications.js"]');
   expect(bootstrap).toContain('["customer","ticket","account","notifications","create-ticket"].includes(page)');
   expect(bootstrap).toContain('page === "notifications" ? "/assets/customer/notifications.js"');
+  expect(bootstrap).toContain('const notificationPages = ["customer","ticket","create-ticket","notifications","agent"]');
+  expect(bootstrap).toContain('prerequisites.push(loadScript("/assets/realtime.js"))');
+  expect(bootstrap).toContain('prerequisites.push(loadScript("/assets/notifications.js"))');
   expect(page).toContain('data-page="notifications"');
+  expect(page).toContain('data-notification-controls');
  });
  it("supports customer notification pagination and read actions using existing APIs",()=>{
   expect(script).toContain('"/v1/notifications?"');
@@ -17,6 +21,20 @@ describe("customer notification centre",()=>{
   expect(script).toContain('api("/v1/notifications",{method:"POST"');
   expect(script).toContain("nextCursor");
   expect(()=>new Script(script)).not.toThrow();
+ });
+ it("refreshes the customer notification centre over realtime and a visible-tab polling fallback",()=>{
+  expect(script).toContain("window.HCRealtime?.connect");
+  expect(script).toContain('new Set(["message.created","ticket.closed","ticket.reopened","ticket.archived"])');
+  expect(script).toContain("window.HCNotifications?.notify(event)");
+  expect(script).toContain('document.addEventListener("visibilitychange",fallbackRefresh)');
+  expect(script).toContain("setPollInterval(12000)");
+  expect(script).toContain("notificationRealtime?.close()");
+  expect(()=>new Script(script)).not.toThrow();
+ });
+ it("uses the shared sign-out and browser-push controls without a duplicate logout handler",()=>{
+  expect(page).toContain('data-notification-controls');
+  expect(script).not.toContain('document.querySelector("[data-sign-out]")');
+  expect(script).toContain('data-read');
  });
  it("renders notification content as escaped text and links to ticket detail",()=>{
   expect(script).toContain("esc(item.title)");
