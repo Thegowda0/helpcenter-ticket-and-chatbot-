@@ -51,6 +51,7 @@ describe("support domain migration", () => {
       "0042_ticket_tags",
       "0047_staff_password_auth",
       "0048_customer_sso_identity_link",
+      "0049_workspace_profile_settings",
     ]);
     expect(support).toBeDefined();
   });

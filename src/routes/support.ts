@@ -52,6 +52,7 @@ import { submitKnowledgeArticleFeedback, getPublishedKnowledgeArticleFeedback, l
 import { recordKnowledgeArticleView, recordKnowledgeSearchActivity, getKnowledgeAnalytics } from "../support/knowledge-analytics";
 import { getIntegrationReadiness } from "../support/integration-readiness";
 import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowledgeSearchSynonym, deleteKnowledgeSearchSynonym } from "../support/knowledge-search-synonyms";
+import { getWorkspaceSettings, updateWorkspaceSettings } from "../support/workspace-settings";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 type KnowledgeArticleRequestBody = {
@@ -337,6 +338,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const slaPreviewRoute = url.pathname === "/v1/admin/tickets/sla-preview";
   const slaEscalationPolicyRoute = url.pathname === "/v1/admin/tickets/sla-escalation-policy";
   const slaEscalationHistoryRoute = url.pathname === "/v1/admin/tickets/sla-escalations";
+  const workspaceProfileSettingsRoute = url.pathname === "/v1/admin/workspace-profile";
   const customerTicketSatisfactionMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/satisfaction$/.exec(url.pathname);
   const ticketSatisfactionReport = url.pathname === "/v1/admin/ticket-satisfaction";
   const qualityReviewCollection = url.pathname === "/v1/admin/ticket-quality-reviews";
@@ -615,6 +617,16 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context } = await auth(request, env);
+  if (workspaceProfileSettingsRoute && request.method === "GET") {
+    requireAnyRole(context as never, ["supervisor", "admin"]);
+    return jsonResponse({ data: await getWorkspaceSettings(database) }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (workspaceProfileSettingsRoute && request.method === "PUT") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ organizationName?: unknown; supportEmail?: unknown; supportWebsite?: unknown; timezone?: unknown; expectedVersion?: unknown }>(request, 4096);
+    const settings = await updateWorkspaceSettings(database, { ...body, actorPrincipalId: context.principalId });
+    return jsonResponse({ data: settings }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (integrationReadiness && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);
     return jsonResponse({ data: getIntegrationReadiness(env) }, { headers: { "Cache-Control": "no-store" } });
