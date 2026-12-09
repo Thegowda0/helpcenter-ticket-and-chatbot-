@@ -9,6 +9,7 @@ export interface KnowledgeCategory {
   slug: string;
   name: string;
   description: string;
+  iconClass: string;
   parentCategoryId: string | null;
   status: "draft" | "published" | "archived";
   sortOrder: number;
@@ -23,6 +24,7 @@ export interface KnowledgeCategoryInput {
   name: string;
   slug?: string;
   description?: string;
+  iconClass?: string;
   parentCategoryId?: string | null;
   status?: "draft" | "published";
   sortOrder?: number;
@@ -44,9 +46,13 @@ function slugify(value: string): string {
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 140);
 }
 
-function validate(input: KnowledgeCategoryInput) {
+function validate(input: KnowledgeCategoryInput, currentIconClass?: string) {
   const name = text(input.name, "category name", 1, 100);
   const description = input.description === undefined || input.description === null ? "" : text(input.description, "description", 0, 500);
+  const iconClass = input.iconClass === undefined ? (currentIconClass || "fa-folder") : text(input.iconClass, "iconClass", 1, 120);
+  if (!/^[a-zA-Z0-9_-]+(?:\s+[a-zA-Z0-9_-]+)*$/.test(iconClass)) {
+    throw new HttpError(400, "knowledge_category_icon_invalid", "Use valid Font Awesome CSS class names.");
+  }
   const suppliedSlug = input.slug === undefined || input.slug === null ? "" : text(input.slug, "slug", 0, 180);
   const slug = slugify(suppliedSlug || name);
   if (!slug || !SLUG.test(slug)) throw new HttpError(400, "knowledge_category_slug_invalid", "Use a URL-friendly category slug.");
@@ -60,10 +66,10 @@ function validate(input: KnowledgeCategoryInput) {
   if (!Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 100000) {
     throw new HttpError(400, "knowledge_category_sort_invalid", "Sort order must be a whole number between 0 and 100000.");
   }
-  return { name, slug, description, parentCategoryId, status, sortOrder };
+  return { name, slug, description, iconClass, parentCategoryId, status, sortOrder };
 }
 
-const SELECT = `c.category_id AS categoryId,c.slug,c.name,c.description,
+const SELECT = `c.category_id AS categoryId,c.slug,c.name,c.description,c.icon_class AS iconClass,
   c.parent_category_id AS parentCategoryId,c.status,c.sort_order AS sortOrder,
   c.version,c.created_at AS createdAt,c.updated_at AS updatedAt,
   (SELECT COUNT(*) FROM support_knowledge_article_categories ac
@@ -119,7 +125,7 @@ function withDepth(rows: CategoryRow[]): KnowledgeCategory[] {
 }
 
 export async function listPublishedKnowledgeCategories(database: D1Database): Promise<{ items: KnowledgeCategory[]; total: number }> {
-  const result = await database.prepare(`SELECT c.category_id AS categoryId,c.slug,c.name,c.description,
+  const result = await database.prepare(`SELECT c.category_id AS categoryId,c.slug,c.name,c.description,c.icon_class AS iconClass,
       c.parent_category_id AS parentCategoryId,c.status,c.sort_order AS sortOrder,c.version,
       c.created_at AS createdAt,c.updated_at AS updatedAt,
       (SELECT COUNT(*) FROM support_knowledge_article_categories ac
@@ -164,8 +170,8 @@ export async function createKnowledgeCategory(
   await ensureUniqueSlug(database, value.slug);
   const categoryId = crypto.randomUUID();
   const result = await database.prepare(`INSERT INTO support_knowledge_categories
-    (category_id,slug,name,description,parent_category_id,status,sort_order,created_by_principal_id,updated_by_principal_id,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).bind(categoryId,value.slug,value.name,value.description,value.parentCategoryId,
+    (category_id,slug,name,description,icon_class,parent_category_id,status,sort_order,created_by_principal_id,updated_by_principal_id,created_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(categoryId,value.slug,value.name,value.description,value.iconClass,value.parentCategoryId,
       value.status,value.sortOrder,actorPrincipalId,actorPrincipalId,now,now).run();
   if (!result.success || result.meta.changes !== 1) throw new HttpError(503, "knowledge_category_save_failed", "The category could not be saved.");
   const saved = await database.prepare(`SELECT ${SELECT} FROM support_knowledge_categories c WHERE c.category_id=?`).bind(categoryId).first<CategoryRow>();
@@ -181,16 +187,16 @@ export async function updateKnowledgeCategory(
   now = new Date().toISOString(),
 ): Promise<KnowledgeCategory> {
   if (!ID.test(categoryId) || !ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_category_reference_invalid", "A valid category and administrator are required.");
-  const current = await database.prepare("SELECT category_id,version FROM support_knowledge_categories WHERE category_id=? LIMIT 1")
-    .bind(categoryId).first<{ category_id: string; version: number }>();
+  const current = await database.prepare("SELECT category_id,version,icon_class FROM support_knowledge_categories WHERE category_id=? LIMIT 1")
+    .bind(categoryId).first<{ category_id: string; version: number; icon_class: string }>();
   if (!current) throw new HttpError(404, "knowledge_category_not_found", "The category was not found.");
-  const value = validate(input);
+  const value = validate(input, current.icon_class);
   await ensureParent(database, value.parentCategoryId, categoryId);
   await ensureUniqueSlug(database, value.slug, categoryId);
   const updated = await database.prepare(`UPDATE support_knowledge_categories SET
-    slug=?,name=?,description=?,parent_category_id=?,status=?,sort_order=?,version=version+1,
+    slug=?,name=?,description=?,icon_class=?,parent_category_id=?,status=?,sort_order=?,version=version+1,
     updated_by_principal_id=?,updated_at=? WHERE category_id=? AND version=?`)
-    .bind(value.slug,value.name,value.description,value.parentCategoryId,value.status,value.sortOrder,
+    .bind(value.slug,value.name,value.description,value.iconClass,value.parentCategoryId,value.status,value.sortOrder,
       actorPrincipalId,now,categoryId,current.version).run();
   if (!updated.success || updated.meta.changes !== 1) throw new HttpError(409, "knowledge_category_version_conflict", "The category changed while you were editing it. Reload and retry.");
   const saved = await database.prepare(`SELECT ${SELECT} FROM support_knowledge_categories c WHERE c.category_id=?`).bind(categoryId).first<CategoryRow>();
