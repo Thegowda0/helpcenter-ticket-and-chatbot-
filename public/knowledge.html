@@ -93,6 +93,48 @@
         </section>
       </section>
 
+      <section id="kbCategoryPage" class="hc-category-page" hidden>
+        <header class="hc-cat-header">
+          <div class="hc-cat-header-icon"><i id="kbCategoryIcon" class="fa-solid fa-folder" aria-hidden="true"></i></div>
+          <div class="hc-cat-header-body">
+            <h1 id="kbCategoryTitle"></h1>
+            <p id="kbCategoryDescription" hidden></p>
+            <div class="hc-cat-header-meta">
+              <span><i class="fa-solid fa-file-lines" aria-hidden="true"></i> <strong id="kbCategoryArticleCount">0</strong> <span id="kbCategoryArticleLabel">articles</span></span>
+              <span id="kbCategorySubcategoryMeta" hidden><i class="fa-solid fa-folder-tree" aria-hidden="true"></i> <strong id="kbCategorySubcategoryCount">0</strong> <span id="kbCategorySubcategoryLabel">subcategories</span></span>
+            </div>
+          </div>
+        </header>
+
+        <section id="kbSubcategoriesSection" class="hc-section" hidden>
+          <div class="hc-section-head"><div><h2><i class="fa-solid fa-folder-tree" aria-hidden="true"></i> Subcategories</h2></div></div>
+          <div id="kbSubcategoryGrid" class="hc-subcat-grid"></div>
+        </section>
+
+        <section class="hc-section">
+          <div class="hc-section-head">
+            <div><h2><i class="fa-solid fa-list" aria-hidden="true"></i> Articles in this category</h2></div>
+            <span id="kbCategoryListCount"></span>
+          </div>
+          <div id="kbCategoryArticleList" class="hc-article-list" aria-live="polite"></div>
+          <div id="kbCategoryEmpty" class="kb-empty" hidden>
+            <i class="fa-solid fa-inbox" aria-hidden="true"></i>
+            <h3>No articles yet</h3>
+            <p>This category doesn't have any articles published yet.</p>
+            <a href="/knowledge.html" class="hc-btn hc-btn-outline">Back to Help Center</a>
+          </div>
+          <nav id="kbCategoryPagination" class="hc-pagination" aria-label="Category article pagination" hidden></nav>
+        </section>
+
+        <section class="hc-cta-section">
+          <div class="hc-cta">
+            <div class="hc-cta-icon"><i class="fa-solid fa-headset" aria-hidden="true"></i></div>
+            <div class="hc-cta-body"><h3>Still need help?</h3><p>Can’t find what you’re looking for? Contact our team.</p></div>
+            <a href="/customer/create-ticket.html" class="hc-btn hc-btn-primary">Contact Support <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          </div>
+        </section>
+      </section>
+
       <section id="kbListing" class="hc-section" hidden>
         <div class="hc-section-head">
           <div>
