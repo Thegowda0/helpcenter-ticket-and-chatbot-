@@ -179,6 +179,6 @@ export async function listPopularPublishedKnowledgeArticles(
     category: row.category,
     updatedAt: row.updatedAt,
     views: Number(row.views),
-    readingTimeMinutes: Math.max(1, Math.ceil(String(row.bodyMarkdown || "").trim().split(/\\s+/).filter(Boolean).length / 200)),
+    readingTimeMinutes: Math.max(1, Math.ceil(String(row.bodyMarkdown || "").trim().split(/\s+/).filter(Boolean).length / 200)),
   }));
 }
