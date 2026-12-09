@@ -21,7 +21,18 @@
   return '<a class="kb-article-card" href="/knowledge.html?article='+encodeURIComponent(article.slug)+'"><div><strong>'+esc(article.title)+'</strong><p>'+esc(article.summary||"Read this support guide for more information.")+'</p><small>'+esc(names.join(" · ")||article.category||"Help article")+(date?" · Updated "+esc(date):"")+'</small>'+(tags?'<div class="kb-tags">'+tags+'</div>':"")+'</div><span class="kb-arrow" aria-hidden="true">›</span></a>';
  }
  function categoryCard(category){
-  return '<a class="kb-category-card" href="/knowledge.html?category='+encodeURIComponent(category.slug)+'"><strong>'+esc(category.name)+'</strong><p>'+esc(category.description||"Browse help articles in this category.")+'</p><small>'+Number(category.articleCount||0)+' '+(Number(category.articleCount||0)===1?"article":"articles")+'　›</small></a>';
+  const children=state.categories.filter(item=>item.parentCategoryId===category.categoryId);
+  const articleCount=Number(category.articleCount||0);
+  const icon=category.iconClass||category.icon||"fa-solid fa-folder";
+  return '<a class="hc-cat-card" href="/knowledge.html?category='+encodeURIComponent(category.slug)+'"><span class="hc-cat-card-icon"><i class="'+esc(icon)+'" aria-hidden="true"></i></span><span class="hc-cat-card-body"><h3>'+esc(category.name)+'</h3><p>'+esc(category.description||"Browse help articles in this category.")+'</p><span class="hc-cat-card-meta"><span><i class="fa-solid fa-file-lines" aria-hidden="true"></i> '+articleCount+' articles</span>'+(children.length?'<span><i class="fa-solid fa-folder-tree" aria-hidden="true"></i> '+children.length+' subcategories</span>':"")+'</span></span><i class="fa-solid fa-arrow-right hc-cat-card-arrow" aria-hidden="true"></i></a>';
+ }
+ function homeArticleRow(article,index,isPopular){
+  const title=esc(article.title);
+  const summary=esc(article.summary||"");
+  const href="/knowledge.html?article="+encodeURIComponent(article.slug);
+  const number=isPopular?String(index+1).padStart(2,"0"):'<i class="fa-solid fa-file-lines" aria-hidden="true"></i>';
+  const meta=isPopular?'<div class="hc-popular-meta"><span><i class="fa-solid fa-eye" aria-hidden="true"></i> '+Number(article.views||0)+' views</span><span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+Number(article.readingTimeMinutes||1)+' min</span></div>':"";
+  return '<a href="'+href+'" class="hc-popular-item"><span class="hc-popular-num">'+number+'</span><span class="hc-popular-body"><h4>'+title+'</h4>'+(summary?'<p>'+summary+'</p>':"")+meta+'</span><i class="fa-solid fa-chevron-right hc-popular-arrow" aria-hidden="true"></i></a>';
  }
  async function loadCategories(){
   const result=await api("/v1/public/knowledge/categories");
@@ -54,11 +65,37 @@
  async function showFaqs(params={}){
   try{renderFaqs(await loadFaqs(params));}catch{renderFaqs([]);}
  }
- function showHome(){
+ function showHome(showAllCategories=false){
   $("kbHome").hidden=false;$("kbListing").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=true;
+  $("kbFaqSection").hidden=false;
   setBreadcrumb([]);
-  $("kbCategoryCount").textContent=state.categories.length+" topics";
-  $("kbCategoryGrid").innerHTML=state.categories.length?state.categories.map(categoryCard).join(""):'<p class="kb-status">Help categories are being prepared.</p>';
+  const topCategories=state.categories.filter(item=>!item.parentCategoryId);
+  const visibleCategories=showAllCategories?topCategories:topCategories.slice(0,6);
+  $("kbCategoryCount").textContent=topCategories.length+" topics";
+  $("kbCategoryGrid").innerHTML=visibleCategories.length?visibleCategories.map(categoryCard).join(""):'<p class="kb-status">Help categories are being prepared.</p>';
+  const viewAll=$("kbCategoryViewAll");
+  if(viewAll){viewAll.hidden=showAllCategories||topCategories.length<=6;}
+  if(showAllCategories){
+   $("kbPopularSection").hidden=true;
+   $("kbLatestSection").hidden=true;
+   $("kbFaqSection").hidden=true;
+   document.querySelector(".hc-cta-section").hidden=true;
+  }
+ }
+ async function loadHomeLists(showAllCategories=false){
+  const articles=await loadArticles({});
+  const latest=articles.slice().sort((a,b)=>Date.parse(b.updatedAt||b.createdAt||0)-Date.parse(a.updatedAt||a.createdAt||0)).slice(0,10);
+  $("kbLatestList").innerHTML=latest.length?latest.map((item,index)=>homeArticleRow(item,index,false)).join(""):'<p class="kb-status">New help articles will appear here.</p>';
+  $("kbLatestSection").hidden=showAllCategories||!latest.length;
+  let popular=[];
+  try{
+   const result=await api("/v1/public/knowledge/popular");
+   popular=Array.isArray(result.items)?result.items:[];
+  }catch(error){
+   console.warn("[HelpCenter popular articles]",error);
+  }
+  $("kbPopularList").innerHTML=popular.length?popular.map((item,index)=>homeArticleRow(item,index,true)).join(""):'';
+  $("kbPopularSection").hidden=showAllCategories||!popular.length;
  }
  async function showListing(categorySlug,query,tagSlug){
   const category=categorySlug?state.categories.find(item=>item.slug===categorySlug):null;
@@ -249,6 +286,7 @@
  async function init(){
   const params=new URLSearchParams(location.search);
   const article=params.get("article"),category=params.get("category"),tag=params.get("tag"),query=(params.get("q")||"").slice(0,300);
+  const categoriesOnly=params.get("view")==="categories";
   if(query)$("kbSearch").value=query;
   try{
    setStatus("Loading help articles…");
@@ -257,10 +295,10 @@
    if(article)await showArticle(article);
    else if(category||query||tag)await showListing(category,query,tag);
    else{
-    showHome();
-    const articles=await loadArticles({});
-    $("kbArticleList").innerHTML=articles.length?articles.slice(0,6).map(articleCard).join(""):'<p class="kb-status">New help articles will appear here.</p>';
+    showHome(categoriesOnly);
+    await loadHomeLists(categoriesOnly);
     await showFaqs();
+    if(categoriesOnly)renderFaqs([]);
    }
   }catch(error){setStatus("");showEmpty(error.message||"Help articles are temporarily unavailable.");}
  }
