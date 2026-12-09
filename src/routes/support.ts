@@ -105,14 +105,18 @@ async function canReadConversation(
             EXISTS (SELECT 1 FROM support_live_chat_requests r
                      WHERE r.conversation_id = c.conversation_id
                        AND r.assigned_agent_principal_id = ?
-                       AND r.status IN ('accepted', 'ended')) AS is_assigned_live_chat
+                       AND r.status IN ('accepted', 'ended')) AS is_assigned_live_chat,
+            EXISTS (SELECT 1 FROM support_live_chat_requests r
+                     WHERE r.conversation_id = c.conversation_id
+                       AND r.customer_principal_id = ?
+                       AND r.status IN ('ended', 'expired')) AS is_customer_live_chat_history
        FROM support_conversations c WHERE c.conversation_id = ? LIMIT 1`,
-  ).bind(principalId, principalId, principalId, conversationId)
-    .first<{ conversation_id: string; is_participant: number; is_assigned_agent: number; is_human_ticket: number; is_assigned_live_chat: number }>();
+  ).bind(principalId, principalId, principalId, principalId, conversationId)
+    .first<{ conversation_id: string; is_participant: number; is_assigned_agent: number; is_human_ticket: number; is_assigned_live_chat: number; is_customer_live_chat_history: number }>();
   if (!conversation) throw new HttpError(404, "conversation_not_found", "The conversation was not found.");
   const elevated = roles.some((role) => ["supervisor", "admin"].includes(role));
   const agentCanViewHistory = roles.includes("agent") && conversation.is_human_ticket === 1;
-  if (!conversation.is_participant && !conversation.is_assigned_agent && !elevated && !agentCanViewHistory) {
+  if (!conversation.is_participant && !conversation.is_assigned_agent && !conversation.is_customer_live_chat_history && !elevated && !agentCanViewHistory) {
     throw new HttpError(403, "conversation_access_denied", "You cannot access this conversation.");
   }
   return {
