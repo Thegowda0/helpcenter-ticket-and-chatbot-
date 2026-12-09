@@ -90,6 +90,33 @@
       <label>Status<select id="knowledgeCategoryStatus"><option value="published">Published</option><option value="draft">Draft — hidden from public browsing</option></select></label>
       <label>Sort order<input id="knowledgeCategorySortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
       <label class="wide">Description<textarea id="knowledgeCategoryDescription" rows="2" maxlength="500" placeholder="Optional category description"></textarea></label>
+      <div class="wide knowledge-category-icon-picker">
+        <label for="knowledgeCategoryIconClass">Category icon (Font Awesome class)</label>
+        <div class="knowledge-category-icon-current"><i id="knowledgeCategoryIconPreview" class="fa-solid fa-folder" aria-hidden="true"></i><input id="knowledgeCategoryIconClass" type="text" maxlength="120" value="fa-folder" placeholder="fa-folder or fa-solid fa-folder"></div>
+        <div class="knowledge-category-icon-choices" aria-label="Quick category icons">
+          <button type="button" data-category-icon="fa-folder" aria-label="Folder"><i class="fa-solid fa-folder"></i></button>
+          <button type="button" data-category-icon="fa-rocket" aria-label="Rocket"><i class="fa-solid fa-rocket"></i></button>
+          <button type="button" data-category-icon="fa-gear" aria-label="Settings"><i class="fa-solid fa-gear"></i></button>
+          <button type="button" data-category-icon="fa-shield-halved" aria-label="Security"><i class="fa-solid fa-shield-halved"></i></button>
+          <button type="button" data-category-icon="fa-credit-card" aria-label="Payments"><i class="fa-solid fa-credit-card"></i></button>
+          <button type="button" data-category-icon="fa-truck" aria-label="Delivery"><i class="fa-solid fa-truck"></i></button>
+          <button type="button" data-category-icon="fa-user" aria-label="Account"><i class="fa-solid fa-user"></i></button>
+          <button type="button" data-category-icon="fa-star" aria-label="Featured"><i class="fa-solid fa-star"></i></button>
+          <button type="button" data-category-icon="fa-heart" aria-label="Favorites"><i class="fa-solid fa-heart"></i></button>
+          <button type="button" data-category-icon="fa-envelope" aria-label="Email"><i class="fa-solid fa-envelope"></i></button>
+          <button type="button" data-category-icon="fa-phone" aria-label="Phone"><i class="fa-solid fa-phone"></i></button>
+          <button type="button" data-category-icon="fa-comments" aria-label="Messages"><i class="fa-solid fa-comments"></i></button>
+          <button type="button" data-category-icon="fa-book" aria-label="Book"><i class="fa-solid fa-book"></i></button>
+          <button type="button" data-category-icon="fa-wrench" aria-label="Tools"><i class="fa-solid fa-wrench"></i></button>
+          <button type="button" data-category-icon="fa-key" aria-label="Access"><i class="fa-solid fa-key"></i></button>
+          <button type="button" data-category-icon="fa-life-ring" aria-label="Support"><i class="fa-solid fa-life-ring"></i></button>
+          <button type="button" data-category-icon="fa-circle-question" aria-label="Questions"><i class="fa-solid fa-circle-question"></i></button>
+          <button type="button" data-category-icon="fa-circle-info" aria-label="Information"><i class="fa-solid fa-circle-info"></i></button>
+          <button type="button" data-category-icon="fa-cart-shopping" aria-label="Shopping"><i class="fa-solid fa-cart-shopping"></i></button>
+          <button type="button" data-category-icon="fa-gift" aria-label="Gifts"><i class="fa-solid fa-gift"></i></button>
+        </div>
+        <small>Choose a suggested icon or enter a custom Font Awesome class, such as <code>fas fa-box-open</code>.</small>
+      </div>
       <div class="knowledge-actions"><button id="knowledgeCategorySave" type="submit" class="replay">Save category</button><button id="knowledgeCategoryReset" type="button" class="replay">Clear category form</button></div>
     </form>
     <div class="table-wrap"><table><thead><tr><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="6" class="empty">Loading categories…</td></tr></tbody></table></div>
