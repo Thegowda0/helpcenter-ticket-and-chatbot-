@@ -19,12 +19,27 @@
     const allowed=["application/pdf","image/jpeg","image/png","image/gif","image/webp","text/plain"];
     for(const file of files){if(file.size<1||file.size>10*1024*1024)throw new Error("Each attachment must be between 1 byte and 10 MB.");if(!allowed.includes(file.type))throw new Error("Only PDF, JPG, PNG, GIF, WebP and TXT files are supported.");}
   }
+
+  function updateFieldGuidance(){
+    const subject=$("customerTicketSubject"),concern=$("customerTicketConcern"),files=Array.from($("customerTicketFiles").files||[]);
+    $("customerTicketSubjectCount").textContent=subject.value.length+" / 180 characters";
+    $("customerTicketConcernCount").textContent=concern.value.length.toLocaleString()+" / 12,000 characters";
+    const summary=$("customerTicketFilesSummary");
+    if(!files.length){summary.textContent="No files selected · maximum 5 files, 10 MB each.";summary.classList.remove("has-files");return;}
+    const total=files.reduce((sum,file)=>sum+file.size,0);
+    summary.textContent=files.length+" file"+(files.length===1?"":"s")+" selected · "+(total/1024/1024).toFixed(2)+" MB total";
+    summary.classList.add("has-files");
+  }
   async function start(){
     if(!boot.principalId){$("authNotice").hidden=false;return;}
     $("createTicketView").hidden=false;
     const signOut=document.querySelector("[data-sign-out]");if(signOut)signOut.hidden=false;
     document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
   }
+  $("customerTicketSubject").addEventListener("input",updateFieldGuidance);
+  $("customerTicketConcern").addEventListener("input",updateFieldGuidance);
+  $("customerTicketFiles").addEventListener("change",updateFieldGuidance);
+  updateFieldGuidance();
   $("customerCreateTicketForm").addEventListener("submit",async event=>{
     event.preventDefault();if(creating)return;
     const subject=$("customerTicketSubject").value.trim(),initialConcern=$("customerTicketConcern").value.trim(),priority=$("customerTicketPriority").value;

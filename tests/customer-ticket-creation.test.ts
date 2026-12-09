@@ -1,0 +1,50 @@
+import { readFileSync } from "node:fs";
+import { Script } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+const bootstrap=readFileSync(new URL("../public/assets/session-bootstrap.js",import.meta.url),"utf8");
+const page=readFileSync(new URL("../public/customer/create-ticket.html",import.meta.url),"utf8");
+const script=readFileSync(new URL("../public/assets/customer/create-ticket.js",import.meta.url),"utf8");
+const styles=readFileSync(new URL("../public/assets/customer-refinement.css",import.meta.url),"utf8");
+
+describe("customer ticket creation",()=>{
+ it("loads through the customer SSO session and attachment prerequisites",()=>{
+  expect(bootstrap).toContain('"create-ticket": ["/assets/attachments.js", "/assets/customer/create-ticket.js"]');
+  expect(bootstrap).toContain('customerPage && !session.roles?.includes("customer")');
+  expect(page).toContain('data-page="create-ticket"');
+ });
+ it("provides required subject, concern, priority and optional attachment inputs",()=>{
+  expect(page).toContain('id="customerTicketSubject"');
+  expect(page).toContain('id="customerTicketConcern"');
+  expect(page).toContain('id="customerTicketPriority"');
+  expect(page).toContain('id="customerTicketFiles"');
+  expect(page).toContain('maxlength="180"');
+  expect(page).toContain('maxlength="12000"');
+  expect(page).toContain('id="customerTicketSubjectCount"');
+  expect(page).toContain('id="customerTicketConcernCount"');
+  expect(page).toContain('id="customerTicketFilesSummary"');
+ });
+ it("validates attachment count, size and supported MIME types before upload",()=>{
+  expect(script).toContain('if(files.length>5)');
+  expect(script).toContain('file.size>10*1024*1024');
+  expect(script).toContain('const allowed=["application/pdf","image/jpeg","image/png","image/gif","image/webp","text/plain"]');
+  expect(script).toContain("validateFiles(files)");
+ });
+ it("uses an idempotency key for ticket creation and attaches files to the created conversation",()=>{
+  expect(script).toContain('api("/v1/tickets"');
+  expect(script).toContain('"Idempotency-Key":attemptKey');
+  expect(script).toContain("attemptFingerprint");
+  expect(script).toContain("window.HCAttachments.upload");
+  expect(script).toContain('"/v1/conversations/"+encodeURIComponent(created.humanConversationId)+"/messages"');
+  expect(script).toContain('location.assign("/customer/ticket.html?"');
+ });
+ it("updates character counters and attachment summary without replacing form state",()=>{
+  expect(script).toContain("function updateFieldGuidance()");
+  expect(script).toContain("customerTicketSubjectCount");
+  expect(script).toContain("customerTicketConcernCount");
+  expect(script).toContain("customerTicketFilesSummary");
+  expect(styles).toContain(".customer-file-summary.has-files");
+  expect(styles).toContain("@media(max-width:520px)");
+ });
+ it("contains syntactically valid browser JavaScript",()=>{expect(()=>new Script(script)).not.toThrow();});
+});
