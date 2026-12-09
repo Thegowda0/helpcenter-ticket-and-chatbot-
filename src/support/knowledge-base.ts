@@ -476,6 +476,66 @@ export async function listPublishedKnowledgeArticles(
   return await Promise.all(result.results.map(mapArticleRow));
 }
 
+export interface PublishedKnowledgeCategoryArticlePage {
+  items: Array<KnowledgeArticle & { viewCount: number; readingTimeMinutes: number }>;
+  total: number;
+  page: number;
+  perPage: number;
+  totalPages: number;
+}
+
+export async function listPublishedKnowledgeCategoryArticles(
+  database: D1Database,
+  categoryId: string,
+  page = 1,
+  perPage = 10,
+): Promise<PublishedKnowledgeCategoryArticlePage> {
+  if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100000) {
+    throw new HttpError(400, "knowledge_category_page_invalid", "Choose a valid article page.");
+  }
+  if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 100) {
+    throw new HttpError(400, "knowledge_category_page_size_invalid", "Category page size must be between 1 and 100.");
+  }
+  const category = await database.prepare(
+    "SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1",
+  ).bind(categoryId).first<{ category_id: string }>();
+  if (!category) return { items: [], total: 0, page, perPage, totalPages: 0 };
+
+  const totalRow = await database.prepare(`SELECT COUNT(DISTINCT a.article_id) AS total
+    FROM support_knowledge_articles a
+    JOIN support_knowledge_article_categories ac ON ac.article_id=a.article_id
+    WHERE ac.category_id=? AND a.status='published'`)
+    .bind(categoryId).first<{ total: number }>();
+  if (!totalRow) throw new HttpError(503, "knowledge_category_articles_unavailable", "Category articles could not be loaded.");
+  const total = Number(totalRow.total || 0);
+  const totalPages = Math.ceil(total / perPage);
+  if (totalPages && page > totalPages) {
+    return { items: [], total, page, perPage, totalPages };
+  }
+  const offset = (page - 1) * perPage;
+  const result = await database.prepare(`SELECT ${SELECT_COLUMNS}
+    FROM support_knowledge_articles a
+    JOIN support_knowledge_article_categories ac ON ac.article_id=a.article_id
+    WHERE ac.category_id=? AND a.status='published'
+    ORDER BY a.updated_at DESC,a.created_at DESC
+    LIMIT ? OFFSET ?`).bind(categoryId, perPage, offset).all<ArticleRow>();
+  if (!result.success) throw new HttpError(503, "knowledge_category_articles_unavailable", "Category articles could not be loaded.");
+  const items = await Promise.all(result.results.map(async row => {
+    const article = await mapArticleRow(row);
+    const views = await database.prepare(
+      "SELECT COUNT(*) AS total FROM support_knowledge_article_views WHERE article_id=?",
+    ).bind(article.articleId).first<{ total: number }>();
+    const words = article.bodyMarkdown.trim().split(/\s+/).filter(Boolean).length;
+    return {
+      ...article,
+      viewCount: Number(views?.total ?? 0),
+      readingTimeMinutes: Math.max(1, Math.ceil(words / 200)),
+    };
+  }));
+  return { items, total, page, perPage, totalPages };
+}
+
 export async function getPublishedKnowledgeArticleBySlug(
   database: D1Database,
   slug: string,
