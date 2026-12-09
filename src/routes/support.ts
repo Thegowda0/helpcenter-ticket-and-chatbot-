@@ -382,7 +382,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const presenceMatch = url.pathname === "/v1/agent/presence";
   const liveChatCollection = url.pathname === "/v1/live-chats";
   const customerLiveChatCurrent = url.pathname === "/v1/live-chats/current";
-  const customerLiveChatDetail = /^\\/v1\\/live-chats\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const customerLiveChatDetail = url.pathname === "/v1/live-chats/current" ? null : /^\\/v1\\/live-chats\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const customerAiConversationList = url.pathname === "/v1/ai-conversations";
   const customerAiConversationCurrent = url.pathname === "/v1/ai-conversations/current";
   const customerAiConversationMessages = /^\/v1\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
