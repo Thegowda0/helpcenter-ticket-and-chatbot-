@@ -515,10 +515,11 @@ export async function listPublishedKnowledgeCategoryArticles(
   }
   const offset = (page - 1) * perPage;
   const result = await database.prepare(`SELECT ${SELECT_COLUMNS}
-    FROM support_knowledge_articles a
-    JOIN support_knowledge_article_categories ac ON ac.article_id=a.article_id
-    WHERE ac.category_id=? AND a.status='published'
-    ORDER BY a.updated_at DESC,a.created_at DESC
+    FROM support_knowledge_articles
+    WHERE status='published'
+      AND EXISTS (SELECT 1 FROM support_knowledge_article_categories ac
+        WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?)
+    ORDER BY updated_at DESC,created_at DESC
     LIMIT ? OFFSET ?`).bind(categoryId, perPage, offset).all<ArticleRow>();
   if (!result.success) throw new HttpError(503, "knowledge_category_articles_unavailable", "Category articles could not be loaded.");
   const items = await Promise.all(result.results.map(async row => {
