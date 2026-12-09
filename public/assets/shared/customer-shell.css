@@ -30,3 +30,20 @@ body button:not(:disabled):active{transform:translateY(1px)}
  .topbar nav a,.kb-topbar nav a{font-size:10px;padding-inline:9px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}body *{transition:none!important;animation:none!important}}
+
+/* Organization identity and public support contacts shared by customer pages. */
+.workspace-profile-footer{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 22px;
+ width:100%;box-sizing:border-box;margin:26px auto 20px;padding:17px 20px;
+ border:1px solid var(--customer-line);border-radius:14px;background:#fff;color:var(--customer-muted);
+ box-shadow:0 10px 28px #18375e0b;font-size:12px;line-height:1.5
+}
+.workspace-profile-identity{font-weight:750;color:var(--customer-ink)}
+.workspace-profile-links{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+.workspace-profile-links a{color:var(--customer-blue);font-weight:700;text-decoration:none}
+.workspace-profile-links a:hover{text-decoration:underline}
+@media(max-width:600px){
+ .workspace-profile-footer{align-items:flex-start;flex-direction:column;padding:15px 16px;margin-top:20px}
+ .workspace-profile-links{gap:7px 14px;overflow-wrap:anywhere}
+ .workspace-profile-links a{overflow-wrap:anywhere}
+}
