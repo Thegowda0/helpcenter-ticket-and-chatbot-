@@ -88,6 +88,7 @@
   const query=new URLSearchParams();
   if(params.category)query.set("category",params.category);
   if(params.q)query.set("q",params.q);
+  if(params.article)query.set("article",params.article);
   const result=await api("/v1/public/knowledge/faqs"+(query.size?"?"+query.toString():""));
   return Array.isArray(result.items)?result.items:[];
  }
@@ -101,6 +102,14 @@
  }
  async function showFaqs(params={}){
   try{renderFaqs(await loadFaqs(params));}catch{renderFaqs([]);}
+ }
+
+ function renderArticleFaqs(faqs){
+  const section=$("kbArticleFaqSection"),list=$("kbArticleFaqList");
+  const items=Array.isArray(faqs)?faqs:[];
+  if(!section||!list)return;
+  section.hidden=!items.length;
+  list.innerHTML=items.map(faq=>'<details class="kb-faq-item"><summary>'+esc(faq.question)+'</summary><div class="kb-faq-answer kb-markdown">'+renderMarkdown(faq.answerMarkdown)+'</div></details>').join("");
  }
  function showHome(showAllCategories=false){
   $("kbHome").hidden=false;$("kbListing").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=true;
@@ -395,6 +404,11 @@
   const otherCategories=state.categories.filter(item=>!item.parentCategoryId&&(!primary||item.categoryId!==primary.categoryId)).slice(0,6);
   $("kbSidebarCategories").innerHTML=otherCategories.map(renderSidebarCategory).join("");
   $("kbBrowseCategories").hidden=!otherCategories.length;
+  try{
+   renderArticleFaqs(await loadFaqs({article:article.slug}));
+  }catch(error){
+   renderArticleFaqs([]);
+  }
   refreshArticleFeedback(article.slug);
  }
  function showEmpty(message){
