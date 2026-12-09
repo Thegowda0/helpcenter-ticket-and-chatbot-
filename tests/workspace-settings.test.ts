@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { getWorkspaceSettings, updateWorkspaceSettings } from "../src/support/workspace-settings";
-import { HttpError } from "../src/http/errors";
 
 function database(initial: Record<string, unknown> | null = null): D1Database {
   let row = initial;
