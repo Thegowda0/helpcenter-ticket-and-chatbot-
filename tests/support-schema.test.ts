@@ -93,6 +93,16 @@ describe("support domain migration", () => {
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
+  it("adds article-specific Knowledge Base FAQ context without changing existing homepage or category FAQs", () => {
+    const migration = migrations.find(item => item.id === "0050_knowledge_faq_article_context");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_knowledge_faqs ADD COLUMN article_id");
+    expect(migrationSql).toContain("REFERENCES support_knowledge_articles(article_id)");
+    expect(migrationSql).toContain("idx_support_knowledge_faq_article_status_order");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
   it("adds a bounded, non-destructive retention policy default", () => {
     const migration=migrations.find(item=>item.id==="0015_ticket_retention_policy");
     const migrationSql=migration?.statements.join("\\n")??"";
