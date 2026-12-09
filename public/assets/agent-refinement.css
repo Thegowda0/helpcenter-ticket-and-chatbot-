@@ -143,3 +143,9 @@ body.app-staff footer{padding:18px 0 30px;color:#9aa6b6;text-align:center;font-s
  body.app-staff .facts dl{grid-template-columns:1fr}
  body.app-staff .schedule-fields{grid-template-columns:1fr}
 }
+
+
+/* Keep device push preferences grouped without covering the staff notification inbox. */
+body.app-staff .notification-controls>[data-push-settings]{display:flex;align-items:center;gap:9px;flex:1 1 auto;flex-wrap:wrap;min-width:0}
+body.app-staff .notification-controls>[data-push-settings]>button{min-height:33px;padding:0 10px;border:1px solid #dce6f2;border-radius:8px;background:#f8faff;color:#4d6687;font-size:10px;font-weight:750}
+body.app-staff .notification-controls>[data-push-settings]>label{color:#647894;font-size:10px;font-weight:650}
