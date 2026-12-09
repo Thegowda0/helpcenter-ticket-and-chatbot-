@@ -156,6 +156,65 @@ function recoverPushSubscription(){
  if(sessionEndAnnounced||document.visibilityState==="hidden"||!navigator.onLine)return;
  syncCurrentAccountSubscription().catch(()=>{});
 }
+async function refreshPushStatus(status,controls){
+ const enable=controls.querySelector("[data-enable-push]");
+ const disable=controls.querySelector("[data-disable-push]");
+ const test=controls.querySelector("[data-test-notification]");
+ const setState=(state,message)=>{
+  status.dataset.state=state;
+  status.textContent=message;
+ };
+ const supported=("Notification"in window)&&("serviceWorker"in navigator)&&("PushManager"in window);
+ enable.disabled=!supported||Notification.permission==="denied";
+ test.disabled=!supported&&!(window.AudioContext||window.webkitAudioContext);
+ if(!supported){
+  disable.disabled=true;
+  setState("unavailable","Browser push notifications are not supported in this browser.");
+  return false;
+ }
+ if(Notification.permission==="denied"){
+  disable.disabled=true;
+  enable.disabled=true;
+  enable.textContent="Notifications blocked";
+  setState("blocked","Notifications are blocked in browser settings. Allow notifications for this site to receive alerts.");
+  return false;
+ }
+ if(pushDisabled||storageGet(pushDisabledKey)==="1"){
+  pushDisabled=true;
+  disable.disabled=true;
+  enable.textContent="Enable browser notifications";
+  setState("disabled","Browser notifications are off for this account on this device.");
+  return false;
+ }
+ if(Notification.permission!=="granted"){
+  disable.disabled=true;
+  enable.textContent="Enable browser notifications";
+  setState("waiting","Browser notifications are not enabled. Enable them to receive alerts when this page is inactive.");
+  return false;
+ }
+ setState("checking","Checking this device's browser notification registration…");
+ try{
+  await syncCurrentAccountSubscription();
+  const registration=await navigator.serviceWorker.getRegistration("/");
+  const subscription=await registration?.pushManager.getSubscription();
+  const active=Boolean(subscription)&&!pushDisabled&&!sessionEndAnnounced;
+  disable.disabled=!active;
+  enable.disabled=false;
+  enable.textContent=active?"Refresh registration":"Enable browser notifications";
+  if(active){
+   setState("active","Browser notifications are active on this device.");
+   return true;
+  }
+  setState("waiting","Permission is granted, but this device is not registered. Select Enable to retry.");
+  return false;
+ }catch(error){
+  disable.disabled=true;
+  enable.disabled=false;
+  enable.textContent="Retry registration";
+  setState("error","Could not verify this device's notification registration. Select Retry registration.");
+  return false;
+ }
+}
 window.addEventListener("online",recoverPushSubscription);
 window.addEventListener("pageshow",recoverPushSubscription);
 window.addEventListener("focus",recoverPushSubscription);
@@ -176,10 +235,100 @@ async function enablePush(){if(!hasSession||!("serviceWorker"in navigator)||!("P
  playSound();
  return registration;
 }
-function mount(){const signOutButton=document.querySelector("[data-sign-out]");if(signOutButton&&hasSession){signOutButton.hidden=false;signOutButton.addEventListener("click",signOut);}const host=document.querySelector("[data-notification-controls]");if(!host||!hasSession)return;let controls=host.querySelector(":scope > [data-push-settings]");if(!controls){controls=document.createElement("div");controls.dataset.pushSettings="true";controls.className="push-device-controls";controls.setAttribute("role","group");controls.setAttribute("aria-label","Browser notification settings");const legacyControls=Array.from(host.children).filter(node=>node.matches("button[data-enable-push],button[data-disable-push],button[data-test-notification],span[data-push-status]")||(node.tagName==="LABEL"&&node.querySelector("[data-sound-toggle]")));legacyControls.forEach(node=>controls.append(node));host.prepend(controls);}controls.innerHTML='<button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-disable-push>Disable on this device</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status role="status" aria-live="polite"></span>';controls.querySelector("[data-sound-toggle]").checked=soundEnabled;const status=controls.querySelector("[data-push-status]");host.querySelector("[data-enable-push]").addEventListener("click",async()=>{status.textContent="Enabling browser notifications…";try{await enablePush();status.textContent="Browser notifications enabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-disable-push]").addEventListener("click",async()=>{try{await disablePush();status.textContent="Browser notifications disabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-test-notification]").addEventListener("click",async()=>{playSound();if("Notification"in window&&Notification.permission==="granted"&&"serviceWorker"in navigator){const reg=await navigator.serviceWorker.ready;await reg.showNotification("HelpCenter test notification",{body:"Your browser notification and sound settings are working.",tag:"helpcenter-test",renotify:false});status.textContent="Test notification sent to this browser.";}else status.textContent="Test sound played. Enable browser notifications to test desktop alerts.";});host.querySelector("[data-sound-toggle]").addEventListener("change",e=>{soundEnabled=e.target.checked;
- storageSet(soundPreferenceKey,soundEnabled?"on":"off");
- if(channel)channel.postMessage({type:"sound-setting",enabled:soundEnabled});
- if(soundEnabled)playSound();});function unlockAudio(){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});}catch{}}document.addEventListener("pointerdown",unlockAudio,{once:true});document.addEventListener("keydown",unlockAudio,{once:true});if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{});syncNotificationPermission(status);syncCurrentAccountSubscription().catch(()=>{});window.addEventListener("focus",()=>{syncNotificationPermission(status);recoverPushSubscription();});if("permissions"in navigator&&navigator.permissions?.query){navigator.permissions.query({name:"notifications"}).then(permission=>permission.addEventListener("change",()=>{syncNotificationPermission(status);if(Notification.permission==="granted")recoverPushSubscription();})).catch(()=>{});}}
+function mount(){
+ const signOutButton=document.querySelector("[data-sign-out]");
+ if(signOutButton&&hasSession){
+  signOutButton.hidden=false;
+  signOutButton.addEventListener("click",signOut);
+ }
+ const host=document.querySelector("[data-notification-controls]");
+ if(!host||!hasSession)return;
+ let controls=host.querySelector(":scope > [data-push-settings]");
+ if(!controls){
+  controls=document.createElement("div");
+  controls.dataset.pushSettings="true";
+  controls.className="push-device-controls";
+  controls.setAttribute("role","group");
+  controls.setAttribute("aria-label","Browser notification settings");
+  const legacyControls=Array.from(host.children).filter(node=>
+   node.matches("button[data-enable-push],button[data-disable-push],button[data-test-notification],span[data-push-status]")||
+   (node.tagName==="LABEL"&&node.querySelector("[data-sound-toggle]"))
+  );
+  legacyControls.forEach(node=>controls.append(node));
+  host.prepend(controls);
+ }
+ controls.innerHTML='<button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-disable-push>Disable on this device</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status data-state="checking" role="status" aria-live="polite">Checking notification settings…</span>';
+ controls.querySelector("[data-sound-toggle]").checked=soundEnabled;
+ const status=controls.querySelector("[data-push-status]");
+ const enable=controls.querySelector("[data-enable-push]");
+ const disable=controls.querySelector("[data-disable-push]");
+ const test=controls.querySelector("[data-test-notification]");
+ enable.addEventListener("click",async()=>{
+  status.dataset.state="checking";
+  status.textContent="Enabling browser notifications…";
+  try{
+   await enablePush();
+   await refreshPushStatus(status,controls);
+  }catch(error){
+   status.dataset.state="error";
+   status.textContent=error.message;
+  }
+ });
+ disable.addEventListener("click",async()=>{
+  disable.disabled=true;
+  try{
+   await disablePush();
+   await refreshPushStatus(status,controls);
+  }catch(error){
+   status.dataset.state="error";
+   status.textContent=error.message;
+   disable.disabled=false;
+  }
+ });
+ test.addEventListener("click",async()=>{
+  playSound();
+  if("Notification"in window&&Notification.permission==="granted"&&"serviceWorker"in navigator){
+   try{
+    const reg=await navigator.serviceWorker.ready;
+    await reg.showNotification("HelpCenter test notification",{body:"Your browser notification and sound settings are working.",tag:"helpcenter-test",renotify:false});
+    status.dataset.state="active";
+    status.textContent="Test notification sent to this browser.";
+   }catch(error){
+    status.dataset.state="error";
+    status.textContent="Test sound played, but the desktop notification could not be displayed.";
+   }
+  }else{
+   status.dataset.state="waiting";
+   status.textContent="Test sound played. Enable browser notifications to test desktop alerts.";
+  }
+ });
+ controls.querySelector("[data-sound-toggle]").addEventListener("change",event=>{
+  soundEnabled=event.target.checked;
+  storageSet(soundPreferenceKey,soundEnabled?"on":"off");
+  if(channel)channel.postMessage({type:"sound-setting",enabled:soundEnabled});
+  if(soundEnabled)playSound();
+ });
+ function unlockAudio(){
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return;
+  try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});}catch{}
+ }
+ document.addEventListener("pointerdown",unlockAudio,{once:true});
+ document.addEventListener("keydown",unlockAudio,{once:true});
+ if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{});
+ const refresh=()=>{
+  syncNotificationPermission(status).finally(()=>refreshPushStatus(status,controls).catch(()=>{}));
+ };
+ refresh();
+ window.addEventListener("focus",refresh);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
+ if("permissions"in navigator&&navigator.permissions?.query){
+  navigator.permissions.query({name:"notifications"}).then(permission=>
+   permission.addEventListener("change",refresh)
+  ).catch(()=>{});
+ }
+}
+
 window.HCNotifications={notify,playSound,enablePush};
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",async event=>{
  if(event.data?.type==="hc-push-subscription-changed"){
