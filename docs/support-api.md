@@ -216,6 +216,16 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - The search service is also used for AI knowledge retrieval, so the same relevance ranking applies to article selection for AI responses.
 
 
+## Public Knowledge Base FAQs
+
+- `GET /v1/public/knowledge/faqs` returns published FAQs assigned to the Help Center home page (no category or article association).
+- `GET /v1/public/knowledge/faqs?category=<category-slug>` returns published FAQs assigned to that published category.
+- `GET /v1/public/knowledge/faqs?article=<article-slug>` returns published FAQs assigned to that published article.
+- A single FAQ belongs to one display context only: home, category, or article. Supplying both `category` and `article` is rejected.
+- FAQ answers use Markdown and are rendered as article-safe formatted content. Draft and archived FAQs are never returned publicly. A FAQ assigned to a draft or archived article is not exposed.
+- Administrators choose the display context when creating or editing an FAQ. Revision snapshots preserve the selected article association.
+- Migration `0050_knowledge_faq_article_context` adds the nullable article reference and index; existing FAQs remain in their existing homepage/category context.
+
 ## Administrator-managed Knowledge Base search synonyms
 
 - `GET /v1/admin/knowledge/search-synonyms` lists canonical search terms and their alternatives.
