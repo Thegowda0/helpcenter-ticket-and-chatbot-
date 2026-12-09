@@ -6,9 +6,9 @@ function database(initial: Record<string, unknown> | null = null): D1Database {
   const db = {
     prepare(sql: string) {
       return {
+        async first() { return row; },
         bind(...values: unknown[]) {
           return {
-            async first() { return row; },
             async run() {
               if (sql.includes("INSERT INTO support_workspace_settings")) {
                 const [organizationName,supportEmail,supportWebsite,timezone,actor,updatedAt,expectedVersion]=values;
