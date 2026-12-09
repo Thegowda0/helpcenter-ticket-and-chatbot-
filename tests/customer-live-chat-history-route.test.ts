@@ -74,6 +74,11 @@ describe("customer historical live-chat access", () => {
 
   it("restores expired history and hides another customer's chat", async () => {
     const { db, ownerToken, otherToken } = await setup();
+    const current = await handleRequest(new Request("https://support.test/v1/live-chats/current", {
+      headers: { authorization: `Bearer ${ownerToken}` },
+    }), { DB: db } as never);
+    expect(current.status).toBe(200);
+
     const expired = await handleRequest(new Request("https://support.test/v1/live-chats/chat-expired", {
       headers: { authorization: `Bearer ${ownerToken}` },
     }), { DB: db } as never);
