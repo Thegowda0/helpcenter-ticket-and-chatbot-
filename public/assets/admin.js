@@ -752,7 +752,7 @@ function syncKnowledgeCategoryIcon(){
  const input=$("knowledgeCategoryIconClass"),preview=$("knowledgeCategoryIconPreview");
  if(!input||!preview)return;
  const value=input.value.trim()||"fa-folder";
- const classes=value.split(/\\s+/).filter(Boolean);
+ const classes=value.split(/\s+/).filter(Boolean);
  if(classes.length===1&&classes[0].startsWith("fa-"))classes.unshift("fa-solid");
  preview.className=classes.join(" ");
  document.querySelectorAll("[data-category-icon]").forEach(button=>{
