@@ -12,3 +12,7 @@
  .notification-controls>[data-push-settings]>label{flex:1 1 100%;min-height:32px}
  .notification-controls [data-push-status]{flex:1 1 100%}
 }
+
+.notification-controls [data-push-status][data-state="active"]{color:#28744f;font-weight:750}
+.notification-controls [data-push-status][data-state="blocked"],.notification-controls [data-push-status][data-state="error"]{color:#a4433d;font-weight:700}
+.notification-controls [data-push-status][data-state="disabled"],.notification-controls [data-push-status][data-state="waiting"]{color:#7a6a43}
