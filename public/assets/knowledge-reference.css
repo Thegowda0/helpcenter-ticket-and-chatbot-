@@ -388,3 +388,20 @@ body.hc-body .hc-back-top:hover{transform:translateY(-3px);background:var(--hc-p
  body.hc-body.hc-home-page .hc-header-nav{grid-column:2;grid-row:1}
  body.hc-body .hc-back-top{right:16px;bottom:16px;width:40px;height:40px}
 }
+
+/* Public live-search dropdowns used by both the reference hero and sticky header. */
+body.hc-body .hc-search-dropdown-group{padding:8px}
+body.hc-body .hc-search-dropdown-group+.hc-search-dropdown-group{border-top:1px solid #EEF2F7}
+body.hc-body .hc-search-dropdown-label{padding:5px 9px 8px;color:#94A3B8;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+body.hc-body .hc-search-dropdown-item{display:flex;align-items:center;gap:11px;min-width:0;padding:10px;border-radius:9px;color:#334155;text-decoration:none;transition:background 140ms ease}
+body.hc-body .hc-search-dropdown-item:hover{background:#F4F6FF;color:#312E81;text-decoration:none}
+body.hc-body .hc-search-dropdown-item>i:first-child{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:8px;background:#EEF2FF;color:#4F46E5;font-size:13px}
+body.hc-body .hc-search-dropdown-item>span{display:flex;flex:1;flex-direction:column;min-width:0;gap:2px}
+body.hc-body .hc-search-dropdown-item strong{overflow:hidden;color:#1F2937;font-size:12px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+body.hc-body .hc-search-dropdown-item small{overflow:hidden;color:#64748B;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+body.hc-body .hc-search-dropdown-item>i:last-child{flex:0 0 auto;color:#94A3B8;font-size:10px}
+body.hc-body .hc-search-dropdown-correction{padding:11px 16px;border-top:1px solid #EEF2F7;color:#64748B;font-size:11px}
+body.hc-body .hc-search-dropdown-correction a{color:var(--hc-primary);font-weight:750;text-decoration:underline}
+body.hc-body .hc-search-dropdown-all{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid #EEF2F7;background:#F8FAFC;color:var(--hc-primary);font-size:11px;font-weight:750;text-decoration:none}
+body.hc-body .hc-search-dropdown-all:hover{background:#EEF2FF;text-decoration:none}
+body.hc-body .hc-search-dropdown-empty,body.hc-body .hc-search-dropdown-loading{padding:18px;color:#64748B;text-align:center;font-size:12px}
