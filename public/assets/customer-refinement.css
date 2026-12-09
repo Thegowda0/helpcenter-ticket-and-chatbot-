@@ -243,3 +243,11 @@ body.hc-customer-shell #accountView[hidden],body.hc-customer-shell #notification
  body.hc-customer-shell .composer-footer{align-items:stretch;flex-direction:column}
  body.hc-customer-shell .composer-footer button{width:100%}
 }
+
+/* Ticket creation guidance, field counters and attachment selection feedback. */
+.customer-create-form .customer-input-counter{display:block;margin:-7px 0 4px;color:#8a9ab0;font-size:10px;text-align:right;font-variant-numeric:tabular-nums}
+.customer-create-form .customer-field-hint{display:block;margin:-5px 0 5px;color:#7b8da5;font-size:10px;line-height:1.55}
+.customer-create-form .customer-file-summary{margin:-2px 0 4px;padding:10px 12px;border:1px dashed #d6e2f0;border-radius:9px;background:#f8fafd;color:#7d8da3;font-size:10px;line-height:1.5}
+.customer-create-form .customer-file-summary.has-files{border-style:solid;border-color:#c7d9ef;background:#f0f6ff;color:#315f9a;font-weight:750}
+.customer-create-form input:focus-visible,.customer-create-form textarea:focus-visible,.customer-create-form select:focus-visible{outline:3px solid rgba(55,119,196,.2);outline-offset:1px;border-color:#78a4d8}
+@media(max-width:520px){.customer-create-form .customer-create-actions{align-items:stretch;flex-direction:column-reverse}.customer-create-form .customer-create-actions>*{width:100%;justify-content:center;text-align:center}}
