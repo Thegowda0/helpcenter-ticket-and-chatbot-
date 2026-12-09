@@ -164,3 +164,7 @@ Adds separate staff credential and login-throttle tables. Password hashes are sa
 ### 0050_knowledge_faq_article_context
 
 Adds a nullable article association to administrator-managed Knowledge Base FAQs. An FAQ is scoped to exactly one display context: Help Center home (no category or article reference), a category, or an article. Public endpoints only return published FAQs belonging to the requested context and hide FAQs assigned to draft or archived content. Existing home and category FAQ records are preserved. The migration is additive and does not alter article, ticket, conversation, or customer data.
+
+### 0051_knowledge_category_icons
+
+Adds a non-empty Font Awesome class string to Knowledge Base categories, defaulting existing and new records to `fa-folder`. Category create/update validates the class string; public category reads expose it so the customer Knowledge Base can reproduce category and subcategory iconography. The migration is additive and does not alter category hierarchy, article assignments, ticket or conversation records.
