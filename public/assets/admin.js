@@ -745,7 +745,9 @@ async function refreshKnowledgeCategories(){
  $("knowledgeCategoryCount").textContent=knowledgeCategoriesCache.length+" categories";
  $("knowledgeCategoryRows").innerHTML=knowledgeCategoriesCache.length?knowledgeCategoriesCache.map(category=>{
   const indent="  ".repeat(Math.min(20,Number(category.depth||0)));
-  return '<tr><td class="event">'+esc(indent+(category.depth?"↳ ":"")+category.name)+'</td><td>'+esc(category.slug)+'</td><td><span class="presence-pill '+(category.status==="published"?"effective-on":category.status==="draft"?"effective-off":"manual-off")+'">'+esc(category.status)+'</span></td><td>'+esc(category.articleCount)+'</td><td>'+esc(category.sortOrder)+'</td><td><button type="button" class="replay" data-knowledge-category-edit="'+esc(category.categoryId)+'">Edit</button> '+(category.status!=="archived"?'<button type="button" class="replay" data-knowledge-category-archive="'+esc(category.categoryId)+'">Archive</button>':"")+'</td></tr>';
+  const iconValue=String(category.iconClass||"fa-folder").trim();
+  const iconClass=/^fa-[a-z0-9-]+$/i.test(iconValue)?"fa-solid "+iconValue:/^fas\s+/i.test(iconValue)?iconValue.replace(/^fas\s+/i,"fa-solid "):iconValue;
+  return '<tr><td class="event"><i class="'+esc(iconClass)+'" aria-hidden="true" style="margin-right:9px;color:#4F46E5"></i>'+esc(indent+(category.depth?"↳ ":"")+category.name)+'</td><td>'+esc(category.slug)+'</td><td><span class="presence-pill '+(category.status==="published"?"effective-on":category.status==="draft"?"effective-off":"manual-off")+'">'+esc(category.status)+'</span></td><td>'+esc(category.articleCount)+'</td><td>'+esc(category.sortOrder)+'</td><td><button type="button" class="replay" data-knowledge-category-edit="'+esc(category.categoryId)+'">Edit</button> '+(category.status!=="archived"?'<button type="button" class="replay" data-knowledge-category-archive="'+esc(category.categoryId)+'">Archive</button>':"")+'</td></tr>';
  }).join(""):'<tr><td colspan="6" class="empty">No categories have been created yet.</td></tr>';
 }
 function syncKnowledgeCategoryIcon(){
