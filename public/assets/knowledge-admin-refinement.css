@@ -46,3 +46,13 @@
  .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar{top:64px;margin-inline:-4px}
  .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar button{min-height:38px;padding-inline:10px;font-size:10px}
 }
+
+/* Category icon picker: mirrors the source category editor quick-icon selector. */
+.knowledge-category-icon-picker{display:grid;gap:10px}
+.knowledge-category-icon-current{display:flex;align-items:center;gap:12px}
+.knowledge-category-icon-current>i{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;border:1px solid var(--line,#e5eaf3);border-radius:10px;background:#f4f7ff;color:#315fae;font-size:20px}
+.knowledge-category-icon-current input{flex:1;min-width:0}
+.knowledge-category-icon-choices{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px}
+.knowledge-category-icon-choices button{display:grid;place-items:center;min-width:0;min-height:38px;border:1px solid var(--line,#e5eaf3);border-radius:8px;background:#fff;color:#60718d;cursor:pointer}
+.knowledge-category-icon-choices button:hover,.knowledge-category-icon-choices button[aria-pressed=true]{border-color:#9db7e5;background:#eef4ff;color:#245fc2}
+@media(max-width:760px){.knowledge-category-icon-choices{grid-template-columns:repeat(5,minmax(0,1fr))}}
