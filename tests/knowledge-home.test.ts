@@ -48,3 +48,39 @@ describe("reference HelpCenter public knowledge home", () => {
     expect(routes).toContain('listPopularPublishedKnowledgeArticles(env.DB, 6)');
   });
 });
+
+describe("reference HelpCenter article detail", () => {
+  it("provides the two-column article, table of contents, feedback and sidebar structure", () => {
+    expect(page).toContain('id="kbArticleLayout" class="hc-article-layout" hidden');
+    expect(page).toContain('id="kbArticleBadge"');
+    expect(page).toContain('id="kbArticleMeta"');
+    expect(page).toContain('id="kbToc"');
+    expect(page).toContain('id="kbTocToggle"');
+    expect(page).toContain('id="kbTocList"');
+    expect(page).toContain('data-kb-social="facebook"');
+    expect(page).toContain('data-kb-social="x"');
+    expect(page).toContain('id="kbRelated"');
+    expect(page).toContain('id="kbBrowseCategories"');
+    expect(page).toContain('id="kbFeedbackYes"');
+    expect(page).toContain('id="kbFeedbackNo"');
+  });
+
+  it("restores article metadata, heading navigation, share actions and reference feedback semantics", () => {
+    expect(script).toContain("function renderArticleToc()");
+    expect(script).toContain('content.querySelectorAll("h2,h3,h4")');
+    expect(script).toContain('$("kbArticleLayout").hidden=false');
+    expect(script).toContain('article.readingTimeMinutes');
+    expect(script).toContain('article.viewCount');
+    expect(script).toContain('function renderSidebarArticle(article)');
+    expect(script).toContain('saveArticleVote(true,"")');
+    expect(script).toContain('saveArticleVote(false,"")');
+    expect(script).toContain('data-kb-social');
+    expect(script).toContain('window.print()');
+  });
+
+  it("keeps the public article endpoint restricted to published articles and provides display metadata", () => {
+    expect(routes).toContain('WHERE slug=? AND status=\'published\'');
+    expect(routes).toContain('viewCount: Number(viewStats?.views ?? 0)');
+    expect(routes).toContain('readingTimeMinutes');
+  });
+});
