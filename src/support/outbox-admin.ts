@@ -2,7 +2,7 @@ import { HttpError } from "../http/errors";
 
 export async function getOutboxOperationsSummary(database: D1Database) {
   const now = new Date().toISOString();
-  const [events, recipients, oldest, pushDeliveries, pushOldest, pushReadyOldest, pushSubscriptions, failures] = await Promise.all([
+  const [events, recipients, oldest, pushDeliveries, pushOldest, pushReadyOldest, pushSubscriptions, failures, pushFailures] = await Promise.all([
     database.prepare(`SELECT
       SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
       SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) AS processing,
@@ -41,8 +41,31 @@ export async function getOutboxOperationsSummary(database: D1Database) {
       FROM support_outbox o LEFT JOIN support_outbox_deliveries d ON d.event_id = o.event_id
       WHERE o.status = 'dead'
       GROUP BY o.event_id ORDER BY o.created_at DESC LIMIT 50`).all(),
+    database.prepare(`SELECT
+      d.event_id AS eventId,
+      d.subscription_id AS subscriptionId,
+      d.status AS deliveryStatus,
+      d.attempts,
+      d.available_at AS availableAt,
+      d.last_error AS lastError,
+      p.principal_type AS principalType,
+      o.event_type AS eventType,
+      o.aggregate_type AS aggregateType,
+      o.aggregate_id AS aggregateId,
+      o.created_at AS eventCreatedAt,
+      t.ticket_number AS ticketNumber,
+      lc.live_chat_id AS liveChatId
+      FROM support_web_push_deliveries d
+      JOIN support_push_subscriptions s ON s.subscription_id=d.subscription_id AND s.principal_id=d.principal_id
+      JOIN support_principals p ON p.principal_id=d.principal_id
+      JOIN support_outbox o ON o.event_id=d.event_id
+      LEFT JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id'))
+      LEFT JOIN support_live_chat_requests lc ON lc.conversation_id=COALESCE(t.human_conversation_id,json_extract(o.payload_json,'$.conversation_id'),CASE WHEN o.aggregate_type='conversation' THEN o.aggregate_id END)
+      WHERE d.status='dead' OR (d.status='pending' AND d.attempts>0)
+      ORDER BY CASE WHEN d.status='dead' THEN 0 ELSE 1 END,d.available_at DESC
+      LIMIT 40`).all(),
   ]);
-  if (!events || !recipients || !oldest || !pushDeliveries || !pushOldest || !pushReadyOldest || !pushSubscriptions || !failures.success) {
+  if (!events || !recipients || !oldest || !pushDeliveries || !pushOldest || !pushReadyOldest || !pushSubscriptions || !failures.success || !pushFailures.success) {
     throw new HttpError(503, "outbox_metrics_unavailable", "Outbox operational metrics could not be loaded.");
   }
   return {
@@ -55,6 +78,7 @@ export async function getOutboxOperationsSummary(database: D1Database) {
       oldestPendingAt: pushOldest.oldestPendingAt ?? null,
       oldestReadyAt: pushReadyOldest.oldestPendingAt ?? null,
       subscriptions: pushSubscriptions,
+      recentFailures: pushFailures.results,
     },
   };
 }

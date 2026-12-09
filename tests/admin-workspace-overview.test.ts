@@ -27,6 +27,19 @@ describe("admin operational workspace overview", () => {
     expect(script).toContain('agent.effectiveAvailable===true');
   });
 
+  it("shows recent browser push failures and binds the audited retry API action", () => {
+    expect(page).toContain('id="pushFailureRows"');
+    expect(page).toContain('id="pushFailureCount"');
+    expect(page).toContain("Recent failed deliveries");
+    expect(script).toContain('push.recentFailures');
+    expect(script).toContain('data-push-retry-event');
+    expect(script).toContain('/v1/admin/web-push-deliveries/');
+    expect(script).toContain('/retry",{method:"POST",body:"{}"}');
+    expect(script).toContain('No dead or retrying browser push deliveries.');
+    expect(styles).toContain(".push-failure-table");
+    expect(styles).toContain("@media(max-width:650px)");
+  });
+
   it("organises administration into separately navigable module views", () => {
     for (const id of ["realtime","knowledge","delivery","notifications","attachments","staff","tickets","presence","retention","sla","saved-replies","quality","satisfaction","retention-history","reliability"]) {
       expect(script).toContain('key:"'+id+'"');
