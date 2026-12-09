@@ -227,6 +227,17 @@ function render(data){
  const pushProblems=Number(pd.dead||0)+Number(pd.ready||0)+Number(ps.repeatedFailures||0)+Number(ps.expired||0);
  $("pushHealth").textContent=pushProblems?"Attention required":"No queue issues detected";
  $("pushHealth").className=pushProblems?"push-health warning-text":"push-health healthy-text";
+ const recentPushFailures=Array.isArray(push.recentFailures)?push.recentFailures:[];
+ $("pushFailureCount").textContent=recentPushFailures.length+" deliveries";
+ $("pushFailureRows").innerHTML=recentPushFailures.length?recentPushFailures.map(item=>{
+  const dead=item.deliveryStatus==="dead";
+  const audience=item.principalType==="customer"?"Customer":item.principalType==="agent"?"Agent":String(item.principalType||"Staff");
+  const target=item.ticketNumber?"#"+item.ticketNumber:item.liveChatId?"Live chat "+item.liveChatId:String(item.aggregateId||"—");
+  const stateClass=dead?"manual-off":"effective-off";
+  const stateLabel=dead?"Dead letter":"Retry scheduled";
+  const action=dead?'<button type="button" class="replay" data-push-retry-event="'+esc(item.eventId)+'" data-push-retry-subscription="'+esc(item.subscriptionId)+'">Retry</button>':"Worker scheduled";
+  return '<tr><td class="event">'+esc(item.eventType)+'<br><small>'+esc(item.eventId)+'</small></td><td>'+esc(audience)+'</td><td>'+esc(target)+'</td><td><span class="presence-pill '+stateClass+'">'+stateLabel+'</span></td><td>'+esc(item.attempts)+'</td><td class="error-cell">'+esc(item.lastError||"No error detail recorded")+'</td><td>'+esc(date(item.availableAt))+'</td><td>'+action+'</td></tr>';
+ }).join(""):'<tr><td colspan="8" class="empty">No dead or retrying browser push deliveries. The queue is clear.</td></tr>';
  setOverviewMetric("Outbox",Number(events.pending||0),Number(events.processing||0)+" currently processing · "+(data.oldestPendingAt?"Oldest "+age(data.oldestPendingAt):"No pending age"),Number(events.pending||0)>0);
  setOverviewMetric("Dead",Number(events.dead||0),Number(recipients.dead||0)+" dead recipients require review",Number(events.dead||0)>0);
  setOverviewMetric("Push",Number(pd.pending||0),Number(pd.ready||0)+" ready to retry · "+Number(pd.dead||0)+" dead",Number(pd.ready||0)+Number(pd.dead||0)>0);
@@ -639,6 +650,21 @@ $("invitationRows").addEventListener("click",async event=>{const button=event.ta
 
 $("dashboard").addEventListener("click",async event=>{const save=event.target.closest("[data-save-agent]");const status=event.target.closest("[data-status-agent]");if(save||status){const id=save?save.dataset.saveAgent:status.dataset.statusAgent;const row=(save||status).closest("tr");const role=row.querySelector("[data-role]").value;const nextStatus=status?status.dataset.status:"active";const capacityInput=row.querySelector("[data-capacity]");const maxActiveTickets=Number(capacityInput&&capacityInput.value);if(!Number.isInteger(maxActiveTickets)||maxActiveTickets<1||maxActiveTickets>100){toast("Maximum active tickets must be a whole number between 1 and 100.");if(capacityInput)capacityInput.focus();return;}if(!window.confirm("Apply this agent account and ticket-capacity change?"))return;try{await api("/v1/admin/agents/"+encodeURIComponent(id),{method:"PUT",body:JSON.stringify({role,status:nextStatus,maxActiveTickets})});toast("Agent account updated.");await refresh(true);}catch(error){toast(error.message);}return;}});
 $("deadRows").addEventListener("click",async event=>{const button=event.target.closest("[data-replay]");if(!button||button.disabled)return;const id=button.dataset.replay;if(!window.confirm("Replay this dead-letter event? Previously delivered recipients will remain marked delivered."))return;button.disabled=true;try{await api("/v1/admin/outbox/"+encodeURIComponent(id)+"/replay",{method:"POST",body:"{}"});toast("Replay queued. The event will be picked up by the outbox worker.");await refresh(true);}catch(error){toast(error.message);button.disabled=false;}});
+$("pushFailureRows").addEventListener("click",async event=>{
+ const button=event.target.closest("[data-push-retry-event]");
+ if(!button||button.disabled)return;
+ const eventId=button.dataset.pushRetryEvent,subscriptionId=button.dataset.pushRetrySubscription;
+ if(!window.confirm("Retry this browser push delivery? The subscription must still be active. The retry will be recorded in the audit trail."))return;
+ button.disabled=true;
+ try{
+  await api("/v1/admin/web-push-deliveries/"+encodeURIComponent(eventId)+"/"+encodeURIComponent(subscriptionId)+"/retry",{method:"POST",body:"{}"});
+  toast("Browser push delivery queued for retry.");
+  await refresh(true);
+ }catch(error){
+  toast(error.message);
+  button.disabled=false;
+ }
+});
 let knowledgeCategoriesCache=[];
 async function refreshKnowledge(){
  const rows=$("knowledgeRows");
