@@ -78,15 +78,18 @@
       if (page === "admin") window.__HC_ADMIN_BOOTSTRAP__ = session;
       if (page === "dashboard") window.__HC_DASHBOARD_BOOTSTRAP__ = session;
       if (page === "settings") window.__HC_SETTINGS_BOOTSTRAP__ = session;
-      if (page !== "admin" && page !== "settings" && page !== "account" && page !== "notifications") {
-        // Load first-party prerequisites before the app. Realtime loads Ably lazily
-        // so a third-party CDN cannot delay the initial page render.
-        await loadScript("/assets/realtime.js");
-        await Promise.all([
-          loadScript("/assets/notifications.js"),
-          loadScript("/assets/attachments.js")
-        ]);
+      // Keep notification/realtime behavior available on every interactive
+      // customer and staff workspace, including the standalone notifications page.
+      // Attachments are loaded only on pages that render an upload control.
+      const notificationPages = ["customer","ticket","create-ticket","notifications","agent"];
+      const attachmentPages = ["customer","ticket","create-ticket","agent"];
+      const prerequisites = [];
+      if (notificationPages.includes(page)) {
+        prerequisites.push(loadScript("/assets/realtime.js"));
+        prerequisites.push(loadScript("/assets/notifications.js"));
       }
+      if (attachmentPages.includes(page)) prerequisites.push(loadScript("/assets/attachments.js"));
+      await Promise.all(prerequisites);
       const app = page === "customer" ? "/assets/app.js" : page === "create-ticket" ? "/assets/customer/create-ticket.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
       await loadScript(app);
     } catch (error) {
