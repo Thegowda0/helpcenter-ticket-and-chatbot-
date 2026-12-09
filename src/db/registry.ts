@@ -1044,6 +1044,13 @@ export const migrations: readonly Migration[] = [
       )`
     ]
   },
-
+,
+  {
+    id: "0050_knowledge_faq_article_context",
+    statements: [
+      "ALTER TABLE support_knowledge_faqs ADD COLUMN article_id TEXT REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT",
+      "CREATE INDEX idx_support_knowledge_faq_article_status_order ON support_knowledge_faqs (article_id, status, sort_order, updated_at DESC)"
+    ]
+  }
 
 ];
