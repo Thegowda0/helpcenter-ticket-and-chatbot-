@@ -1050,6 +1050,12 @@ export const migrations: readonly Migration[] = [
       "ALTER TABLE support_knowledge_faqs ADD COLUMN article_id TEXT REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT",
       "CREATE INDEX idx_support_knowledge_faq_article_status_order ON support_knowledge_faqs (article_id, status, sort_order, updated_at DESC)"
     ]
+  },
+  {
+    id: "0051_knowledge_category_icons",
+    statements: [
+      "ALTER TABLE support_knowledge_categories ADD COLUMN icon_class TEXT NOT NULL DEFAULT 'fa-folder' CHECK (length(icon_class) BETWEEN 1 AND 120)"
+    ]
   }
 
 ];
