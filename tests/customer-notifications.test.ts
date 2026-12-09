@@ -37,13 +37,14 @@ describe("customer notifications",()=>{
   const at="2026-12-09T18:00:00.000Z";
   await sqlite.prepare("INSERT INTO support_principals (principal_id,principal_type,status,created_at,updated_at) VALUES ('cust','customer','active',?,?),('other','customer','active',?,?),('agent','agent','active',?,?)")
    .bind(at,at,at,at,at,at).run();
-  await sqlite.prepare("INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('live-conv','cust','human','closed','Live chat',?,?),('expired-conv','cust','human','closed','Expired live chat',?,?)")
+  await sqlite.prepare("INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('live-conv','cust','human','active','Live chat',?,?),('expired-conv','cust','human','active','Expired live chat',?,?)")
    .bind(at,at,at,at).run();
   await sqlite.prepare("INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,ended_at,updated_at) VALUES ('chat-1','live-conv','cust','ended','agent',?,?,?,?),('chat-expired','expired-conv','cust','expired',NULL,?,NULL,?,?)")
    .bind(at,at,at,at,at,at,at).run();
 
   await sqlite.prepare("INSERT INTO support_messages (message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('live-message','live-conv',NULL,'agent','agent','public','message','A support agent replied.',1,NULL,?),('private-live-message','live-conv',NULL,'agent','agent','internal','internal_note','Private staff note.',2,NULL,?)")
    .bind(at,at).run();
+  await sqlite.prepare("UPDATE support_conversations SET status='closed' WHERE conversation_id IN ('live-conv','expired-conv')").run();
 
   const events=[
    ["chat-message","live-conv","message.created",{message_id:"live-message"}],
