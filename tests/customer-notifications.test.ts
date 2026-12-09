@@ -42,7 +42,12 @@ describe("customer notifications",()=>{
   await sqlite.prepare("INSERT INTO support_live_chat_requests (live_chat_id,conversation_id,customer_principal_id,status,assigned_agent_principal_id,requested_at,accepted_at,ended_at,updated_at) VALUES ('chat-1','live-conv','cust','ended','agent',?,?,?,?),('chat-expired','expired-conv','cust','expired',NULL,?,NULL,?,?)")
    .bind(at,at,at,at,at,at,at).run();
 
+  await sqlite.prepare("INSERT INTO support_messages (message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('live-message','live-conv',NULL,'agent','agent','public','message','A support agent replied.',1,NULL,?),('private-live-message','live-conv',NULL,'agent','agent','internal','internal_note','Private staff note.',2,NULL,?)")
+   .bind(at,at).run();
+
   const events=[
+   ["chat-message","live-conv","message.created",{message_id:"live-message"}],
+   ["chat-private-message","live-conv","message.created",{message_id:"private-live-message"}],
    ["chat-accepted","live-conv","live_chat.accepted",{live_chat_id:"chat-1"}],
    ["chat-transferred","live-conv","live_chat.transferred",{live_chat_id:"chat-1",conversation_id:"live-conv"}],
    ["chat-ended","live-conv","live_chat.ended",{live_chat_id:"chat-1",ended_by:"customer"}],
@@ -57,9 +62,14 @@ describe("customer notifications",()=>{
   }
 
   const listed=await listCustomerNotifications(db,"cust");
-  expect(listed.items).toHaveLength(4);
-  expect(listed.unreadCount).toBe(4);
+  expect(listed.items).toHaveLength(5);
+  expect(listed.unreadCount).toBe(5);
   const byId=new Map(listed.items.map(item=>[item.eventId,item]));
+  expect(byId.get("chat-message")).toMatchObject({
+   liveChatId:"chat-1",conversationId:"live-conv",title:"New message in your live chat",
+   body:"A support agent replied.",
+  });
+  expect(byId.has("chat-private-message")).toBe(false);
   expect(byId.get("chat-accepted")).toMatchObject({
    liveChatId:"chat-1",conversationId:"live-conv",title:"A support agent joined your live chat",
   });
@@ -69,7 +79,8 @@ describe("customer notifications",()=>{
   expect(byId.has("chat-declined")).toBe(false);
 
   await markCustomerNotificationRead(db,"cust","chat-accepted",new Date(at));
-  expect((await listCustomerNotifications(db,"cust")).unreadCount).toBe(3);
+  expect((await listCustomerNotifications(db,"cust")).unreadCount).toBe(4);
+  expect((await listCustomerNotifications(db,"other")).items).toHaveLength(0);
   await expect(markCustomerNotificationRead(db,"other","chat-accepted",new Date(at))).rejects.toMatchObject({status:404});
   await markAllCustomerNotificationsRead(db,"cust",new Date(at));
   expect((await listCustomerNotifications(db,"cust")).unreadCount).toBe(0);
