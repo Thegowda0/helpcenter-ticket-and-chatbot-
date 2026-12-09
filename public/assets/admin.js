@@ -734,7 +734,7 @@ async function refreshKnowledgeCategories(){
  const faqCategorySelect=$("knowledgeFaqCategoryId");
  if(faqCategorySelect){
   const faqSelected=faqCategorySelect.value;
-  faqCategorySelect.innerHTML='<option value="">No category</option>'+active.map(category=>'<option value="'+esc(category.categoryId)+'">'+esc(prefix(category)+category.name+(category.status==="draft"?" (draft)":""))+'</option>').join("");
+  faqCategorySelect.innerHTML='<option value="">Choose a category</option>'+active.map(category=>'<option value="'+esc(category.categoryId)+'">'+esc(prefix(category)+category.name+(category.status==="draft"?" (draft)":""))+'</option>').join("");
   if(active.some(category=>category.categoryId===faqSelected))faqCategorySelect.value=faqSelected;
  }
  const editingId=$("knowledgeCategoryId").value;
@@ -810,6 +810,8 @@ function syncKnowledgeFaqContextFields(){
  const categoryField=$("knowledgeFaqCategoryField"),articleField=$("knowledgeFaqArticleField");
  if(categoryField)categoryField.hidden=context!=="category";
  if(articleField)articleField.hidden=context!=="article";
+ $("knowledgeFaqCategoryId").required=context==="category";
+ $("knowledgeFaqArticleId").required=context==="article";
  if(context!=="category")$("knowledgeFaqCategoryId").value="";
  if(context!=="article")$("knowledgeFaqArticleId").value="";
 }
