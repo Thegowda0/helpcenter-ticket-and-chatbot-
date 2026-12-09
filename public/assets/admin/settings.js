@@ -19,6 +19,30 @@ $("retentionForm").addEventListener("submit",async e=>{e.preventDefault();const 
 $("refreshRetentionPreview").addEventListener("click",async()=>{const button=$("refreshRetentionPreview");button.disabled=true;try{renderRetentionPreview(await api("/v1/admin/tickets/retention-preview?limit=10"));}catch(x){$("retentionPreview").textContent=x.message;}finally{button.disabled=false;}});
 $("escalationForm").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;$("escalationStatus").textContent="Saving…";try{const levels=Array.from($("levels").querySelectorAll(".level-row")).map(row=>({afterMinutes:Number(row.querySelector("[data-after]").value),roles:Array.from(row.querySelectorAll(".roles input:checked")).map(i=>i.value)}));await api("/v1/admin/tickets/sla-escalation-policy",{method:"PUT",body:JSON.stringify({enabled:$("escalationEnabled").checked,warningMinutes:Number($("warningMinutes").value),notifyOnBreach:$("notifyBreach").checked,levels})});await loadEscalation();$("escalationStatus").textContent="Saved successfully.";}catch(x){$("escalationStatus").textContent=x.message;}finally{button.disabled=!admin;}});
 document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
+
+function organizeSettingsOverview(){
+ const grid=$("settingsOverviewGrid");
+ if(!grid||grid.dataset.organized==="true")return;
+ const groups=[
+  {key:"service",title:"Support policies",description:"Service targets, working calendars and escalation rules.",match:["section=sla","section=hours","section=escalation","section=retention","module=sla","module=tickets"]},
+  {key:"people",title:"People & workflows",description:"Manage staff access, agent availability and day-to-day support workflows.",match:["module=staff","module=presence","module=saved-replies","module=quality"]},
+  {key:"customer",title:"Customer experience",description:"Configure customer-facing content, communication and feedback.",match:["module=knowledge","module=notifications","module=satisfaction"]},
+  {key:"platform",title:"Platform security & reliability",description:"Monitor delivery, attachments, retention and system health.",match:["module=realtime","module=delivery","module=attachments","module=retention-history","module=reliability"]}
+ ];
+ const cards=Array.from(grid.querySelectorAll(":scope > .settings-overview-card"));
+ groups.forEach(group=>{
+  const section=document.createElement("section");section.className="settings-category";section.dataset.settingsCategory=group.key;
+  const heading=document.createElement("div");heading.className="settings-category-heading";
+  const title=document.createElement("h3");title.textContent=group.title;
+  const description=document.createElement("p");description.textContent=group.description;
+  heading.append(title,description);
+  const items=document.createElement("div");items.className="settings-category-grid";
+  cards.filter(card=>group.match.some(match=>card.getAttribute("href")?.includes(match))).forEach(card=>items.appendChild(card));
+  if(items.children.length){section.append(heading,items);grid.appendChild(section);}
+ });
+ cards.filter(card=>!card.parentElement||card.parentElement===grid).forEach(card=>grid.appendChild(card));
+ grid.dataset.organized="true";
+}
 async function start(){
  if(!boot.principalId)return;
  $("auth").hidden=true;$("settings").hidden=false;
@@ -30,6 +54,7 @@ async function start(){
  document.body.classList.add("settings-module-page");
  document.body.dataset.settingsSection=section;
  const overview=$("settingsOverview"),nav=$("settingsSectionNav"),grid=$("settingsGrid"),back=$("settingsBack");
+ organizeSettingsOverview();
  const title=$("settingsPageTitle"),description=$("settingsPageDescription");
  const names={overview:["Settings","Configure support policies or open a dedicated workspace control module."],sla:["SLA targets","Set first-response and resolution targets by ticket priority."],hours:["Business hours","Configure the working calendar used for SLA calculations."],escalation:["SLA escalation","Set warning windows and staff escalation levels."],retention:["Ticket retention","Configure archive retention and review eligibility."]};
  const isOverview=section==="overview";
