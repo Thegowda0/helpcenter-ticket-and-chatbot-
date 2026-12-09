@@ -190,3 +190,22 @@ body.admin-module-page .admin-module-view>.panel{margin-bottom:18px}
 /* Same-page admin module card focus and responsive refinements. */
 .admin-module-card{cursor:pointer;transition:transform .16s,border-color .16s,box-shadow .16s}.admin-module-card:hover{transform:translateY(-2px);border-color:#b7cde8;box-shadow:0 14px 30px rgba(20,48,86,.09)}.admin-module-card .admin-module-arrow{color:#8aa0ba}
 @media(max-width:760px){.admin-workspace{padding-inline:0}.admin-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-module-card{min-width:0}.admin-section-nav{overflow-x:auto;white-space:nowrap}}
+
+/* Admin browser-push recovery table. Keep diagnostics readable at desktop and touch-scrollable on mobile. */
+.push-failure-head{margin:18px 0 9px}
+.push-failure-head h3{margin:0 0 4px}
+.push-failure-head p{margin:0;color:var(--muted);font-size:10px;line-height:1.5}
+.push-failure-count{font-size:10px;color:var(--muted);font-weight:750}
+.push-failure-table{max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.push-failure-table table{min-width:920px;width:100%}
+.push-failure-table td{vertical-align:top}
+.push-failure-table .event{max-width:190px;overflow-wrap:anywhere;font-weight:750}
+.push-failure-table .event small{color:var(--muted);font-weight:500}
+.push-failure-table .error-cell{max-width:260px;min-width:180px;white-space:normal;overflow-wrap:anywhere;color:#9a4c38;font-size:10px}
+.push-failure-table td:last-child{white-space:nowrap}
+.push-failure-note{margin:10px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
+@media(max-width:650px){
+ .push-failure-head{align-items:flex-start;flex-direction:column;gap:6px}
+ .push-failure-table{margin-inline:-2px}
+ .push-failure-note{font-size:9px}
+}
