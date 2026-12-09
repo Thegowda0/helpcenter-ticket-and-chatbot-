@@ -22,14 +22,14 @@
       <div class="customer-create-heading"><p class="eyebrow">CUSTOMER SUPPORT</p><h1>Create a support request</h1><p>Tell us what happened. Your request and replies will be available in your customer portal.</p></div>
       <form id="customerCreateTicketForm" class="customer-create-form">
         <label for="customerTicketSubject">Subject <span>Required</span></label>
-        <input id="customerTicketSubject" name="subject" type="text" maxlength="180" required autocomplete="off" placeholder="Briefly describe the issue">
+        <input id="customerTicketSubject" name="subject" type="text" maxlength="180" required autocomplete="off" aria-describedby="customerTicketSubjectCount" placeholder="Briefly describe the issue"><small id="customerTicketSubjectCount" class="customer-input-counter">0 / 180 characters</small>
         <label for="customerTicketConcern">Description <span>Required</span></label>
-        <textarea id="customerTicketConcern" name="initialConcern" rows="7" maxlength="12000" required placeholder="Include relevant details, what you expected and what happened…"></textarea>
+        <textarea id="customerTicketConcern" name="initialConcern" rows="7" maxlength="12000" required aria-describedby="customerTicketConcernCount" placeholder="Include relevant details, what you expected and what happened…"></textarea><small id="customerTicketConcernCount" class="customer-input-counter">0 / 12,000 characters</small>
         <label for="customerTicketPriority">Priority</label>
-        <select id="customerTicketPriority" name="priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select>
+        <select id="customerTicketPriority" name="priority" aria-describedby="customerTicketPriorityHint"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select>
         <label for="customerTicketFiles">Attachments <span>Optional · up to 5 files, 10 MB each</span></label>
         <input id="customerTicketFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain">
-        <p class="customer-field-hint">Supported: PDF, JPG, PNG, GIF, WebP and TXT. Files are security-scanned before downloads are enabled.</p>
+        <p class="customer-field-hint">Supported: PDF, JPG, PNG, GIF, WebP and TXT. Files are security-scanned before downloads are enabled.</p><div id="customerTicketFilesSummary" class="customer-file-summary" role="status" aria-live="polite">No files selected · maximum 5 files, 10 MB each.</div>
         <div id="customerTicketFormStatus" class="customer-form-status" role="status" aria-live="polite"></div>
         <div class="customer-create-actions"><a href="/?view=requests">Cancel</a><button id="customerCreateTicketSubmit" class="customer-primary-button" type="submit"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Submit request</button></div>
       </form>
