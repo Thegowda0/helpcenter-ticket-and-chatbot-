@@ -748,15 +748,27 @@ async function refreshKnowledgeCategories(){
   return '<tr><td class="event">'+esc(indent+(category.depth?"↳ ":"")+category.name)+'</td><td>'+esc(category.slug)+'</td><td><span class="presence-pill '+(category.status==="published"?"effective-on":category.status==="draft"?"effective-off":"manual-off")+'">'+esc(category.status)+'</span></td><td>'+esc(category.articleCount)+'</td><td>'+esc(category.sortOrder)+'</td><td><button type="button" class="replay" data-knowledge-category-edit="'+esc(category.categoryId)+'">Edit</button> '+(category.status!=="archived"?'<button type="button" class="replay" data-knowledge-category-archive="'+esc(category.categoryId)+'">Archive</button>':"")+'</td></tr>';
  }).join(""):'<tr><td colspan="6" class="empty">No categories have been created yet.</td></tr>';
 }
+function syncKnowledgeCategoryIcon(){
+ const input=$("knowledgeCategoryIconClass"),preview=$("knowledgeCategoryIconPreview");
+ if(!input||!preview)return;
+ const value=input.value.trim()||"fa-folder";
+ const classes=value.split(/\\s+/).filter(Boolean);
+ if(classes.length===1&&classes[0].startsWith("fa-"))classes.unshift("fa-solid");
+ preview.className=classes.join(" ");
+ document.querySelectorAll("[data-category-icon]").forEach(button=>{
+  button.setAttribute("aria-pressed",button.dataset.categoryIcon===value?"true":"false");
+ });
+}
 function resetKnowledgeCategoryForm(){
  $("knowledgeCategoryId").value="";$("knowledgeCategoryName").value="";$("knowledgeCategorySlug").value="";
  $("knowledgeCategoryDescription").value="";$("knowledgeCategoryParent").value="";
+ $("knowledgeCategoryIconClass").value="fa-folder";syncKnowledgeCategoryIcon();
  $("knowledgeCategoryStatus").value="published";$("knowledgeCategorySortOrder").value="0";
  $("knowledgeCategorySave").textContent="Save category";
 }
 function fillKnowledgeCategoryForm(category){
  $("knowledgeCategoryId").value=category.categoryId;$("knowledgeCategoryName").value=category.name;
- $("knowledgeCategorySlug").value=category.slug;$("knowledgeCategoryDescription").value=category.description||"";
+ $("knowledgeCategorySlug").value=category.slug;$("knowledgeCategoryIconClass").value=category.iconClass||"fa-folder";syncKnowledgeCategoryIcon();$("knowledgeCategoryDescription").value=category.description||"";
  $("knowledgeCategoryParent").value=category.parentCategoryId||"";
  $("knowledgeCategoryStatus").value=category.status==="draft"?"draft":"published";
  $("knowledgeCategorySortOrder").value=String(category.sortOrder||0);
@@ -767,7 +779,7 @@ $("knowledgeCategoryForm").addEventListener("submit",async event=>{
  event.preventDefault();const button=$("knowledgeCategorySave");button.disabled=true;
  const id=$("knowledgeCategoryId").value;
  const payload={name:$("knowledgeCategoryName").value,slug:$("knowledgeCategorySlug").value,
-  description:$("knowledgeCategoryDescription").value,parentCategoryId:$("knowledgeCategoryParent").value||null,
+  description:$("knowledgeCategoryDescription").value,iconClass:$("knowledgeCategoryIconClass").value.trim()||"fa-folder",parentCategoryId:$("knowledgeCategoryParent").value||null,
   status:$("knowledgeCategoryStatus").value,sortOrder:Number($("knowledgeCategorySortOrder").value||0)};
  try{
   await api(id?"/v1/admin/knowledge/categories/"+encodeURIComponent(id):"/v1/admin/knowledge/categories",
@@ -778,6 +790,13 @@ $("knowledgeCategoryForm").addEventListener("submit",async event=>{
  finally{button.disabled=false;}
 });
 $("knowledgeCategoryReset").addEventListener("click",resetKnowledgeCategoryForm);
+$("knowledgeCategoryIconClass").addEventListener("input",syncKnowledgeCategoryIcon);
+$("knowledgeCategoryIconChoices").addEventListener("click",event=>{
+ const button=event.target.closest("[data-category-icon]");
+ if(!button)return;
+ $("knowledgeCategoryIconClass").value=button.dataset.categoryIcon;
+ syncKnowledgeCategoryIcon();
+});
 $("knowledgeCategoryRows").addEventListener("click",async event=>{
  const edit=event.target.closest("[data-knowledge-category-edit]");
  const archive=event.target.closest("[data-knowledge-category-archive]");
