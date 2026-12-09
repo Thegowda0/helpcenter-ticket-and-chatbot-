@@ -4,22 +4,80 @@ const bootstrap=window.__HC_AGENT_BOOTSTRAP__||window.__HC_BOOTSTRAP__||{};
 const hasSession=Boolean(bootstrap.principalId);
 const fingerprintSource=String(bootstrap.principalId||"");
 const sessionSignalKey="hc_support_session_ended_v1";
-const pushDisabledKey="hc_push_disabled_v1:"+(bootstrap.principalId||"anonymous");
-const sessionFingerprint=(()=>{let h=2166136261;for(let i=0;i<fingerprintSource.length;i++){h^=fingerprintSource.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36);})();
+const notificationScope=encodeURIComponent(String(bootstrap.principalId||"anonymous"));
+const pushDisabledKey="hc_push_disabled_v1:"+notificationScope;
+const soundPreferenceKey="hc_notification_sound_v2:"+notificationScope;
+const sessionFingerprint=(()=>{
+ let h=2166136261;
+ for(let i=0;i<fingerprintSource.length;i++){h^=fingerprintSource.charCodeAt(i);h=Math.imul(h,16777619);}
+ return (h>>>0).toString(36);
+})();
+function storageGet(key){try{return window.localStorage?.getItem(key)??null;}catch{return null;}}
+function storageSet(key,value){try{window.localStorage?.setItem(key,value);return true;}catch{return false;}}
+function storageRemove(key){try{window.localStorage?.removeItem(key);return true;}catch{return false;}}
 let sessionEndAnnounced=false;
-function announceSessionEnd(){if(sessionEndAnnounced)return;sessionEndAnnounced=true;const signal={principalId:bootstrap.principalId||"",fingerprint:sessionFingerprint,at:Date.now()};try{localStorage.setItem(sessionSignalKey,JSON.stringify(signal));}catch{}if(channel)channel.postMessage({type:"session-ended",...signal});window.dispatchEvent(new Event("hc:session-expired"));}
-function receiveSessionEnd(signal){if(!signal||signal.principalId!==(bootstrap.principalId||"")||signal.fingerprint!==sessionFingerprint)return;sessionEndAnnounced=true;window.dispatchEvent(new Event("hc:session-expired"));}
-window.addEventListener("storage",event=>{if(event.key===sessionSignalKey&&event.newValue){try{receiveSessionEnd(JSON.parse(event.newValue));}catch{}}});
-let audioContext=null,soundEnabled=localStorage.getItem("hc_notification_sound")!=="off";
-const seenKey="hc_support_notification_seen_v1";
-function loadSeen(){try{const value=JSON.parse(localStorage.getItem(seenKey)||"[]");return new Set(Array.isArray(value)?value.filter(x=>typeof x==="string").slice(-500):[]);}catch{return new Set();}}
+function announceSessionEnd(){
+ if(sessionEndAnnounced)return;
+ sessionEndAnnounced=true;
+ const signal={principalId:bootstrap.principalId||"",fingerprint:sessionFingerprint,at:Date.now()};
+ storageSet(sessionSignalKey,JSON.stringify(signal));
+ if(channel)channel.postMessage({type:"session-ended",...signal});
+ window.dispatchEvent(new Event("hc:session-expired"));
+}
+function receiveSessionEnd(signal){
+ if(!signal||signal.principalId!==(bootstrap.principalId||"")||signal.fingerprint!==sessionFingerprint)return;
+ sessionEndAnnounced=true;
+ window.dispatchEvent(new Event("hc:session-expired"));
+}
+window.addEventListener("storage",event=>{
+ if(event.key===sessionSignalKey&&event.newValue){try{receiveSessionEnd(JSON.parse(event.newValue));}catch{}}
+});
+let audioContext=null,soundEnabled=storageGet(soundPreferenceKey)!=="off";
+let pushDisabled=storageGet(pushDisabledKey)==="1";
+const seenKey="hc_support_notification_seen_v2:"+notificationScope;
+function loadSeen(){
+ try{
+  const value=JSON.parse(storageGet(seenKey)||"[]");
+  return new Set(Array.isArray(value)?value.filter(x=>typeof x==="string").slice(-500):[]);
+ }catch{return new Set();}
+}
 const seen=loadSeen(),tabId=crypto.randomUUID?crypto.randomUUID():String(Math.random());
-function markSeen(id){if(!id)return;seen.add(id);while(seen.size>500)seen.delete(seen.values().next().value);try{localStorage.setItem(seenKey,JSON.stringify([...seen]));}catch{}}
-
+function markSeen(id){
+ if(!id)return;
+ seen.add(id);
+ while(seen.size>500)seen.delete(seen.values().next().value);
+ storageSet(seenKey,JSON.stringify([...seen]));
+}
 const candidateSets=new Map();
-const channel=typeof BroadcastChannel==="function"?new BroadcastChannel("hc-support-notifications"):null;
-window.addEventListener("storage",event=>{if(event.key===seenKey){for(const id of loadSeen())seen.add(id);}});
-if(channel)channel.addEventListener("message",event=>{const message=event.data||{};if(message.type==="session-ended"){receiveSessionEnd(message);return;}if(message.type==="done"&&typeof message.id==="string"){markSeen(message.id);return;}if(message.type==="candidate"&&typeof message.id==="string"&&typeof message.tabId==="string"){let set=candidateSets.get(message.id);if(!set){set=new Map();candidateSets.set(message.id,set);}set.set(message.tabId,Boolean(message.focused));}});
+let channel=null;
+try{
+ if(typeof BroadcastChannel==="function"){
+  channel=new BroadcastChannel("hc-support-notifications:"+notificationScope);
+ }
+}catch{channel=null;}
+window.addEventListener("storage",event=>{
+ if(event.key===seenKey){for(const id of loadSeen())seen.add(id);}
+ if(event.key===soundPreferenceKey&&event.newValue!==null)soundEnabled=event.newValue!=="off";
+ if(event.key===pushDisabledKey)pushDisabled=event.newValue==="1";
+});
+if(channel)channel.addEventListener("message",event=>{
+ const message=event.data||{};
+ if(message.type==="session-ended"){receiveSessionEnd(message);return;}
+ if(message.type==="done"&&typeof message.id==="string"){markSeen(message.id);return;}
+ if(message.type==="push-setting"&&typeof message.disabled==="boolean"){
+  pushDisabled=message.disabled;
+  return;
+ }
+ if(message.type==="sound-setting"&&typeof message.enabled==="boolean"){
+  soundEnabled=message.enabled;
+  return;
+ }
+ if(message.type==="candidate"&&typeof message.id==="string"&&typeof message.tabId==="string"){
+  let set=candidateSets.get(message.id);
+  if(!set){set=new Map();candidateSets.set(message.id,set);}
+  set.set(message.tabId,Boolean(message.focused));
+ }
+});
 async function api(path,options={}){const r=await fetch(path,{...options,credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})}});const b=await r.json().catch(()=>({}));if(r.status===401){announceSessionEnd();throw new Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw new Error(b.message||b.error||"Notification request failed");return b.data;}
 function playSound(){if(!soundEnabled)return;const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});const now=audioContext.currentTime;[660,880].forEach((frequency,i)=>{const o=audioContext.createOscillator(),g=audioContext.createGain(),start=now+i*.17;o.type="sine";o.frequency.value=frequency;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.13,start+.025);g.gain.exponentialRampToValueAtTime(.0001,start+.15);o.connect(g);g.connect(audioContext.destination);o.start(start);o.stop(start+.16);});}catch{}}
 async function deliver(event,id){
@@ -79,12 +137,12 @@ async function registerPushSubscriptionPayload(subscription){
 }
 let subscriptionSync=null;
 function syncCurrentAccountSubscription(){
- if(sessionEndAnnounced||!hasSession||!("Notification"in window)||Notification.permission!=="granted"||!("serviceWorker"in navigator)||localStorage.getItem(pushDisabledKey)==="1")return Promise.resolve(false);
+ if(sessionEndAnnounced||!hasSession||!("Notification"in window)||Notification.permission!=="granted"||!("serviceWorker"in navigator)||pushDisabled||storageGet(pushDisabledKey)==="1")return Promise.resolve(false);
  if(subscriptionSync)return subscriptionSync;
  subscriptionSync=(async()=>{
   const registration=await navigator.serviceWorker.getRegistration("/")||await navigator.serviceWorker.register("/sw.js",{scope:"/"});
   let subscription=await registration.pushManager.getSubscription();
-  if(sessionEndAnnounced||localStorage.getItem(pushDisabledKey)==="1")return false;
+  if(sessionEndAnnounced||pushDisabled||storageGet(pushDisabledKey)==="1")return false;
   if(!subscription){
    const config=await api("/v1/push/config");
    if(!config.enabled||!config.publicKey)return false;
@@ -103,11 +161,25 @@ window.addEventListener("pageshow",recoverPushSubscription);
 window.addEventListener("focus",recoverPushSubscription);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)recoverPushSubscription();});
 if("serviceWorker"in navigator)navigator.serviceWorker.addEventListener("controllerchange",recoverPushSubscription);
-async function disablePush(){await revokeCurrentSubscription();localStorage.setItem(pushDisabledKey,"1");return {disabled:true};}
+async function disablePush(){
+ await revokeCurrentSubscription();
+ pushDisabled=true;
+ storageSet(pushDisabledKey,"1");
+ if(channel)channel.postMessage({type:"push-setting",disabled:true});
+ return {disabled:true};
+}
 async function signOut(){const button=document.querySelector("[data-sign-out]");if(button)button.disabled=true;try{let subscription=null;try{const registration=await navigator.serviceWorker?.getRegistration("/");subscription=await registration?.pushManager.getSubscription();}catch(error){console.warn("Could not inspect this device push subscription",error);}await api("/v1/session/logout",{method:"POST",body:JSON.stringify(subscription?{endpoint:subscription.endpoint}:{})});if(subscription)try{await subscription.unsubscribe();}catch(error){console.warn("Browser push unsubscribe failed after server revocation",error);}announceSessionEnd();location.assign("/");}catch(error){if(button)button.disabled=false;const status=document.querySelector("[data-push-status]");if(status)status.textContent="Sign out failed: "+error.message;}}
 async function syncNotificationPermission(status){if(!("Notification"in window)||Notification.permission==="granted")return;try{const revoked=await revokeCurrentSubscription();if(revoked&&status)status.textContent="Browser permission is off; this device subscription was removed.";}catch(error){if(status)status.textContent="Permission is off, but server cleanup will retry when this page is active.";}}
-async function enablePush(){if(!hasSession||!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window))throw new Error("This browser does not support web push notifications.");const config=await api("/v1/push/config");if(!config.enabled||!config.publicKey)throw new Error("Web Push is not configured on the server yet.");const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Notification permission was not granted.");if(sessionEndAnnounced)throw new Error("Your session has ended. Sign in again to enable notifications.");const registration=await navigator.serviceWorker.register("/sw.js",{scope:"/"});await navigator.serviceWorker.ready;const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(config.publicKey)});if(sessionEndAnnounced)throw new Error("Your session has ended. Sign in again to enable notifications.");await api("/v1/push/subscriptions",{method:"POST",body:JSON.stringify(sub.toJSON())});if(sessionEndAnnounced)throw new Error("Your session has ended. Sign in again to enable notifications.");localStorage.removeItem(pushDisabledKey);playSound();return registration;}
-function mount(){const signOutButton=document.querySelector("[data-sign-out]");if(signOutButton&&hasSession){signOutButton.hidden=false;signOutButton.addEventListener("click",signOut);}const host=document.querySelector("[data-notification-controls]");if(!host||!hasSession)return;let controls=host.querySelector(":scope > [data-push-settings]");if(!controls){controls=document.createElement("div");controls.dataset.pushSettings="true";controls.className="push-device-controls";controls.setAttribute("role","group");controls.setAttribute("aria-label","Browser notification settings");const legacyControls=Array.from(host.children).filter(node=>node.matches("button[data-enable-push],button[data-disable-push],button[data-test-notification],span[data-push-status]")||(node.tagName==="LABEL"&&node.querySelector("[data-sound-toggle]")));legacyControls.forEach(node=>controls.append(node));host.prepend(controls);}controls.innerHTML='<button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-disable-push>Disable on this device</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status role="status" aria-live="polite"></span>';controls.querySelector("[data-sound-toggle]").checked=soundEnabled;const status=controls.querySelector("[data-push-status]");host.querySelector("[data-enable-push]").addEventListener("click",async()=>{status.textContent="Enabling browser notifications…";try{await enablePush();status.textContent="Browser notifications enabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-disable-push]").addEventListener("click",async()=>{try{await disablePush();status.textContent="Browser notifications disabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-test-notification]").addEventListener("click",async()=>{playSound();if("Notification"in window&&Notification.permission==="granted"&&"serviceWorker"in navigator){const reg=await navigator.serviceWorker.ready;await reg.showNotification("HelpCenter test notification",{body:"Your browser notification and sound settings are working.",tag:"helpcenter-test",renotify:false});status.textContent="Test notification sent to this browser.";}else status.textContent="Test sound played. Enable browser notifications to test desktop alerts.";});host.querySelector("[data-sound-toggle]").addEventListener("change",e=>{soundEnabled=e.target.checked;localStorage.setItem("hc_notification_sound",soundEnabled?"on":"off");if(soundEnabled)playSound();});function unlockAudio(){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});}catch{}}document.addEventListener("pointerdown",unlockAudio,{once:true});document.addEventListener("keydown",unlockAudio,{once:true});if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{});syncNotificationPermission(status);syncCurrentAccountSubscription().catch(()=>{});window.addEventListener("focus",()=>{syncNotificationPermission(status);recoverPushSubscription();});if("permissions"in navigator&&navigator.permissions?.query){navigator.permissions.query({name:"notifications"}).then(permission=>permission.addEventListener("change",()=>{syncNotificationPermission(status);if(Notification.permission==="granted")recoverPushSubscription();})).catch(()=>{});}}
+async function enablePush(){if(!hasSession||!("serviceWorker"in navigator)||!("PushManager"in window)||!("Notification"in window))throw new Error("This browser does not support web push notifications.");const config=await api("/v1/push/config");if(!config.enabled||!config.publicKey)throw new Error("Web Push is not configured on the server yet.");const permission=await Notification.requestPermission();if(permission!=="granted")throw new Error("Notification permission was not granted.");if(sessionEndAnnounced)throw new Error("Your session has ended. Sign in again to enable notifications.");const registration=await navigator.serviceWorker.register("/sw.js",{scope:"/"});await navigator.serviceWorker.ready;const sub=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decodeKey(config.publicKey)});if(sessionEndAnnounced)throw new Error("Your session has ended. Sign in again to enable notifications.");await api("/v1/push/subscriptions",{method:"POST",body:JSON.stringify(sub.toJSON())});if(sessionEndAnnounced)throw new Error("Your session has ended. Sign in again to enable notifications.");pushDisabled=false;
+ storageRemove(pushDisabledKey);
+ if(channel)channel.postMessage({type:"push-setting",disabled:false});
+ playSound();
+ return registration;
+}
+function mount(){const signOutButton=document.querySelector("[data-sign-out]");if(signOutButton&&hasSession){signOutButton.hidden=false;signOutButton.addEventListener("click",signOut);}const host=document.querySelector("[data-notification-controls]");if(!host||!hasSession)return;let controls=host.querySelector(":scope > [data-push-settings]");if(!controls){controls=document.createElement("div");controls.dataset.pushSettings="true";controls.className="push-device-controls";controls.setAttribute("role","group");controls.setAttribute("aria-label","Browser notification settings");const legacyControls=Array.from(host.children).filter(node=>node.matches("button[data-enable-push],button[data-disable-push],button[data-test-notification],span[data-push-status]")||(node.tagName==="LABEL"&&node.querySelector("[data-sound-toggle]")));legacyControls.forEach(node=>controls.append(node));host.prepend(controls);}controls.innerHTML='<button type="button" data-enable-push>Enable browser notifications</button><button type="button" data-disable-push>Disable on this device</button><button type="button" data-test-notification>Test notification</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sound-toggle checked> Sound alerts</label><span data-push-status role="status" aria-live="polite"></span>';controls.querySelector("[data-sound-toggle]").checked=soundEnabled;const status=controls.querySelector("[data-push-status]");host.querySelector("[data-enable-push]").addEventListener("click",async()=>{status.textContent="Enabling browser notifications…";try{await enablePush();status.textContent="Browser notifications enabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-disable-push]").addEventListener("click",async()=>{try{await disablePush();status.textContent="Browser notifications disabled on this device.";}catch(e){status.textContent=e.message;}});host.querySelector("[data-test-notification]").addEventListener("click",async()=>{playSound();if("Notification"in window&&Notification.permission==="granted"&&"serviceWorker"in navigator){const reg=await navigator.serviceWorker.ready;await reg.showNotification("HelpCenter test notification",{body:"Your browser notification and sound settings are working.",tag:"helpcenter-test",renotify:false});status.textContent="Test notification sent to this browser.";}else status.textContent="Test sound played. Enable browser notifications to test desktop alerts.";});host.querySelector("[data-sound-toggle]").addEventListener("change",e=>{soundEnabled=e.target.checked;
+ storageSet(soundPreferenceKey,soundEnabled?"on":"off");
+ if(channel)channel.postMessage({type:"sound-setting",enabled:soundEnabled});
+ if(soundEnabled)playSound();});function unlockAudio(){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});}catch{}}document.addEventListener("pointerdown",unlockAudio,{once:true});document.addEventListener("keydown",unlockAudio,{once:true});if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{});syncNotificationPermission(status);syncCurrentAccountSubscription().catch(()=>{});window.addEventListener("focus",()=>{syncNotificationPermission(status);recoverPushSubscription();});if("permissions"in navigator&&navigator.permissions?.query){navigator.permissions.query({name:"notifications"}).then(permission=>permission.addEventListener("change",()=>{syncNotificationPermission(status);if(Notification.permission==="granted")recoverPushSubscription();})).catch(()=>{});}}
 window.HCNotifications={notify,playSound,enablePush};
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",async event=>{
  if(event.data?.type==="hc-push-subscription-changed"){
