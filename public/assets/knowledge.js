@@ -61,7 +61,7 @@
   let name=String(value||fallback).trim();
   if(!name)name=fallback;
   if(/^fa-[a-z0-9-]+$/i.test(name))return "fa-solid "+name;
-  if(/^fas\\s+/i.test(name))return name.replace(/^fas\\s+/i,"fa-solid ");
+  if(/^fas\s+/i.test(name))return name.replace(/^fas\s+/i,"fa-solid ");
   return name;
  }
  function categoryCard(category){
@@ -565,7 +565,11 @@
    await Promise.all([loadCategories(),loadWorkspaceBranding()]);
    setStatus("");
    if(article)await showArticle(article);
-   else if(category&&!query&&!tag)await showCategoryPage(state.categories.find(item=>item.slug===category),Math.max(1,Number(params.get("paged")||"1")));
+   else if(category&&!query&&!tag){
+    const selectedCategory=state.categories.find(item=>item.slug===category);
+    if(selectedCategory)await showCategoryPage(selectedCategory,Math.max(1,Number(params.get("paged")||"1")));
+    else showEmpty("This category could not be found.");
+   }
    else if(category||query||tag)await showListing(category,query,tag);
    else{
     showHome(categoriesOnly);
