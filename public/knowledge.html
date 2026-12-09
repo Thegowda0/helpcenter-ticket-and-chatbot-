@@ -3,64 +3,160 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#102c63">
+  <meta name="theme-color" content="#ffffff">
   <meta name="description" content="Browse HelpCenter support guides, answers and troubleshooting articles.">
-  <title>Help articles · HelpCenter</title>
+  <title>Help Center · HelpCenter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
   <link rel="stylesheet" href="/assets/knowledge.css">
   <link rel="stylesheet" href="/assets/shared/customer-shell.css">
   <link rel="stylesheet" href="/assets/shared/customer-experience.css">
+  <link rel="stylesheet" href="/assets/knowledge-reference.css">
 </head>
-<body>
-  <header class="kb-topbar">
-    <a class="kb-brand" href="/"><span class="kb-mark">H</span> HelpCenter</a>
-    <nav><a href="/">Support portal</a><a href="/#createTicketPanel">Contact support</a></nav>
+<body class="hc-body">
+  <header class="hc-header">
+    <div class="hc-header-inner">
+      <a href="/knowledge.html" class="hc-logo" aria-label="HelpCenter home">
+        <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+        <span>HelpCenter</span>
+      </a>
+      <nav class="hc-header-nav" aria-label="Help Center navigation">
+        <a href="/knowledge.html" class="hc-nav-link active"><i class="fa-solid fa-house" aria-hidden="true"></i> Home</a>
+        <a href="/customer/create-ticket.html" class="hc-nav-link"><i class="fa-solid fa-headset" aria-hidden="true"></i> Contact</a>
+      </nav>
+    </div>
   </header>
-  <main class="kb-shell">
-    <section class="kb-hero">
-      <p class="kb-eyebrow">HELP CENTER</p>
-      <h1>How can we help?</h1>
-      <p>Find answers, step-by-step guides and useful information.</p>
-      <form id="kbSearchForm" class="kb-search"><label class="sr-only" for="kbSearch">Search help articles</label><span aria-hidden="true">⌕</span><input id="kbSearch" type="search" maxlength="300" placeholder="Search for answers, topics or keywords"><button type="submit">Search</button></form>
-    </section>
-    <div class="kb-breadcrumbs" id="kbBreadcrumbs"><a href="/knowledge.html">Help Center</a></div>
-    <div id="kbStatus" class="kb-status" role="status" aria-live="polite">Loading help articles…</div>
-    <section id="kbHome" class="kb-home" hidden>
-      <div class="kb-section-heading"><div><p class="kb-eyebrow">EXPLORE TOPICS</p><h2>Browse by category</h2></div><span id="kbCategoryCount"></span></div>
-      <div id="kbCategoryGrid" class="kb-category-grid"></div>
-      <div class="kb-section-heading kb-article-heading"><div><p class="kb-eyebrow">POPULAR HELP</p><h2>Helpful articles</h2></div></div>
-      <div id="kbArticleList" class="kb-article-list"></div>
-    </section>
-    <section id="kbListing" hidden>
-      <div class="kb-section-heading"><div><p class="kb-eyebrow" id="kbListingEyebrow">CATEGORY</p><h1 id="kbListingTitle">Articles</h1><p id="kbListingDescription"></p></div><span id="kbListingCount"></span></div>
-      <div id="kbSearchSuggestion" class="kb-search-suggestion" role="status" aria-live="polite" hidden></div>
-      <div id="kbListingArticles" class="kb-article-list"></div>
-    </section>
-    <section id="kbFaqSection" class="kb-faq-section" hidden>
-      <div class="kb-section-heading"><div><p class="kb-eyebrow">QUICK ANSWERS</p><h2>Frequently asked questions</h2></div><span id="kbFaqCount"></span></div>
-      <div id="kbFaqList" class="kb-faq-list"></div>
-    </section>
-    <article id="kbArticle" class="kb-article" hidden>
-      <div class="kb-article-top"><div><p class="kb-eyebrow" id="kbArticleCategory"></p><h1 id="kbArticleTitle"></h1><p id="kbArticleSummary" class="kb-article-summary"></p><p id="kbArticleMeta" class="kb-article-meta"></p><div id="kbArticleTags" class="kb-tags" hidden></div></div><div class="kb-article-tools"><button type="button" id="kbShare">Share</button><button type="button" id="kbPrint">Print</button></div></div>
-      <div id="kbArticleBody" class="kb-markdown"></div>
-      <section class="kb-feedback" id="kbArticleFeedback" aria-labelledby="kbFeedbackHeading">
-        <h2 id="kbFeedbackHeading">Was this article helpful?</h2>
-        <p id="kbFeedbackSummary">Your feedback helps us improve our support guides.</p>
-        <div class="kb-feedback-votes">
-          <button type="button" id="kbFeedbackYes" aria-pressed="false">Yes, it helped</button>
-          <button type="button" id="kbFeedbackNo" aria-pressed="false">Not quite</button>
+
+  <main class="hc-main">
+    <div class="hc-container">
+      <section class="hc-hero">
+        <div class="hc-hero-inner">
+          <h1 class="hc-hero-title">Help Center</h1>
+          <p class="hc-hero-subtitle">How can we help you today?</p>
+          <form id="kbSearchForm" class="hc-hero-search" role="search">
+            <div class="hc-hero-search-wrap">
+              <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+              <label class="sr-only" for="kbSearch">Search help articles</label>
+              <input id="kbSearch" type="search" maxlength="300" placeholder="Search for answers…" autocomplete="off">
+              <button type="submit">Search</button>
+            </div>
+          </form>
         </div>
-        <form id="kbFeedbackForm" hidden>
-          <label for="kbFeedbackComment">What could we improve? <span>(optional)</span></label>
-          <textarea id="kbFeedbackComment" rows="3" maxlength="1000" placeholder="Share a suggestion about this article"></textarea>
-          <div class="kb-feedback-actions"><button type="submit" id="kbFeedbackSubmit">Send feedback</button><button type="button" id="kbFeedbackCancel">Cancel</button></div>
-        </form>
-        <p id="kbFeedbackStatus" class="kb-share-status" role="status" aria-live="polite"></p>
       </section>
-      <section class="kb-related" id="kbRelated" hidden><h2>Related articles</h2><div id="kbRelatedList" class="kb-article-list"></div></section>
-    </article>
-    <section id="kbEmpty" class="kb-empty" hidden><h2>No articles found</h2><p>Try another search or browse the available categories.</p><a href="/knowledge.html">Browse all help articles</a></section>
-    <footer class="kb-footer"><a href="/">HelpCenter Support</a><span>Need more help? <a href="/#createTicketPanel">Contact our team</a></span></footer>
+
+      <div class="kb-breadcrumbs hc-reference-breadcrumbs" id="kbBreadcrumbs"><a href="/knowledge.html">Help Center</a></div>
+      <div id="kbStatus" class="kb-status" role="status" aria-live="polite">Loading help articles…</div>
+
+      <section id="kbHome" class="kb-home" hidden>
+        <section class="hc-section" id="kbCategorySection">
+          <div class="hc-section-head">
+            <div>
+              <h2>Browse by Category</h2>
+              <p>Pick a topic to find the answer you need</p>
+            </div>
+            <a id="kbCategoryViewAll" class="hc-section-view-all" href="/knowledge.html?view=categories" hidden>View all <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          </div>
+          <div id="kbCategoryGrid" class="hc-cat-grid"></div>
+        </section>
+
+        <section class="hc-section" id="kbPopularSection" hidden>
+          <div class="hc-section-head">
+            <div>
+              <h2><i class="fa-solid fa-fire hc-icon-accent" aria-hidden="true"></i> Popular Articles</h2>
+              <p>Hand-picked guides and frequently read answers</p>
+            </div>
+          </div>
+          <div id="kbPopularList" class="hc-popular-list"></div>
+        </section>
+
+        <section class="hc-section hc-latest-section" id="kbLatestSection" hidden>
+          <div class="hc-section-head">
+            <div>
+              <h2><i class="fa-solid fa-clock" aria-hidden="true"></i> Latest Updates</h2>
+              <p>Recently updated help articles</p>
+            </div>
+          </div>
+          <div id="kbLatestList" class="hc-popular-list"></div>
+        </section>
+
+        <section class="hc-cta-section">
+          <div class="hc-cta">
+            <div class="hc-cta-icon"><i class="fa-solid fa-headset" aria-hidden="true"></i></div>
+            <div class="hc-cta-body">
+              <h3>Still need help?</h3>
+              <p>Can’t find what you’re looking for? Our team is here to help.</p>
+            </div>
+            <a href="/customer/create-ticket.html" class="hc-btn hc-btn-primary">Contact Support <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+          </div>
+        </section>
+      </section>
+
+      <section id="kbListing" class="hc-section" hidden>
+        <div class="hc-section-head">
+          <div>
+            <p class="hc-eyebrow" id="kbListingEyebrow">CATEGORY</p>
+            <h1 id="kbListingTitle">Articles</h1>
+            <p id="kbListingDescription"></p>
+          </div>
+          <span id="kbListingCount"></span>
+        </div>
+        <div id="kbSearchSuggestion" class="kb-search-suggestion" role="status" aria-live="polite" hidden></div>
+        <div id="kbListingArticles" class="kb-article-list"></div>
+      </section>
+
+      <section id="kbFaqSection" class="kb-faq-section hc-section" hidden>
+        <div class="hc-section-head">
+          <div><h2><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Frequently Asked Questions</h2></div>
+          <span id="kbFaqCount"></span>
+        </div>
+        <div id="kbFaqList" class="kb-faq-list"></div>
+      </section>
+
+      <article id="kbArticle" class="kb-article" hidden>
+        <div class="kb-article-top">
+          <div>
+            <p class="kb-eyebrow" id="kbArticleCategory"></p>
+            <h1 id="kbArticleTitle"></h1>
+            <p id="kbArticleSummary" class="kb-article-summary"></p>
+            <p id="kbArticleMeta" class="kb-article-meta"></p>
+            <div id="kbArticleTags" class="kb-tags" hidden></div>
+          </div>
+          <div class="kb-article-tools"><button type="button" id="kbShare">Share</button><button type="button" id="kbPrint">Print</button></div>
+        </div>
+        <div id="kbArticleBody" class="kb-markdown"></div>
+        <section class="kb-feedback" id="kbArticleFeedback" aria-labelledby="kbFeedbackHeading">
+          <h2 id="kbFeedbackHeading">Was this article helpful?</h2>
+          <p id="kbFeedbackSummary">Your feedback helps us improve our support guides.</p>
+          <div class="kb-feedback-votes">
+            <button type="button" id="kbFeedbackYes" aria-pressed="false">Yes, it helped</button>
+            <button type="button" id="kbFeedbackNo" aria-pressed="false">Not quite</button>
+          </div>
+          <form id="kbFeedbackForm" hidden>
+            <label for="kbFeedbackComment">What could we improve? <span>(optional)</span></label>
+            <textarea id="kbFeedbackComment" rows="3" maxlength="1000" placeholder="Share a suggestion about this article"></textarea>
+            <div class="kb-feedback-actions"><button type="submit" id="kbFeedbackSubmit">Send feedback</button><button type="button" id="kbFeedbackCancel">Cancel</button></div>
+          </form>
+          <p id="kbFeedbackStatus" class="kb-share-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="kb-related" id="kbRelated" hidden><h2>Related articles</h2><div id="kbRelatedList" class="kb-article-list"></div></section>
+      </article>
+
+      <section id="kbEmpty" class="kb-empty" hidden>
+        <h2>No articles found</h2>
+        <p>Try another search or browse the available categories.</p>
+        <a href="/knowledge.html">Browse all help articles</a>
+      </section>
+    </div>
   </main>
+  <footer class="hc-footer">
+    <div class="hc-footer-inner">
+      <p>HelpCenter Support</p>
+      <div class="hc-footer-links"><a href="/knowledge.html">Help Center</a><a href="/customer/create-ticket.html">Contact Support</a></div>
+    </div>
+  </footer>
+
   <script src="/assets/knowledge.js" defer></script>
   <script src="/assets/shared/customer-shell.js" defer></script>
 </body>
