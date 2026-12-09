@@ -513,7 +513,13 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       const slug = publicKnowledgeArticleMatch[1];
       const article = await getPublishedKnowledgeArticleBySlug(env.DB, slug);
       if (!article) throw new HttpError(404, "knowledge_article_not_found", "This article could not be found.");
-      return jsonResponse({ data: article }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } });
+      const viewStats = await env.DB.prepare(
+        "SELECT COUNT(*) AS views FROM support_knowledge_article_views WHERE article_id=?",
+      ).bind(article.articleId).first<{ views: number }>();
+      const readingTimeMinutes = Math.max(1, Math.ceil(article.bodyMarkdown.trim().split(/\\s+/).filter(Boolean).length / 200));
+      return jsonResponse({
+        data: { ...article, viewCount: Number(viewStats?.views ?? 0), readingTimeMinutes },
+      }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } });
     }
     const query = url.searchParams.get("q") ?? "";
     if (query.length > 300) throw new HttpError(400, "knowledge_search_invalid", "Search must be 300 characters or fewer.");
