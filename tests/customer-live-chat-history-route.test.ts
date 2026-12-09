@@ -48,7 +48,7 @@ describe("customer historical live-chat access", () => {
       "INSERT INTO support_conversation_participants(conversation_id,principal_id,participant_role,joined_at,left_at) VALUES ('conversation-ended','customer-1','customer',?,?),('conversation-expired','customer-1','customer',?,?)",
     ).bind(at, at, at, at).run();
     await sqlite.prepare(
-      "INSERT INTO support_messages(message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('ended-message','conversation-ended',NULL,'agent-1','agent','public','message','The chat has ended.',1,0,?),('expired-message','conversation-expired',NULL,'customer-1','customer','public','message','Waiting for support.',1,0,?)",
+      "INSERT INTO support_messages(message_id,conversation_id,ticket_id,sender_principal_id,sender_type,visibility,message_kind,content,conversation_sequence,ticket_sequence,created_at) VALUES ('ended-message','conversation-ended',NULL,'agent-1','agent','public','message','The chat has ended.',1,NULL,?),('expired-message','conversation-expired',NULL,'customer-1','customer','public','message','Waiting for support.',1,NULL,?)",
     ).bind(at, at).run();
     return { db, ownerToken, otherToken };
   }
