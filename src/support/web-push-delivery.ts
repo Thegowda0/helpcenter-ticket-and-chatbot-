@@ -36,9 +36,18 @@ async function authorization(endpoint:string,env:Env){
 }
 async function send(env:Env,row:PushRow,fetcher:typeof fetch){
  const message=row.event_type==="message.created",customer=row.principal_type==="customer";
- const title=message?(customer?"New reply from support":"New customer message"):row.event_type==="live_chat.accepted"&&customer?"A support agent has connected":"HelpCenter support update";
+ const title=message?(customer?(row.live_chat_id?"New message in your live chat":"New reply from support"):"New customer message"):
+  row.event_type==="live_chat.accepted"&&customer?"A support agent has connected":
+  row.event_type==="live_chat.transferred"&&customer?"Your live chat was transferred":
+  row.event_type==="live_chat.ended"&&customer?"Your live chat has ended":
+  row.event_type==="live_chat.expired"&&customer?"Your live chat request expired":"HelpCenter support update";
  const body=message?"You have a new message in your support conversation.":
- row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":row.event_type==="live_chat.requested"?"A customer is waiting for live support.":row.event_type==="live_chat.transferred"?"A live chat has been transferred to you.":row.event_type==="live_chat.accepted"&&customer?"A support agent has joined your live chat.":"You have a new support update.";
+  row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":
+  row.event_type==="live_chat.requested"?"A customer is waiting for live support.":
+  row.event_type==="live_chat.transferred"?(customer?"Another support agent is now handling your chat.":"A live chat has been transferred to you."):
+  row.event_type==="live_chat.accepted"&&customer?"A support agent has joined your live chat.":
+  row.event_type==="live_chat.ended"&&customer?"Your live support conversation has ended.":
+  row.event_type==="live_chat.expired"&&customer?"We could not connect you to an agent before the waiting limit.":"You have a new support update.";
  const liveChatId=row.live_chat_id||String((JSON.parse(row.payload_json||"{}") as Record<string,unknown>).live_chat_id||"");
  const waitingQuery=row.event_type==="live_chat.requested"?"&queue=waiting":"";
  const url=row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId)+(customer?"":waitingQuery):(customer?"/":"/agent.html");

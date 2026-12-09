@@ -4,6 +4,7 @@
   const hasSession=Boolean(bootstrap.principalId);
   let sessionExpired=false;
   window.addEventListener("hc:session-expired",()=>{sessionExpired=true;const portal=$("portal"),notice=$("authNotice");if(portal)portal.hidden=true;if(notice){notice.hidden=false;notice.querySelector("strong").textContent="Your support session has expired";notice.querySelector("p").textContent="Please sign in again to continue. Your conversation history remains saved.";} });
+  let requestedLiveChatId=new URLSearchParams(location.search).get("liveChat");
   const state={tickets:[],cursor:null,ticketSearch:"",ticketStatus:"",ticketListRequest:0,selected:null,ticket:null,messages:[],satisfactionSubmittedFor:null,ticketSatisfaction:null,sending:false,creatingTicket:false,ticketCreateKey:null,ticketCreateFingerprint:null,liveChat:null,liveMessages:[],liveAfterSequence:0,liveSending:false,liveRefreshing:false,liveRefreshPending:false,liveStarting:false,liveCreateKey:null,aiConversation:null,aiMessages:[],aiHistory:[],aiAfterSequence:0,aiSending:false,aiRefreshing:false,aiStarting:false,aiEscalating:false,aiEscalateKey:null,aiCreateTicketOrigin:null,notifications:[],moduleView:null};
   const $=id=>document.getElementById(id);
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -252,7 +253,7 @@
     if(state.liveRefreshing){state.liveRefreshPending=true;return;}
     state.liveRefreshing=true;
     try{
-      const current=await api("/v1/live-chats/current");
+      const current=await api(requestedLiveChatId?"/v1/live-chats/"+encodeURIComponent(requestedLiveChatId):"/v1/live-chats/current");
       const previousChatId=state.liveChat?.liveChatId||null;
       const nextChatId=current?.liveChatId||null;
       if(previousChatId!==nextChatId){state.liveMessages=[];state.liveAfterSequence=0;}
@@ -293,7 +294,7 @@
     state.liveStarting=true;$("startLiveChat").disabled=true;
     try{
       const created=await api("/v1/live-chats",{method:"POST",headers:{"Idempotency-Key":(state.liveCreateKey||(state.liveCreateKey=crypto.randomUUID()))},body:JSON.stringify({subject:"Live chat"})});
-      state.liveCreateKey=null;state.liveChat=created;state.liveMessages=[];state.liveAfterSequence=0;await refreshLiveChat();
+      state.liveCreateKey=null;state.liveChat=created;requestedLiveChatId=created.liveChatId;const nextUrl=new URL(location.href);nextUrl.searchParams.set("liveChat",created.liveChatId);history.replaceState(history.state,"",nextUrl.pathname+nextUrl.search+nextUrl.hash);state.liveMessages=[];state.liveAfterSequence=0;await refreshLiveChat();
       toast(state.liveChat.status==="accepted"?"You are connected to support":"Your chat request is in the queue");
     }finally{state.liveStarting=false;$("startLiveChat").disabled=false;}
   }
