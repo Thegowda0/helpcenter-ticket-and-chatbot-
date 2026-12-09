@@ -38,7 +38,14 @@ $("markAll").addEventListener("click",async()=>{const button=$("markAll");button
 $("loadMore").addEventListener("click",()=>load(true));
 const customerNotificationEvents=new Set(["message.created","ticket.closed","ticket.reopened","ticket.archived"]);
 let notificationRealtime=null;
-let pollIntervalMs=30000;
+let notificationPoll=null;
+let currentPollInterval=0;
+function setPollInterval(milliseconds){
+ if(notificationPoll&&currentPollInterval===milliseconds)return;
+ if(notificationPoll)window.clearInterval(notificationPoll);
+ currentPollInterval=milliseconds;
+ notificationPoll=window.setInterval(()=>{if(!document.hidden)load(false).catch(()=>{});},milliseconds);
+}
 const fallbackRefresh=()=>{if(!document.hidden)load(false).catch(()=>{});};
 if(boot.principalId&&window.HCRealtime?.connect){
  notificationRealtime=window.HCRealtime.connect({
@@ -50,17 +57,17 @@ if(boot.principalId&&window.HCRealtime?.connect){
    fallbackRefresh();
   },
   onStatus:status=>{
-   if(status==="connected"){pollIntervalMs=30000;fallbackRefresh();}
-   else if(status==="polling")pollIntervalMs=12000;
+   if(status==="connected"){setPollInterval(30000);fallbackRefresh();}
+   else if(status==="polling")setPollInterval(12000);
   }
  });
 }
 document.addEventListener("visibilitychange",fallbackRefresh);
 window.addEventListener("online",fallbackRefresh);
-const notificationPoll=window.setInterval(()=>{if(!document.hidden)load(false).catch(()=>{});},pollIntervalMs);
+setPollInterval(30000);
 window.addEventListener("pagehide",()=>{
  notificationRealtime?.close();
- window.clearInterval(notificationPoll);
+ if(notificationPoll)window.clearInterval(notificationPoll);
 },{once:true});
 load();
 })();
