@@ -43,6 +43,7 @@ describe("customer notification centre",()=>{
  it("sends background push notifications back to the exact customer live chat",()=>{
   expect(sharedNotifications).toContain('data.live_chat_id==="string"?data.live_chat_id');
   expect(sharedNotifications).toContain('"/?liveChat="+encodeURIComponent(liveChatId)');
+  expect(sharedNotifications).toContain('liveChatId?"New message in your live chat":"New reply from support"');
   expect(sharedNotifications).toContain("Your live chat was transferred");
   expect(sharedNotifications).toContain("Your live chat request expired");
   expect(()=>new Script(sharedNotifications)).not.toThrow();
