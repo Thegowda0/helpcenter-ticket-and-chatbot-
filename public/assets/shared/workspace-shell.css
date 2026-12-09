@@ -68,3 +68,20 @@ body.app-staff .auth-links a:hover{text-decoration:underline}
 @media(prefers-reduced-motion:reduce){body.app-staff *,body.app-staff *::before,body.app-staff *::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 .fa-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;margin-right:.48em;line-height:1}
+
+/* Organization identity footer follows the staff workspace's responsive shell. */
+body.app-staff .workspace-profile-footer{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 22px;
+ width:100%;box-sizing:border-box;margin:26px auto 20px;padding:17px 20px;
+ border:1px solid var(--hc-line);border-radius:14px;background:#fff;color:var(--hc-muted);
+ box-shadow:0 10px 28px rgba(24,55,94,.06);font-size:12px;line-height:1.5
+}
+body.app-staff .workspace-profile-identity{font-weight:750;color:var(--hc-ink)}
+body.app-staff .workspace-profile-links{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+body.app-staff .workspace-profile-links a{color:var(--hc-blue);font-weight:700;text-decoration:none}
+body.app-staff .workspace-profile-links a:hover{text-decoration:underline}
+@media(max-width:640px){
+ body.app-staff .workspace-profile-footer{align-items:flex-start;flex-direction:column;padding:15px 16px;margin-top:20px}
+ body.app-staff .workspace-profile-links{gap:7px 14px;overflow-wrap:anywhere}
+ body.app-staff .workspace-profile-links a{overflow-wrap:anywhere}
+}
