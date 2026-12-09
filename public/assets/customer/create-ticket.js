@@ -36,7 +36,11 @@
     const signOut=document.querySelector("[data-sign-out]");if(signOut)signOut.hidden=false;
     document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
   }
-  $("customerTicketSubject").addEventListener("input",updateFieldGuidance);\n  $("customerTicketConcern").addEventListener("input",updateFieldGuidance);\n  $("customerTicketFiles").addEventListener("change",updateFieldGuidance);\n  updateFieldGuidance();\n  $("customerCreateTicketForm").addEventListener("submit",async event=>{
+  $("customerTicketSubject").addEventListener("input",updateFieldGuidance);
+  $("customerTicketConcern").addEventListener("input",updateFieldGuidance);
+  $("customerTicketFiles").addEventListener("change",updateFieldGuidance);
+  updateFieldGuidance();
+  $("customerCreateTicketForm").addEventListener("submit",async event=>{
     event.preventDefault();if(creating)return;
     const subject=$("customerTicketSubject").value.trim(),initialConcern=$("customerTicketConcern").value.trim(),priority=$("customerTicketPriority").value;
     const files=Array.from($("customerTicketFiles").files||[]);
