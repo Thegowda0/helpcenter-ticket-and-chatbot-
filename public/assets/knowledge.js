@@ -9,6 +9,43 @@
   if(!response.ok)throw new Error(body.message||"Help articles could not be loaded.");
   return body.data;
  }
+ async function loadWorkspaceBranding(){
+  try{
+   const profile=await api("/v1/public/workspace-profile");
+   const name=typeof profile.organizationName==="string"&&profile.organizationName.trim()?profile.organizationName.trim():"Help Center";
+   const brand=$("kbBrandName"),hero=$("kbHeroTitle");
+   if(brand)brand.textContent=name;
+   if(hero)hero.textContent=name;
+   document.title=name+" · Help Center";
+  }catch(error){
+   // The public reference copy remains usable when optional organization branding is unavailable.
+  }
+ }
+ function initHeroPlaceholderTypewriter(){
+  const input=$("kbSearch");if(!input)return;
+  let phrases=[];
+  try{phrases=JSON.parse(input.getAttribute("data-hc-placeholders")||"[]");}catch{}
+  phrases=(Array.isArray(phrases)?phrases:[]).map(value=>String(value||"").trim()).filter(Boolean).slice(0,8);
+  if(!phrases.length)phrases=["Search for answers..."];
+  const base=phrases[0];let phraseIndex=0,charIndex=base.length,deleting=false,timer=null;
+  const stop=()=>{if(timer!==null)window.clearTimeout(timer);timer=null;};
+  const tick=()=>{
+   if(document.activeElement===input||input.value){stop();return;}
+   const phrase=phrases[phraseIndex]||base;
+   if(!deleting){
+    charIndex=Math.min(phrase.length,charIndex+1);input.placeholder=phrase.slice(0,charIndex);
+    if(charIndex>=phrase.length){deleting=true;timer=window.setTimeout(tick,1300);return;}
+   }else{
+    charIndex=Math.max(0,charIndex-1);input.placeholder=phrase.slice(0,charIndex);
+    if(charIndex<=0){deleting=false;phraseIndex=(phraseIndex+1)%phrases.length;timer=window.setTimeout(tick,280);return;}
+   }
+   timer=window.setTimeout(tick,deleting?38:72);
+  };
+  timer=window.setTimeout(tick,1600);
+  input.addEventListener("focus",()=>{stop();input.placeholder=base;});
+  input.addEventListener("input",()=>{stop();if(!input.value){phraseIndex=0;charIndex=0;deleting=false;timer=window.setTimeout(tick,500);}});
+  input.addEventListener("blur",()=>{if(!input.value){charIndex=0;deleting=false;stop();timer=window.setTimeout(tick,500);}});
+ }
  function setStatus(message){$("kbStatus").textContent=message;$("kbStatus").hidden=!message;}
  function setBreadcrumb(parts){
   $("kbBreadcrumbs").innerHTML='<a href="/knowledge.html">Help Center</a>'+parts.map((part,index)=>' <span>›</span> '+(part.href?'<a href="'+esc(part.href)+'">'+esc(part.label)+'</a>':'<span>'+esc(part.label)+'</span>')).join("");
@@ -288,9 +325,10 @@
   const article=params.get("article"),category=params.get("category"),tag=params.get("tag"),query=(params.get("q")||"").slice(0,300);
   const categoriesOnly=params.get("view")==="categories";
   if(query)$("kbSearch").value=query;
+  initHeroPlaceholderTypewriter();
   try{
    setStatus("Loading help articles…");
-   await loadCategories();
+   await Promise.all([loadCategories(),loadWorkspaceBranding()]);
    setStatus("");
    if(article)await showArticle(article);
    else if(category||query||tag)await showListing(category,query,tag);
