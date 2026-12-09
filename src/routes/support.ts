@@ -516,7 +516,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       const viewStats = await env.DB.prepare(
         "SELECT COUNT(*) AS views FROM support_knowledge_article_views WHERE article_id=?",
       ).bind(article.articleId).first<{ views: number }>();
-      const readingTimeMinutes = Math.max(1, Math.ceil(article.bodyMarkdown.trim().split(/\\s+/).filter(Boolean).length / 200));
+      const readingTimeMinutes = Math.max(1, Math.ceil(article.bodyMarkdown.trim().split(/\s+/).filter(Boolean).length / 200));
       return jsonResponse({
         data: { ...article, viewCount: Number(viewStats?.views ?? 0), readingTimeMinutes },
       }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } });
