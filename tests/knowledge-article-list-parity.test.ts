@@ -38,7 +38,7 @@ describe("Knowledge Base article list parity", () => {
   });
 
   it("ranks related articles across the article's category trail and sibling hierarchy", () => {
-    expect(publicKnowledge).toContain("const relatedCategories=articleCategoryTrail(cats)");
+    expect(publicKnowledge).toContain("const relatedCategories=state.displaySettings.showRelated?articleCategoryTrail(cats):[]");
     expect(publicKnowledge).toContain("Promise.all(relatedCategories.map(category=>loadArticles({category:category.slug})))");
     expect(publicKnowledge).toContain("const direct=ids.filter(id=>currentIds.has(id)).length");
     expect(publicKnowledge).toContain("const relatedPath=ids.reduce");
