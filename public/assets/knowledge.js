@@ -229,13 +229,15 @@
     const minutes=Number(item.readingTimeMinutes)||estimateReadingMinutes(item.bodyMarkdown);
     const views=Number(item.viewCount||0);
     const updated=relativeArticleDate(item.updatedAt);
+    const metadata=[];
+    if(state.displaySettings.showReadingTime)metadata.push('<span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+minutes+' min read</span>');
+    if(state.displaySettings.showViewCount)metadata.push('<span><i class="fa-regular fa-eye" aria-hidden="true"></i> '+views+' views</span>');
+    metadata.push('<span><i class="fa-regular fa-calendar" aria-hidden="true"></i> '+esc(updated)+'</span>');
     return '<a href="/knowledge.html?article='+encodeURIComponent(item.slug)+'" class="hc-article-row">'+
      '<span class="hc-article-row-icon"><i class="fa-solid fa-file-lines" aria-hidden="true"></i></span>'+
      '<span class="hc-article-row-body"><h3>'+esc(item.title)+'</h3>'+
      (item.summary?'<p>'+esc(item.summary)+'</p>':"")+
-     '<span class="hc-article-row-meta"><span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+minutes+' min read</span>'+
-     '<span><i class="fa-regular fa-eye" aria-hidden="true"></i> '+views+' views</span>'+
-     '<span><i class="fa-regular fa-calendar" aria-hidden="true"></i> '+esc(updated)+'</span></span></span>'+
+     (metadata.length?'<span class="hc-article-row-meta">'+metadata.join("")+'</span>':"")+'</span>'+
      '<i class="fa-solid fa-chevron-right hc-article-row-arrow" aria-hidden="true"></i></a>';
    }).join("");
    $("kbCategoryEmpty").hidden=items.length>0;
@@ -250,6 +252,14 @@
     $("kbCategoryPagination").hidden=false;
    }
    await showFaqs({category:category.slug});
+   const faqSection=$("kbFaqSection"),categoryPage=$("kbCategoryPage");
+   if(faqSection&&categoryPage?.parentNode){
+    if(state.displaySettings.faqPosition==="top"){
+     categoryPage.insertBefore(faqSection,$("kbSubcategoriesSection"));
+    }else{
+     categoryPage.parentNode.insertBefore(faqSection,categoryPage.nextSibling);
+    }
+   }
   }catch(error){
    $("kbCategoryArticleList").innerHTML="";
    $("kbCategoryListCount").textContent="Unavailable";
