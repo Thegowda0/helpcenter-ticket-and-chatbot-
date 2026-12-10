@@ -32,6 +32,7 @@ describe("self-hosted Worker configuration", () => {
     expect(config.ai).toEqual({ binding: "AI" });
     expect(config.vars.AI_MODEL).toBe("@cf/meta/llama-3.1-8b-instruct");
     expect(config.vars.WP_ASSERTION_ISSUER).toBe("wordpress:shop.example.com");
+    expect(config.vars.WP_COMMERCE_API_URL).toBe("https://shop.example.com/wp-json/hc-support/v1/customer/orders");
     expect(config.vars.ALLOWED_ORIGINS).toBe(workerUrl);
     expect(config.vars.WEB_PUSH_VAPID_PUBLIC_KEY).toBe(input.vapidPublicKey);
     expect(config.vars.WEB_PUSH_SUBJECT).toBe(input.webPushSubject);
@@ -48,6 +49,11 @@ describe("self-hosted Worker configuration", () => {
     expect(() => buildWranglerConfig({ ...input, vapidPublicKey: "bad" })).toThrow();
     expect(() => buildWranglerConfig({ ...input, webPushSubject: "https://shop.example.com" })).toThrow();
     expect(() => buildWranglerConfig({ ...input, d1Name: "d".repeat(33) })).toThrow();
+  });
+
+  it("preserves a WordPress subdirectory when building the signed commerce endpoint", () => {
+    const { config } = buildWranglerConfig({ ...input, wordpressUrl: "https://shop.example.com/store/" });
+    expect(config.vars.WP_COMMERCE_API_URL).toBe("https://shop.example.com/store/wp-json/hc-support/v1/customer/orders");
   });
 
   it("rejects non-HTTPS or invalid WordPress base URLs", () => {
