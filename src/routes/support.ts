@@ -266,7 +266,7 @@ async function ticketDetail(
             (SELECT json_group_array(json_object(
               'id',o.order_id,'number',o.order_number,'status',o.order_status,
               'date',o.order_date,'total',o.order_total,'currency',o.currency,
-              'itemName',o.item_name,'itemImage',o.item_image
+              'itemName',o.item_name,'itemImage',o.item_image,'items',json(o.items_json)
             )) FROM support_ticket_orders o WHERE o.ticket_id=t.ticket_id) AS relatedOrdersJson
        FROM support_tickets t WHERE t.ticket_id = ? LIMIT 1`,
   ).bind(ticketId).first<{
@@ -285,11 +285,51 @@ async function ticketDetail(
   if (ticket.humanConversationId) {
     await canReadConversation(database, ticket.humanConversationId, context.principalId, context.roles);
   }
-  let relatedOrders: Array<{id:string;number:string;status:string;date:string|null;total:string;currency:string;itemName:string;itemImage:string|null}> = [];
+  type TicketOrderLine = { name: string; quantity: number; image: string | null };
+  type TicketOrder = {
+    id: string; number: string; status: string; date: string | null; total: string;
+    currency: string; itemName: string; itemImage: string | null; items: TicketOrderLine[];
+  };
+  let relatedOrders: TicketOrder[] = [];
   try {
     const parsed: unknown = JSON.parse(ticket.relatedOrdersJson ?? "[]");
-    if (Array.isArray(parsed)) relatedOrders = parsed.filter((item): item is typeof relatedOrders[number] =>
-      Boolean(item && typeof item === "object" && typeof item.id === "string" && typeof item.number === "string"));
+    if (Array.isArray(parsed)) {
+      relatedOrders = parsed.flatMap((raw): TicketOrder[] => {
+        if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || typeof raw.number !== "string") return [];
+        const row = raw as Record<string, unknown>;
+        const safeImage = (value: unknown): string | null => {
+          if (typeof value !== "string" || value.length > 2048) return null;
+          try {
+            const image = new URL(value);
+            return image.protocol === "https:" && !image.username && !image.password ? image.toString() : null;
+          } catch {
+            return null;
+          }
+        };
+        const rawItems = Array.isArray(row.items) ? row.items : [];
+        const items = rawItems.slice(0, 30).flatMap((line): TicketOrderLine[] => {
+          if (!line || typeof line !== "object" || typeof (line as Record<string, unknown>).name !== "string") return [];
+          const item = line as Record<string, unknown>;
+          const rawQuantity = Number(item.quantity);
+          return [{
+            name: String(item.name).slice(0, 240),
+            quantity: Number.isSafeInteger(rawQuantity) ? Math.max(1, Math.min(999, rawQuantity)) : 1,
+            image: safeImage(item.image),
+          }];
+        });
+        return [{
+          id: row.id.slice(0, 18),
+          number: row.number.slice(0, 80),
+          status: typeof row.status === "string" ? row.status.slice(0, 40) : "",
+          date: typeof row.date === "string" && !Number.isNaN(Date.parse(row.date)) ? row.date.slice(0, 40) : null,
+          total: typeof row.total === "string" ? row.total.slice(0, 40) : "",
+          currency: typeof row.currency === "string" ? row.currency.slice(0, 8) : "",
+          itemName: typeof row.itemName === "string" ? row.itemName.slice(0, 240) : "",
+          itemImage: safeImage(row.itemImage),
+          items,
+        }];
+      });
+    }
   } catch {
     relatedOrders = [];
   }
