@@ -77,7 +77,7 @@ describe("Knowledge Base display settings", () => {
     });
   });
 
-  it("rejects invalid FAQ placement, non-boolean toggles and unsafe page sizes", async () => {
+  it("rejects invalid FAQ placement, non-boolean toggles and unsafe search page sizes", async () => {
     const { db } = await setup();
     await expect(updateKnowledgeDisplaySettings(db, { ...baseSettings, faqPosition: "middle" }))
       .rejects.toMatchObject({ code: "knowledge_display_faq_position_invalid" });
