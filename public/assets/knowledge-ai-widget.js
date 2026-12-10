@@ -270,6 +270,269 @@
     return conversationId;
   }
   function showWelcome(){msgs.replaceChildren();if(welcome)msgs.appendChild(welcome);}
+  function setSupportStatus(message){
+    if(!supportStatus)return;
+    supportStatus.textContent=String(message||'');
+    supportStatus.hidden=!message;
+  }
+  function showAiMode(){
+    supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';
+    if(escalationWrap)escalationWrap.hidden=true;
+    if(ticketVerifyWrap)ticketVerifyWrap.hidden=true;
+    if(msgs)msgs.hidden=false;
+    if(form)form.hidden=false;
+    if(humanBtn)humanBtn.hidden=false;
+    if(aiReturnBtn)aiReturnBtn.hidden=true;
+    if(input){input.disabled=false;input.placeholder='Ask anything about our Help Center…';}
+    if(send)send.disabled=false;
+    setSupportStatus('');
+    updateHeaderActions();
+  }
+  function showHumanMode(mode){
+    supportMode=mode;
+    if(escalationWrap)escalationWrap.hidden=true;
+    if(ticketVerifyWrap)ticketVerifyWrap.hidden=true;
+    if(msgs)msgs.hidden=false;
+    if(form)form.hidden=false;
+    if(humanBtn)humanBtn.hidden=true;
+    if(aiReturnBtn)aiReturnBtn.hidden=false;
+    if(input){
+      input.disabled=false;
+      input.placeholder=mode==='ticket'?'Reply to your support ticket…':'Message the support team…';
+    }
+    if(send)send.disabled=false;
+    updateHeaderActions();
+  }
+  function showEscalationForm(){
+    if(escalationWrap)escalationWrap.hidden=false;
+    if(ticketVerifyWrap)ticketVerifyWrap.hidden=true;
+    if(msgs)msgs.hidden=true;
+    if(form)form.hidden=true;
+    if(supportStatus)supportStatus.hidden=true;
+    if(guestNameInput)guestNameInput.focus();
+  }
+  function showTicketVerification(ticket){
+    supportMode='ticket';
+    ticketId=ticket.ticketId;
+    ticketEmailMasked=ticket.emailMasked||ticket.guestEmailMasked||'your email address';
+    if(msgs)msgs.hidden=true;
+    if(form)form.hidden=true;
+    if(escalationWrap)escalationWrap.hidden=true;
+    if(ticketVerifyWrap)ticketVerifyWrap.hidden=false;
+    if(ticketVerifyDescription)ticketVerifyDescription.textContent='We sent a six-digit code to '+ticketEmailMasked+'. The code expires in 10 minutes.';
+    if(humanBtn)humanBtn.hidden=true;
+    if(aiReturnBtn)aiReturnBtn.hidden=false;
+    if(ticketCodeInput){ticketCodeInput.value='';ticketCodeInput.focus();}
+    setSupportStatus('Ticket '+(ticket.ticketNumber||'')+' is ready. Verify your email to continue the conversation.');
+    updateHeaderActions();
+  }
+  function ticketEndpoint(){
+    return '/v1/public/guest-tickets/'+encodeURIComponent(ticketId)+'/messages';
+  }
+  function liveEndpoint(){
+    return '/v1/public/live-chats/'+encodeURIComponent(liveChatId)+'/messages';
+  }
+  function messageQuery(after){
+    return '?visitorKey='+encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId)+
+      '&after='+(Number(after)||0)+'&limit=100';
+  }
+  async function loadHumanTranscript(){
+    msgs.replaceChildren();lastSequence=0;
+    await refreshMessages(0);
+    scrollBottom(true);
+  }
+  async function restoreEscalationState(){
+    if(!conversationId)return false;
+    try{
+      var state=await api(
+        '/v1/public/ai-conversations/'+encodeURIComponent(conversationId)+'/escalation?visitorKey='+
+        encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId),
+        'GET'
+      );
+      var live=state.liveChat;
+      if(live&&(live.status==='waiting'||live.status==='accepted'||live.status==='ended')){
+        liveChatId=live.liveChatId;ticketId='';
+        showHumanMode('live');
+        setSupportStatus(live.status==='accepted'
+          ?'An agent has joined the conversation. You can reply here.'
+          :live.status==='waiting'
+            ?'Your request is in the support queue. You can send up to three messages while you wait.'
+            :'This support conversation has ended. You can review the transcript.');
+        await loadHumanTranscript();
+        return true;
+      }
+      if(live&&live.status==='expired'&&state.ticket){
+        ticketId=state.ticket.ticketId;
+        if(state.ticket.accessVerificationRequired){
+          showTicketVerification(state.ticket);
+          return true;
+        }
+        showHumanMode('ticket');
+        setSupportStatus('Ticket '+state.ticket.ticketNumber+' · Email verified. You can continue replying here.');
+        await loadHumanTranscript();
+        return true;
+      }
+      return false;
+    }catch(error){
+      if(error.status===404)return false;
+      showToast(error.message||'Your support status could not be restored.');
+      return false;
+    }
+  }
+  async function refreshEscalationStatus(){
+    if(!conversationId)return;
+    try{
+      var state=await api(
+        '/v1/public/ai-conversations/'+encodeURIComponent(conversationId)+'/escalation?visitorKey='+
+        encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId),
+        'GET'
+      );
+      var live=state.liveChat;
+      if(!live)return;
+      if(supportMode==='live'&&live.status==='accepted'){
+        setSupportStatus('An agent has joined the conversation. You can reply here.');
+      }
+      if(live.status==='expired'&&state.ticket){
+        ticketId=state.ticket.ticketId;
+        if(state.ticket.accessVerificationRequired){
+          showTicketVerification(state.ticket);
+        }else if(supportMode!=='ticket'){
+          showHumanMode('ticket');
+          setSupportStatus('Ticket '+state.ticket.ticketNumber+' · Email verified. You can continue replying here.');
+          await loadHumanTranscript();
+        }else{
+          supportMode='ticket';
+          setSupportStatus('Ticket '+state.ticket.ticketNumber+' · Email verified. You can continue replying here.');
+        }
+      }
+    }catch(error){
+      if(error.status!==404)console.warn('HelpCenter support status refresh failed',error);
+    }
+  }
+  async function openHumanSupport(){
+    if(!conversationId){
+      try{await ensureConversation();}catch(error){showToast(error.message);return;}
+    }
+    var restored=await restoreEscalationState();
+    if(restored)return;
+    showAiMode();
+    showEscalationForm();
+  }
+  async function submitEscalation(event){
+    if(event)event.preventDefault();
+    if(busy||!conversationId)return;
+    if(!escalationForm.reportValidity())return;
+    var keyName='hc_ai_handoff_'+conversationId;
+    var idempotencyKey='';
+    try{idempotencyKey=localStorage.getItem(keyName)||'';}catch(e){}
+    if(!/^[A-Za-z0-9_-]{16,64}$/.test(idempotencyKey)){
+      idempotencyKey=newId().replace(/-/g,'');
+      try{localStorage.setItem(keyName,idempotencyKey);}catch(e){}
+    }
+    busy=true;if(escalationSubmit)escalationSubmit.disabled=true;
+    try{
+      var result=await api(
+        '/v1/public/ai-conversations/'+encodeURIComponent(conversationId)+'/escalate',
+        'POST',
+        {
+          visitorKey:visitorId,
+          sessionId:sessionId,
+          name:guestNameInput.value.trim(),
+          email:guestEmailInput.value.trim(),
+          issue:guestIssueInput.value.trim(),
+          idempotencyKey:idempotencyKey
+        }
+      );
+      liveChatId=result.liveChatId;
+      if(!liveChatId)throw new Error('The support request could not be confirmed.');
+      ticketId='';
+      showHumanMode('live');
+      setSupportStatus(result.status==='accepted'
+        ?'An agent has joined the conversation. You can reply here.'
+        :'Your request is in the support queue. You can send up to three messages while you wait.');
+      await loadHumanTranscript();
+      startPolling();
+      showToast('Your request has been sent to the support team.');
+    }catch(error){
+      setSupportStatus(error.message||'Your support request could not be sent.');
+      if(error.status===409&&error.code==='ai_escalation_unavailable'){
+        await restoreEscalationState();
+      }
+    }finally{
+      busy=false;if(escalationSubmit)escalationSubmit.disabled=false;
+    }
+  }
+  async function verifyGuestTicket(event){
+    if(event)event.preventDefault();
+    if(!ticketId||!ticketVerifyForm||!ticketVerifyForm.reportValidity())return;
+    busy=true;if(ticketVerifySubmit)ticketVerifySubmit.disabled=true;
+    try{
+      await api('/v1/public/guest-tickets/'+encodeURIComponent(ticketId)+'/verify','POST',{
+        visitorKey:visitorId,sessionId:sessionId,code:ticketCodeInput.value.trim()
+      });
+      showHumanMode('ticket');
+      setSupportStatus('Your email is verified. You can continue replying to ticket support.');
+      await loadHumanTranscript();
+      startPolling();
+      showToast('Email verified. Your ticket is ready.');
+    }catch(error){
+      setSupportStatus(error.message||'The email code could not be verified.');
+    }finally{
+      busy=false;if(ticketVerifySubmit)ticketVerifySubmit.disabled=false;
+    }
+  }
+  async function resendGuestTicketOtp(){
+    if(!ticketId||busy)return;
+    busy=true;if(ticketResend)ticketResend.disabled=true;
+    try{
+      var result=await api('/v1/public/guest-tickets/'+encodeURIComponent(ticketId)+'/otp','POST',{
+        visitorKey:visitorId,sessionId:sessionId
+      });
+      if(ticketVerifyDescription)ticketVerifyDescription.textContent='A new code was sent to '+(result.emailMasked||ticketEmailMasked)+'. It expires in 10 minutes.';
+      setSupportStatus('A new verification code has been sent.');
+    }catch(error){
+      setSupportStatus(error.message||'A new code could not be sent.');
+    }finally{
+      busy=false;if(ticketResend)ticketResend.disabled=false;
+    }
+  }
+  async function sendHumanMessage(value){
+    var text=String(value||'').trim();
+    if(text.length<1||busy)return;
+    busy=true;send.disabled=true;input.disabled=true;
+    var id=newId().replace(/-/g,'');
+    try{
+      var path=supportMode==='ticket'?ticketEndpoint():liveEndpoint();
+      var saved=await api(path,'POST',{
+        visitorKey:visitorId,sessionId:sessionId,content:text,clientMessageId:id
+      });
+      if(saved.conversationSequence){
+        appendMessage({senderType:'visitor',content:text,messageId:saved.messageId,conversationSequence:saved.conversationSequence});
+      }else{
+        await refreshMessages(lastSequence);
+      }
+      input.value='';input.style.height='auto';
+      if(supportMode==='live')await refreshEscalationStatus();
+      if(supportMode==='live')setSupportStatus('Your message was sent to the support team.');
+    }catch(error){
+      setSupportStatus(error.message||'Your reply could not be sent.');
+    }finally{
+      busy=false;send.disabled=false;input.disabled=false;input.focus();
+    }
+  }
+  async function switchBackToAi(){
+    stopPolling();
+    showAiMode();
+    msgs.replaceChildren();lastSequence=0;
+    try{
+      var query=messageQuery(0);
+      var history=await api(messagesPath()+query,'GET');
+      (history.messages||[]).forEach(appendMessage);
+      if(!history.messages||!history.messages.length)showWelcome();
+      startPolling();
+      scrollBottom(true);
+    }catch(error){setStatus(error.message||'The AI conversation could not be restored.');}
+  }
   async function refreshMessages(after){
     if(!conversationId)return false;
     if(polling){pollAgain=true;return false;}
