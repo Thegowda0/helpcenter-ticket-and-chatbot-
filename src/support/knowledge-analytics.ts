@@ -157,7 +157,7 @@ export async function listPopularPublishedKnowledgeArticles(
   offset = 0,
 ): Promise<PopularKnowledgeArticle[]> {
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.trunc(limit))) : 6;
-  const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.min(10000, Math.trunc(offset))) : 0;
+  const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.min(100000, Math.trunc(offset))) : 0;
   const result = await database.prepare(`SELECT
       a.article_id AS articleId,a.slug,a.title,a.summary,a.category,a.updated_at AS updatedAt,
       a.body_markdown AS bodyMarkdown,COUNT(v.view_id) AS views
