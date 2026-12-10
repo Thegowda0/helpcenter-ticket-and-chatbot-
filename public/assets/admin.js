@@ -846,7 +846,7 @@ async function refreshKnowledgeFaqs(){
   $("knowledgeFaqCount").textContent=Number(data.total||0)+" FAQs";
   rows.innerHTML=items.length?items.map(item=>{
    const statusClass=item.status==="published"?"effective-on":item.status==="draft"?"effective-off":"manual-off";
-   return '<tr><td class="event">'+esc(item.question)+'</td><td>'+esc(item.articleTitle||item.categoryName||"Help Center home")+'</td><td><span class="presence-pill '+statusClass+'">'+esc(item.status)+'</span></td><td>'+esc(item.sortOrder)+'</td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status!=="archived"?'<button type="button" class="replay" data-knowledge-faq-edit="'+esc(item.faqId)+'">Edit</button> <button type="button" class="replay" data-knowledge-faq-archive="'+esc(item.faqId)+'">Archive</button> ':'')+'<button type="button" class="replay" data-knowledge-faq-history="'+esc(item.faqId)+'">History</button></td></tr>';
+   return '<tr><td class="event">'+esc(item.question)+'</td><td>'+esc(item.placement==="contact"?"Contact page":item.articleTitle||item.categoryName||"Help Center home")+'</td><td><span class="presence-pill '+statusClass+'">'+esc(item.status)+'</span></td><td>'+esc(item.sortOrder)+'</td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status!=="archived"?'<button type="button" class="replay" data-knowledge-faq-edit="'+esc(item.faqId)+'">Edit</button> <button type="button" class="replay" data-knowledge-faq-archive="'+esc(item.faqId)+'">Archive</button> ':'')+'<button type="button" class="replay" data-knowledge-faq-history="'+esc(item.faqId)+'">History</button></td></tr>';
   }).join(""):'<tr><td colspan="6" class="empty">No FAQs match this filter.</td></tr>';
   window.__HC_KNOWLEDGE_FAQ_CACHE__=items;
  }catch(error){
@@ -868,7 +868,7 @@ function resetKnowledgeFaqForm(){
 function fillKnowledgeFaqForm(item){
  $("knowledgeFaqId").value=item.faqId;$("knowledgeFaqVersion").value=String(item.version||1);
  $("knowledgeFaqQuestion").value=item.question;$("knowledgeFaqAnswer").value=item.answerMarkdown;
- $("knowledgeFaqContext").value=item.articleId?"article":item.categoryId?"category":"home";
+ $("knowledgeFaqContext").value=item.articleId?"article":item.categoryId?"category":item.placement==="contact"?"contact":"home";
  $("knowledgeFaqCategoryId").value=item.categoryId||"";$("knowledgeFaqArticleId").value=item.articleId||"";
  $("knowledgeFaqStatus").value=item.status;$("knowledgeFaqSortOrder").value=String(item.sortOrder||0);
  syncKnowledgeFaqContextFields();
@@ -896,6 +896,7 @@ $("knowledgeFaqForm").addEventListener("submit",async event=>{
   answerMarkdown:$("knowledgeFaqAnswer").value,
   categoryId:$("knowledgeFaqContext").value==="category"?($("knowledgeFaqCategoryId").value||null):null,
   articleId:$("knowledgeFaqContext").value==="article"?($("knowledgeFaqArticleId").value||null):null,
+  placement:$("knowledgeFaqContext").value==="contact"?"contact":"home",
   status:$("knowledgeFaqStatus").value,
   sortOrder:Number($("knowledgeFaqSortOrder").value||0)
  };
