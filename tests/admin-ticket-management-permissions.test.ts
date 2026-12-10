@@ -48,7 +48,7 @@ describe("admin ticket management authorization", () => {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }), { APP_ENV: "local", DB: db } as never);
-    return { response, body: await response?.json() as { error?: string; data?: { items?: unknown[] } } };
+    return { response, body: await response?.json() as { error?: string; data?: { items?: Array<{ principalId: string }> } } };
   }
 
   it("restricts agent assignment target discovery to supervisors and administrators", async () => {
