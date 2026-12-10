@@ -116,6 +116,65 @@
     text=text.replace(/^\s*[-*] (.+)$/gm,'• $1');
     return text.split(/\n{2,}/).map(function(paragraph){return '<p>'+paragraph.replace(/\n/g,'<br>')+'</p>';}).join('');
   }
+  function addAssistantActions(bubble,messageId,messageText){
+    var actions=document.createElement('div');
+    actions.className='hc-ai-message-actions';
+    var copy=document.createElement('button');
+    copy.type='button';copy.title='Copy answer';copy.setAttribute('aria-label','Copy assistant answer');
+    copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';
+    copy.addEventListener('click',function(){
+      var value=String(messageText||'');
+      function copied(){
+        copy.innerHTML='<i class="fa-solid fa-check" aria-hidden="true"></i>';
+        copy.title='Copied';showToast('Answer copied');
+        window.setTimeout(function(){copy.innerHTML='<i class="fa-regular fa-copy" aria-hidden="true"></i>';copy.title='Copy answer';},1300);
+      }
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(value).then(copied).catch(function(){fallbackCopy(value,copied);});
+      }else fallbackCopy(value,copied);
+    });
+    var helpful=document.createElement('button');
+    helpful.type='button';helpful.title='Helpful';helpful.setAttribute('aria-label','Mark answer helpful');
+    helpful.setAttribute('aria-pressed','false');
+    helpful.innerHTML='<i class="fa-regular fa-thumbs-up" aria-hidden="true"></i>';
+    var notHelpful=document.createElement('button');
+    notHelpful.type='button';notHelpful.title='Not helpful';notHelpful.setAttribute('aria-label','Mark answer not helpful');
+    notHelpful.setAttribute('aria-pressed','false');
+    notHelpful.innerHTML='<i class="fa-regular fa-thumbs-down" aria-hidden="true"></i>';
+    async function vote(button,other,value){
+      helpful.disabled=true;notHelpful.disabled=true;
+      try{
+        var result=await api(
+          '/v1/public/ai-conversations/'+encodeURIComponent(conversationId)+'/messages/'+encodeURIComponent(messageId)+'/feedback',
+          'POST',
+          {visitorKey:visitorId,sessionId:sessionId,helpful:value}
+        );
+        helpful.setAttribute('aria-pressed',value?'true':'false');
+        notHelpful.setAttribute('aria-pressed',value?'false':'true');
+        helpful.classList.toggle('is-selected',value);
+        notHelpful.classList.toggle('is-selected',!value);
+        showToast('Thank you for your feedback');
+        if(result&&Number.isFinite(Number(result.total)))bubble.dataset.hcFeedbackTotal=String(result.total);
+      }catch(error){
+        showToast(error.message||'Your feedback could not be saved.');
+      }finally{
+        helpful.disabled=false;notHelpful.disabled=false;
+      }
+    }
+    helpful.addEventListener('click',function(){vote(helpful,notHelpful,true);});
+    notHelpful.addEventListener('click',function(){vote(notHelpful,helpful,false);});
+    actions.append(copy,helpful,notHelpful);
+    bubble.appendChild(actions);
+  }
+  function fallbackCopy(value,done){
+    var area=document.createElement('textarea');
+    area.value=String(value||'');area.setAttribute('readonly','');
+    area.style.position='fixed';area.style.opacity='0';area.style.pointerEvents='none';
+    document.body.appendChild(area);area.select();
+    try{var ok=document.execCommand('copy');if(ok)done();else showToast('Could not copy answer');}
+    catch(error){showToast('Could not copy answer');}
+    area.remove();
+  }
   function appendMessage(message){
     if(!message)return false;
     var sequence=Number(message.conversationSequence||message.conversation_sequence||0);
@@ -133,7 +192,9 @@
     if(sequence)bubble.dataset.hcSequence=String(sequence);
     var content=document.createElement('div');
     content.className='hc-ai-message-content';content.innerHTML=renderText(message.content||'');
-    bubble.appendChild(content);msgs.appendChild(bubble);
+    bubble.appendChild(content);
+    if(!isUser&&messageId)addAssistantActions(bubble,messageId,message.content||'');
+    msgs.appendChild(bubble);
     if(sequence)lastSequence=Math.max(lastSequence,sequence);
     scrollBottom(false);
     if(!isUser&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
