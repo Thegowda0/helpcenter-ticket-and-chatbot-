@@ -624,6 +624,7 @@ async function loadAdminModule(key){
    case "saved-replies":await refreshCannedResponses();break;
    case "quality":await refreshQualityReviews();break;
    case "satisfaction":await refreshTicketSatisfaction();break;
+   case "contact-inquiries":await refreshContactInquiries();break;
   }
  }catch(error){
   $("error").textContent=error instanceof Error?error.message:"This module could not be loaded.";
@@ -1188,7 +1189,12 @@ $("ticketTagRows").addEventListener("click",async event=>{
 });
 $("contactInquiryRefresh")?.addEventListener("click",()=>refreshContactInquiries());
 $("contactInquiryStatus")?.addEventListener("change",()=>refreshContactInquiries());
-$("contactInquirySearch")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();refreshContactInquiries();}});
+let contactInquirySearchTimer=0;
+$("contactInquirySearch")?.addEventListener("input",()=>{
+ clearTimeout(contactInquirySearchTimer);
+ contactInquirySearchTimer=setTimeout(()=>refreshContactInquiries(),250);
+});
+$("contactInquirySearch")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();clearTimeout(contactInquirySearchTimer);refreshContactInquiries();}});
 $("contactInquiryRows")?.addEventListener("click",async event=>{
  const button=event.target.closest("[data-contact-inquiry-save]");
  if(!button)return;
