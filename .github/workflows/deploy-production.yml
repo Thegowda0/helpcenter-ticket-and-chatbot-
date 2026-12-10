@@ -42,6 +42,7 @@ jobs:
           node --check public/assets/realtime.js
           node --check public/assets/admin.js
           node --check public/assets/knowledge.js
+          node --check public/assets/knowledge-ai-widget.js
           node --check public/assets/staff-activate.js
           node --check public/assets/staff-login.js
           node --check public/assets/staff-sso-login.js
