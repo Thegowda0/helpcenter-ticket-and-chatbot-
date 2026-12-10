@@ -69,20 +69,55 @@
   }
 
   async function loadWorkspaceProfile() {
+    let profile;
     try {
-      const profile = await api("/v1/public/workspace-profile");
-      const name = typeof profile.organizationName === "string" && profile.organizationName.trim()
-        ? profile.organizationName.trim()
-        : "HelpCenter";
-      $("contactBrandName").textContent = name;
-      $("contactFooterCopyright").textContent = "© " + new Date().getFullYear() + " · " + name;
-      document.title = "Contact Support · " + name;
+      profile = await api("/v1/public/workspace-profile");
     } catch {
-      // Static HelpCenter branding remains available when optional profile data cannot load.
+      profile = {
+        organizationName: "HelpCenter",
+        ticketsEnabled: true,
+        liveChatUrl: "/?view=live-support",
+        showContactFaqs: true,
+      };
     }
+    const name = typeof profile.organizationName === "string" && profile.organizationName.trim()
+      ? profile.organizationName.trim()
+      : "HelpCenter";
+    $("contactBrandName").textContent = name;
+    $("contactFooterCopyright").textContent = "© " + new Date().getFullYear() + " · " + name;
+    document.title = "Contact Support · " + name;
+
+    const ticket = $("contactTicketCard");
+    if (ticket) ticket.hidden = profile.ticketsEnabled === false;
+
+    const liveChat = $("contactLiveChatCard");
+    if (liveChat) {
+      const liveChatUrl = typeof profile.liveChatUrl === "string" ? profile.liveChatUrl.trim() : "";
+      liveChat.hidden = !liveChatUrl;
+      if (liveChatUrl) liveChat.href = liveChatUrl;
+    }
+
+    const phone = $("contactPhoneCard");
+    const phoneText = $("contactPhoneText");
+    const supportPhone = typeof profile.supportPhone === "string" ? profile.supportPhone.trim() : "";
+    if (phone && phoneText) {
+      phone.hidden = !supportPhone;
+      if (supportPhone) {
+        phone.href = "tel:" + supportPhone.replace(/[^0-9+]/g, "");
+        phoneText.textContent = supportPhone;
+      }
+    }
+
+    const visibleCards = Array.from($("contactMethods").children).filter(card => !card.hidden);
+    $("contactMethods").dataset.count = String(visibleCards.length);
+    await loadContactFaqs(profile.showContactFaqs !== false);
   }
 
-  async function loadContactFaqs() {
+  async function loadContactFaqs(enabled = true) {
+    if (!enabled) {
+      renderFaqs([]);
+      return;
+    }
     try {
       const data = await api("/v1/public/knowledge/faqs?placement=contact");
       renderFaqs(Array.isArray(data.items) ? data.items : []);
@@ -154,5 +189,5 @@
     }
   });
 
-  Promise.all([loadWorkspaceProfile(), loadContactFaqs()]);
+  loadWorkspaceProfile();
 })();
