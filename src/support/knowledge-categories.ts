@@ -281,33 +281,48 @@ export async function bulkUpdateKnowledgeCategories(
   action: unknown,
   actorPrincipalId: string,
   now = new Date().toISOString(),
-): Promise<{ action: "archive" | "restore"; categoryIds: string[]; total: number }> {
+): Promise<{ action: "archive" | "restore" | "publish" | "hide" | "permanent_delete" | "empty_trash"; categoryIds: string[]; total: number }> {
+  const actions = ["archive", "restore", "publish", "hide", "permanent_delete", "empty_trash"] as const;
   if (!ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_category_actor_invalid", "A valid administrator is required.");
-  if (action !== "archive" && action !== "restore") throw new HttpError(400, "knowledge_category_bulk_action_invalid", "Choose archive or restore.");
-  if (!Array.isArray(categoryIds) || categoryIds.length < 1 || categoryIds.length > 100 ||
-      categoryIds.some(id => typeof id !== "string" || !ID.test(id))) {
-    throw new HttpError(400, "knowledge_category_bulk_selection_invalid", "Select between 1 and 100 valid categories.");
+  if (!actions.includes(action as typeof actions[number])) throw new HttpError(400, "knowledge_category_bulk_action_invalid", "Choose a valid category action.");
+
+  let ids: string[];
+  if (action === "empty_trash") {
+    const trash = await database.prepare("SELECT category_id AS categoryId FROM support_knowledge_categories WHERE status='archived' ORDER BY updated_at,category_id LIMIT 101")
+      .all<{ categoryId: string }>();
+    if (!trash.success) throw new HttpError(503, "knowledge_category_bulk_unavailable", "Trash could not be loaded.");
+    if (trash.results.length > 100) throw new HttpError(409, "knowledge_category_trash_batch_limit", "Trash contains more than 100 categories. Select and delete them in smaller batches.");
+    ids = trash.results.map(row => row.categoryId);
+    if (!ids.length) return { action, categoryIds: [], total: 0 };
+  } else {
+    if (!Array.isArray(categoryIds) || categoryIds.length < 1 || categoryIds.length > 100 ||
+        categoryIds.some(id => typeof id !== "string" || !ID.test(id))) {
+      throw new HttpError(400, "knowledge_category_bulk_selection_invalid", "Select between 1 and 100 valid categories.");
+    }
+    ids = categoryIds as string[];
   }
-  const ids = categoryIds as string[];
   if (new Set(ids).size !== ids.length) throw new HttpError(400, "knowledge_category_bulk_duplicate", "A category can only be selected once.");
   const placeholders = ids.map(() => "?").join(",");
-  const expectedStatuses = action === "archive" ? ["published", "draft"] : ["archived"];
+  const expectedStatuses = action === "archive" ? ["published", "draft"]
+    : action === "restore" || action === "permanent_delete" || action === "empty_trash" ? ["archived"]
+    : action === "publish" ? ["draft"] : ["published"];
   const statusPlaceholders = expectedStatuses.map(() => "?").join(",");
   const current = await database.prepare(`SELECT category_id AS categoryId,parent_category_id AS parentCategoryId
     FROM support_knowledge_categories WHERE category_id IN (${placeholders}) AND status IN (${statusPlaceholders})`)
     .bind(...ids, ...expectedStatuses).all<{ categoryId: string; parentCategoryId: string | null }>();
   if (!current.success) throw new HttpError(503, "knowledge_category_bulk_unavailable", "Selected categories could not be loaded.");
   if (current.results.length !== ids.length) throw new HttpError(409, "knowledge_category_bulk_stale", "One or more selected categories changed. Refresh and retry.");
+
+  const selected = new Set(ids);
   if (action === "archive") {
     for (const id of ids) {
       const children = await database.prepare("SELECT category_id AS categoryId FROM support_knowledge_categories WHERE parent_category_id=? AND status<>'archived'")
         .bind(id).all<{ categoryId: string }>();
-      if (children.results.some(child => !ids.includes(child.categoryId))) {
+      if (children.results.some(child => !selected.has(child.categoryId))) {
         throw new HttpError(409, "knowledge_category_has_children", "Select all active subcategories with their parent, or archive the subcategories first.");
       }
     }
-  } else {
-    const selected = new Set(ids);
+  } else if (action === "restore") {
     for (const row of current.results) {
       if (!row.parentCategoryId) continue;
       const parent = await database.prepare("SELECT status FROM support_knowledge_categories WHERE category_id=? LIMIT 1")
@@ -316,12 +331,44 @@ export async function bulkUpdateKnowledgeCategories(
         throw new HttpError(409, "knowledge_category_parent_archived", "Select the archived parent too, or restore the parent first.");
       }
     }
+  } else if (action === "permanent_delete" || action === "empty_trash") {
+    for (const id of ids) {
+      const children = await database.prepare("SELECT category_id AS categoryId FROM support_knowledge_categories WHERE parent_category_id=?")
+        .bind(id).all<{ categoryId: string }>();
+      const articleLinks = await database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_article_categories WHERE category_id=?")
+        .bind(id).first<{ total: number }>();
+      if (children.results.some(child => !selected.has(child.categoryId)) || (articleLinks?.total ?? 0) > 0) {
+        throw new HttpError(409, "knowledge_category_has_dependencies", "One or more selected categories still have subcategories or article assignments. Remove those references before permanent deletion.");
+      }
+    }
   }
-  const status = action === "archive" ? "archived" : "draft";
-  const sourceCondition = action === "archive" ? "status IN ('draft','published')" : "status='archived'";
-  const statements = ids.map(id => database.prepare(`UPDATE support_knowledge_categories
-    SET status=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE category_id=? AND ${sourceCondition}`)
-    .bind(status, actorPrincipalId, now, id));
+
+  const statements: D1PreparedStatement[] = [];
+  if (action === "permanent_delete" || action === "empty_trash") {
+    const parentById = new Map(current.results.map(row => [row.categoryId, row.parentCategoryId]));
+    const depth = (id: string): number => {
+      let value = 0, parent = parentById.get(id), guard = 0;
+      while (parent && selected.has(parent) && guard++ < ids.length) {
+        value++;
+        parent = parentById.get(parent);
+      }
+      return value;
+    };
+    ids.sort((a, b) => depth(b) - depth(a));
+    for (const id of ids) {
+      statements.push(database.prepare("DELETE FROM support_knowledge_categories WHERE category_id=? AND status='archived' AND NOT EXISTS (SELECT 1 FROM support_knowledge_categories WHERE parent_category_id=?) AND NOT EXISTS (SELECT 1 FROM support_knowledge_article_categories WHERE category_id=?)")
+        .bind(id, id, id));
+    }
+  } else {
+    const status = action === "archive" ? "archived" : action === "restore" || action === "hide" ? "draft" : "published";
+    const sourceCondition = action === "archive" ? "status IN ('draft','published')"
+      : action === "restore" ? "status='archived'" : action === "publish" ? "status='draft'" : "status='published'";
+    for (const id of ids) {
+      statements.push(database.prepare(`UPDATE support_knowledge_categories
+        SET status=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE category_id=? AND ${sourceCondition}`)
+        .bind(status, actorPrincipalId, now, id));
+    }
+  }
   const results = await database.batch(statements);
   if (results.some(result => !result.success || result.meta.changes !== 1)) {
     throw new HttpError(409, "knowledge_category_bulk_conflict", "The selected categories changed while the bulk action was saving. Refresh and retry.");
