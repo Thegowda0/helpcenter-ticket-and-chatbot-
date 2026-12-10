@@ -128,6 +128,38 @@ describe("reference HelpCenter public AI conversations", () => {
       content: "Open your orders page and select the order to view its tracking details.",
       conversationSequence: 2,
     });
+
+    const feedbackPath = "/v1/public/ai-conversations/" + conversationId +
+      "/messages/" + responseMessageId + "/feedback";
+    const firstVote = await call(env, feedbackPath, "POST", {
+      visitorKey, sessionId, helpful: true, comment: "This answered my question.",
+    });
+    expect(firstVote.payload.data).toMatchObject({
+      helpful: true,
+      total: 1,
+      helpfulCount: 1,
+      notHelpfulCount: 0,
+    });
+
+    const changedVote = await call(env, feedbackPath, "POST", {
+      visitorKey, sessionId, helpful: false, comment: "I still need more detail.",
+    });
+    expect(changedVote.payload.data).toMatchObject({
+      helpful: false,
+      total: 1,
+      helpfulCount: 0,
+      notHelpfulCount: 1,
+    });
+    expect(changedVote.payload.data?.feedbackId).toBe(firstVote.payload.data?.feedbackId);
+
+    const feedbackRows = await db.prepare(
+      "SELECT COUNT(*) AS total FROM support_ai_answer_feedback WHERE message_id=? AND visitor_key_hash IS NOT NULL",
+    ).bind(responseMessageId).first<{ total: number }>();
+    expect(feedbackRows?.total).toBe(1);
+
+    await expect(call(env, feedbackPath, "POST", {
+      visitorKey, sessionId, helpful: "yes",
+    })).rejects.toMatchObject({ status: 400, code: "ai_feedback_vote_invalid" });
   });
 
   it("does not expose a conversation to another visitor or another session", async () => {
