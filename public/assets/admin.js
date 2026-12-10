@@ -18,9 +18,43 @@ const adminModules=[
  {key:"quality",id:"admin-nav-quality",label:"Ticket quality review"},
  {key:"satisfaction",id:"admin-nav-satisfaction",label:"Customer satisfaction"},
  {key:"retention-history",id:"admin-nav-retention-history",label:"Retention hold history"},
- {key:"reliability",id:"admin-nav-reliability",label:"Reliability"}
+ {key:"reliability",id:"admin-nav-reliability",label:"Reliability"},
+ {key:"contact-inquiries",id:"admin-nav-contact-inquiries",label:"Contact inbox"}
 ];
 let activeAdminModule=null;
+let contactInquiryCache=[];
+async function refreshContactInquiries(){
+ const rows=$("contactInquiryRows");
+ if(!rows)return;
+ try{
+  const query=new URLSearchParams({
+   status:$("contactInquiryStatus").value,
+   q:$("contactInquirySearch").value.trim(),
+   limit:"100"
+  });
+  const data=await api("/v1/admin/contact-inquiries?"+query.toString());
+  const items=Array.isArray(data.items)?data.items:[];
+  contactInquiryCache=items;
+  $("contactInquiryCount").textContent=Number(data.total||0)+" inquiries";
+  rows.innerHTML=items.length?items.map(item=>{
+   const statusClass=item.status==="new"?"effective-off":item.status==="in_progress"?"manual-off":item.status==="resolved"?"effective-on":"manual-off";
+   const message=String(item.message||"");
+   const excerpt=message.length>140?message.slice(0,140)+"…":message;
+   const statusOptions=["new","in_progress","resolved","spam"].map(value=>'<option value="'+value+'"'+(item.status===value?" selected":"")+'>'+({new:"New",in_progress:"In progress",resolved:"Resolved",spam:"Spam"}[value])+'</option>').join("");
+   return '<tr data-contact-inquiry-row="'+esc(item.inquiryId)+'">'+
+    '<td><strong>'+esc(item.referenceCode)+'</strong><small class="contact-inquiry-date">'+esc(date(item.createdAt))+'</small></td>'+
+    '<td><strong>'+esc(item.name)+'</strong><small class="contact-inquiry-email"><a href="mailto:'+encodeURIComponent(item.email)+'">'+esc(item.email)+'</a></small></td>'+
+    '<td><strong>'+esc(item.subject)+'</strong><details class="contact-inquiry-message"><summary>'+esc(excerpt)+'</summary><p>'+esc(message)+'</p></details></td>'+
+    '<td><span class="presence-pill '+statusClass+'">'+esc(item.status.replace("_"," "))+'</span></td>'+
+    '<td>'+esc(date(item.updatedAt))+'</td>'+
+    '<td><select data-contact-inquiry-status aria-label="Set status for '+esc(item.referenceCode)+'">'+statusOptions+'</select><button type="button" class="replay" data-contact-inquiry-save="'+esc(item.inquiryId)+'" data-version="'+Number(item.version||1)+'">Save</button></td>'+
+   '</tr>';
+  }).join(""):'<tr><td colspan="6" class="empty">No contact inquiries match this filter.</td></tr>';
+ }catch(error){
+  $("contactInquiryCount").textContent="Unavailable";
+  rows.innerHTML='<tr><td colspan="6" class="empty">'+esc(error.message||"Contact inquiries could not be loaded.")+'</td></tr>';
+ }
+}
 function buildAdminModuleViews(){
  const dashboard=$("dashboard");
  if(!dashboard||dashboard.dataset.moduleViewsBuilt==="true")return;
@@ -1152,6 +1186,28 @@ $("ticketTagRows").addEventListener("click",async event=>{
   catch(error){toast(error.message);}
  }
 });
+$("contactInquiryRefresh")?.addEventListener("click",()=>refreshContactInquiries());
+$("contactInquiryStatus")?.addEventListener("change",()=>refreshContactInquiries());
+$("contactInquirySearch")?.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();refreshContactInquiries();}});
+$("contactInquiryRows")?.addEventListener("click",async event=>{
+ const button=event.target.closest("[data-contact-inquiry-save]");
+ if(!button)return;
+ const row=button.closest("[data-contact-inquiry-row]");
+ const status=row?.querySelector("[data-contact-inquiry-status]")?.value;
+ if(!row||!status)return;
+ button.disabled=true;
+ try{
+  await api("/v1/admin/contact-inquiries/"+encodeURIComponent(button.dataset.contactInquirySave),{
+   method:"PATCH",
+   body:JSON.stringify({status,expectedVersion:Number(button.dataset.version||0)})
+  });
+  toast("Contact inquiry status updated.");
+  await refreshContactInquiries();
+ }catch(error){
+  toast(error.message||"The inquiry status could not be updated.");
+  button.disabled=false;
+ }
+});
 buildAdminModuleViews();
 if(!hasSession){$("auth").hidden=false;return;}
 $("dashboard").hidden=false;
@@ -1162,6 +1218,7 @@ if(signOutButton){
   signOutButton.addEventListener("click",()=>signOut(signOutButton));
 }
 refresh(false);
+refreshContactInquiries();
 refreshTimer=setInterval(()=>{if(!document.hidden)refresh(true);},30000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(true);});
 window.addEventListener("pagehide",()=>{if(refreshTimer)clearInterval(refreshTimer);},{once:true});
