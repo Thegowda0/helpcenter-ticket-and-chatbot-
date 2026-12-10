@@ -311,5 +311,8 @@ export async function purgeExpiredContactAttachments(env: Env, now = new Date(),
   await env.DB.prepare(
     "UPDATE support_contact_upload_sessions SET status='expired' WHERE status='active' AND expires_at<=?",
   ).bind(now.toISOString()).run();
+  await env.DB.prepare(
+    "DELETE FROM support_contact_upload_sessions AS s WHERE s.status IN ('expired','consumed') AND NOT EXISTS (SELECT 1 FROM support_contact_attachments a WHERE a.session_id=s.session_id)",
+  ).run();
   return result;
 }
