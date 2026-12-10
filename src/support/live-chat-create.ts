@@ -25,7 +25,7 @@ async function ensureAiHandoffSummary(database: D1Database, chat: LiveChatRow, o
   const page = await database.prepare("SELECT sender_type AS senderType, content FROM support_messages WHERE conversation_id=? AND visibility='public' AND deleted_at IS NULL ORDER BY conversation_sequence ASC LIMIT 100")
     .bind(originAiConversationId).all<{senderType:string;content:string}>();
   const messages = page.results ?? [];
-  const firstConcern = messages.find(message => message.senderType === "customer")?.content?.trim() || "No customer message was recorded before escalation.";
+  const firstConcern = messages.find(message => message.senderType === "customer" || message.senderType === "visitor")?.content?.trim() || "No customer message was recorded before escalation.";
   const recent = messages.slice(-8).map(message => {
     const speaker = message.senderType === "customer" || message.senderType === "visitor" ? "Customer" : message.senderType === "assistant" ? "AI assistant" : "Support";
     return speaker + ": " + message.content.replace(/\s+/g," ").slice(0,700);
