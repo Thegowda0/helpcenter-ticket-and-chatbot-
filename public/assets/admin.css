@@ -209,3 +209,15 @@ body.admin-module-page .admin-module-view>.panel{margin-bottom:18px}
  .push-failure-table{margin-inline:-2px}
  .push-failure-note{font-size:9px}
 }
+
+/* Contact inbox module */
+.contact-inquiry-date,.contact-inquiry-email{display:block;margin-top:4px;color:var(--muted);font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.contact-inquiry-message{max-width:360px;margin-top:5px;color:var(--muted);font-size:11px;line-height:1.5}
+.contact-inquiry-message summary{cursor:pointer;color:var(--accent,#315f9b)}
+.contact-inquiry-message p{margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text,#243247)}
+.admin-contact-inquiries .retention-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(170px,1fr);gap:12px;margin:14px 0}
+.admin-contact-inquiries .retention-filters label{display:grid;gap:6px;color:var(--muted);font-size:11px;font-weight:700}
+.admin-contact-inquiries .retention-filters input,.admin-contact-inquiries .retention-filters select{min-width:0;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);color:var(--text,#243247);font:inherit}
+.admin-contact-inquiries td:last-child{min-width:150px}
+.admin-contact-inquiries td:last-child select{display:block;width:100%;margin-bottom:6px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--surface,#fff);color:var(--text,#243247)}
+@media(max-width:700px){.admin-contact-inquiries .retention-filters{grid-template-columns:1fr}.admin-contact-inquiries .table-wrap{overflow-x:auto}.admin-contact-inquiries table{min-width:860px}}
