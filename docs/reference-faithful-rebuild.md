@@ -71,7 +71,7 @@ Reference implementation: `hck-ticket/hck-loader.php`, `hck-ticket/hck-rewrite.p
 ## Article display settings and category pagination
 
 - The administrator settings page now exposes the reference article display switches: breadcrumbs, FAQs, related articles, table of contents, helpfulness feedback, reading time, view count, sharing and print.
-- Article FAQs can be positioned above or below the article. The default remains below the article.
+- Category and article FAQs can be positioned above or below their page content. The default remains below the content. Category article rows and article headers respect the reading-time and view-count switches.
 - Category article pagination is configurable from 5 to 1,000 articles per page, defaulting to 12 as defined by the source settings.
 - Settings are stored in the D1 singleton settings table, read through a public read-only endpoint, and changed only by administrators using optimistic version checks. Existing deployments must apply migration `0062_knowledge_display_settings` before deploying code that uses these settings.
 - The runtime falls back to the reference defaults if public settings cannot be loaded. Staging behavior and desktop/mobile visual parity remain unverified pending deployment and browser comparison.
