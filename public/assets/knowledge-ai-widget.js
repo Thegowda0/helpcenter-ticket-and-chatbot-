@@ -298,7 +298,7 @@
     if(humanBtn)humanBtn.hidden=true;
     if(aiReturnBtn)aiReturnBtn.hidden=false;
     if(input){
-      input.disabled=false;
+      input.disabled=false;input.maxLength=5000;
       input.placeholder=mode==='ticket'?'Reply to your support ticket…':'Message the support team…';
     }
     if(send)send.disabled=false;
