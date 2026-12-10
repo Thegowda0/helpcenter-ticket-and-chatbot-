@@ -277,6 +277,7 @@ export function buildWranglerConfig(input) {
       LOG_LEVEL: "info",
       ALLOWED_ORIGINS: workerUrl,
       WP_ASSERTION_ISSUER: "wordpress:" + wpHost,
+      WP_COMMERCE_API_URL: new URL("wp-json/hc-support/v1/customer/orders", wordpress.href.endsWith("/") ? wordpress.href : wordpress.href + "/").toString(),
       WP_ASSERTION_AUDIENCE: "helpcenter-support-api",
       SUPPORT_SESSION_TTL_SECONDS: "3600",
       LIVE_CHAT_QUEUE_TIMEOUT_SECONDS: "900",
