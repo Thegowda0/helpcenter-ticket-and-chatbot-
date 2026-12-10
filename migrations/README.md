@@ -180,3 +180,7 @@ Adds a guest identity record linked to a deterministic internal customer princip
 ### 0054_guest_ticket_email_otp
 
 Adds one-time-code hash, expiration, attempt count, resend timestamp and hourly send-limit fields to guest identities. The code is single-use, expires after ten minutes, allows at most five verification attempts and is sent through the Cloudflare Email Service binding.
+
+### 0055_guest_ticket_access_per_ticket
+
+Stores OTP state separately for each guest ticket. A browser session can hold more than one ticket; generating or verifying a code for one ticket does not overwrite another ticket's verification state.
