@@ -233,6 +233,16 @@ export async function restoreKnowledgeCategory(
   if (!ID.test(categoryId) || !ID.test(actorPrincipalId)) {
     throw new HttpError(400, "knowledge_category_reference_invalid", "A valid category and administrator are required.");
   }
+  const current = await database.prepare("SELECT parent_category_id AS parentCategoryId FROM support_knowledge_categories WHERE category_id=? AND status='archived' LIMIT 1")
+    .bind(categoryId).first<{ parentCategoryId: string | null }>();
+  if (!current) throw new HttpError(409, "knowledge_category_restore_conflict", "The category is no longer in Trash. Refresh and retry.");
+  if (current.parentCategoryId) {
+    const parent = await database.prepare("SELECT status FROM support_knowledge_categories WHERE category_id=? LIMIT 1")
+      .bind(current.parentCategoryId).first<{ status: string }>();
+    if (!parent || parent.status === "archived") {
+      throw new HttpError(409, "knowledge_category_parent_archived", "Restore the parent category first.");
+    }
+  }
   const result = await database.prepare(`UPDATE support_knowledge_categories
     SET status='draft',version=version+1,updated_by_principal_id=?,updated_at=?
     WHERE category_id=? AND status='archived'`).bind(actorPrincipalId, now, categoryId).run();
@@ -290,9 +300,21 @@ export async function bulkUpdateKnowledgeCategories(
   if (current.results.length !== ids.length) throw new HttpError(409, "knowledge_category_bulk_stale", "One or more selected categories changed. Refresh and retry.");
   if (action === "archive") {
     for (const id of ids) {
-      const children = await database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_categories WHERE parent_category_id=? AND status<>'archived'")
-        .bind(id).first<{ total: number }>();
-      if ((children?.total ?? 0) > 0) throw new HttpError(409, "knowledge_category_has_children", "Move or archive a selected category's active subcategories first.");
+      const children = await database.prepare("SELECT category_id AS categoryId FROM support_knowledge_categories WHERE parent_category_id=? AND status<>'archived'")
+        .bind(id).all<{ categoryId: string }>();
+      if (children.results.some(child => !ids.includes(child.categoryId))) {
+        throw new HttpError(409, "knowledge_category_has_children", "Select all active subcategories with their parent, or archive the subcategories first.");
+      }
+    }
+  } else {
+    const selected = new Set(ids);
+    for (const row of current.results) {
+      if (!row.parentCategoryId) continue;
+      const parent = await database.prepare("SELECT status FROM support_knowledge_categories WHERE category_id=? LIMIT 1")
+        .bind(row.parentCategoryId).first<{ status: string }>();
+      if ((!parent || parent.status === "archived") && !selected.has(row.parentCategoryId)) {
+        throw new HttpError(409, "knowledge_category_parent_archived", "Select the archived parent too, or restore the parent first.");
+      }
     }
   }
   const status = action === "archive" ? "archived" : "draft";
