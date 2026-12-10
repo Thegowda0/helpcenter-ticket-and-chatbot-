@@ -1093,6 +1093,12 @@ export const migrations: readonly Migration[] = [
       "ALTER TABLE support_workspace_settings ADD COLUMN tickets_enabled INTEGER NOT NULL DEFAULT 0 CHECK (tickets_enabled IN (0,1))",
       "ALTER TABLE support_workspace_settings ADD COLUMN show_contact_faqs INTEGER NOT NULL DEFAULT 1 CHECK (show_contact_faqs IN (0,1))"
     ]
+  },
+  {
+    id: "0055_ticket_categories",
+    statements: [
+      "ALTER TABLE support_tickets ADD COLUMN category TEXT NOT NULL DEFAULT 'Pre-Sale Question' CHECK (length(category) BETWEEN 2 AND 80)"
+    ]
   }
 
 ];
