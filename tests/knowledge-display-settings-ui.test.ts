@@ -50,7 +50,7 @@ describe("Knowledge Base display settings UI parity", () => {
     expect(routes).toContain('listPublishedKnowledgeCategoryArticles(env.DB, category.category_id, page, 10)');
     expect(routes).toContain('displaySettings.searchResultsPerPage');
     expect(publicKnowledge).toContain('searchResults:{total:0,page:1,perPage:0,totalPages:0}');
-    expect(publicKnowledge).toContain('params.set("paged",String(next))');
+    expect(publicKnowledge).toContain('nextParams.set("paged",String(next))');
     expect(registry).toContain('id: "0062_knowledge_display_settings"');
     expect(registry).toContain('search_results_per_page INTEGER NOT NULL DEFAULT 12');
   });
