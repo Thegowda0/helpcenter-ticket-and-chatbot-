@@ -116,7 +116,7 @@ describe("WordPress-backed customer order lookup", () => {
     }), { ...envBase, DB: db } as never);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ data: { items: [sampleOrder], categories: sampleCategories, attachmentPolicy: sampleAttachmentPolicy } });
+    expect(await response.json()).toMatchObject({ data: { items: [sampleOrder], categories: [...sampleCategories, { value: "helpcenter", label: "HelpCenter" }], attachmentPolicy: sampleAttachmentPolicy } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
