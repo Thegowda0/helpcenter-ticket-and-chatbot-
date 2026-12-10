@@ -36,7 +36,7 @@ async function ensureAiHandoffSummary(database: D1Database, chat: LiveChatRow, o
 
 export async function createLiveChatRequest(
   database: D1Database,
-  input: { customerPrincipalId: string; subject: string; idempotencyKey: string; originAiConversationId?: string | null },
+  input: { customerPrincipalId: string; subject: string; idempotencyKey: string; originAiConversationId?: string | null; guestOwner?: { visitorKeyHash: string; visitorSessionHash: string } },
   now = new Date(),
 ): Promise<LiveChatRow & { created: boolean }> {
   if (!isValidIdempotencyKey(input.idempotencyKey)) {
@@ -57,9 +57,18 @@ export async function createLiveChatRequest(
     return {...existing,created:false};
   }
   if (input.originAiConversationId) {
-    const source = await database.prepare("SELECT principal_id AS principalId,conversation_type AS conversationType,status FROM support_conversations WHERE conversation_id=? LIMIT 1")
-      .bind(input.originAiConversationId).first<{principalId:string|null;conversationType:string;status:string}>();
-    if (!source || source.principalId !== input.customerPrincipalId || source.conversationType !== "ai" || !["active","paused"].includes(source.status)) {
+    const source = await database.prepare(
+      "SELECT principal_id AS principalId,visitor_key_hash AS visitorKeyHash,visitor_session_hash AS visitorSessionHash,conversation_type AS conversationType,status " +
+      "FROM support_conversations WHERE conversation_id=? LIMIT 1",
+    ).bind(input.originAiConversationId).first<{
+      principalId:string|null;visitorKeyHash:string|null;visitorSessionHash:string|null;conversationType:string;status:string;
+    }>();
+    const ownsSource = input.guestOwner
+      ? source?.principalId === null &&
+        source?.visitorKeyHash === input.guestOwner.visitorKeyHash &&
+        source?.visitorSessionHash === input.guestOwner.visitorSessionHash
+      : source?.principalId === input.customerPrincipalId;
+    if (!source || !ownsSource || source.conversationType !== "ai" || !["active","paused"].includes(source.status)) {
       throw new HttpError(409,"ai_escalation_unavailable","This AI conversation is not available for live-agent escalation.");
     }
   }
@@ -111,8 +120,8 @@ export async function createLiveChatRequest(
       WHERE changes() = 1 AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id = ?)`)
       .bind(eventId, conversationId, "live_chat.requested:" + liveChatId, payload, createdAt, createdAt, liveChatId),
     ...(input.originAiConversationId ? [
-      database.prepare("UPDATE support_conversations SET status='converted',updated_at=? WHERE conversation_id=? AND principal_id=? AND conversation_type='ai' AND status IN ('active','paused') AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE origin_ai_conversation_id=? AND live_chat_id=?)")
-        .bind(createdAt,input.originAiConversationId,input.customerPrincipalId,input.originAiConversationId,liveChatId),
+      database.prepare("UPDATE support_conversations SET status='converted',updated_at=? WHERE conversation_id=? AND principal_id IS ? AND visitor_key_hash IS ? AND visitor_session_hash IS ? AND conversation_type='ai' AND status IN ('active','paused') AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE origin_ai_conversation_id=? AND live_chat_id=?)")
+        .bind(createdAt,input.originAiConversationId,input.guestOwner ? null : input.customerPrincipalId,input.guestOwner?.visitorKeyHash ?? null,input.guestOwner?.visitorSessionHash ?? null,input.originAiConversationId,liveChatId),
       database.prepare("UPDATE support_ai_response_jobs SET status='blocked',lease_token=NULL,lease_expires_at=NULL,last_error_code='conversation_escalated',updated_at=? WHERE conversation_id=? AND status IN ('pending','processing') AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE origin_ai_conversation_id=? AND live_chat_id=?)")
         .bind(createdAt,input.originAiConversationId,input.originAiConversationId,liveChatId),
     ] : []),
