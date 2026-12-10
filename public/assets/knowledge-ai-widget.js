@@ -10,15 +10,25 @@
   var historyToggle=$('hc-ai-history-toggle'),historyWrap=$('hc-ai-history-wrap'),historySelect=$('hc-ai-history');
   var muteToggle=$('hc-ai-mute-toggle'),form=$('hc-ai-form'),input=$('hc-ai-input'),send=$('hc-ai-send');
   var msgs=$('hc-ai-messages'),welcome=$('hc-ai-welcome'),toast=$('hc-ai-toast');
+  var humanBtn=$('hc-ai-human'),aiReturnBtn=$('hc-ai-ai-return');
+  var escalationWrap=$('hc-ai-escalation'),escalationForm=$('hc-ai-escalation-form');
+  var escalationCancel=$('hc-ai-escalation-cancel'),escalationSubmit=$('hc-ai-escalation-submit');
+  var guestNameInput=$('hc-ai-guest-name'),guestEmailInput=$('hc-ai-guest-email'),guestIssueInput=$('hc-ai-guest-issue');
+  var ticketVerifyWrap=$('hc-ai-ticket-verification'),ticketVerifyForm=$('hc-ai-ticket-verify-form');
+  var ticketCodeInput=$('hc-ai-ticket-code'),ticketVerifyDescription=$('hc-ai-ticket-verify-description');
+  var ticketVerifySubmit=$('hc-ai-ticket-verify-submit'),ticketResend=$('hc-ai-ticket-resend');
+  var supportStatus=$('hc-ai-support-status');
   if(!panel||!launch||!form||!input||!send||!msgs)return;
 
   var visitorKeyName=root.dataset.visitorKey||'hc_ai_visitor_v202';
   var historyKey=root.dataset.historyKey||'hc_ai_sessions_v202';
   var sessionKey=root.dataset.sessionKey||'hc_ai_session_v202';
   var titleKey=historyKey+'_titles',timeKey=historyKey+'_timestamps';
+  var conversationMapKey=historyKey+'_conversation_ids';
   var retentionMs=Math.max(1,parseInt(root.dataset.retentionHours||'24',10))*3600000;
   var pollMs=Math.max(1000,Math.min(10000,parseInt(root.dataset.pollMs||'2000',10)));
   var visitorId='',sessionId='',conversationId='',lastSequence=0,busy=false,opening=false;
+  var supportMode='ai',liveChatId='',ticketId='',ticketEmailMasked='',supportStatusText='';
   var pollTimer=null,polling=false,pollAgain=false,pendingClientId='',pendingContent='',muted=false;
   var lastAssistantAt=0;
 
@@ -88,8 +98,24 @@
     return valid;
   }
   function activeSession(id){
-    sessionId=id;conversationId='';lastSequence=0;pendingClientId='';pendingContent='';
+    sessionId=id;
+    var map=readJson(conversationMapKey,{});
+    conversationId=map&&typeof map[id]==='string'?map[id]:'';
+    lastSequence=0;pendingClientId='';pendingContent='';
+    supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';
     try{sessionStorage.setItem(sessionKey,id);}catch(e){}
+  }
+  function rememberConversation(id){
+    if(!sessionId||!id)return;
+    var map=readJson(conversationMapKey,{});
+    if(!map||typeof map!=='object')map={};
+    map[sessionId]=id;
+    writeJson(conversationMapKey,map);
+    conversationId=id;
+  }
+  function forgetConversation(id){
+    var map=readJson(conversationMapKey,{});
+    if(map&&map[sessionId]===id){delete map[sessionId];writeJson(conversationMapKey,map);}
   }
   function showToast(message){
     if(!toast)return;
@@ -225,13 +251,22 @@
   }
   function messagesPath(){return '/v1/public/ai-conversations/'+encodeURIComponent(conversationId)+'/messages';}
   async function ensureConversation(){
-    if(conversationId)return conversationId;
+    if(conversationId){
+      try{
+        var existingQuery='?visitorKey='+encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId)+'&after=0&limit=1';
+        await api(messagesPath()+existingQuery,'GET');
+        return conversationId;
+      }catch(error){
+        if(error.status!==404&&error.status!==409)throw error;
+        forgetConversation(conversationId);conversationId='';
+      }
+    }
     var titles=readJson(titleKey,{});
     var conversation=await api('/v1/public/ai-conversations','POST',{
       visitorKey:visitorId,sessionId:sessionId,title:titles[sessionId]||'New conversation'
     });
-    conversationId=conversation.conversationId;
-    if(!conversationId)throw new Error('The assistant conversation could not be opened.');
+    if(!conversation.conversationId)throw new Error('The assistant conversation could not be opened.');
+    rememberConversation(conversation.conversationId);
     return conversationId;
   }
   function showWelcome(){msgs.replaceChildren();if(welcome)msgs.appendChild(welcome);}
