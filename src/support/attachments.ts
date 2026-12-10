@@ -26,11 +26,10 @@ const TYPES_BY_EXTENSION: Record<string, AttachmentType> = {
  "docx":{mime:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",extension:"docx",signature:b=>b.length>=4&&b[0]===0x50&&b[1]===0x4b&&[0x03,0x05,0x07].includes(b[2])},
  "txt":{mime:"text/plain",extension:"txt",signature:b=>{try{new TextDecoder("utf-8",{fatal:true}).decode(b);return !b.includes(0);}catch{return false;}}}
 };
-function safeFilename(value:string,mime:string){
- const type=TYPES[mime];
+function safeFilename(value:string,extension:string){
  const base=value.normalize("NFKC").replace(/[\/\\]/g,"_").replace(/[\u0000-\u001f\u007f]/g,"").replace(/[^A-Za-z0-9._ -]/g,"_").trim().slice(0,100);
  const stem=base.replace(/\.[^.]*$/,"").trim()||"attachment";
- return stem+"."+type.extension;
+ return stem+"."+extension;
 }
 function hex(bytes:Uint8Array){return [...bytes].map(v=>v.toString(16).padStart(2,"0")).join("");}
 export interface UploadedSupportAttachment {attachmentId:string;fileName:string;contentType:string;byteSize:number;downloadUrl:string;}
@@ -51,7 +50,7 @@ export async function uploadSupportAttachment(env:Env,input:{database:D1Database
  const bytes=new Uint8Array(await file.arrayBuffer());
  if(!type.signature(bytes))throw new HttpError(415,"attachment_content_mismatch","The file content does not match its declared file extension.");
  const attachmentId=crypto.randomUUID(),objectKey="support-attachments/"+input.principalId+"/"+attachmentId;
- const fileName=safeFilename(file.name,type.mime),createdAt=now.toISOString(),expiresAt=new Date(now.getTime()+24*60*60*1000).toISOString();
+ const fileName=safeFilename(file.name,type.extension),createdAt=now.toISOString(),expiresAt=new Date(now.getTime()+24*60*60*1000).toISOString();
  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
  const inserted=await input.database.prepare(`INSERT INTO support_attachments
  (attachment_id,conversation_id,ticket_id,uploaded_by_principal_id,storage_provider,object_key,original_filename,content_type,byte_size,sha256_hex,scan_status,status,expires_at,created_at)
