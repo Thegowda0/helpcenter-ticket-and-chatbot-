@@ -1044,8 +1044,6 @@ export const migrations: readonly Migration[] = [
       )`
     ]
   },
-
-,
   {
     id: "0050_reference_ai_widget_guest_sessions",
     statements: [
