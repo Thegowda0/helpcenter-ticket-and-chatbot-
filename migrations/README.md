@@ -182,3 +182,8 @@ Adds an explicit Help Center home or Contact page placement to standalone FAQs. 
 ### 0054_contact_channel_settings
 
 Adds the workspace profile controls used by the reference Contact page: optional support phone, configurable Live Chat URL, ticket-card visibility and Contact FAQ visibility. Existing workspaces default to ticket and Live Chat cards hidden until configured, Contact FAQs enabled, and the phone field empty. The migration is additive and does not alter ticket, conversation or inquiry records.
+
+
+### 0060_contact_form_attachments
+
+Adds short-lived, hashed guest upload sessions and a separate Contact attachment ledger. One optional JPG/JPEG, PNG or PDF file up to 5 MB is permitted per inquiry. The API checks file signatures and requires an explicit scanner verdict bound to the uploaded SHA-256 before storing the object in private R2. Only clean files can be linked to an inquiry; administrator downloads are served through an authenticated Worker route. Unsubmitted staged uploads expire after one hour and are removed by the scheduled cleanup. The migration does not reuse or alter authenticated chat attachment rows.
