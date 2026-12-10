@@ -108,6 +108,12 @@
         <button type="button" data-knowledge-category-view="archived" aria-pressed="false">Trash <span id="knowledgeCategoryCountTrash">0</span></button>
       </div>
       <label class="knowledge-category-search">Search categories<input id="knowledgeCategorySearch" type="search" maxlength="100" autocomplete="off" placeholder="Search name, slug or description"></label>
+      <div class="knowledge-category-bulk" aria-label="Bulk category actions">
+        <label class="knowledge-category-select-all"><input id="knowledgeCategorySelectAll" type="checkbox"> Select visible</label>
+        <span id="knowledgeCategorySelectedCount" role="status" aria-live="polite">0 selected</span>
+        <button id="knowledgeCategoryBulkArchive" type="button" class="replay" disabled>Move selected to Trash</button>
+        <button id="knowledgeCategoryBulkRestore" type="button" class="replay" disabled hidden>Restore selected as Hidden</button>
+      </div>
     </div>
     <form id="knowledgeCategoryForm" class="knowledge-category-form">
       <input id="knowledgeCategoryId" type="hidden">
@@ -147,7 +153,7 @@
       <div class="knowledge-actions"><button id="knowledgeCategorySave" type="submit" class="replay">Save category</button><button id="knowledgeCategoryReset" type="button" class="replay">Clear category form</button></div>
     </form>
     <p id="knowledgeCategorySortNote" class="knowledge-category-sort-note" role="status" aria-live="polite" hidden>Drag a top-level category to change its Help Center order. Subcategories move with their parent. Use the arrow controls for keyboard or touch reordering.</p>
-    <div class="table-wrap"><table><thead><tr><th class="knowledge-category-move-col">Move</th><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="7" class="empty">Loading categories…</td></tr></tbody></table></div>
+    <div class="table-wrap"><table><thead><tr><th class="knowledge-category-select-col">Select</th><th class="knowledge-category-move-col">Move</th><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="8" class="empty">Loading categories…</td></tr></tbody></table></div>
   </section>
   <section class="knowledge-taxonomy knowledge-popular-manager" id="knowledgePopularPanel">
     <div class="panel-head">
