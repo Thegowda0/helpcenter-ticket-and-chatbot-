@@ -5,6 +5,8 @@ import { readTicketSlaDeadlineSnapshot } from "./ticket-sla-policy";
 export interface CreateSupportTicketInput {
   customerPrincipalId?: string | null;
   guestKeyHash?: string | null;
+  guestName?: string | null;
+  guestEmail?: string | null;
   originAiConversationId?: string | null;
   subject: string;
   initialConcern?: string;
@@ -52,11 +54,21 @@ export async function createSupportTicket(
   if (input.guestKeyHash != null && !/^[a-f0-9]{64}$/i.test(input.guestKeyHash)) {
     throw new HttpError(400, "invalid_guest_key", "Guest access must be represented by a SHA-256 hash.");
   }
+  const guestName = (input.guestName ?? "").trim();
+  const guestEmail = (input.guestEmail ?? "").trim().toLowerCase();
+  if (guestName.length > 120 || guestEmail.length > 254 ||
+      (guestEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail))) {
+    throw new HttpError(400, "invalid_guest_contact", "A valid guest name and email address are required.");
+  }
   if (!input.customerPrincipalId && !input.guestKeyHash) {
     throw new HttpError(400, "ticket_customer_required", "A customer identity or guest access identity is required.");
   }
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, initialConcern, priority, originAiConversationId: input.originAiConversationId ?? null })));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
+    subject, initialConcern, priority, originAiConversationId: input.originAiConversationId ?? null,
+    guestName: input.guestKeyHash ? guestName : null,
+    guestEmail: input.guestKeyHash ? guestEmail : null,
+  })));
   const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
   const scope = "ticket_create:" + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
   const ticketId = crypto.randomUUID();
@@ -81,10 +93,19 @@ export async function createSupportTicket(
   }
 
   if (input.originAiConversationId) {
-    if (!input.customerPrincipalId) throw new HttpError(400, "ai_handoff_customer_required", "AI conversation handoff requires an authenticated customer.");
-    const source = await database.prepare("SELECT principal_id AS principalId, conversation_type AS conversationType, status FROM support_conversations WHERE conversation_id = ? LIMIT 1")
-      .bind(input.originAiConversationId).first<{ principalId: string | null; conversationType: string; status: string }>();
-    if (!source || source.principalId !== input.customerPrincipalId || source.conversationType !== "ai" || !["active", "paused"].includes(source.status)) {
+    if (!input.customerPrincipalId && (!input.guestKeyHash || !guestName || !guestEmail)) {
+      throw new HttpError(400, "ai_handoff_guest_contact_required", "Guest AI handoff requires a name and verified-contact email address.");
+    }
+    const source = await database.prepare(
+      "SELECT principal_id AS principalId, visitor_key_hash AS visitorKeyHash, conversation_type AS conversationType, status " +
+      "FROM support_conversations WHERE conversation_id = ? LIMIT 1",
+    ).bind(input.originAiConversationId).first<{
+      principalId: string | null; visitorKeyHash: string | null; conversationType: string; status: string;
+    }>();
+    const ownsSource = input.customerPrincipalId
+      ? source?.principalId === input.customerPrincipalId
+      : source?.principalId === null && source?.visitorKeyHash === input.guestKeyHash;
+    if (!source || !ownsSource || source.conversationType !== "ai" || !["active", "paused"].includes(source.status)) {
       throw new HttpError(409, "ai_handoff_unavailable", "This AI conversation is not available for handoff.");
     }
   }
@@ -106,15 +127,16 @@ export async function createSupportTicket(
       database.prepare(
         `INSERT INTO support_tickets (
           ticket_id, ticket_number, customer_principal_id, guest_key_hash,
-          origin_ai_conversation_id, subject, initial_concern, status, priority,
+          guest_name, guest_email, origin_ai_conversation_id, subject, initial_concern, status, priority,
           first_response_due_at, resolution_due_at, sla_policy_version,
           last_activity_at, last_committed_sequence, unread_customer_count,
           unread_agent_count, created_at, updated_at
         ) SELECT ?, 'HC-' || CAST(? AS INTEGER) || '-' || printf('%06d', last_sequence),
-               ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, 0, 0, 0, ?, ?
+               ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, 0, 0, 0, ?, ?
           FROM support_ticket_counters WHERE ticket_year = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND resource_id=?)`,
       ).bind(
         ticketId, year, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
+        input.guestKeyHash ? guestName : null, input.guestKeyHash ? guestEmail : null,
         input.originAiConversationId ?? null, subject, initialConcern, priority, slaSnapshot.firstResponseDueAt, slaSnapshot.resolutionDueAt, slaSnapshot.slaPolicyVersion, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
       ),
       database.prepare(
@@ -127,8 +149,8 @@ export async function createSupportTicket(
         "UPDATE support_tickets SET human_conversation_id = ? WHERE ticket_id = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=?)",
       ).bind(humanConversationId, ticketId, humanConversationId),
       ...(input.originAiConversationId ? [
-        database.prepare("UPDATE support_conversations SET status = 'converted', updated_at = ? WHERE conversation_id = ? AND principal_id = ? AND conversation_type = 'ai' AND status IN ('active', 'paused') AND EXISTS (SELECT 1 FROM support_tickets WHERE origin_ai_conversation_id = ? AND ticket_id = (SELECT resource_id FROM support_idempotency_keys WHERE scope = ? AND idempotency_key = ? AND request_hash = ?))")
-          .bind(createdAt, input.originAiConversationId, input.customerPrincipalId, input.originAiConversationId, scope, input.idempotencyKey, requestHash),
+        database.prepare("UPDATE support_conversations SET status = 'converted', updated_at = ? WHERE conversation_id = ? AND principal_id IS ? AND visitor_key_hash IS ? AND conversation_type = 'ai' AND status IN ('active', 'paused') AND EXISTS (SELECT 1 FROM support_tickets WHERE origin_ai_conversation_id = ? AND ticket_id = (SELECT resource_id FROM support_idempotency_keys WHERE scope = ? AND idempotency_key = ? AND request_hash = ?))")
+          .bind(createdAt, input.originAiConversationId, input.customerPrincipalId ?? null, input.guestKeyHash ?? null, input.originAiConversationId, scope, input.idempotencyKey, requestHash),
         database.prepare("UPDATE support_ai_response_jobs SET status = 'blocked', lease_token = NULL, lease_expires_at = NULL, last_error_code = 'conversation_handed_off', updated_at = ? WHERE conversation_id = ? AND status IN ('pending', 'processing') AND EXISTS (SELECT 1 FROM support_tickets WHERE origin_ai_conversation_id = ? AND ticket_id = (SELECT resource_id FROM support_idempotency_keys WHERE scope = ? AND idempotency_key = ? AND request_hash = ?))")
           .bind(createdAt, input.originAiConversationId, input.originAiConversationId, scope, input.idempotencyKey, requestHash),
       ] : []),
