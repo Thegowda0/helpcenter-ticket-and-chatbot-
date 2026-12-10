@@ -538,8 +538,9 @@
     if(polling){pollAgain=true;return false;}
     polling=true;
     try{
-      var query='?visitorKey='+encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId)+'&after='+(Number(after)||0)+'&limit=100';
-      var result=await api(messagesPath()+query,'GET');
+      var path=supportMode==='ticket'?ticketEndpoint():supportMode==='live'?liveEndpoint():messagesPath();
+      var query=messageQuery(after);
+      var result=await api(path+query,'GET');
       var gotAssistant=false;
       (result.messages||[]).forEach(function(message){if(appendMessage(message))gotAssistant=true;});
       return gotAssistant;
@@ -552,10 +553,24 @@
   function startPolling(){
     stopPolling();
     pollTimer=window.setInterval(function(){
-      if(conversationId&&!panel.hidden)refreshMessages(lastSequence).catch(function(){});
+      if(conversationId&&!panel.hidden){
+        refreshMessages(lastSequence).catch(function(){});
+        if(supportMode==='live'||supportMode==='ai')refreshEscalationStatus().catch(function(){});
+      }
     },pollMs);
   }
   function updateHeaderActions(){
+    var tools=$('hc-ai-header-tools');
+    if(supportMode!=='ai'){
+      if(historyToggle)historyToggle.hidden=true;
+      if(historyWrap)historyWrap.hidden=true;
+      if(newBtn)newBtn.hidden=true;
+      if(aiReturnBtn)aiReturnBtn.hidden=false;
+      if(tools)tools.hidden=false;
+      return;
+    }
+    if(aiReturnBtn)aiReturnBtn.hidden=true;
+    if(humanBtn)humanBtn.hidden=false;
     var ids=readSessions();
     var otherAi=ids.filter(function(id){return id!==sessionId;});
     var count=msgs.querySelectorAll('.hc-ai-msg:not(.hc-ai-typing)').length;
@@ -565,7 +580,6 @@
       if(!otherAi.length&&historyWrap){historyWrap.hidden=true;historyToggle.setAttribute('aria-expanded','false');}
     }
     if(newBtn)newBtn.hidden=!canStartNew;
-    var tools=$('hc-ai-header-tools');
     if(tools)tools.hidden=!(otherAi.length||canStartNew);
   }
   function refreshConversationPicker(){
