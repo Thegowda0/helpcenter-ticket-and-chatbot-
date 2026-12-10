@@ -380,7 +380,7 @@ export async function bulkUpdateKnowledgeCategories(
   if (mutationIndexes.some(index => !results[index]?.success || results[index].meta.changes !== 1)) {
     throw new HttpError(409, "knowledge_category_bulk_conflict", "The selected categories changed while the bulk action was saving. Refresh and retry.");
   }
-  return { action, categoryIds: ids, total: ids.length };
+  return { action: action as "archive" | "restore" | "publish" | "hide" | "permanent_delete" | "empty_trash", categoryIds: ids, total: ids.length };
 }
 
 
