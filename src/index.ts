@@ -32,6 +32,7 @@ function mayCreateOutboxEvent(request: Request): boolean {
   return path === "/v1/live-chats" || path === "/v1/tickets" ||
     /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/escalate$/.test(path) ||
     /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
+    /^\/v1\/public\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/assignment$/.test(path) ||
     /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end|transfer)$/.test(path) ||
