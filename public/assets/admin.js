@@ -896,10 +896,11 @@ let knowledgeCategoriesCache=[];
 let knowledgeCategoryView="all";
 let knowledgeCategorySearch="";
 function renderKnowledgeCategoryList(){
+ const active=knowledgeCategoriesCache.filter(category=>category.status!=="archived");
  const counts={
-  all:knowledgeCategoriesCache.length,
-  published:knowledgeCategoriesCache.filter(category=>category.status==="published").length,
-  draft:knowledgeCategoriesCache.filter(category=>category.status==="draft").length,
+  all:active.length,
+  published:active.filter(category=>category.status==="published").length,
+  draft:active.filter(category=>category.status==="draft").length,
   archived:knowledgeCategoriesCache.filter(category=>category.status==="archived").length
  };
  $("knowledgeCategoryCount").textContent=counts.all+" categories";
@@ -908,29 +909,59 @@ function renderKnowledgeCategoryList(){
  $("knowledgeCategoryCountHidden").textContent=String(counts.draft);
  $("knowledgeCategoryCountTrash").textContent=String(counts.archived);
  document.querySelectorAll("[data-knowledge-category-view]").forEach(button=>{
-  const active=button.dataset.knowledgeCategoryView===knowledgeCategoryView;
-  button.classList.toggle("active",active);
-  button.setAttribute("aria-pressed",active?"true":"false");
+  const selected=button.dataset.knowledgeCategoryView===knowledgeCategoryView;
+  button.classList.toggle("active",selected);
+  button.setAttribute("aria-pressed",selected?"true":"false");
  });
  const search=knowledgeCategorySearch.trim().toLowerCase();
  const items=knowledgeCategoriesCache.filter(category=>{
-  const statusMatches=knowledgeCategoryView==="all"||category.status===knowledgeCategoryView;
+  const statusMatches=knowledgeCategoryView==="all"
+   ?category.status!=="archived"
+   :category.status===knowledgeCategoryView;
   const text=[category.name,category.slug,category.description].join(" ").toLowerCase();
   return statusMatches&&(!search||text.includes(search));
  });
+ const rootOf=category=>{
+  let current=category;
+  const visited=new Set();
+  while(current?.parentCategoryId&&!visited.has(current.categoryId)){
+   visited.add(current.categoryId);
+   const parent=knowledgeCategoriesCache.find(item=>item.categoryId===current.parentCategoryId);
+   if(!parent)break;
+   current=parent;
+  }
+  return current;
+ };
+ const reorderEnabled=knowledgeCategoryView==="all"&&!search;
+ const rootIds=items.filter(category=>!category.parentCategoryId&&category.status!=="archived").map(category=>category.categoryId);
+ const rootPositions=new Map(rootIds.map((id,index)=>[id,index]));
  const rows=$("knowledgeCategoryRows");
  rows.innerHTML=items.length?items.map(category=>{
+  const root=rootOf(category);
+  const rootId=root?.categoryId||category.categoryId;
+  const isRoot=!category.parentCategoryId;
+  const canReorder=reorderEnabled&&isRoot&&category.status!=="archived";
+  const position=rootPositions.get(category.categoryId);
   const indent="  ".repeat(Math.min(20,Number(category.depth||0)));
   const iconValue=String(category.iconClass||"fa-folder").trim();
-  const iconClass=/^fa-[a-z0-9-]+$/i.test(iconValue)?"fa-solid "+iconValue:/^fas\s+/i.test(iconValue)?iconValue.replace(/^fas\s+/i,"fa-solid "):iconValue;
+  const iconClass=/^fa-[a-z0-9-]+$/i.test(iconValue)?"fa-solid "+iconValue:/^fas\\s+/i.test(iconValue)?iconValue.replace(/^fas\\s+/i,"fa-solid "):iconValue;
   const displayStatus=category.status==="draft"?"hidden":category.status==="archived"?"trash":"published";
   const statusClass=displayStatus==="published"?"effective-on":displayStatus==="hidden"?"effective-off":"manual-off";
   const action=category.status==="archived"
    ?'<button type="button" class="replay" data-knowledge-category-edit="'+esc(category.categoryId)+'">Restore</button>'
    :'<button type="button" class="replay" data-knowledge-category-edit="'+esc(category.categoryId)+'">Edit</button> <button type="button" class="replay" data-knowledge-category-archive="'+esc(category.categoryId)+'">Move to trash</button>';
-  return '<tr><td class="event"><i class="'+esc(iconClass)+'" aria-hidden="true" style="margin-right:9px;color:#4F46E5"></i>'+esc(indent+(category.depth?"↳ ":"")+category.name)+'</td><td>'+esc(category.slug)+'</td><td><span class="presence-pill '+statusClass+'">'+displayStatus+'</span></td><td>'+esc(category.articleCount)+'</td><td>'+esc(category.sortOrder)+'</td><td>'+action+'</td></tr>';
- }).join(""):'<tr><td colspan="6" class="empty">'+(search?"No categories match this search.":knowledgeCategoryView==="archived"?"Trash is empty.":"No categories are available in this view.")+'</td></tr>';
+  const moveCell=canReorder
+   ?'<td class="knowledge-category-move-cell"><button type="button" class="knowledge-category-drag" draggable="true" data-category-drag-handle data-category-id="'+esc(category.categoryId)+'" aria-label="Drag '+esc(category.name)+' to reorder" title="Drag to reorder"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></button><span class="knowledge-category-move-buttons"><button type="button" class="knowledge-category-move" data-category-move="up" data-category-id="'+esc(category.categoryId)+'" aria-label="Move '+esc(category.name)+' up"'+(position===0?' disabled':'')+'><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button><button type="button" class="knowledge-category-move" data-category-move="down" data-category-id="'+esc(category.categoryId)+'" aria-label="Move '+esc(category.name)+' down"'+(position===rootIds.length-1?' disabled':'')+'><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button></span></td>'
+   :'<td class="knowledge-category-move-cell"></td>';
+  return '<tr data-category-row data-category-id="'+esc(category.categoryId)+'" data-category-root="'+(isRoot?"true":"false")+'" data-category-root-id="'+esc(rootId)+'" data-category-reorderable="'+(canReorder?"true":"false")+'">'+moveCell+'<td class="event"><i class="'+esc(iconClass)+'" aria-hidden="true" style="margin-right:9px;color:#4F46E5"></i>'+esc(indent+(category.depth?"↳ ":"")+category.name)+'</td><td>'+esc(category.slug)+'</td><td><span class="presence-pill '+statusClass+'">'+displayStatus+'</span></td><td>'+esc(category.articleCount)+'</td><td>'+esc(category.sortOrder)+'</td><td>'+action+'</td></tr>';
+ }).join(""):'<tr><td colspan="7" class="empty">'+(search?"No categories match this search.":knowledgeCategoryView==="archived"?"Trash is empty.":"No categories are available in this view.")+'</td></tr>';
+ const note=$("knowledgeCategorySortNote");
+ if(note){
+  note.hidden=!(reorderEnabled&&rootIds.length>1);
+  if(reorderEnabled&&rootIds.length>1)note.textContent="Drag a top-level category to change its Help Center order. Its subcategories move with it. Use the arrow controls for keyboard or touch reordering.";
+ }
 }
+
 let knowledgeArticleStatus="all";
 let knowledgeArticlePage=1;
 async function refreshKnowledge(){
