@@ -3,6 +3,7 @@ import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import {
   archiveKnowledgeArticle,
+  restoreKnowledgeArticle,
   createKnowledgeArticle,
   listKnowledgeArticles,
   listPublishedKnowledgeArticles,
@@ -306,6 +307,42 @@ describe("support knowledge base", () => {
       publishedAt: at,
       version: 2,
     });
+  });
+
+  it("restores archived published and draft articles to their previous states", async () => {
+    const { db, at } = await setup();
+    const published = await createKnowledgeArticle(db, { ...article, status: "published" }, "admin-1", at);
+    await archiveKnowledgeArticle(db, published.articleId, "admin-1", "2026-12-08T00:00:00.000Z");
+    const archivedHistory = await listKnowledgeArticleRevisions(db, published.articleId);
+    expect(archivedHistory[0].snapshot).toMatchObject({ status: "archived", archivedFromStatus: "published" });
+    const restoredPublished = await restoreKnowledgeArticle(db, published.articleId, "admin-1", "2026-12-09T00:00:00.000Z");
+    expect(restoredPublished).toMatchObject({ status: "published", publishedAt: at, version: 3 });
+    expect((await listKnowledgeArticleRevisions(db, published.articleId))[0].snapshot).toMatchObject({
+      status: "published", publishedAt: at, version: 3,
+    });
+
+    const draft = await createKnowledgeArticle(db, {
+      ...article, title: "Draft refund workflow", slug: "draft-refund-workflow", status: "draft",
+    }, "admin-1", at);
+    await archiveKnowledgeArticle(db, draft.articleId, "admin-1", "2026-12-08T00:00:00.000Z");
+    const restoredDraft = await restoreKnowledgeArticle(db, draft.articleId, "admin-1", "2026-12-09T00:00:00.000Z");
+    expect(restoredDraft).toMatchObject({ status: "draft", publishedAt: null, version: 3 });
+  });
+
+  it("restores legacy archived articles as drafts when the original state was not recorded", async () => {
+    const { db, at } = await setup();
+    const published = await createKnowledgeArticle(db, { ...article, status: "published" }, "admin-1", at);
+    await archiveKnowledgeArticle(db, published.articleId, "admin-1", "2026-12-08T00:00:00.000Z");
+    const latest = await database!.prepare(
+      "SELECT revision_id,snapshot_json FROM support_knowledge_article_revisions WHERE article_id=? ORDER BY article_version DESC LIMIT 1",
+    ).bind(published.articleId).first<{ revision_id: string; snapshot_json: string }>();
+    expect(latest).toBeTruthy();
+    const legacySnapshot = JSON.parse(latest!.snapshot_json) as Record<string, unknown>;
+    delete legacySnapshot.archivedFromStatus;
+    await database!.prepare("UPDATE support_knowledge_article_revisions SET snapshot_json=? WHERE revision_id=?")
+      .bind(JSON.stringify(legacySnapshot), latest!.revision_id).run();
+    const restored = await restoreKnowledgeArticle(db, published.articleId, "admin-1", "2026-12-09T00:00:00.000Z");
+    expect(restored).toMatchObject({ status: "draft", publishedAt: null, version: 3 });
   });
 
   it("rejects unsupported schema, robots and ordering metadata", async () => {

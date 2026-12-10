@@ -749,7 +749,11 @@ async function refreshKnowledge(){
   rows.innerHTML=items.length?items.map(item=>{
    const names=(item.categoryIds||[]).map(id=>knowledgeCategoriesCache.find(category=>category.categoryId===id)?.name).filter(Boolean);
    const categoryLabel=names.length?names.join(", "):item.category;
-   return '<tr data-knowledge-id="'+esc(item.articleId)+'"><td class="event">'+esc(item.title)+'<br><small>'+esc(item.slug)+'</small></td><td>'+esc(categoryLabel)+'</td><td><span class="presence-pill '+(item.status==="published"?"effective-on":item.status==="draft"?"effective-off":"manual-off")+'">'+esc(item.status)+'</span></td><td>'+esc(date(item.updatedAt))+'</td><td>'+(item.status!=="archived"?'<button type="button" class="replay" data-knowledge-edit="'+esc(item.articleId)+'">Edit</button> <button type="button" class="replay" data-knowledge-archive="'+esc(item.articleId)+'">Archive</button> ':'')+'<button type="button" class="replay" data-knowledge-history="'+esc(item.articleId)+'">History</button></td></tr>';
+   const statusLabel=item.status==="archived"?"trash":item.status;
+   const actions=item.status==="archived"
+    ?'<button type="button" class="replay" data-knowledge-restore="'+esc(item.articleId)+'">Restore</button> '
+    :'<button type="button" class="replay" data-knowledge-edit="'+esc(item.articleId)+'">Edit</button> <button type="button" class="replay" data-knowledge-archive="'+esc(item.articleId)+'">Move to trash</button> ';
+   return '<tr data-knowledge-id="'+esc(item.articleId)+'"><td class="event">'+esc(item.title)+'<br><small>'+esc(item.slug)+'</small></td><td>'+esc(categoryLabel)+'</td><td><span class="presence-pill '+(item.status==="published"?"effective-on":item.status==="draft"?"effective-off":"manual-off")+'">'+esc(statusLabel)+'</span></td><td>'+esc(date(item.updatedAt))+'</td><td>'+actions+'<button type="button" class="replay" data-knowledge-history="'+esc(item.articleId)+'">History</button></td></tr>';
   }).join(""):'<tr><td colspan="5" class="empty">No knowledge articles match this filter.</td></tr>';
   window.__HC_KNOWLEDGE_CACHE__=items;
  }catch(error){
@@ -1173,6 +1177,7 @@ $("knowledgeSearch").addEventListener("keydown",event=>{if(event.key==="Enter")r
 $("knowledgeRows").addEventListener("click",async event=>{
  const edit=event.target.closest("[data-knowledge-edit]");
  const archive=event.target.closest("[data-knowledge-archive]");
+ const restore=event.target.closest("[data-knowledge-restore]");
  const history=event.target.closest("[data-knowledge-history]");
  const items=window.__HC_KNOWLEDGE_CACHE__||[];
  if(edit){
@@ -1183,6 +1188,16 @@ $("knowledgeRows").addEventListener("click",async event=>{
   const item=items.find(value=>value.articleId===history.dataset.knowledgeHistory);
   if(item&&item.status!=="archived")fillKnowledgeForm(item);
   await refreshKnowledgeHistory(history.dataset.knowledgeHistory);return;
+ }
+ if(restore){
+  if(!window.confirm("Restore this article from Trash? It will return to its previous published or draft status. Older archived articles are restored as drafts."))return;
+  restore.disabled=true;
+  try{
+   await api("/v1/admin/knowledge/articles/"+encodeURIComponent(restore.dataset.knowledgeRestore)+"/restore",{method:"POST",body:"{}"});
+   toast("Article restored.");
+   await refreshKnowledge();
+  }catch(error){toast(error.message);restore.disabled=false;}
+  return;
  }
  if(archive){
   if(!window.confirm("Archive this article? The AI assistant will stop retrieving it, but its content and revision history will be preserved."))return;

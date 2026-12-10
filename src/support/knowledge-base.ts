@@ -55,7 +55,7 @@ export interface KnowledgeArticleRevision {
   version: number;
   actorPrincipalId: string;
   createdAt: string;
-  snapshot: Omit<KnowledgeArticle, "articleId" | "createdAt" | "updatedAt">;
+  snapshot: Omit<KnowledgeArticle, "articleId" | "createdAt" | "updatedAt"> & { archivedFromStatus?: "draft" | "published" };
 }
 
 interface ArticleRow extends Omit<KnowledgeArticle, "categoryIds" | "tags"> { categoryIdsCsv: string; tagsCsv: string }
@@ -151,6 +151,7 @@ function snapshot(value: { tags?: string[];
   slug: string; title: string; summary: string; bodyMarkdown: string; category: string; categoryIds?: string[];
   status: KnowledgeArticle["status"]; metaTitle: string; metaDescription: string; metaKeywords: string;
   schemaType: KnowledgeArticle["schemaType"]; robotsMeta: KnowledgeArticle["robotsMeta"]; sortOrder: number;
+  archivedFromStatus?: "draft" | "published";
 }, publishedAt: string | null, version: number) {
   return JSON.stringify({ ...value, categoryIds: value.categoryIds ?? [], tags: value.tags ?? [], publishedAt, version });
 }
@@ -672,6 +673,7 @@ export async function archiveKnowledgeArticle(
     category: current.category, status: "archived" as const, metaTitle: current.metaTitle, tags: current.tags,
     metaDescription: current.metaDescription, metaKeywords: current.metaKeywords,
     schemaType: current.schemaType, robotsMeta: current.robotsMeta, sortOrder: current.sortOrder, categoryIds: current.categoryIds,
+    archivedFromStatus: current.status,
   };
   const results = await database.batch([
     database.prepare(`UPDATE support_knowledge_articles
@@ -688,6 +690,79 @@ export async function archiveKnowledgeArticle(
   if (!results[1]?.success || results[1].meta.changes !== 1) {
     throw new HttpError(503, "knowledge_revision_save_failed", "The article was archived but its revision record could not be created.");
   }
+}
+
+
+/**
+ * Restores a soft-archived article. New archive revisions record the article's
+ * pre-archive status; legacy revisions without that field are restored as drafts.
+ */
+export async function restoreKnowledgeArticle(
+  database: D1Database,
+  articleId: string,
+  actorPrincipalId: string,
+  now = new Date().toISOString(),
+): Promise<KnowledgeArticle> {
+  if (!ID.test(articleId) || !ID.test(actorPrincipalId)) {
+    throw new HttpError(400, "knowledge_reference_invalid", "A valid article and administrator are required.");
+  }
+  const current = await readArticle(database, articleId);
+  if (!current || current.status !== "archived") {
+    throw new HttpError(404, "knowledge_article_not_archived", "The archived article was not found.");
+  }
+
+  const latestRevision = await database.prepare(`SELECT snapshot_json AS snapshotJson
+    FROM support_knowledge_article_revisions
+    WHERE article_id=? ORDER BY article_version DESC LIMIT 1`)
+    .bind(articleId).first<{ snapshotJson: string }>();
+  let archivedFromStatus: unknown;
+  if (latestRevision?.snapshotJson) {
+    try {
+      const parsed = JSON.parse(latestRevision.snapshotJson) as { archivedFromStatus?: unknown };
+      archivedFromStatus = parsed?.archivedFromStatus;
+    } catch {
+      archivedFromStatus = undefined;
+    }
+  }
+  const restoredStatus: "draft" | "published" = archivedFromStatus === "published" ? "published" : "draft";
+  const publishedAt = restoredStatus === "published" ? current.publishedAt ?? now : null;
+  const nextVersion = current.version + 1;
+  const snapshotValue = {
+    title: current.title,
+    slug: current.slug,
+    summary: current.summary,
+    bodyMarkdown: current.bodyMarkdown,
+    category: current.category,
+    status: restoredStatus,
+    metaTitle: current.metaTitle,
+    tags: current.tags,
+    metaDescription: current.metaDescription,
+    metaKeywords: current.metaKeywords,
+    schemaType: current.schemaType,
+    robotsMeta: current.robotsMeta,
+    sortOrder: current.sortOrder,
+    categoryIds: current.categoryIds,
+  };
+
+  const results = await database.batch([
+    database.prepare(`UPDATE support_knowledge_articles
+      SET status=?,published_at=?,version=version+1,updated_by_principal_id=?,updated_at=?
+      WHERE article_id=? AND version=? AND status='archived'`)
+      .bind(restoredStatus, publishedAt, actorPrincipalId, now, articleId, current.version),
+    database.prepare(`INSERT INTO support_knowledge_article_revisions
+      (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
+      SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=?`)
+      .bind(crypto.randomUUID(), snapshot(snapshotValue, publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
+  ]);
+  if (!results[0]?.success || results[0].meta.changes !== 1) {
+    throw new HttpError(409, "knowledge_article_version_conflict", "This article changed while it was being restored. Reload and retry.");
+  }
+  if (!results[1]?.success || results[1].meta.changes !== 1) {
+    throw new HttpError(503, "knowledge_revision_save_failed", "The article was restored but its revision record could not be created.");
+  }
+  const restored = await readArticle(database, articleId);
+  if (!restored) throw new HttpError(503, "knowledge_article_restore_failed", "The article was restored but could not be loaded.");
+  return restored;
 }
 
 export async function listKnowledgeArticleRevisions(
