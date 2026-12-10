@@ -35,9 +35,9 @@
         <p class="customer-field-hint">Your recent store orders are loaded from your signed-in account. The selected orders are checked again by the store before this request is saved.</p>
         <div id="customerTicketOrders" class="customer-order-picker" aria-describedby="customerTicketOrdersStatus"><p class="customer-order-loading">Loading your recent orders…</p></div>
         <p id="customerTicketOrdersStatus" class="customer-field-hint" role="status" aria-live="polite">Loading order history…</p>
-        <label for="customerTicketFiles">Attachments <span>Optional · up to 5 files, 10 MB each</span></label>
-        <input id="customerTicketFiles" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.txt,application/pdf,image/jpeg,image/png,image/gif,image/webp,text/plain">
-        <p class="customer-field-hint">Supported: PDF, JPG, PNG, GIF, WebP and TXT. Files are security-scanned before downloads are enabled.</p><div id="customerTicketFilesSummary" class="customer-file-summary" role="status" aria-live="polite">No files selected · maximum 5 files, 10 MB each.</div>
+        <label for="customerTicketFiles">Attachments <span>Optional · up to 5 files</span></label>
+        <input id="customerTicketFiles" type="file" multiple accept="" disabled>
+        <p class="customer-field-hint">Loading your store attachment settings…</p><div id="customerTicketFilesSummary" class="customer-file-summary" role="status" aria-live="polite">Loading attachment settings…</div>
         <div id="customerTicketFormStatus" class="customer-form-status" role="status" aria-live="polite"></div>
         <div class="customer-create-actions"><a href="/?view=requests">Cancel</a><button id="customerCreateTicketSubmit" class="customer-primary-button" type="submit"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Submit request</button></div>
       </form>
