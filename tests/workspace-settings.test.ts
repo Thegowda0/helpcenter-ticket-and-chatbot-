@@ -29,7 +29,7 @@ function database(initial: Record<string, unknown> | null = null): D1Database {
 describe("workspace profile settings",()=>{
   it("returns safe defaults before an administrator saves a profile",async()=>{
     const result=await getWorkspaceSettings(database());
-    expect(result).toMatchObject({organizationName:"HelpCenter",supportEmail:"",supportWebsite:"",supportPhone:"",liveChatUrl:"/?view=live-support",ticketsEnabled:true,showContactFaqs:true,timezone:"UTC",version:0});
+    expect(result).toMatchObject({organizationName:"HelpCenter",supportEmail:"",supportWebsite:"",supportPhone:"",liveChatUrl:"",ticketsEnabled:false,showContactFaqs:true,timezone:"UTC",version:0});
   });
   it("persists a validated profile and increments its version",async()=>{
     const db=database();
