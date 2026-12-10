@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const html = readFileSync(resolve(process.cwd(), "public/knowledge.html"), "utf8");
+const script = readFileSync(resolve(process.cwd(), "public/assets/knowledge-ai-widget.js"), "utf8");
+const styles = readFileSync(resolve(process.cwd(), "public/assets/knowledge-ai-widget.css"), "utf8");
+
+describe("public Knowledge Base AI widget shell", () => {
+  it("ships the assistant markup and its deferred assets on the Knowledge Base page", () => {
+    for (const id of [
+      "hc-ai-root",
+      "hc-ai-launch",
+      "hc-ai-panel",
+      "hc-ai-close",
+      "hc-ai-history-toggle",
+      "hc-ai-history",
+      "hc-ai-new",
+      "hc-ai-mute-toggle",
+      "hc-ai-messages",
+      "hc-ai-input",
+      "hc-ai-send",
+    ]) {
+      expect(html).toContain('id="' + id + '"');
+    }
+    expect(html).toContain('/assets/knowledge-ai-widget.css');
+    expect(html).toContain('/assets/knowledge-ai-widget.js');
+    expect(html).toContain('data-prompt=');
+  });
+
+  it("uses the public AI API, visitor/session ownership and idempotent sends", () => {
+    expect(script).toContain("/v1/public/ai-conversations");
+    expect(script).toContain("visitorKey:visitorId");
+    expect(script).toContain("sessionId:sessionId");
+    expect(script).toContain("clientMessageId:pendingClientId");
+    expect(script).toContain("refreshMessages(lastSequence)");
+    expect(script).toContain("slice(0,10)");
+    expect(script).not.toContain("admin-ajax.php");
+  });
+
+  it("keeps the panel responsive and supports keyboard and reduced-motion users", () => {
+    expect(styles).toContain("@media(max-width:700px)");
+    expect(styles).toContain("prefers-reduced-motion:reduce");
+    expect(styles).toContain(":focus-visible");
+    expect(styles).toContain("env(safe-area-inset-bottom)");
+  });
+});
