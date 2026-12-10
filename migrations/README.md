@@ -168,3 +168,12 @@ Adds a nullable article association to administrator-managed Knowledge Base FAQs
 ### 0051_knowledge_category_icons
 
 Adds a non-empty Font Awesome class string to Knowledge Base categories, defaulting existing and new records to `fa-folder`. Category create/update validates the class string; public category reads expose it so the customer Knowledge Base can reproduce category and subcategory iconography. The migration is additive and does not alter category hierarchy, article assignments, ticket or conversation records.
+
+
+### 0052_contact_inquiries
+
+Adds the public Contact Support inquiry ledger. Submissions use a unique idempotency key, a request hash, a generated reference code, bounded fields, and per-email hourly rate limiting. Administrators can search inquiries and move them through new, in-progress, resolved, and spam states using optimistic version checks. No email is sent by this migration; outbound email requires a separately configured provider. The migration is additive and does not modify ticket or conversation history.
+
+### 0053_knowledge_faq_page_placement
+
+Adds an explicit Help Center home or Contact page placement to standalone FAQs. Existing FAQs default to Help Center home. Contact page FAQs cannot also be assigned to a category or article. Public reads return only published FAQs from the selected page placement. The migration is additive and preserves existing FAQ content and revision history.
