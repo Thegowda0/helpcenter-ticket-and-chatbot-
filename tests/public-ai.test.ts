@@ -162,6 +162,100 @@ describe("reference HelpCenter public AI conversations", () => {
     })).rejects.toMatchObject({ status: 400, code: "ai_feedback_vote_invalid" });
   });
 
+
+  it("hands a guest AI session to the human queue and enforces the pre-agent message limit", async () => {
+    const { db, env } = await setup();
+    const visitorKey = "aabbccdd-0011-4233-8455-667788991100";
+    const sessionId = "11112222-3333-4444-8555-666688889999";
+    const opened = await call(env, "/v1/public/ai-conversations", "POST", { visitorKey, sessionId });
+    const aiConversationId = String(opened.payload.data?.conversationId);
+    const issue = "I have already checked my order history and tracking page, but my parcel has not arrived. I need someone from the support team to review this delivery and help me understand the next steps.";
+
+    const escalated = await call(env, "/v1/public/ai-conversations/" + aiConversationId + "/escalate", "POST", {
+      visitorKey,
+      sessionId,
+      name: "Guest Customer",
+      email: "guest.support@example.com",
+      issue,
+      idempotencyKey: "guest-handoff-request-000001",
+    });
+    expect(escalated.response.status).toBe(201);
+    expect(escalated.payload.data).toMatchObject({
+      status: "waiting",
+      agentAssigned: false,
+      agentConnected: false,
+      maxWaitMessages: 3,
+      waitMinutes: 5,
+      firstMessageSequence: 2,
+    });
+
+    const liveChatId = String(escalated.payload.data?.liveChatId);
+    const conversationId = String(escalated.payload.data?.conversationId);
+    expect(liveChatId).toBeTruthy();
+    expect(conversationId).toBeTruthy();
+
+    const source = await db.prepare(
+      "SELECT status,visitor_session_hash AS visitorSessionHash FROM support_conversations WHERE conversation_id=?",
+    ).bind(aiConversationId).first<{status:string;visitorSessionHash:string}>();
+    expect(source?.status).toBe("converted");
+    expect(source?.visitorSessionHash).toBeTruthy();
+
+    const guestIdentity = await db.prepare(
+      "SELECT visitor_key_hash AS visitorKeyHash,visitor_session_hash AS visitorSessionHash,guest_email AS guestEmail FROM support_guest_identities LIMIT 1",
+    ).first<{visitorKeyHash:string;visitorSessionHash:string;guestEmail:string}>();
+    expect(guestIdentity).toMatchObject({
+      guestEmail: "guest.support@example.com",
+    });
+
+    const restored = await call(
+      env,
+      "/v1/public/ai-conversations/" + aiConversationId + "/escalation?visitorKey=" +
+        encodeURIComponent(visitorKey) + "&sessionId=" + encodeURIComponent(sessionId),
+      "GET",
+    );
+    expect(restored.payload.data?.liveChat).toMatchObject({
+      liveChatId,
+      conversationId,
+      status: "waiting",
+    });
+
+    const history = await call(
+      env,
+      "/v1/public/live-chats/" + liveChatId + "/messages?visitorKey=" +
+        encodeURIComponent(visitorKey) + "&sessionId=" + encodeURIComponent(sessionId) + "&after=0&limit=20",
+      "GET",
+    );
+    expect(history.payload.data?.messages).toHaveLength(1);
+    expect(history.payload.data?.messages?.[0]).toMatchObject({
+      senderType: "visitor",
+      content: issue,
+      conversationSequence: 2,
+    });
+
+    const second = await call(env, "/v1/public/live-chats/" + liveChatId + "/messages", "POST", {
+      visitorKey, sessionId, content: "I can also provide the order number if needed.", clientMessageId: "guest-live-message-0002",
+    });
+    expect(second.response.status).toBe(201);
+    const third = await call(env, "/v1/public/live-chats/" + liveChatId + "/messages", "POST", {
+      visitorKey, sessionId, content: "Please let me know when an agent is available.", clientMessageId: "guest-live-message-0003",
+    });
+    expect(third.response.status).toBe(201);
+
+    await expect(call(env, "/v1/public/live-chats/" + liveChatId + "/messages", "POST", {
+      visitorKey, sessionId, content: "One more detail about the delivery.", clientMessageId: "guest-live-message-0004",
+    })).rejects.toMatchObject({ status: 409, code: "live_chat_pre_agent_limit" });
+
+    await expect(call(
+      env,
+      "/v1/public/live-chats/" + liveChatId + "/messages?visitorKey=" +
+        encodeURIComponent("aabbccdd-0011-4233-8455-667788992200") + "&sessionId=" + encodeURIComponent(sessionId),
+      "GET",
+    )).rejects.toMatchObject({ status: 404, code: "live_chat_not_found" });
+
+    const ticketCount = await db.prepare("SELECT COUNT(*) AS total FROM support_tickets").first<{total:number}>();
+    expect(ticketCount?.total).toBe(0);
+  });
+
   it("does not expose a conversation to another visitor or another session", async () => {
     const { env } = await setup();
     const visitorKey = "aabbccdd-0011-4233-8455-667788990033";
