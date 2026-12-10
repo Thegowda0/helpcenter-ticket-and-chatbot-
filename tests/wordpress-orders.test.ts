@@ -19,6 +19,11 @@ const sampleCategories = [
   { value: "delivery-delay", label: "Delivery Delay" },
 ];
 
+const sampleAttachmentPolicy = {
+  maxFileSizeMb: 8,
+  allowedExtensions: ["jpg", "jpeg", "png", "webp", "pdf", "zip", "doc", "docx"],
+};
+
 const sampleOrder = {
   id: "8201",
   number: "8201",
@@ -99,7 +104,7 @@ describe("WordPress-backed customer order lookup", () => {
         headers.get("x-hc-timestamp") ?? "",
         headers.get("x-hc-nonce") ?? "",
       ));
-      return new Response(JSON.stringify({ orders: [sampleOrder], categories: sampleCategories }), {
+      return new Response(JSON.stringify({ orders: [sampleOrder], categories: sampleCategories, attachmentPolicy: sampleAttachmentPolicy }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -111,7 +116,7 @@ describe("WordPress-backed customer order lookup", () => {
     }), { ...envBase, DB: db } as never);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ data: { items: [sampleOrder], categories: sampleCategories } });
+    expect(await response.json()).toMatchObject({ data: { items: [sampleOrder], categories: sampleCategories, attachmentPolicy: sampleAttachmentPolicy } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -254,6 +259,27 @@ describe("WordPress-backed customer order lookup", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("clamps WordPress attachment limits and filters unsafe or unsupported extensions", async () => {
+    const { db, ownerToken } = await setup();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      orders: [],
+      categories: sampleCategories,
+      attachmentPolicy: {
+        maxFileSizeMb: 100,
+        allowedExtensions: ["PDF", "zip", "php", "exe", "svg", "csv", "docx", "zip"],
+      },
+    }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const response = await handleRequest(new Request("https://support.test/v1/customer/orders", {
+      headers: { authorization: "Bearer " + ownerToken },
+    }), { ...envBase, DB: db } as never);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      data: {
+        attachmentPolicy: { maxFileSizeMb: 10, allowedExtensions: ["pdf", "zip", "docx"] },
+      },
+    });
+  });
+
   it("requires the configured HTTPS WordPress host and server signing secret", async () => {
     const { db, ownerToken } = await setup();
     const response = await handleRequest(new Request("https://support.test/v1/customer/orders", {
@@ -272,6 +298,10 @@ describe("WordPress-backed customer order lookup", () => {
     expect(bridge).toContain("register_rest_route('hc-support/v1', '/customer/orders'");
     expect(bridge).toContain("authorize_customer_orders_request");
     expect(bridge).toContain("customer_ticket_categories");
+    expect(bridge).toContain("customer_ticket_attachment_policy");
+    expect(bridge).toContain("hck_max_attachment_size");
+    expect(bridge).toContain("hck_allowed_file_types");
+    expect(bridge).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     expect(bridge).toContain("hck_ticket_categories");
     expect(bridge).toContain("sanitize_title($label)");
     expect(bridge).toContain("'categories' => self::customer_ticket_categories()");
