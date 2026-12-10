@@ -12,7 +12,48 @@ function drawLevels(levels){$("levels").innerHTML=levels.map((level,i)=>'<div cl
 async function loadRetention(){const [policy,preview]=await Promise.all([api("/v1/admin/tickets/retention-policy"),api("/v1/admin/tickets/retention-preview?limit=10")]);$("retentionDays").value=String(policy.retentionDays);$("retentionVersion").textContent="Policy v"+Number(policy.version||1);renderRetentionPreview(preview);}
 function renderRetentionPreview(data){const items=data.items||data.eligibleTickets||[];const count=Number(data.eligibleCount??data.count??items.length);$("retentionPreview").innerHTML='<strong>'+count+' candidate records</strong><p>'+items.length+' sample records returned. This is a preview only; no ticket or attachment is deleted.</p>'+(items.length?'<ul>'+items.slice(0,10).map(item=>'<li><b>'+esc(item.ticketNumber||item.ticketId||"Ticket")+'</b> · '+esc(item.subject||"")+'</li>').join("")+'</ul>':'<p>No eligible tickets in the current preview.</p>');}
 async function loadEscalation(){const d=await api("/v1/admin/tickets/sla-escalation-policy");$("escalationEnabled").checked=!!d.enabled;$("warningMinutes").value=String(d.warningMinutes);$("notifyBreach").checked=!!d.notifyOnBreach;drawLevels(d.levels||[]);$("escalationVersion").textContent="Policy v"+Number(d.version||1);}
+async function loadKnowledgeDisplaySettings(){
+ const d=await api("/v1/admin/knowledge/display-settings");
+ $("kbDisplayFaqPosition").value=d.faqPosition||"bottom";
+ $("kbDisplayCategoryArticlesPerPage").value=String(d.categoryArticlesPerPage||12);
+ $("kbDisplayShowBreadcrumbs").checked=d.showBreadcrumbs!==false;
+ $("kbDisplayShowFaqs").checked=d.showFaqs!==false;
+ $("kbDisplayShowRelated").checked=d.showRelated!==false;
+ $("kbDisplayShowToc").checked=d.showToc!==false;
+ $("kbDisplayShowHelpful").checked=d.showHelpful!==false;
+ $("kbDisplayShowReadingTime").checked=d.showReadingTime!==false;
+ $("kbDisplayShowViewCount").checked=d.showViewCount!==false;
+ $("kbDisplayShowShare").checked=d.showShare!==false;
+ $("kbDisplayShowPrint").checked=d.showPrint!==false;
+ $("kbDisplayExpectedVersion").value=String(d.version||0);
+ $("kbDisplayVersion").textContent="Settings v"+Number(d.version||0);
+}
 $("generalForm").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;$("generalStatus").textContent="Saving…";try{const data=await api("/v1/admin/workspace-profile",{method:"PUT",body:JSON.stringify({organizationName:$("organizationName").value,supportEmail:$("supportEmail").value,supportWebsite:$("supportWebsite").value,supportPhone:$("supportPhone").value,liveChatUrl:$("liveChatUrl").value,ticketsEnabled:$("ticketsEnabled").checked,showContactFaqs:$("showContactFaqs").checked,timezone:$("workspaceTimezone").value,expectedVersion:Number($("generalExpectedVersion").value)})});$("generalExpectedVersion").value=String(data.version);$("generalVersion").textContent="Profile v"+Number(data.version);$("generalStatus").textContent="Organization profile saved.";}catch(x){$("generalStatus").textContent=x.message;if(x.message.toLowerCase().includes("changed in another session")){try{await loadGeneral();}catch(_){}}}finally{button.disabled=!admin;}});
+$("kbDisplayForm").addEventListener("submit",async e=>{
+ e.preventDefault();const button=e.submitter;button.disabled=true;$("kbDisplayStatus").textContent="Saving…";
+ try{
+  const data=await api("/v1/admin/knowledge/display-settings",{method:"PUT",body:JSON.stringify({
+   faqPosition:$("kbDisplayFaqPosition").value,
+   categoryArticlesPerPage:Number($("kbDisplayCategoryArticlesPerPage").value),
+   showBreadcrumbs:$("kbDisplayShowBreadcrumbs").checked,
+   showFaqs:$("kbDisplayShowFaqs").checked,
+   showRelated:$("kbDisplayShowRelated").checked,
+   showToc:$("kbDisplayShowToc").checked,
+   showHelpful:$("kbDisplayShowHelpful").checked,
+   showReadingTime:$("kbDisplayShowReadingTime").checked,
+   showViewCount:$("kbDisplayShowViewCount").checked,
+   showShare:$("kbDisplayShowShare").checked,
+   showPrint:$("kbDisplayShowPrint").checked,
+   expectedVersion:Number($("kbDisplayExpectedVersion").value)
+  })});
+  $("kbDisplayExpectedVersion").value=String(data.version);
+  $("kbDisplayVersion").textContent="Settings v"+Number(data.version);
+  $("kbDisplayStatus").textContent="Knowledge Base display settings saved.";
+ }catch(error){
+  $("kbDisplayStatus").textContent=error.message||"Knowledge Base display settings could not be saved.";
+  if(error.message.toLowerCase().includes("changed in another session")){try{await loadKnowledgeDisplaySettings();}catch(_){}}
+ }finally{button.disabled=!admin;}
+});
 $("slaForm").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;$("slaStatus").textContent="Saving…";try{const targets=Array.from($("slaRows").querySelectorAll("tr[data-priority]")).map(row=>({priority:row.dataset.priority,firstResponseMinutes:Number(row.querySelector("[data-response]").value),resolutionMinutes:Number(row.querySelector("[data-resolution]").value)}));await api("/v1/admin/tickets/sla-policy",{method:"PUT",body:JSON.stringify({targets})});await loadSla();$("slaStatus").textContent="Saved successfully.";}catch(x){$("slaStatus").textContent=x.message;}finally{button.disabled=!admin;}});
 $("hoursForm").addEventListener("submit",async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;$("hoursStatus").textContent="Saving…";try{const weekdays=Array.from(document.querySelectorAll('[name="weekday"]:checked')).map(i=>Number(i.value));const holidays=$("holidays").value.split(",").map(x=>x.trim()).filter(Boolean);await api("/v1/admin/tickets/sla-business-hours",{method:"PUT",body:JSON.stringify({enabled:$("hoursEnabled").checked,timezone:$("timezone").value.trim(),startTime:$("startTime").value,endTime:$("endTime").value,weekdays,holidays})});await loadHours();$("hoursStatus").textContent="Saved successfully.";}catch(x){$("hoursStatus").textContent=x.message;}finally{button.disabled=!admin;}});
 $("addLevel").addEventListener("click",()=>{const rows=Array.from($("levels").querySelectorAll(".level-row"));if(rows.length>=5)return;const levels=rows.map(row=>({afterMinutes:Number(row.querySelector("[data-after]").value)||1,roles:Array.from(row.querySelectorAll(".roles input:checked")).map(i=>i.value)}));const last=levels.at(-1)?.afterMinutes||0;levels.push({afterMinutes:Math.min(43200,last+60),roles:["supervisor"]});drawLevels(levels);});
@@ -51,7 +92,7 @@ async function start(){
  $("auth").hidden=true;$("settings").hidden=false;
  $("roleBadge").textContent=admin?"Administrator":"Supervisor · read only";$("roleBadge").hidden=false;
  controls();
- const allowed=["overview","general","sla","hours","escalation","retention"];
+ const allowed=["overview","general","sla","hours","escalation","retention","knowledge"];
  const requested=new URLSearchParams(location.search).get("section")||"overview";
  const section=allowed.includes(requested)?requested:"overview";
  document.body.classList.add("settings-module-page");
@@ -59,7 +100,7 @@ async function start(){
  const overview=$("settingsOverview"),nav=$("settingsSectionNav"),grid=$("settingsGrid"),back=$("settingsBack");
  organizeSettingsOverview();
  const title=$("settingsPageTitle"),description=$("settingsPageDescription");
- const names={overview:["Settings","Configure support policies or open a dedicated workspace control module."],general:["Organization profile","Set the identity and support contact details for your HelpCenter workspace."],sla:["SLA targets","Set first-response and resolution targets by ticket priority."],hours:["Business hours","Configure the working calendar used for SLA calculations."],escalation:["SLA escalation","Set warning windows and staff escalation levels."],retention:["Ticket retention","Configure archive retention and review eligibility."]};
+ const names={overview:["Settings","Configure support policies or open a dedicated workspace control module."],general:["Organization profile","Set the identity and support contact details for your HelpCenter workspace."],sla:["SLA targets","Set first-response and resolution targets by ticket priority."],hours:["Business hours","Configure the working calendar used for SLA calculations."],escalation:["SLA escalation","Set warning windows and staff escalation levels."],retention:["Ticket retention","Configure archive retention and review eligibility."],knowledge:["Knowledge Base display","Configure article elements, FAQ placement and category article pagination."]};
  const isOverview=section==="overview";
  if(overview)overview.hidden=!isOverview;
  if(nav)nav.hidden=isOverview;
@@ -78,7 +119,7 @@ async function start(){
  }else{
   document.title="Workspace settings · HelpCenter";
  }
- const loaders={general:loadGeneral,sla:loadSla,hours:loadHours,escalation:loadEscalation,retention:loadRetention};
+ const loaders={general:loadGeneral,sla:loadSla,hours:loadHours,escalation:loadEscalation,retention:loadRetention,knowledge:loadKnowledgeDisplaySettings};
  if(!isOverview){
   try{await loaders[section]();}catch(error){err(error);}
  }
