@@ -117,7 +117,7 @@ describe("WordPress-backed customer order lookup", () => {
 
   it("validates selected order IDs against the fresh WordPress-owned order list before ticket creation", async () => {
     const { db, ownerToken } = await setup();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orders: [sampleOrder] }), {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orders: [sampleOrder], categories: sampleCategories }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     })));
@@ -146,7 +146,7 @@ describe("WordPress-backed customer order lookup", () => {
 
   it("stores only a selected verified order snapshot on the ticket", async () => {
     const { db, ownerToken } = await setup();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orders: [sampleOrder] }), {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ orders: [sampleOrder], categories: sampleCategories }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     })));
@@ -160,7 +160,7 @@ describe("WordPress-backed customer order lookup", () => {
       },
       body: JSON.stringify({
         subject: "Question about my order",
-        category: "Order Related",
+        category: "order-related",
         initialConcern: "Please help me with this recent order.",
         priority: "normal",
         relatedOrderIds: ["8201"],
