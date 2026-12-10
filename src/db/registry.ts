@@ -1220,7 +1220,7 @@ export const migrations: readonly Migration[] = [
         updated_at TEXT NOT NULL
       )`
     ]
-  }
+  },
 
   {
     id: "0063_public_knowledge_ai_assistant",
