@@ -125,3 +125,5 @@ body.hc-body .hc-contact-form-close:hover{border-color:#FECACA;background:#FEE2E
 
 body.hc-body .hc-contact-methods[data-count="1"]{grid-template-columns:minmax(0,400px);justify-content:center}
 body.hc-body .hc-contact-methods[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr));max-width:640px;margin-left:auto;margin-right:auto}
+
+body.hc-body .hc-method-card[hidden]{display:none!important}
