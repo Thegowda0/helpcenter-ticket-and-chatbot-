@@ -196,6 +196,7 @@
     if(!isUser&&messageId)addAssistantActions(bubble,messageId,message.content||'');
     msgs.appendChild(bubble);
     if(sequence)lastSequence=Math.max(lastSequence,sequence);
+    updateHeaderActions();
     scrollBottom(false);
     if(!isUser&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
       try{new Notification('HelpCenter assistant',{body:String(message.content||'').replace(/\s+/g,' ').slice(0,120),tag:'hc-ai-'+String(conversationId)});}catch(e){}
@@ -256,17 +257,31 @@
       if(conversationId&&!panel.hidden)refreshMessages(lastSequence).catch(function(){});
     },pollMs);
   }
+  function updateHeaderActions(){
+    var ids=readSessions();
+    var otherAi=ids.filter(function(id){return id!==sessionId;});
+    var count=msgs.querySelectorAll('.hc-ai-msg:not(.hc-ai-typing)').length;
+    var canStartNew=count>=12;
+    if(historyToggle){
+      historyToggle.hidden=!otherAi.length;
+      if(!otherAi.length&&historyWrap){historyWrap.hidden=true;historyToggle.setAttribute('aria-expanded','false');}
+    }
+    if(newBtn)newBtn.hidden=!canStartNew;
+    var tools=$('hc-ai-header-tools');
+    if(tools)tools.hidden=!(otherAi.length||canStartNew);
+  }
   function refreshConversationPicker(){
     if(!historySelect)return;
-    var current=historySelect.value,titles=readJson(titleKey,{});
+    var ids=readSessions(),titles=readJson(titleKey,{}),previous=historySelect.value;
     historySelect.replaceChildren(new Option('Select a conversation',''));
-    readSessions().forEach(function(id,index){
-      var label=String(titles[id]||'Conversation '+(index+1));
-      if(id===sessionId)label='Current · '+label;
-      historySelect.add(new Option(label,id));
+    ids.forEach(function(id){
+      var label=String(titles[id]||'Conversation').slice(0,62);
+      historySelect.add(new Option('AI · '+label,id));
     });
-    if(readSessions().indexOf(current)!==-1)historySelect.value=current;
-    else if(sessionId)historySelect.value=sessionId;
+    if(ids.indexOf(sessionId)!==-1)historySelect.value=sessionId;
+    else if(previous&&ids.indexOf(previous)!==-1)historySelect.value=previous;
+    else historySelect.value='';
+    updateHeaderActions();
   }
   async function loadHistory(){
     if(opening)return;
