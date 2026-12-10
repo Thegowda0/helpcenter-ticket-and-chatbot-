@@ -192,3 +192,8 @@ Adds short-lived, hashed guest upload sessions and a separate Contact attachment
 ### 0061_curated_knowledge_popular_articles
 
 Creates an explicit ordered selection of published Knowledge Base articles for the homepage Popular section. The public Popular feed returns curated entries first in administrator-selected order and fills remaining positions with published articles ranked by deduplicated views. Removing a curated entry does not change article publication status or exclude that article from automatic ranking. The Knowledge Base admin workspace provides published-article search, add/remove, drag ordering and save controls.
+
+
+### 0062_knowledge_display_settings
+
+Adds a singleton Knowledge Base presentation policy for article breadcrumbs, FAQs, related articles, table of contents, helpfulness feedback, reading time, view count, sharing and print controls. Article FAQ placement is configurable at the top or bottom of the article, and category pagination is configurable from 5 to 1,000 articles per page (default 12). The migration is additive and stores no article content. Administrators update the policy with optimistic version checks; public readers receive only the display settings needed to render the published Knowledge Base. Apply this migration before deploying the matching Worker and admin UI; migrations remain operator-controlled and are not applied by deployment automation.
