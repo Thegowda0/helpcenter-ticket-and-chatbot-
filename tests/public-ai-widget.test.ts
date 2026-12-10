@@ -34,6 +34,9 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("sessionId:sessionId");
     expect(script).toContain("clientMessageId:pendingClientId");
     expect(script).toContain("refreshMessages(lastSequence)");
+    expect(script).toContain("/feedback");
+    expect(script).toContain("fa-thumbs-up");
+    expect(script).toContain("fa-thumbs-down");
     expect(script).toContain("slice(0,10)");
     expect(script).not.toContain("admin-ajax.php");
   });
