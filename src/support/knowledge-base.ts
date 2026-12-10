@@ -49,6 +49,21 @@ export interface KnowledgeArticle {
   updatedAt: string;
 }
 
+export interface KnowledgeArticleListItem {
+  articleId: string;
+  slug: string;
+  title: string;
+  summary: string;
+  category: string;
+  categoryIds: string[];
+  status: "draft" | "published" | "archived";
+  isHidden: boolean;
+  viewCount: number;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface KnowledgeArticleRevision {
   revisionId: string;
   articleId: string;
@@ -230,45 +245,143 @@ function categoryAssignmentStatements(database: D1Database, articleId: string, i
 
 export async function listKnowledgeArticles(
   database: D1Database,
-  options: { status?: string; search?: string; limit?: number; categoryId?: string } = {},
-): Promise<{ items: KnowledgeArticle[]; total: number }> {
+  options: { status?: string; search?: string; limit?: number; page?: number; categoryId?: string; sortBy?: string; sortDirection?: string } = {},
+): Promise<{
+  items: KnowledgeArticleListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  counts: { all: number; published: number; draft: number; hidden: number; archived: number };
+}> {
   const status = options.status ?? "all";
-  if (status !== "all" && !STATUSES.includes(status as typeof STATUSES[number])) {
+  if (!["all", "published", "draft", "hidden", "archived"].includes(status)) {
     throw new HttpError(400, "knowledge_status_invalid", "Choose a valid article status.");
   }
   const search = (options.search ?? "").trim();
   if (search.length > 100) throw new HttpError(400, "knowledge_search_invalid", "Search must be 100 characters or fewer.");
   const categoryId = options.categoryId ?? "";
   if (categoryId && !ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
-  const limit = options.limit ?? 50;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(400, "knowledge_limit_invalid", "Page size must be between 1 and 100.");
-  const [rows, count] = await Promise.all([
-    database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
-      WHERE (? = 'all' OR status = ?)
-        AND (? = '' OR instr(lower(title), lower(?)) > 0
-          OR instr(lower(summary), lower(?)) > 0
-          OR instr(lower(body_markdown), lower(?)) > 0
-          OR instr(lower(category), lower(?)) > 0
-          OR instr(lower(slug), lower(?)) > 0
-          OR instr(lower(meta_keywords), lower(?)) > 0
-          OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac JOIN support_knowledge_categories c ON c.category_id=ac.category_id WHERE ac.article_id=support_knowledge_articles.article_id AND instr(lower(c.name),lower(?))>0))
-        AND (? = '' OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?))
-      ORDER BY sort_order ASC, CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, updated_at DESC
-      LIMIT ?`).bind(status, status, search, search, search, search, search, search, search, search, categoryId, categoryId, limit).all<ArticleRow>(),
-    database.prepare(`SELECT COUNT(*) AS total FROM support_knowledge_articles
-      WHERE (? = 'all' OR status = ?)
-        AND (? = '' OR instr(lower(title), lower(?)) > 0
-          OR instr(lower(summary), lower(?)) > 0
-          OR instr(lower(body_markdown), lower(?)) > 0
-          OR instr(lower(category), lower(?)) > 0
-          OR instr(lower(slug), lower(?)) > 0
-          OR instr(lower(meta_keywords), lower(?)) > 0
-          OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac JOIN support_knowledge_categories c ON c.category_id=ac.category_id WHERE ac.article_id=support_knowledge_articles.article_id AND instr(lower(c.name),lower(?))>0))
-        AND (? = '' OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?))`)
-      .bind(status, status, search, search, search, search, search, search, search, search, categoryId, categoryId).first<{ total: number }>(),
+  const limit = options.limit ?? 10;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    throw new HttpError(400, "knowledge_limit_invalid", "Page size must be between 1 and 1000.");
+  }
+  const requestedPage = options.page ?? 1;
+  if (!Number.isInteger(requestedPage) || requestedPage < 1 || requestedPage > 1000000) {
+    throw new HttpError(400, "knowledge_page_invalid", "Choose a valid article list page.");
+  }
+  const sortBy = options.sortBy ?? "last_action";
+  const sortDirection = options.sortDirection ?? "desc";
+  if (!["title", "category", "status", "views", "last_action", "order"].includes(sortBy)) {
+    throw new HttpError(400, "knowledge_sort_invalid", "Choose a valid article sort field.");
+  }
+  if (sortDirection !== "asc" && sortDirection !== "desc") {
+    throw new HttpError(400, "knowledge_sort_direction_invalid", "Choose ascending or descending order.");
+  }
+
+  const hiddenArticleCondition = "(" +
+    "a.status IN ('published','draft') " +
+    "AND EXISTS (SELECT 1 FROM support_knowledge_article_categories ac_any WHERE ac_any.article_id=a.article_id) " +
+    "AND NOT EXISTS (SELECT 1 FROM support_knowledge_article_categories ac_live " +
+      "JOIN support_knowledge_categories c_live ON c_live.category_id=ac_live.category_id " +
+      "WHERE ac_live.article_id=a.article_id AND c_live.status='published' " +
+      "AND (c_live.parent_category_id IS NULL OR EXISTS (SELECT 1 FROM support_knowledge_categories c_parent " +
+        "WHERE c_parent.category_id=c_live.parent_category_id AND c_parent.status='published')))" +
+  ")";
+  const statusWhere: Record<string, string> = {
+    all: "1=1",
+    published: "a.status='published' AND NOT " + hiddenArticleCondition,
+    draft: "a.status='draft' AND NOT " + hiddenArticleCondition,
+    hidden: hiddenArticleCondition,
+    archived: "a.status='archived'",
+  };
+  const where = [statusWhere[status]];
+  const params: string[] = [];
+  if (search) {
+    where.push("(instr(lower(a.title),lower(?))>0 OR instr(lower(a.summary),lower(?))>0 " +
+      "OR instr(lower(a.body_markdown),lower(?))>0 OR instr(lower(a.category),lower(?))>0 " +
+      "OR instr(lower(a.slug),lower(?))>0 OR instr(lower(a.meta_keywords),lower(?))>0 " +
+      "OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac_search " +
+        "JOIN support_knowledge_categories c_search ON c_search.category_id=ac_search.category_id " +
+        "WHERE ac_search.article_id=a.article_id AND instr(lower(c_search.name),lower(?))>0))");
+    params.push(search, search, search, search, search, search, search);
+  }
+  if (categoryId) {
+    where.push("EXISTS (SELECT 1 FROM support_knowledge_article_categories ac_filter " +
+      "WHERE ac_filter.article_id=a.article_id AND ac_filter.category_id=?)");
+    params.push(categoryId);
+  }
+  const whereSql = where.join(" AND ");
+  const sortColumns: Record<string, string> = {
+    title: "lower(a.title)",
+    category: "lower(COALESCE((SELECT c_sort.name FROM support_knowledge_article_categories ac_sort " +
+      "JOIN support_knowledge_categories c_sort ON c_sort.category_id=ac_sort.category_id " +
+      "WHERE ac_sort.article_id=a.article_id ORDER BY ac_sort.sort_order,c_sort.name LIMIT 1),a.category))",
+    status: "CASE WHEN " + hiddenArticleCondition + " THEN 'hidden' WHEN a.status='archived' THEN 'trash' ELSE a.status END",
+    views: "viewCount",
+    last_action: "a.updated_at",
+    order: "a.sort_order",
+  };
+  const [count, counts] = await Promise.all([
+    database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_articles a WHERE " + whereSql)
+      .bind(...params).first<{ total: number }>(),
+    database.prepare(
+      "SELECT COUNT(*) AS all," +
+      "COALESCE(SUM(CASE WHEN a.status='published' AND NOT " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS published," +
+      "COALESCE(SUM(CASE WHEN a.status='draft' AND NOT " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS draft," +
+      "COALESCE(SUM(CASE WHEN " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS hidden," +
+      "COALESCE(SUM(CASE WHEN a.status='archived' THEN 1 ELSE 0 END),0) AS archived " +
+      "FROM support_knowledge_articles a",
+    ).first<{ all: number; published: number; draft: number; hidden: number; archived: number }>(),
   ]);
-  if (!rows.success || !count) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge articles could not be loaded.");
-  return { items: await Promise.all(rows.results.map(mapArticleRow)), total: count.total };
+  if (!count || !counts) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge article counts could not be loaded.");
+  const totalPages = Math.max(1, Math.ceil(Number(count.total) / limit));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * limit;
+  const rows = await database.prepare(
+    "SELECT a.article_id AS articleId,a.slug,a.title,a.summary,a.category,a.status," +
+    "a.sort_order AS sortOrder,a.created_at AS createdAt,a.updated_at AS updatedAt," +
+    "COALESCE((SELECT group_concat(category_id, ',') FROM (" +
+      "SELECT ac.category_id FROM support_knowledge_article_categories ac " +
+      "WHERE ac.article_id=a.article_id ORDER BY ac.sort_order,ac.category_id)), '') AS categoryIdsCsv," +
+    "(SELECT COUNT(*) FROM support_knowledge_article_views v WHERE v.article_id=a.article_id) AS viewCount," +
+    "CASE WHEN " + hiddenArticleCondition + " THEN 1 ELSE 0 END AS isHidden " +
+    "FROM support_knowledge_articles a WHERE " + whereSql +
+    " ORDER BY " + sortColumns[sortBy] + " " + sortDirection.toUpperCase() +
+    ",a.updated_at DESC,a.created_at DESC,a.article_id ASC LIMIT ? OFFSET ?",
+  ).bind(...params, limit, offset).all<{
+    articleId: string; slug: string; title: string; summary: string; category: string;
+    status: "draft" | "published" | "archived"; sortOrder: number; createdAt: string; updatedAt: string;
+    categoryIdsCsv: string; viewCount: number; isHidden: number;
+  }>();
+  if (!rows.success) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge articles could not be loaded.");
+  return {
+    items: rows.results.map(row => ({
+      articleId: row.articleId,
+      slug: row.slug,
+      title: row.title,
+      summary: row.summary,
+      category: row.category,
+      categoryIds: row.categoryIdsCsv ? row.categoryIdsCsv.split(",").filter(Boolean) : [],
+      status: row.status,
+      isHidden: Boolean(row.isHidden),
+      viewCount: Number(row.viewCount ?? 0),
+      sortOrder: Number(row.sortOrder ?? 0),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    })),
+    total: Number(count.total),
+    page,
+    pageSize: limit,
+    totalPages,
+    counts: {
+      all: Number(counts.all ?? 0),
+      published: Number(counts.published ?? 0),
+      draft: Number(counts.draft ?? 0),
+      hidden: Number(counts.hidden ?? 0),
+      archived: Number(counts.archived ?? 0),
+    },
+  };
 }
 
 const SEARCH_STOP_WORDS = new Set([

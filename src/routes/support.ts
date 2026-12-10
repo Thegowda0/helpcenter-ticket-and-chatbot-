@@ -934,8 +934,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const data = await listKnowledgeArticles(database, {
       status: url.searchParams.get("status") ?? "all",
       search: url.searchParams.get("q") ?? "",
-      limit: Number(url.searchParams.get("limit") ?? 50),
+      limit: Number(url.searchParams.get("limit") ?? 10),
+      page: Number(url.searchParams.get("page") ?? 1),
       categoryId: url.searchParams.get("categoryId") ?? undefined,
+      sortBy: url.searchParams.get("sortBy") ?? "last_action",
+      sortDirection: url.searchParams.get("sortDirection") ?? "desc",
     });
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }

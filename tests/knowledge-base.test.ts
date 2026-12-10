@@ -124,6 +124,71 @@ describe("support knowledge base", () => {
     expect((await searchPublishedKnowledge(db, "café", 10)).map(item => item.articleId)).toContain(cafe.articleId);
   });
 
+  it("paginates and sorts articles with a stable source-style order", async () => {
+    const { db, at } = await setup();
+    const titles = ["Charlie refunds", "Alpha refunds", "Bravo refunds"];
+    for (let index = 0; index < titles.length; index++) {
+      await createKnowledgeArticle(db, {
+        ...article, title: titles[index], slug: titles[index].toLowerCase().replace(/ /g, "-"),
+        status: "published", sortOrder: 3 - index,
+      }, "admin-1", new Date(Date.parse(at) + index * 1000).toISOString());
+    }
+    const firstPage = await listKnowledgeArticles(db, { sortBy: "title", sortDirection: "asc", limit: 1, page: 1 });
+    expect(firstPage.items.map(item => item.title)).toEqual(["Alpha refunds"]);
+    expect(firstPage).toMatchObject({ total: 3, page: 1, pageSize: 1, totalPages: 3 });
+    const secondPage = await listKnowledgeArticles(db, { sortBy: "title", sortDirection: "asc", limit: 1, page: 2 });
+    expect(secondPage.items.map(item => item.title)).toEqual(["Bravo refunds"]);
+    expect(secondPage.page).toBe(2);
+  });
+
+  it("provides All, Published, Draft, Hidden and Trash counts and filters category-hidden articles", async () => {
+    const { db, at } = await setup();
+    const { createKnowledgeCategory } = await import("../src/support/knowledge-categories");
+    const live = await createKnowledgeCategory(db, { name: "Published category", status: "published" }, "admin-1", at);
+    const hidden = await createKnowledgeCategory(db, { name: "Hidden category", status: "draft" }, "admin-1", at);
+    await createKnowledgeArticle(db, {
+      ...article, title: "Visible refund guide", slug: "visible-refund-guide",
+      status: "published", categoryIds: [live.categoryId],
+    }, "admin-1", at);
+    await createKnowledgeArticle(db, {
+      ...article, title: "Draft refund guide", slug: "draft-refund-guide",
+      status: "draft", categoryIds: [live.categoryId],
+    }, "admin-1", at);
+    const hiddenArticle = await createKnowledgeArticle(db, {
+      ...article, title: "Hidden refund guide", slug: "hidden-refund-guide",
+      status: "published", categoryIds: [hidden.categoryId],
+    }, "admin-1", at);
+    const trashed = await createKnowledgeArticle(db, {
+      ...article, title: "Trashed refund guide", slug: "trashed-refund-guide",
+      status: "published", categoryIds: [live.categoryId],
+    }, "admin-1", at);
+    await archiveKnowledgeArticle(db, trashed.articleId, "admin-1", "2026-12-08T00:00:00.000Z");
+
+    const all = await listKnowledgeArticles(db, { status: "all" });
+    expect(all.counts).toEqual({ all: 4, published: 1, draft: 1, hidden: 1, archived: 1 });
+    const hiddenResults = await listKnowledgeArticles(db, { status: "hidden" });
+    expect(hiddenResults.items.map(item => item.articleId)).toEqual([hiddenArticle.articleId]);
+    expect(hiddenResults.items[0].isHidden).toBe(true);
+    expect((await listKnowledgeArticles(db, { status: "published" })).items[0].title).toBe("Visible refund guide");
+    expect((await listKnowledgeArticles(db, { status: "archived" })).items[0].title).toBe("Trashed refund guide");
+  });
+
+  it("sorts article views and rejects unsupported list sort values", async () => {
+    const { db, at } = await setup();
+    const first = await createKnowledgeArticle(db, { ...article, title: "First views", slug: "first-views" }, "admin-1", at);
+    const second = await createKnowledgeArticle(db, { ...article, title: "Second views", slug: "second-views" }, "admin-1", at);
+    for (let index = 0; index < 3; index++) {
+      await database!.prepare("INSERT INTO support_knowledge_article_views (view_id,article_id,visitor_key_hash,view_date,created_at) VALUES (?,?,?,?,?)")
+        .bind("view-first-"+index, first.articleId, String(index).padStart(64,"0"), "2026-12-07", at).run();
+    }
+    await database!.prepare("INSERT INTO support_knowledge_article_views (view_id,article_id,visitor_key_hash,view_date,created_at) VALUES (?,?,?,?,?)")
+      .bind("view-second", second.articleId, "a".repeat(64), "2026-12-07", at).run();
+    const byViews = await listKnowledgeArticles(db, { sortBy: "views", sortDirection: "desc" });
+    expect(byViews.items.slice(0,2).map(item => item.articleId)).toEqual([first.articleId, second.articleId]);
+    expect(byViews.items[0].viewCount).toBe(3);
+    await expect(listKnowledgeArticles(db, { sortBy: "unknown" })).rejects.toMatchObject({ status: 400, code: "knowledge_sort_invalid" });
+  });
+
   it("lists articles with status and text filters", async () => {
     const { db, at } = await setup();
     await createKnowledgeArticle(db, article, "admin-1", at);
