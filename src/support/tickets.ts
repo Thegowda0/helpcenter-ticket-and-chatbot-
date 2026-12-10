@@ -44,8 +44,14 @@ export async function createSupportTicket(
   }
   const priority = input.priority ?? "normal";
   const year = input.year ?? new Date().getUTCFullYear();
-  if (!subject || subject.length > 180 || initialConcern.length > 20000) {
-    throw new HttpError(400, "invalid_ticket_content", "A ticket subject and valid initial concern are required.");
+  const requireManualConcern = Boolean(input.customerPrincipalId || input.guestKeyHash) && !input.originAiConversationId;
+  if (
+    subject.length < 5 ||
+    subject.length > 200 ||
+    (requireManualConcern && initialConcern.length < 10) ||
+    initialConcern.length > 20000
+  ) {
+    throw new HttpError(400, "invalid_ticket_content", "A ticket subject must be 5–200 characters and a manual ticket description must contain at least 10 characters.");
   }
   const relatedOrders = input.relatedOrders ?? [];
   if (!Array.isArray(relatedOrders) || relatedOrders.length > 30) throw new HttpError(400, "invalid_ticket_orders", "Select up to 30 related orders.");
