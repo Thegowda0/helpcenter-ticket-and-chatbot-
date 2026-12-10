@@ -222,3 +222,54 @@ export async function archiveKnowledgeCategory(
     .bind(actorPrincipalId,now,categoryId).run();
   if (!result.success || result.meta.changes !== 1) throw new HttpError(409, "knowledge_category_archive_conflict", "The category could not be archived. Reload and retry.");
 }
+
+
+export async function reorderKnowledgeCategories(
+  database: D1Database,
+  categoryIds: unknown,
+  actorPrincipalId: string,
+  now = new Date().toISOString(),
+): Promise<{ categoryIds: string[]; total: number }> {
+  if (!ID.test(actorPrincipalId)) {
+    throw new HttpError(400, "knowledge_category_actor_invalid", "A valid administrator is required.");
+  }
+  if (!Array.isArray(categoryIds) || categoryIds.length < 1 || categoryIds.length > 200 ||
+      categoryIds.some(id => typeof id !== "string" || !ID.test(id))) {
+    throw new HttpError(400, "knowledge_category_order_invalid", "Choose between 1 and 200 valid top-level categories.");
+  }
+  const ids = categoryIds as string[];
+  if (new Set(ids).size !== ids.length) {
+    throw new HttpError(400, "knowledge_category_order_duplicate", "A category can appear only once in the new order.");
+  }
+
+  const current = await database.prepare(
+    "SELECT category_id AS categoryId FROM support_knowledge_categories WHERE parent_category_id IS NULL AND status<>'archived' ORDER BY sort_order ASC,name ASC,category_id ASC",
+  ).all<{ categoryId: string }>();
+  if (!current.success) {
+    throw new HttpError(503, "knowledge_category_order_unavailable", "The category order could not be loaded.");
+  }
+  const currentIds = current.results.map(row => row.categoryId);
+  if (currentIds.length !== ids.length || currentIds.some(id => !ids.includes(id))) {
+    throw new HttpError(409, "knowledge_category_order_stale", "The category list changed. Refresh it before saving a new order.");
+  }
+
+  const order = Object.fromEntries(ids.map((id, index) => [id, (index + 1) * 10]));
+  const result = await database.prepare(
+    `UPDATE support_knowledge_categories
+        SET sort_order=CAST(json_extract(?, '$."' || category_id || '"') AS INTEGER),
+            version=version+1,updated_by_principal_id=?,updated_at=?
+      WHERE parent_category_id IS NULL AND status<>'archived'
+        AND (SELECT COUNT(*) FROM support_knowledge_categories
+              WHERE parent_category_id IS NULL AND status<>'archived')=?
+        AND (SELECT COUNT(*) FROM support_knowledge_categories
+              WHERE parent_category_id IS NULL AND status<>'archived'
+                AND category_id IN (SELECT value FROM json_each(?)))=?`,
+  ).bind(JSON.stringify(order), actorPrincipalId, now, ids.length, JSON.stringify(ids), ids.length).run();
+  if (!result.success) {
+    throw new HttpError(503, "knowledge_category_order_save_failed", "The category order could not be saved.");
+  }
+  if ((result.meta.changes ?? 0) !== ids.length) {
+    throw new HttpError(409, "knowledge_category_order_conflict", "The category list changed while the order was saving. Refresh and retry.");
+  }
+  return { categoryIds: ids, total: ids.length };
+}
