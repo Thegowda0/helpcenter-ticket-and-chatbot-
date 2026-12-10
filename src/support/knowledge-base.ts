@@ -878,6 +878,11 @@ export async function restoreKnowledgeArticle(
   return restored;
 }
 
+export async function getKnowledgeArticleById(database: D1Database, articleId: string): Promise<KnowledgeArticle | null> {
+  if (!ID.test(articleId)) throw new HttpError(400, "knowledge_article_id_invalid", "Choose a valid knowledge article.");
+  return readArticle(database, articleId);
+}
+
 export async function listKnowledgeArticleRevisions(
   database: D1Database,
   articleId: string,

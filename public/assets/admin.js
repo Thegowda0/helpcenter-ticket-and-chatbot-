@@ -1219,6 +1219,12 @@ $("knowledgeSortBy").addEventListener("change",()=>{knowledgeArticlePage=1;refre
 $("knowledgeSortDirection").addEventListener("change",()=>{knowledgeArticlePage=1;refreshKnowledge();});
 $("knowledgePreviousPage").addEventListener("click",()=>{if(knowledgeArticlePage>1){knowledgeArticlePage--;refreshKnowledge();}});
 $("knowledgeNextPage").addEventListener("click",()=>{knowledgeArticlePage++;refreshKnowledge();});
+async function loadKnowledgeArticleIntoForm(articleId){
+ const item=await api("/v1/admin/knowledge/articles/"+encodeURIComponent(articleId));
+ if(!item||!item.articleId)throw new Error("The full knowledge article could not be loaded.");
+ fillKnowledgeForm(item);
+ return item;
+}
 $("knowledgeRows").addEventListener("click",async event=>{
  const edit=event.target.closest("[data-knowledge-edit]");
  const archive=event.target.closest("[data-knowledge-archive]");
@@ -1226,13 +1232,17 @@ $("knowledgeRows").addEventListener("click",async event=>{
  const history=event.target.closest("[data-knowledge-history]");
  const items=window.__HC_KNOWLEDGE_CACHE__||[];
  if(edit){
-  const item=items.find(value=>value.articleId===edit.dataset.knowledgeEdit);if(!item)return;
-  fillKnowledgeForm(item);await refreshKnowledgeHistory(item.articleId);return;
+  try{const item=await loadKnowledgeArticleIntoForm(edit.dataset.knowledgeEdit);await refreshKnowledgeHistory(item.articleId);}
+  catch(error){toast(error.message||"The article could not be opened.");}
+  return;
  }
  if(history){
   const item=items.find(value=>value.articleId===history.dataset.knowledgeHistory);
-  if(item&&item.status!=="archived")fillKnowledgeForm(item);
-  await refreshKnowledgeHistory(history.dataset.knowledgeHistory);return;
+  try{
+   if(item&&item.status!=="archived")await loadKnowledgeArticleIntoForm(item.articleId);
+   await refreshKnowledgeHistory(history.dataset.knowledgeHistory);
+  }catch(error){toast(error.message||"The article history could not be loaded.");}
+  return;
  }
  if(restore){
   if(!window.confirm("Restore this article from Trash? It will return to its previous published or draft status. Older archived articles are restored as drafts."))return;

@@ -45,6 +45,21 @@ describe("admin Knowledge Base article restore route", () => {
     expect(body.data).toMatchObject({ articleId: article.articleId, status: "published", publishedAt: article.publishedAt });
   });
 
+  it("loads the full article body and SEO data for the editor", async () => {
+    const { db, token, article } = await setup();
+    const response = await handleRequest(new Request(
+      "https://support.test/v1/admin/knowledge/articles/" + article.articleId,
+      { method: "GET", headers: { authorization: "Bearer " + token } },
+    ), { APP_ENV: "local", DB: db } as never);
+    expect(response?.status).toBe(200);
+    const body = await response?.json() as { data?: { bodyMarkdown: string; metaTitle: string; articleId: string } };
+    expect(body.data).toMatchObject({
+      articleId: article.articleId,
+      bodyMarkdown: "Review the return window before requesting a refund from customer support.",
+      metaTitle: article.metaTitle,
+    });
+  });
+
   it("requires administrator authentication for restoration", async () => {
     const { db, article } = await setup();
     const response = await handleRequest(new Request(

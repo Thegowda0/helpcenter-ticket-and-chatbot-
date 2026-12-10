@@ -46,7 +46,7 @@ import { listStaffNotifications, markStaffNotificationRead, markAllStaffNotifica
 import { uploadSupportAttachment, readSupportAttachment, DEFAULT_SUPPORT_ATTACHMENT_POLICY } from "../support/attachments";
 import { getSupportAttachmentScanSummary, rescanSupportAttachment } from "../support/attachment-scan-admin";
 import { upsertPushSubscription, revokePushSubscription } from "../support/web-push-subscriptions";
-import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKnowledge, searchPublishedKnowledgeWithSuggestions, listPublishedKnowledgeArticles, listPublishedKnowledgeCategoryArticles, getPublishedKnowledgeArticleBySlug, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle, restoreKnowledgeArticle } from "../support/knowledge-base";
+import { listKnowledgeArticles, listKnowledgeArticleRevisions, searchPublishedKnowledge, searchPublishedKnowledgeWithSuggestions, listPublishedKnowledgeArticles, listPublishedKnowledgeCategoryArticles, getPublishedKnowledgeArticleBySlug, createKnowledgeArticle, updateKnowledgeArticle, archiveKnowledgeArticle, restoreKnowledgeArticle, getKnowledgeArticleById } from "../support/knowledge-base";
 import { listKnowledgeCategories, listPublishedKnowledgeCategories, createKnowledgeCategory, updateKnowledgeCategory, archiveKnowledgeCategory, type KnowledgeCategoryInput } from "../support/knowledge-categories";
 import { listKnowledgeFaqs, listPublishedKnowledgeFaqs, listKnowledgeFaqRevisions, createKnowledgeFaq, updateKnowledgeFaq, archiveKnowledgeFaq, type KnowledgeFaqInput } from "../support/knowledge-faqs";
 import { submitKnowledgeArticleFeedback, getPublishedKnowledgeArticleFeedback, listKnowledgeArticleFeedback } from "../support/knowledge-feedback";
@@ -963,6 +963,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       schemaType: body.schemaType, robotsMeta: body.robotsMeta, sortOrder: body.sortOrder, slug: body.slug,
       expectedVersion: body.expectedVersion,
     }, context.principalId);
+    return jsonResponse({ data: article }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgeArticleMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    const article = await getKnowledgeArticleById(database, adminKnowledgeArticleMatch[1]);
+    if (!article) throw new HttpError(404, "knowledge_article_not_found", "The knowledge article was not found.");
     return jsonResponse({ data: article }, { headers: { "Cache-Control": "no-store" } });
   }
   if (adminKnowledgeArticleRestoreMatch && request.method === "POST") {
