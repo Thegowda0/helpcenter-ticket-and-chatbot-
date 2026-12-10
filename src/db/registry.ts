@@ -1084,6 +1084,15 @@ export const migrations: readonly Migration[] = [
       "ALTER TABLE support_knowledge_faqs ADD COLUMN placement TEXT NOT NULL DEFAULT 'home' CHECK (placement IN ('home','contact'))",
       "CREATE INDEX idx_support_knowledge_faq_placement_status_order ON support_knowledge_faqs (placement, status, sort_order, updated_at DESC)"
     ]
+  },
+  {
+    id: "0054_contact_channel_settings",
+    statements: [
+      "ALTER TABLE support_workspace_settings ADD COLUMN support_phone TEXT NOT NULL DEFAULT '' CHECK (length(support_phone) <= 40)",
+      "ALTER TABLE support_workspace_settings ADD COLUMN live_chat_url TEXT NOT NULL DEFAULT '/?view=live-support' CHECK (length(live_chat_url) <= 500)",
+      "ALTER TABLE support_workspace_settings ADD COLUMN tickets_enabled INTEGER NOT NULL DEFAULT 1 CHECK (tickets_enabled IN (0,1))",
+      "ALTER TABLE support_workspace_settings ADD COLUMN show_contact_faqs INTEGER NOT NULL DEFAULT 1 CHECK (show_contact_faqs IN (0,1))"
+    ]
   }
 
 ];
