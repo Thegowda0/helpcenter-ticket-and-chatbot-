@@ -149,6 +149,20 @@ describe("knowledge category taxonomy", () => {
     expect(items.find(item => item.categoryId === hidden.categoryId)?.status).toBe("draft");
   });
 
+  it("permanently deletes a fully selected archived subtree child-first", async () => {
+    const { db, at } = await setup();
+    const parent = await createKnowledgeCategory(db, { name: "Archived parent" }, "admin-1", at);
+    const child = await createKnowledgeCategory(db, { name: "Archived child", parentCategoryId: parent.categoryId }, "admin-1", at);
+    await archiveKnowledgeCategory(db, child.categoryId, "admin-1", at);
+    await archiveKnowledgeCategory(db, parent.categoryId, "admin-1", at);
+    const result = await bulkUpdateKnowledgeCategories(
+      db, [parent.categoryId, child.categoryId], "permanent_delete", "admin-1", at,
+    );
+    expect(result.total).toBe(2);
+    const remaining = (await listKnowledgeCategories(db)).items;
+    expect(remaining.some(item => item.categoryId === parent.categoryId || item.categoryId === child.categoryId)).toBe(false);
+  });
+
   it("supports bulk publish, hide, permanent deletion and guarded Empty Trash", async () => {
     const { db, at } = await setup();
     const hidden = await createKnowledgeCategory(db, { name: "Bulk publish", status: "draft" }, "admin-1", at);
