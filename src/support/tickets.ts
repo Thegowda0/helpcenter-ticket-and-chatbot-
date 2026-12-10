@@ -7,7 +7,9 @@ export interface CreateSupportTicketInput {
   guestKeyHash?: string | null;
   guestName?: string | null;
   guestEmail?: string | null;
+  guestSessionHash?: string | null;
   originAiConversationId?: string | null;
+  existingHumanConversationId?: string | null;
   subject: string;
   initialConcern?: string;
   priority?: "low" | "normal" | "high" | "urgent";
@@ -54,6 +56,12 @@ export async function createSupportTicket(
   if (input.guestKeyHash != null && !/^[a-f0-9]{64}$/i.test(input.guestKeyHash)) {
     throw new HttpError(400, "invalid_guest_key", "Guest access must be represented by a SHA-256 hash.");
   }
+  if (input.guestSessionHash != null && !/^[a-f0-9]{64}$/i.test(input.guestSessionHash)) {
+    throw new HttpError(400, "invalid_guest_session", "Guest session ownership must be represented by a SHA-256 hash.");
+  }
+  if (input.existingHumanConversationId != null && !/^[A-Za-z0-9._:-]{1,128}$/.test(input.existingHumanConversationId)) {
+    throw new HttpError(400, "invalid_human_conversation", "The existing support conversation reference is invalid.");
+  }
   const guestName = (input.guestName ?? "").trim();
   const guestEmail = (input.guestEmail ?? "").trim().toLowerCase();
   if (guestName.length > 120 || guestEmail.length > 254 ||
@@ -68,11 +76,13 @@ export async function createSupportTicket(
     subject, initialConcern, priority, originAiConversationId: input.originAiConversationId ?? null,
     guestName: input.guestKeyHash ? guestName : null,
     guestEmail: input.guestKeyHash ? guestEmail : null,
+    guestSessionHash: input.guestKeyHash ? input.guestSessionHash ?? null : null,
+    existingHumanConversationId: input.existingHumanConversationId ?? null,
   })));
   const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
   const scope = "ticket_create:" + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
   const ticketId = crypto.randomUUID();
-  const humanConversationId = crypto.randomUUID();
+  const humanConversationId = input.existingHumanConversationId ?? crypto.randomUUID();
   const auditEventId = crypto.randomUUID();
   const outboxEventId = crypto.randomUUID();
   const createdAt = input.createdAt ?? new Date().toISOString();
@@ -93,20 +103,45 @@ export async function createSupportTicket(
   }
 
   if (input.originAiConversationId) {
-    if (!input.customerPrincipalId && (!input.guestKeyHash || !guestName || !guestEmail)) {
-      throw new HttpError(400, "ai_handoff_guest_contact_required", "Guest AI handoff requires a name and verified-contact email address.");
+    if (input.guestKeyHash && (!guestName || !guestEmail)) {
+      throw new HttpError(400, "ai_handoff_guest_contact_required", "Guest AI handoff requires a name and contact email address.");
     }
-    const source = await database.prepare(
-      "SELECT principal_id AS principalId, visitor_key_hash AS visitorKeyHash, conversation_type AS conversationType, status " +
-      "FROM support_conversations WHERE conversation_id = ? LIMIT 1",
-    ).bind(input.originAiConversationId).first<{
-      principalId: string | null; visitorKeyHash: string | null; conversationType: string; status: string;
-    }>();
-    const ownsSource = input.customerPrincipalId
-      ? source?.principalId === input.customerPrincipalId
-      : source?.principalId === null && source?.visitorKeyHash === input.guestKeyHash;
-    if (!source || !ownsSource || source.conversationType !== "ai" || !["active", "paused"].includes(source.status)) {
-      throw new HttpError(409, "ai_handoff_unavailable", "This AI conversation is not available for handoff.");
+    if (input.existingHumanConversationId) {
+      if (!input.guestKeyHash || !input.guestSessionHash || !input.customerPrincipalId) {
+        throw new HttpError(400, "guest_ticket_conversion_identity_required", "Converting a guest support queue requires its original browser identity.");
+      }
+      const handoff = await database.prepare(
+        "SELECT 1 AS eligible FROM support_conversations ai " +
+        "JOIN support_live_chat_requests live ON live.origin_ai_conversation_id=ai.conversation_id " +
+        "JOIN support_conversations human ON human.conversation_id=live.conversation_id " +
+        "WHERE ai.conversation_id=? AND ai.conversation_type='ai' AND ai.status='converted' " +
+        "AND ai.principal_id IS NULL AND ai.visitor_key_hash=? AND ai.visitor_session_hash=? " +
+        "AND live.conversation_id=? AND live.customer_principal_id=? AND live.status='waiting' " +
+        "AND human.conversation_type='human' AND human.principal_id=? AND human.status='active' LIMIT 1",
+      ).bind(
+        input.originAiConversationId,
+        input.guestKeyHash,
+        input.guestSessionHash,
+        input.existingHumanConversationId,
+        input.customerPrincipalId,
+        input.customerPrincipalId,
+      ).first<{ eligible: number }>();
+      if (!handoff) {
+        throw new HttpError(409, "guest_ticket_conversion_unavailable", "This waiting guest-support conversation can no longer be converted to a ticket.");
+      }
+    } else {
+      const source = await database.prepare(
+        "SELECT principal_id AS principalId, visitor_key_hash AS visitorKeyHash, conversation_type AS conversationType, status " +
+        "FROM support_conversations WHERE conversation_id = ? LIMIT 1",
+      ).bind(input.originAiConversationId).first<{
+        principalId: string | null; visitorKeyHash: string | null; conversationType: string; status: string;
+      }>();
+      const ownsSource = input.customerPrincipalId
+        ? source?.principalId === input.customerPrincipalId
+        : source?.principalId === null && source?.visitorKeyHash === input.guestKeyHash;
+      if (!source || !ownsSource || source.conversationType !== "ai" || !["active", "paused"].includes(source.status)) {
+        throw new HttpError(409, "ai_handoff_unavailable", "This AI conversation is not available for handoff.");
+      }
     }
   }
 
@@ -139,15 +174,20 @@ export async function createSupportTicket(
         input.guestKeyHash ? guestName : null, input.guestKeyHash ? guestEmail : null,
         input.originAiConversationId ?? null, subject, initialConcern, priority, slaSnapshot.firstResponseDueAt, slaSnapshot.resolutionDueAt, slaSnapshot.slaPolicyVersion, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
       ),
+      ...(input.existingHumanConversationId ? [] : [
+        database.prepare(
+          "INSERT INTO support_conversations (conversation_id,principal_id,conversation_type,status,title,origin_ticket_id,last_committed_sequence,message_count,created_at,updated_at) " +
+          "SELECT ?,?,'human','active',?,?,0,0,?,? WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)",
+        ).bind(humanConversationId, input.customerPrincipalId ?? null, subject, ticketId, createdAt, createdAt, ticketId),
+      ]),
       database.prepare(
-        `INSERT INTO support_conversations (
-          conversation_id, principal_id, conversation_type, status, title,
-          origin_ticket_id, last_committed_sequence, message_count, created_at, updated_at
-        ) SELECT ?, ?, 'human', 'active', ?, ?, 0, 0, ?, ? WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
-      ).bind(humanConversationId, input.customerPrincipalId ?? null, subject, ticketId, createdAt, createdAt, ticketId),
-      database.prepare(
-        "UPDATE support_tickets SET human_conversation_id = ? WHERE ticket_id = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=?)",
+        "UPDATE support_tickets SET human_conversation_id = ? WHERE ticket_id = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=? AND conversation_type='human')",
       ).bind(humanConversationId, ticketId, humanConversationId),
+      ...(input.existingHumanConversationId ? [
+        database.prepare(
+          "UPDATE support_live_chat_requests SET status='expired',ended_at=?,updated_at=? WHERE conversation_id=? AND status='waiting' AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)",
+        ).bind(createdAt, createdAt, humanConversationId, ticketId, humanConversationId),
+      ] : []),
       ...(input.originAiConversationId ? [
         database.prepare("UPDATE support_conversations SET status = 'converted', updated_at = ? WHERE conversation_id = ? AND principal_id IS ? AND visitor_key_hash IS ? AND conversation_type = 'ai' AND status IN ('active', 'paused') AND EXISTS (SELECT 1 FROM support_tickets WHERE origin_ai_conversation_id = ? AND ticket_id = (SELECT resource_id FROM support_idempotency_keys WHERE scope = ? AND idempotency_key = ? AND request_hash = ?))")
           .bind(createdAt, input.originAiConversationId, input.customerPrincipalId ?? null, input.guestKeyHash ?? null, input.originAiConversationId, scope, input.idempotencyKey, requestHash),
@@ -157,7 +197,8 @@ export async function createSupportTicket(
       ...(input.customerPrincipalId ? [database.prepare(
         `INSERT INTO support_conversation_participants
           (conversation_id, principal_id, participant_role, joined_at, left_at)
-         SELECT ?, ?, 'customer', ?, NULL WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)`,
+         SELECT ?, ?, 'customer', ?, NULL WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)
+         ON CONFLICT(conversation_id,principal_id) DO UPDATE SET participant_role='customer',left_at=NULL`,
       ).bind(humanConversationId, input.customerPrincipalId, createdAt, ticketId, humanConversationId)] : []),
       database.prepare(
         `INSERT INTO support_audit_events
