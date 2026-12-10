@@ -319,11 +319,57 @@ final class HC_Cloudflare_Support_Bridge {
         return true;
     }
 
-    public static function rest_customer_orders(WP_REST_Request $request) {
-        if (!function_exists('wc_get_orders')) {
-            return new WP_Error('hc_woocommerce_unavailable', __('WooCommerce order lookup is not available.', 'hc-cloudflare-support'), ['status' => 503]);
+    /**
+     * Match the original HCK customer create-ticket.php category source:
+     * hck_ticket_categories is a comma-separated list of labels, converted
+     * to sanitize_title values for the form. The original form fallback is
+     * deliberately kept distinct from the helper's extra HelpCenter alias.
+     */
+    private static function customer_ticket_categories(): array {
+        global $wpdb;
+        $table = $wpdb->prefix . 'hck_ticket_settings';
+        $raw = $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$table} WHERE setting_key = %s LIMIT 1",
+            'hck_ticket_categories'
+        ));
+        if (!is_string($raw) || trim($raw) === '') {
+            $raw = 'Pre-Sale Question, Order Related, Technical Issue, Return / Refund, Other';
         }
 
+        $categories = [];
+        foreach (explode(',', $raw) as $entry) {
+            $label = trim(sanitize_text_field($entry));
+            if ($label === '' || strlen($label) > 80) {
+                continue;
+            }
+            $slug = sanitize_title($label);
+            if ($slug === '' || isset($categories[$slug])) {
+                continue;
+            }
+            $categories[$slug] = $label;
+            if (count($categories) >= 50) {
+                break;
+            }
+        }
+
+        if (!$categories) {
+            $categories = [
+                'pre-sale-question' => 'Pre-Sale Question',
+                'order-related' => 'Order Related',
+                'technical-issue' => 'Technical Issue',
+                'return-refund' => 'Return / Refund',
+                'other' => 'Other',
+            ];
+        }
+
+        $items = [];
+        foreach ($categories as $value => $label) {
+            $items[] = ['value' => $value, 'label' => $label];
+        }
+        return $items;
+    }
+
+    public static function rest_customer_orders(WP_REST_Request $request) {
         $body = $request->get_json_params();
         $raw_user_id = is_array($body) ? (string) ($body['userId'] ?? '') : '';
         $user_id = filter_var($raw_user_id, FILTER_VALIDATE_INT);
@@ -335,16 +381,19 @@ final class HC_Cloudflare_Support_Bridge {
             return new WP_Error('hc_customer_not_found', __('The customer account could not be found.', 'hc-cloudflare-support'), ['status' => 404]);
         }
 
-        try {
-            $orders = wc_get_orders([
-                'customer_id' => (int) $user_id,
-                'limit' => 30,
-                'orderby' => 'date',
-                'order' => 'DESC',
-                'return' => 'objects',
-            ]);
-        } catch (Throwable $error) {
-            return new WP_Error('hc_order_lookup_failed', __('The customer order history could not be loaded.', 'hc-cloudflare-support'), ['status' => 503]);
+        $orders = [];
+        if (function_exists('wc_get_orders')) {
+            try {
+                $orders = wc_get_orders([
+                    'customer_id' => (int) $user_id,
+                    'limit' => 30,
+                    'orderby' => 'date',
+                    'order' => 'DESC',
+                    'return' => 'objects',
+                ]);
+            } catch (Throwable $error) {
+                return new WP_Error('hc_order_lookup_failed', __('The customer order history could not be loaded.', 'hc-cloudflare-support'), ['status' => 503]);
+            }
         }
 
         $result = [];
@@ -402,7 +451,10 @@ final class HC_Cloudflare_Support_Bridge {
             }
         }
 
-        return rest_ensure_response(['orders' => $result]);
+        return rest_ensure_response([
+            'orders' => $result,
+            'categories' => self::customer_ticket_categories(),
+        ]);
     }
 
     private static function base64url(string $value): string {
