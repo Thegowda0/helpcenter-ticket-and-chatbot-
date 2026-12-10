@@ -33,6 +33,10 @@ const sampleOrder = {
   currency: "INR",
   itemName: "Amul Buffalo Milk",
   itemImage: "https://shop.example.com/uploads/product.jpg",
+  items: [
+    { name: "Amul Buffalo Milk", quantity: 2, image: "https://shop.example.com/uploads/product.jpg" },
+    { name: "Whole Wheat Bread", quantity: 1, image: null },
+  ],
 };
 
 function base64Url(value: Uint8Array): string {
@@ -175,17 +179,18 @@ describe("WordPress-backed customer order lookup", () => {
     expect(response.status).toBe(201);
     const created = await response.json() as { data: { ticketId: string } };
     const orders = await db.prepare(
-      "SELECT order_id AS id, order_number AS number, item_name AS itemName, order_total AS total, currency FROM support_ticket_orders WHERE ticket_id=?",
+      "SELECT order_id AS id, order_number AS number, item_name AS itemName, order_total AS total, currency, items_json AS itemsJson FROM support_ticket_orders WHERE ticket_id=?",
     ).bind(created.data.ticketId).all();
     expect(orders.results).toEqual([{
       id: "8201", number: "8201", itemName: "Amul Buffalo Milk", total: "799.00", currency: "INR",
+      itemsJson: JSON.stringify(sampleOrder.items),
     }]);
 
     const detail = await handleRequest(new Request("https://support.test/v1/tickets/" + created.data.ticketId, {
       headers: { authorization: "Bearer " + ownerToken },
     }), { ...envBase, DB: db } as never);
     expect(detail.status).toBe(200);
-    expect(await detail.json()).toMatchObject({ data: { relatedOrders: [{ id: "8201", number: "8201" }] } });
+    expect(await detail.json()).toMatchObject({ data: { relatedOrders: [{ id: "8201", number: "8201", items: sampleOrder.items }] } });
   });
 
   it("accepts and stores a category configured in WordPress by its slug and canonical label", async () => {
@@ -311,5 +316,7 @@ describe("WordPress-backed customer order lookup", () => {
     expect(bridge).toContain("'customer_id' => (int) $user_id");
     expect(bridge).toContain("(int) $order->get_customer_id() !== (int) $user_id");
     expect(bridge).toContain("'limit' => 30");
+    expect(bridge).toContain("'items' => $line_items");
+    expect(bridge).toContain("get_quantity()");
   });
 });
