@@ -332,6 +332,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
         organizationName: profile.organizationName,
         supportEmail: profile.supportEmail,
         supportWebsite: profile.supportWebsite,
+        supportPhone: profile.supportPhone,
+        liveChatUrl: profile.liveChatUrl,
+        ticketsEnabled: profile.ticketsEnabled,
+        showContactFaqs: profile.showContactFaqs,
       },
     }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } });
   }
@@ -704,7 +708,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if (workspaceProfileSettingsRoute && request.method === "PUT") {
     requireAnyRole(context as never, ["admin"]);
-    const body = await readJson<{ organizationName?: unknown; supportEmail?: unknown; supportWebsite?: unknown; timezone?: unknown; expectedVersion?: unknown }>(request, 4096);
+    const body = await readJson<{ organizationName?: unknown; supportEmail?: unknown; supportWebsite?: unknown; supportPhone?: unknown; liveChatUrl?: unknown; ticketsEnabled?: unknown; showContactFaqs?: unknown; timezone?: unknown; expectedVersion?: unknown }>(request, 4096);
     const settings = await updateWorkspaceSettings(database, { ...body, actorPrincipalId: context.principalId });
     return jsonResponse({ data: settings }, { headers: { "Cache-Control": "no-store" } });
   }
