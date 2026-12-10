@@ -44,6 +44,10 @@ describe("public workspace profile endpoint", () => {
       organizationName: "Acme Support",
       supportEmail: "help@acme.example",
       supportWebsite: "https://support.acme.example",
+      supportPhone: "",
+      liveChatUrl: "/?view=live-support",
+      ticketsEnabled: true,
+      showContactFaqs: true,
     });
     expect(body.data).not.toHaveProperty("timezone");
     expect(body.data).not.toHaveProperty("version");
