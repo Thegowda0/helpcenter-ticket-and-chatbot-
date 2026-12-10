@@ -53,6 +53,7 @@ describe("support domain migration", () => {
       "0048_customer_sso_identity_link",
       "0049_workspace_profile_settings",
       "0050_reference_ai_widget_guest_sessions",
+      "0051_public_ai_answer_feedback",
     ]);
     expect(support).toBeDefined();
   });
@@ -229,6 +230,21 @@ describe("reference AI widget guest-session migration", () => {
     expect(migrationSql).toContain("NEW.sender_type IN ('customer','visitor')");
     expect(migrationSql).toContain("support_ai_response_jobs");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
+  });
+});
+
+
+describe("public AI answer feedback migration", () => {
+  it("stores one visitor-scoped rating per saved assistant answer", () => {
+    const migration = migrations.find((item) => item.id === "0051_public_ai_answer_feedback");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_ai_answer_feedback");
+    expect(sql).toContain("message_id TEXT NOT NULL REFERENCES support_messages");
+    expect(sql).toContain("visitor_key_hash TEXT NOT NULL");
+    expect(sql).toContain("helpful INTEGER NOT NULL CHECK(helpful IN (0,1))");
+    expect(sql).toContain("UNIQUE(message_id,visitor_key_hash)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
   });
 });
 
