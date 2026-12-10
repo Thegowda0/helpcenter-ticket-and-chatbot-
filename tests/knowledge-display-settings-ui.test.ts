@@ -31,7 +31,7 @@ describe("Knowledge Base display settings UI parity", () => {
   it("applies FAQ placement and the article element visibility switches", () => {
     expect(publicKnowledge).toContain('state.displaySettings.faqPosition==="top"');
     expect(publicKnowledge).toContain('!state.displaySettings.showBreadcrumbs');
-    expect(publicKnowledge).toContain('!state.displaySettings.showRelated');
+    expect(publicKnowledge).toContain('state.displaySettings.showRelated?articleCategoryTrail(cats):[]');
     expect(publicKnowledge).toContain('!state.displaySettings.showToc');
     expect(publicKnowledge).toContain('!state.displaySettings.showHelpful');
     expect(publicKnowledge).toContain('state.displaySettings.showReadingTime');
