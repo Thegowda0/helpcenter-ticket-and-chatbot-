@@ -730,7 +730,7 @@ function renderKnowledgeCategoryList(){
  rows.innerHTML=items.length?items.map(category=>{
   const indent="  ".repeat(Math.min(20,Number(category.depth||0)));
   const iconValue=String(category.iconClass||"fa-folder").trim();
-  const iconClass=/^fa-[a-z0-9-]+$/i.test(iconValue)?"fa-solid "+iconValue:/^fas\\s+/i.test(iconValue)?iconValue.replace(/^fas\\s+/i,"fa-solid "):iconValue;
+  const iconClass=/^fa-[a-z0-9-]+$/i.test(iconValue)?"fa-solid "+iconValue:/^fas\s+/i.test(iconValue)?iconValue.replace(/^fas\s+/i,"fa-solid "):iconValue;
   const displayStatus=category.status==="draft"?"hidden":category.status==="archived"?"trash":"published";
   const statusClass=displayStatus==="published"?"effective-on":displayStatus==="hidden"?"effective-off":"manual-off";
   const action=category.status==="archived"
