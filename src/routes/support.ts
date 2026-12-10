@@ -55,6 +55,7 @@ import { getIntegrationReadiness } from "../support/integration-readiness";
 import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowledgeSearchSynonym, deleteKnowledgeSearchSynonym } from "../support/knowledge-search-synonyms";
 import { getWorkspaceSettings, updateWorkspaceSettings } from "../support/workspace-settings";
 import { createContactInquiry, listContactInquiries, updateContactInquiryStatus } from "../support/contact-inquiries";
+import { createContactUploadSession, uploadContactAttachment, attachContactAttachment, readContactAttachment } from "../support/contact-attachments";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 const TICKET_SORT_OPTIONS = {
@@ -491,6 +492,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const integrationReadiness = url.pathname === "/v1/admin/system/integrations";
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
   const publicContactInquiries = url.pathname === "/v1/public/contact-inquiries";
+  const publicContactUploadSession = url.pathname === "/v1/public/contact-inquiries/upload-session";
+  const publicContactAttachmentUpload = url.pathname === "/v1/public/contact-inquiries/attachments";
   const publicKnowledgeCategoryArticlesMatch = /^\/v1\/public\/knowledge\/categories\/([a-z0-9]+(?:-[a-z0-9]+)*)\/articles$/.exec(url.pathname);
   const publicKnowledgePopular = url.pathname === "/v1/public/knowledge/popular";
   const publicKnowledgeFaqs = url.pathname === "/v1/public/knowledge/faqs";
@@ -505,6 +508,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeFeedback = url.pathname === "/v1/admin/knowledge/feedback";
   const adminContactInquiries = url.pathname === "/v1/admin/contact-inquiries";
   const adminContactInquiryMatch = /^\/v1\/admin\/contact-inquiries\/([A-Za-z0-9-]{36})$/.exec(url.pathname);
+  const adminContactAttachmentMatch = /^\/v1\/admin\/contact-inquiries\/([A-Za-z0-9-]{36})\/attachments\/([A-Za-z0-9-]{36})$/.exec(url.pathname);
   const knowledgeSearch = url.pathname === "/v1/knowledge/search";
   const knowledgeCategories = url.pathname === "/v1/knowledge/categories";
   const adminKnowledgeArticles = url.pathname === "/v1/admin/knowledge/articles";
@@ -518,12 +522,12 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleAutosaveMatch = /^\/v1\/admin\/knowledge\/articles\/(new|[A-Za-z0-9._:-]{1,128})\/autosave$/.exec(url.pathname);
   const adminKnowledgeArticleRestoreMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/restore$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !customerOrdersRoute && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicContactInquiries && !adminContactInquiries && !adminContactInquiryMatch && !publicKnowledgeCategories && !publicKnowledgeCategoryArticlesMatch && !publicKnowledgePopular && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqAutosaveMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRestoreMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !conversationAttachmentPolicyMatch && !attachmentDownloadMatch && !adminKnowledgeArticleAutosaveMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !customerOrdersRoute && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicContactInquiries && !publicContactUploadSession && !publicContactAttachmentUpload && !adminContactInquiries && !adminContactInquiryMatch && !adminContactAttachmentMatch && !publicKnowledgeCategories && !publicKnowledgeCategoryArticlesMatch && !publicKnowledgePopular && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqAutosaveMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRestoreMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !conversationAttachmentPolicyMatch && !attachmentDownloadMatch && !adminKnowledgeArticleAutosaveMatch) return null;
 
   if (publicContactInquiries) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
-    const body = await readJson<{ name?: unknown; email?: unknown; subject?: unknown; message?: unknown; website?: unknown }>(request, 16 * 1024);
+    const body = await readJson<{ name?: unknown; email?: unknown; subject?: unknown; message?: unknown; website?: unknown; attachmentId?: unknown; uploadToken?: unknown }>(request, 16 * 1024);
     // A filled honeypot is acknowledged without saving, keeping automated spam from learning the trap.
     if (typeof body.website === "string" && body.website.trim() !== "") {
       return jsonResponse({ data: { referenceCode: "HC-RECEIVED", status: "new" } }, { status: 201, headers: { "Cache-Control": "no-store" } });
@@ -534,8 +538,36 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       subject: body.subject,
       message: body.message,
       idempotencyKey: request.headers.get("idempotency-key") ?? "",
+      attachmentId: body.attachmentId,
     });
+    if (body.attachmentId !== undefined || body.uploadToken !== undefined) {
+      if (typeof body.attachmentId !== "string" || typeof body.uploadToken !== "string") {
+        throw new HttpError(400, "contact_attachment_link_invalid", "Choose a valid attachment before submitting the form.");
+      }
+      await attachContactAttachment(env.DB, body.uploadToken, body.attachmentId, result.inquiry.inquiryId);
+    }
     return jsonResponse({ data: result.inquiry }, { status: result.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (publicContactUploadSession) {
+    if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const session = await createContactUploadSession(env.DB, request.headers.get("CF-Connecting-IP") ?? "unknown");
+    return jsonResponse({ data: session }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (publicContactAttachmentUpload) {
+    if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+    const contentLength = Number(request.headers.get("content-length") ?? 0);
+    if (contentLength > 5.5 * 1024 * 1024) throw new HttpError(413, "contact_attachment_size_invalid", "Attachments must be 5 MB or smaller.");
+    const uploadToken = request.headers.get("x-contact-upload-token") ?? "";
+    let form: FormData;
+    try { form = await request.formData(); } catch { throw new HttpError(400, "contact_attachment_form_invalid", "Choose a valid attachment to upload."); }
+    const file = form.get("file");
+    if (typeof File === "undefined" || !(file instanceof File)) throw new HttpError(400, "contact_attachment_file_required", "Choose a file to upload.");
+    const attachment = await uploadContactAttachment(env, env.DB, uploadToken, file);
+    return jsonResponse({ data: attachment }, { status: 201, headers: { "Cache-Control": "no-store" } });
   }
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
@@ -830,6 +862,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       database, adminKnowledgeFaqRevisionsMatch[1], Number(url.searchParams.get("limit") ?? 50),
     );
     return jsonResponse({ data: { items: revisions } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminContactAttachmentMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    return readContactAttachment(env, database, adminContactAttachmentMatch[1], adminContactAttachmentMatch[2]);
   }
   if (adminContactInquiries) {
     requireAnyRole(context as never, ["admin"]);
