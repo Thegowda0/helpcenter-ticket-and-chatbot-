@@ -98,10 +98,29 @@ export async function createContactInquiry(
   const inquiryId = crypto.randomUUID();
   const datePart = now.slice(2, 10).replace(/-/g, "");
   const referenceCode = "HC-" + datePart + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
-  const inserted = await database.prepare(`INSERT INTO support_contact_inquiries
-    (inquiry_id,reference_code,idempotency_key,request_hash,name,email,subject,message,status,version,created_at,updated_at)
-    VALUES (?,?,?,?,?,?,?,?, 'new',1,?,?)`)
-    .bind(inquiryId,referenceCode,idempotencyKey,requestHash,name,email,subject,message,now,now).run();
+  let inserted: D1Result;
+  try {
+    inserted = await database.prepare(`INSERT INTO support_contact_inquiries
+      (inquiry_id,reference_code,idempotency_key,request_hash,name,email,subject,message,status,version,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?, 'new',1,?,?)`)
+      .bind(inquiryId,referenceCode,idempotencyKey,requestHash,name,email,subject,message,now,now).run();
+  } catch {
+    // Two retries can pass the initial lookup together. Re-read the unique
+    // idempotency key so the losing request returns the committed result.
+    const raced = await readByIdempotencyKey(database, idempotencyKey, requestHash);
+    if (raced) {
+      return {
+        inquiry: {
+          inquiryId: raced.inquiryId,
+          referenceCode: raced.referenceCode,
+          status: raced.status,
+          createdAt: raced.createdAt,
+        },
+        created: false,
+      };
+    }
+    throw new HttpError(503, "contact_save_failed", "Your message could not be saved. Please try again.");
+  }
   if (!inserted.success || inserted.meta.changes !== 1) {
     throw new HttpError(503, "contact_save_failed", "Your message could not be saved. Please try again.");
   }
