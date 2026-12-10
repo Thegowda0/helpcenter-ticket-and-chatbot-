@@ -79,3 +79,11 @@
 @media(prefers-reduced-motion:reduce){
  #hc-ai-root #hc-ai-panel,#hc-ai-root #hc-ai-launch,#hc-ai-root .hc-ai-dot{animation:none!important;transition:none!important}
 }
+
+
+#hc-ai-root .hc-ai-message-actions{display:flex!important;align-items:center!important;gap:6px!important;flex-wrap:wrap!important;margin-top:10px!important;padding-top:8px!important;border-top:1px solid #e8edf3!important}
+#hc-ai-root .hc-ai-message-actions button{display:grid!important;place-items:center!important;flex:0 0 30px!important;width:30px!important;height:28px!important;padding:0!important;border:1px solid #dfe6ef!important;border-radius:8px!important;background:#fff!important;color:#60758b!important;font-size:13px!important;line-height:1!important;cursor:pointer!important;transition:transform .15s ease,background .15s ease,border-color .15s ease!important}
+#hc-ai-root .hc-ai-message-actions button:hover{transform:translateY(-1px)!important;background:#f2f6fa!important;border-color:#bdccdc!important}
+#hc-ai-root .hc-ai-message-actions button.is-selected{background:#eaf1f8!important;border-color:#91abc5!important;color:#294b70!important}
+#hc-ai-root .hc-ai-message-actions button:disabled{opacity:.55!important;cursor:wait!important;transform:none!important}
+#hc-ai-root .hc-ai-message-actions button i{display:block!important;line-height:1!important}
