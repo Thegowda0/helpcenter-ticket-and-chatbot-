@@ -533,7 +533,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       return jsonResponse({ data: { referenceCode: "HC-RECEIVED", status: "new" } }, { status: 201, headers: { "Cache-Control": "no-store" } });
     }
     if (body.attachmentId !== undefined || body.uploadToken !== undefined) {
-      if (typeof body.attachmentId !== "string" || typeof body.uploadToken !== "string") {
+      if (typeof body.attachmentId !== "string" || !/^[A-Za-z0-9-]{36}$/.test(body.attachmentId) ||
+          typeof body.uploadToken !== "string" || !/^[a-f0-9]{64}$/i.test(body.uploadToken)) {
         throw new HttpError(400, "contact_attachment_link_invalid", "Choose a valid attachment before submitting the form.");
       }
     }
