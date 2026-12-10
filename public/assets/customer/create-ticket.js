@@ -20,6 +20,29 @@
     for(const file of files){if(file.size<1||file.size>10*1024*1024)throw new Error("Each attachment must be between 1 byte and 10 MB.");if(!allowed.includes(file.type))throw new Error("Only PDF, JPG, PNG, GIF, WebP and TXT files are supported.");}
   }
 
+  function renderCustomerOrders(items){
+    const container=$("customerTicketOrders"),status=$("customerTicketOrdersStatus");
+    if(!Array.isArray(items)||!items.length){container.innerHTML='<p class="customer-order-empty">No recent store orders were found for this account.</p>';status.textContent="You can submit your request without linking an order.";return;}
+    container.innerHTML=items.map(order=>{
+      const date=order.date?new Date(order.date).toLocaleDateString(): "Date unavailable";
+      const total=[order.currency,order.total].filter(Boolean).join(" ");
+      const state=String(order.status||"").replace(/[-_]/g," ");
+      const image=order.itemImage?'<img src="'+esc(order.itemImage)+'" alt="" loading="lazy">':'<span class="customer-order-image-placeholder"><i class="fa-solid fa-box" aria-hidden="true"></i></span>';
+      return '<label class="customer-order-option"><input type="checkbox" name="relatedOrderIds" value="'+esc(order.id)+'"><span class="customer-order-image">'+image+'</span><span class="customer-order-copy"><strong>Order #'+esc(order.number)+'</strong><small>'+esc(date)+' · '+esc(state)+'</small><small>'+esc(order.itemName||"Order items")+(total?' · '+esc(total):'')+'</small></span><i class="fa-solid fa-check customer-order-check" aria-hidden="true"></i></label>';
+    }).join("");
+    status.textContent=items.length+" recent order"+(items.length===1?"":"s")+" available. Choose the order or orders related to this request.";
+  }
+  async function loadCustomerOrders(){
+    const container=$("customerTicketOrders"),status=$("customerTicketOrdersStatus");
+    try{
+      const result=await api("/v1/customer/orders");
+      renderCustomerOrders(result?.items||[]);
+    }catch(error){
+      container.innerHTML='<p class="customer-order-empty">Order linking is unavailable right now. You can still submit your support request.</p>';
+      status.textContent="Your request can be created without a related order.";
+    }
+  }
+
   function updateFieldGuidance(){
     const subject=$("customerTicketSubject"),concern=$("customerTicketConcern"),files=Array.from($("customerTicketFiles").files||[]);
     $("customerTicketSubjectCount").textContent=subject.value.length+" / 180 characters";
@@ -35,6 +58,7 @@
     $("createTicketView").hidden=false;
     const signOut=document.querySelector("[data-sign-out]");if(signOut)signOut.hidden=false;
     document.querySelector("[data-sign-out]")?.addEventListener("click",async()=>{try{await fetch("/v1/session/logout",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.assign("/");}});
+    await loadCustomerOrders();
   }
   $("customerTicketSubject").addEventListener("input",updateFieldGuidance);
   $("customerTicketConcern").addEventListener("input",updateFieldGuidance);
@@ -46,11 +70,12 @@
     const files=Array.from($("customerTicketFiles").files||[]);
     if(!subject||!initialConcern){setStatus("Enter a subject and describe your concern.",true);return;}
     try{validateFiles(files);}catch(error){setStatus(error.message,true);return;}
-    const fingerprint=JSON.stringify({subject,initialConcern,priority,files:files.map(f=>[f.name,f.size,f.type,f.lastModified])});
+    const relatedOrderIds=Array.from(document.querySelectorAll("#customerTicketOrders input[name='relatedOrderIds']:checked")).map(input=>input.value);
+    const fingerprint=JSON.stringify({subject,category,initialConcern,priority,relatedOrderIds,files:files.map(f=>[f.name,f.size,f.type,f.lastModified])});
     if(!attemptKey||fingerprint!==attemptFingerprint){attemptKey=crypto.randomUUID?crypto.randomUUID():("ticket-"+Date.now()+"-"+Math.random().toString(36).slice(2));attemptFingerprint=fingerprint;}
     creating=true;const button=$("customerCreateTicketSubmit");button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Creating request…';setStatus("Creating your request securely…");
     try{
-      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":attemptKey},body:JSON.stringify({subject,category,initialConcern,priority})});
+      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":attemptKey},body:JSON.stringify({subject,category,initialConcern,priority,relatedOrderIds})});
       let attachmentWarning=false;
       if(files.length){
         try{
