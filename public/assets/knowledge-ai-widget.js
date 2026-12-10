@@ -212,14 +212,15 @@
     }
     var role=String(message.senderType||message.sender_type||message.role||'assistant');
     var isUser=role==='visitor'||role==='customer'||role==='user';
+    var isAssistant=role==='assistant';
     var bubble=document.createElement('div');
-    bubble.className='hc-ai-msg '+(isUser?'user':'bot');
+    bubble.className='hc-ai-msg '+(isUser?'user':role==='agent'?'agent':'bot');
     if(messageId)bubble.dataset.hcMessageId=messageId;
     if(sequence)bubble.dataset.hcSequence=String(sequence);
     var content=document.createElement('div');
     content.className='hc-ai-message-content';content.innerHTML=renderText(message.content||'');
     bubble.appendChild(content);
-    if(!isUser&&messageId)addAssistantActions(bubble,messageId,message.content||'');
+    if(isAssistant&&messageId)addAssistantActions(bubble,messageId,message.content||'');
     msgs.appendChild(bubble);
     if(sequence)lastSequence=Math.max(lastSequence,sequence);
     updateHeaderActions();
@@ -670,7 +671,7 @@
     }
   }
 
-  visitorId=getVisitor();sessionId=getActiveSession();
+  visitorId=getVisitor();sessionId=getActiveSession();activeSession(sessionId);
   if(readSessions().indexOf(sessionId)===-1)rememberSession(sessionId,'New conversation');
   refreshConversationPicker();
   try{muted=localStorage.getItem('hc_ai_muted_v202')==='1';}catch(e){}
@@ -682,6 +683,18 @@
   paintMute();
   launch.addEventListener('click',openAssistant);
   close.addEventListener('click',closeAssistant);
+  if(humanBtn)humanBtn.addEventListener('click',openHumanSupport);
+  if(aiReturnBtn)aiReturnBtn.addEventListener('click',switchBackToAi);
+  if(escalationForm)escalationForm.addEventListener('submit',submitEscalation);
+  if(escalationCancel)escalationCancel.addEventListener('click',function(){
+    if(escalationWrap)escalationWrap.hidden=true;
+    if(msgs)msgs.hidden=false;
+    if(form)form.hidden=false;
+    if(supportStatus)supportStatus.hidden=true;
+    input.focus();
+  });
+  if(ticketVerifyForm)ticketVerifyForm.addEventListener('submit',verifyGuestTicket);
+  if(ticketResend)ticketResend.addEventListener('click',resendGuestTicketOtp);
   if(newBtn)newBtn.addEventListener('click',newConversation);
   if(historyToggle)historyToggle.addEventListener('click',function(){
     historyWrap.hidden=!historyWrap.hidden;
