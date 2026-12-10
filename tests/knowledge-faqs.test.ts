@@ -165,6 +165,33 @@ describe("Knowledge Base FAQ management", () => {
     });
   });
 
+  it("keeps Contact page FAQs separate from Help Center home FAQs", async () => {
+    const { db, homeFaq, at } = await setup();
+    const contactFaq = await createKnowledgeFaq(db, {
+      question: "How do I contact the support team?",
+      answerMarkdown: "Use the message form on this page.",
+      placement: "contact",
+      status: "published",
+    }, "admin-1", at);
+
+    const home = await listPublishedKnowledgeFaqs(db, { placement: "home" });
+    const contact = await listPublishedKnowledgeFaqs(db, { placement: "contact" });
+    expect(home.items.map(item => item.faqId)).toContain(homeFaq.faqId);
+    expect(home.items.map(item => item.faqId)).not.toContain(contactFaq.faqId);
+    expect(contact.items.map(item => item.faqId)).toEqual([contactFaq.faqId]);
+  });
+
+  it("rejects Contact page FAQs that are also assigned to a category", async () => {
+    const { db, category, at } = await setup();
+    await expect(createKnowledgeFaq(db, {
+      question: "Contact us",
+      answerMarkdown: "Use the contact page form.",
+      categoryId: category.categoryId,
+      placement: "contact",
+      status: "published",
+    }, "admin-1", at)).rejects.toMatchObject({ code: "knowledge_faq_context_conflict" });
+  });
+
   it("validates FAQ question, answer, category reference and sort order", async () => {
     const { db, at } = await setup();
     await expect(createKnowledgeFaq(db, {
