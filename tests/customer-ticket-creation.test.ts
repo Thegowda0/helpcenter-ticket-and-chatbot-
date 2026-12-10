@@ -23,7 +23,8 @@ describe("customer ticket creation",()=>{
   expect(page).toContain('id="customerTicketAttachmentHint"');
   expect(page).toContain('id="customerTicketOrders"');
   expect(page).toContain('id="customerTicketOrdersStatus"');
-  expect(page).toContain('maxlength="180"');
+  expect(page).toContain('minlength="5" maxlength="200"');
+  expect(page).toContain('minlength="10" maxlength="12000"');
   expect(page).toContain('maxlength="12000"');
   expect(page).toContain('id="customerTicketSubjectCount"');
   expect(page).toContain('id="customerTicketConcernCount"');
@@ -53,6 +54,9 @@ describe("customer ticket creation",()=>{
   expect(script).toContain('location.assign("/customer/ticket.html?"');
  });
  it("updates character counters and attachment summary without replacing form state",()=>{
+  expect(script).toContain("subject.length<5");
+  expect(script).toContain("initialConcern.length<10");
+  expect(script).toContain(" / 200 characters");
   expect(script).toContain("function updateFieldGuidance()");
   expect(script).toContain("customerTicketSubjectCount");
   expect(script).toContain("customerTicketConcernCount");
