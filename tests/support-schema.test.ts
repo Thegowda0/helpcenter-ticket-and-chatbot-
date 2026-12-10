@@ -145,7 +145,7 @@ describe("support domain migration", () => {
     expect(migration).toBeDefined();
     expect(migrationSql).toContain("ADD COLUMN support_phone");
     expect(migrationSql).toContain("ADD COLUMN live_chat_url");
-    expect(migrationSql).toContain("tickets_enabled INTEGER NOT NULL DEFAULT 1");
+    expect(migrationSql).toContain("tickets_enabled INTEGER NOT NULL DEFAULT 0");
     expect(migrationSql).toContain("show_contact_faqs INTEGER NOT NULL DEFAULT 1");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
