@@ -111,8 +111,12 @@
       <div class="knowledge-category-bulk" aria-label="Bulk category actions">
         <label class="knowledge-category-select-all"><input id="knowledgeCategorySelectAll" type="checkbox"> Select visible</label>
         <span id="knowledgeCategorySelectedCount" role="status" aria-live="polite">0 selected</span>
+        <button id="knowledgeCategoryBulkPublish" type="button" class="replay" disabled>Publish selected</button>
+        <button id="knowledgeCategoryBulkHide" type="button" class="replay" disabled>Hide selected</button>
         <button id="knowledgeCategoryBulkArchive" type="button" class="replay" disabled>Move selected to Trash</button>
         <button id="knowledgeCategoryBulkRestore" type="button" class="replay" disabled hidden>Restore selected as Hidden</button>
+        <button id="knowledgeCategoryBulkDelete" type="button" class="replay danger" disabled hidden>Delete selected permanently</button>
+        <button id="knowledgeCategoryEmptyTrash" type="button" class="replay danger" hidden>Empty Trash</button>
       </div>
     </div>
     <form id="knowledgeCategoryForm" class="knowledge-category-form">
