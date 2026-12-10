@@ -614,7 +614,7 @@ async function loadAdminModule(key){
    case "attachments":await refreshAttachmentScans();break;
    case "staff":
     await run([refreshAgents(),refreshAccounts(),refreshInvitations()]);break;
-   case "tickets":await refreshTicketTags();break;
+   case "tickets":await refreshAdminTicketManagerAndTags();break;
    case "presence":await refreshAgents();break;
    case "retention":
     await run([refreshRetentionHolds(false),refreshRetentionPolicy(),refreshRetentionPreview()]);break;
@@ -1150,6 +1150,56 @@ $("knowledgeRows").addEventListener("click",async event=>{
   }catch(error){toast(error.message);archive.disabled=false;}
  }
 });
+let adminTicketItems=[];
+let adminTicketCursor=null;
+let adminTicketLoading=false;
+let adminTicketSearchTimer=0;
+async function refreshAdminTicketManager(append=false){
+ const rows=$("adminTicketRows");
+ if(!rows||adminTicketLoading)return;
+ adminTicketLoading=true;
+ const button=$("adminTicketRefresh");
+ if(button)button.disabled=true;
+ if(!append){adminTicketCursor=null;adminTicketItems=[];rows.innerHTML='<tr><td colspan="7" class="empty">Loading tickets…</td></tr>';}
+ $("adminTicketStatusMessage").textContent="Loading tickets…";
+ try{
+  const query=new URLSearchParams({limit:"50",queue:$("adminTicketQueue").value||"all"});
+  const search=$("adminTicketSearch").value.trim(),status=$("adminTicketStatus").value,tag=$("adminTicketTag").value;
+  if(search)query.set("q",search);
+  if(status)query.set("status",status);
+  if(tag)query.set("tag",tag);
+  if(append&&adminTicketCursor){query.set("before",adminTicketCursor.before);query.set("beforeId",adminTicketCursor.beforeId);}
+  const data=await api("/v1/tickets?"+query.toString());
+  const items=Array.isArray(data.items)?data.items:[];
+  adminTicketItems=append?adminTicketItems.concat(items):items;
+  adminTicketCursor=data.nextCursor||null;
+  $("adminTicketCount").textContent=(data.hasMore?adminTicketItems.length+"+":adminTicketItems.length)+" tickets";
+  $("adminTicketPageInfo").textContent=adminTicketItems.length+" loaded";
+  $("adminTicketMore").hidden=!adminTicketCursor;
+  $("adminTicketStatusMessage").textContent=adminTicketItems.length?"Showing tickets ordered by most recent activity.":"No tickets match these filters.";
+  rows.innerHTML=adminTicketItems.length?adminTicketItems.map(ticket=>{
+   const tags=(ticket.tags||[]).map(tag=>'<span class="ticket-tag-chip" style="--tag-color:'+esc(tag.color)+'">'+esc(tag.name)+'</span>').join(" ");
+   return '<tr><td><strong>'+esc(ticket.ticketNumber)+'</strong><small>'+esc(ticket.subject)+'</small></td><td>'+esc(date(ticket.lastActivityAt))+'<small>'+esc(ticket.latestMessage||"No public reply yet")+'</small></td><td><span class="presence-pill">'+esc(String(ticket.status||"").replace(/_/g," "))+'</span></td><td>'+esc(ticket.priority)+'</td><td>'+esc(ticket.assignedAgentName||"Unassigned")+'</td><td>'+ (tags||"—")+'</td><td><a class="replay admin-ticket-open" href="/agent.html?ticket='+encodeURIComponent(ticket.ticketId)+'" target="_blank" rel="noopener">Open ticket <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></td></tr>';
+  }).join(""):'<tr><td colspan="7" class="empty">No tickets match these filters.</td></tr>';
+ }catch(error){
+  $("adminTicketCount").textContent="Unavailable";
+  $("adminTicketStatusMessage").textContent=error.message||"Tickets could not be loaded.";
+  if(!append)rows.innerHTML='<tr><td colspan="7" class="empty">'+esc(error.message||"Tickets could not be loaded.")+'</td></tr>';
+ }finally{
+  adminTicketLoading=false;
+  if(button)button.disabled=false;
+ }
+}
+async function refreshAdminTicketManagerAndTags(){
+ await refreshTicketTags();
+ const tagSelect=$("adminTicketTag");
+ if(tagSelect){
+  const selected=tagSelect.value;
+  tagSelect.innerHTML='<option value="">All tags</option>'+ticketTagCache.filter(tag=>tag.status==="active").map(tag=>'<option value="'+esc(tag.slug)+'">'+esc(tag.name)+'</option>').join("");
+  if(Array.from(tagSelect.options).some(option=>option.value===selected))tagSelect.value=selected;
+ }
+ await refreshAdminTicketManager();
+}
 let editingTicketTag=null;
 let ticketTagCache=[];
 function resetTicketTagForm(){
@@ -1175,6 +1225,18 @@ $("ticketTagForm").addEventListener("submit",async event=>{
  finally{button.disabled=false;}
 });
 $("ticketTagReset").addEventListener("click",resetTicketTagForm);
+$("adminTicketRefresh")?.addEventListener("click",()=>refreshAdminTicketManager());
+$("adminTicketMore")?.addEventListener("click",()=>refreshAdminTicketManager(true));
+$("adminTicketQueue")?.addEventListener("change",()=>refreshAdminTicketManager());
+$("adminTicketStatus")?.addEventListener("change",()=>refreshAdminTicketManager());
+$("adminTicketTag")?.addEventListener("change",()=>refreshAdminTicketManager());
+$("adminTicketSearch")?.addEventListener("input",()=>{
+ clearTimeout(adminTicketSearchTimer);
+ adminTicketSearchTimer=setTimeout(()=>refreshAdminTicketManager(),250);
+});
+$("adminTicketSearch")?.addEventListener("keydown",event=>{
+ if(event.key==="Enter"){event.preventDefault();clearTimeout(adminTicketSearchTimer);refreshAdminTicketManager();}
+});
 $("ticketTagRows").addEventListener("click",async event=>{
  const edit=event.target.closest("[data-ticket-tag-edit]"),archive=event.target.closest("[data-ticket-tag-archive]");
  if(edit){
