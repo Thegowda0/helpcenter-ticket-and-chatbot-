@@ -29,10 +29,10 @@ describe("customer ticket creation",()=>{
   expect(page).toContain('id="customerTicketConcernCount"');
   expect(page).toContain('id="customerTicketFilesSummary"');
  });
- it("validates attachment count, size and supported MIME types before upload",()=>{
+ it("validates attachment count, size and configured file extensions before upload",()=>{
   expect(script).toContain('if(files.length>5)');
-  expect(script).toContain('file.size>10*1024*1024');
-  expect(script).toContain('const allowed=["application/pdf","image/jpeg","image/png","image/gif","image/webp","text/plain"]');
+  expect(script).toContain("attachmentPolicy.allowedExtensions.includes(extension)");
+  expect(script).toContain("attachmentPolicy.maxFileSizeMb");
   expect(script).toContain("validateFiles(files)");
   expect(script).toContain("applyAttachmentPolicy(result?.attachmentPolicy)");
   expect(script).toContain("attachmentPolicy.allowedExtensions.includes(extension)");
