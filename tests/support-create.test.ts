@@ -113,7 +113,7 @@ describe("support conversation and ticket creation", () => {
 
   it("rejects an invalid ticket priority", async () => {
     await expect(createSupportTicket(fakeDb(), {
-      guestKeyHash: "b".repeat(64), subject: "Need help", idempotencyKey: "customer-ticket-key-0001", priority: "critical" as never,
+      guestKeyHash: "b".repeat(64), subject: "Need help", initialConcern: "Please help me with this issue.", idempotencyKey: "customer-ticket-key-0001", priority: "critical" as never,
     })).rejects.toMatchObject({ status: 400, code: "invalid_ticket_priority" });
   });
 });
