@@ -468,25 +468,47 @@ final class HC_Cloudflare_Support_Bridge {
 
                 $item_name = '';
                 $item_image = null;
+                $line_items = [];
                 if (method_exists($order, 'get_items')) {
                     foreach ((array) $order->get_items('line_item') as $order_item) {
                         if (!is_object($order_item)) {
                             continue;
                         }
-                        if (method_exists($order_item, 'get_name')) {
-                            $item_name = sanitize_text_field((string) $order_item->get_name());
+
+                        $line_name = method_exists($order_item, 'get_name')
+                            ? sanitize_text_field((string) $order_item->get_name())
+                            : '';
+                        if ($line_name === '') {
+                            continue;
                         }
+                        $line_quantity = method_exists($order_item, 'get_quantity')
+                            ? max(1, min(999, absint($order_item->get_quantity())))
+                            : 1;
+                        $line_image = null;
                         if (method_exists($order_item, 'get_product')) {
                             $product = $order_item->get_product();
                             if (is_object($product) && method_exists($product, 'get_image_id')) {
                                 $image_id = (int) $product->get_image_id();
                                 $image_url = $image_id > 0 ? wp_get_attachment_image_url($image_id, 'thumbnail') : false;
                                 if (is_string($image_url) && wp_parse_url($image_url, PHP_URL_SCHEME) === 'https') {
-                                    $item_image = esc_url_raw($image_url);
+                                    $line_image = esc_url_raw($image_url);
                                 }
                             }
                         }
-                        break;
+
+                        // Retain the first item fields for the compact customer order picker.
+                        if ($item_name === '') {
+                            $item_name = $line_name;
+                            $item_image = $line_image;
+                        }
+                        $line_items[] = [
+                            'name' => $line_name,
+                            'quantity' => $line_quantity,
+                            'image' => $line_image,
+                        ];
+                        if (count($line_items) >= 30) {
+                            break;
+                        }
                     }
                 }
 
@@ -502,6 +524,7 @@ final class HC_Cloudflare_Support_Bridge {
                     'currency' => method_exists($order, 'get_currency') ? sanitize_text_field((string) $order->get_currency()) : '',
                     'itemName' => $item_name,
                     'itemImage' => $item_image,
+                    'items' => $line_items,
                 ];
                 if (count($result) >= 30) {
                     break;
