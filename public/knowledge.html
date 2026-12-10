@@ -108,6 +108,34 @@
         </div>
       </div>
       <div id="hc-ai-toast" class="hc-ai-toast" role="status" aria-live="polite"></div>
+      <section id="hc-ai-escalation" class="hc-ai-flow" hidden aria-label="Connect with a support agent">
+        <div class="hc-ai-flow-heading"><h3>Talk to a person</h3><p>Tell us how to contact you and explain the issue so the team can help.</p></div>
+        <form id="hc-ai-escalation-form">
+          <label for="hc-ai-guest-name">Your name</label>
+          <input id="hc-ai-guest-name" name="name" type="text" maxlength="120" autocomplete="name" required>
+          <label for="hc-ai-guest-email">Email address</label>
+          <input id="hc-ai-guest-email" name="email" type="email" maxlength="254" autocomplete="email" required>
+          <label for="hc-ai-guest-issue">Describe your concern</label>
+          <textarea id="hc-ai-guest-issue" name="issue" minlength="100" maxlength="5000" rows="5" required placeholder="Please include the key details so our support team can help…"></textarea>
+          <small>Enter at least 100 characters. You can add up to two more messages while waiting for an agent.</small>
+          <div class="hc-ai-flow-actions">
+            <button type="button" id="hc-ai-escalation-cancel" class="secondary">Back to AI</button>
+            <button type="submit" id="hc-ai-escalation-submit">Connect me to support</button>
+          </div>
+        </form>
+      </section>
+      <section id="hc-ai-ticket-verification" class="hc-ai-flow" hidden aria-label="Verify email to open your support ticket">
+        <div class="hc-ai-flow-heading"><h3>Verify your email</h3><p id="hc-ai-ticket-verify-description">We sent a one-time code to your email address.</p></div>
+        <form id="hc-ai-ticket-verify-form">
+          <label for="hc-ai-ticket-code">Six-digit email code</label>
+          <input id="hc-ai-ticket-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required>
+          <div class="hc-ai-flow-actions">
+            <button type="button" id="hc-ai-ticket-resend" class="secondary">Send a new code</button>
+            <button type="submit" id="hc-ai-ticket-verify-submit">Verify and continue</button>
+          </div>
+        </form>
+      </section>
+      <div id="hc-ai-support-status" class="hc-ai-support-status" role="status" aria-live="polite" hidden></div>
       <div id="hc-ai-staged-files" class="hc-ai-staged-files" aria-live="polite" hidden></div>
       <form id="hc-ai-form">
         <button id="hc-ai-attach" type="button" aria-label="Attach file" title="Attach file" hidden disabled><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button>
@@ -119,7 +147,7 @@
           <div class="hc-ai-upload-track"><span></span></div>
         </div>
       </form>
-      <footer>Answers are based on published HelpCenter articles. <a href="/#createTicketPanel">Contact support</a></footer>
+      <footer>Answers are based on published HelpCenter articles. <a href="/#createTicketPanel">Contact support</a> <button id="hc-ai-human" type="button">Talk to a person</button></footer>
     </section>
   </div>
 
