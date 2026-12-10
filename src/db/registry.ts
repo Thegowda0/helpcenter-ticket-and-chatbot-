@@ -1062,5 +1062,13 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_ai_answer_feedback_vote ON support_ai_answer_feedback (message_id,helpful)"
     ]
   }
+,
+  {
+    id: "0052_guest_ai_ticket_contact",
+    statements: [
+      "ALTER TABLE support_tickets ADD COLUMN guest_name TEXT NOT NULL DEFAULT '' CHECK(length(guest_name)<=120)",
+      "ALTER TABLE support_tickets ADD COLUMN guest_email TEXT NOT NULL DEFAULT '' CHECK(length(guest_email)<=254)"
+    ]
+  }
 
 ];
