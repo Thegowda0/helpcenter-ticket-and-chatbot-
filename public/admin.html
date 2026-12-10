@@ -82,13 +82,22 @@
     </section>
   </form>
   <section class="knowledge-taxonomy">
-    <div class="panel-head"><div><h3>Categories and subcategories</h3><p>Build a hierarchy and assign multiple categories to each article. Archiving retains category links and article content.</p></div><span id="knowledgeCategoryCount">Loading categories…</span></div>
+    <div class="panel-head"><div><h3>Categories and subcategories</h3><p>Manage the category hierarchy used by articles and Help Center navigation. Archived categories remain recoverable.</p></div><span id="knowledgeCategoryCount">Loading categories…</span></div>
+    <div class="knowledge-category-toolbar">
+      <div class="knowledge-category-tabs" role="group" aria-label="Filter categories">
+        <button type="button" class="active" data-knowledge-category-view="all" aria-pressed="true">All <span id="knowledgeCategoryCountAll">0</span></button>
+        <button type="button" data-knowledge-category-view="published" aria-pressed="false">Published <span id="knowledgeCategoryCountPublished">0</span></button>
+        <button type="button" data-knowledge-category-view="draft" aria-pressed="false">Hidden <span id="knowledgeCategoryCountHidden">0</span></button>
+        <button type="button" data-knowledge-category-view="archived" aria-pressed="false">Trash <span id="knowledgeCategoryCountTrash">0</span></button>
+      </div>
+      <label class="knowledge-category-search">Search categories<input id="knowledgeCategorySearch" type="search" maxlength="100" autocomplete="off" placeholder="Search name, slug or description"></label>
+    </div>
     <form id="knowledgeCategoryForm" class="knowledge-category-form">
       <input id="knowledgeCategoryId" type="hidden">
       <label>Category name<input id="knowledgeCategoryName" type="text" minlength="1" maxlength="100" required placeholder="e.g. Orders"></label>
       <label>URL slug<input id="knowledgeCategorySlug" type="text" maxlength="180" placeholder="Auto-generated from name"></label>
       <label>Parent category<select id="knowledgeCategoryParent"><option value="">Top-level category</option></select></label>
-      <label>Status<select id="knowledgeCategoryStatus"><option value="published">Published</option><option value="draft">Draft — hidden from public browsing</option></select></label>
+      <label>Status<select id="knowledgeCategoryStatus"><option value="published">Published</option><option value="draft">Hidden — excluded from public browsing</option></select></label>
       <label>Sort order<input id="knowledgeCategorySortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
       <label class="wide">Description<textarea id="knowledgeCategoryDescription" rows="2" maxlength="500" placeholder="Optional category description"></textarea></label>
       <div class="wide knowledge-category-icon-picker">
