@@ -6,6 +6,7 @@ import { appendSupportMessage } from "./messages";
 import { listSupportMessages } from "./operations";
 import { createLiveChatRequest } from "./live-chat-create";
 import { dispatchWaitingLiveChats } from "./live-chat-routing";
+import { requireVerifiedGuestTicket, sendGuestTicketOtp, verifyGuestTicketOtp } from "./guest-ticket-access";
 
 const VISITOR_ID = /^[a-f0-9-]{32,64}$/i;
 const RESOURCE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -165,7 +166,11 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
   const escalationMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/escalate$/.exec(url.pathname);
   const escalationStatusMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/escalation$/.exec(url.pathname);
   const liveMessagesMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
-  if (!collection && !messagesMatch && !feedbackMatch && !escalationMatch && !escalationStatusMatch && !liveMessagesMatch) return null;
+  const guestTicketOtpMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/otp$/.exec(url.pathname);
+  const guestTicketVerifyMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/verify$/.exec(url.pathname);
+  const guestTicketMessagesMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  if (!collection && !messagesMatch && !feedbackMatch && !escalationMatch && !escalationStatusMatch && !liveMessagesMatch &&
+      !guestTicketOtpMatch && !guestTicketVerifyMatch && !guestTicketMessagesMatch) return null;
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
 
   if (collection && request.method === "POST") {
@@ -353,6 +358,99 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
       return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
     }
     throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+  }
+
+
+  if (guestTicketOtpMatch) {
+    if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "Use POST to request a ticket access code.");
+    const ticketId = guestTicketOtpMatch[1];
+    if (!RESOURCE_ID.test(ticketId)) throw new HttpError(400, "invalid_ticket_reference", "The ticket reference is invalid.");
+    const body = await readJson<{visitorKey?:unknown;sessionId?:unknown}>(request, 4096);
+    const identity = await visitorIdentity(body.visitorKey, body.sessionId);
+    const result = await sendGuestTicketOtp(env.DB, env, ticketId, identity);
+    return jsonResponse({data:result},{headers:{"Cache-Control":"no-store"}});
+  }
+
+  if (guestTicketVerifyMatch) {
+    if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "Use POST to verify a ticket access code.");
+    const ticketId = guestTicketVerifyMatch[1];
+    if (!RESOURCE_ID.test(ticketId)) throw new HttpError(400, "invalid_ticket_reference", "The ticket reference is invalid.");
+    const body = await readJson<{visitorKey?:unknown;sessionId?:unknown;code?:unknown}>(request, 4096);
+    const identity = await visitorIdentity(body.visitorKey, body.sessionId);
+    const result = await verifyGuestTicketOtp(env.DB, ticketId, identity, body.code);
+    return jsonResponse({data:result},{headers:{"Cache-Control":"no-store"}});
+  }
+
+  if (guestTicketMessagesMatch) {
+    const ticketId = guestTicketMessagesMatch[1];
+    if (!RESOURCE_ID.test(ticketId)) throw new HttpError(400, "invalid_ticket_reference", "The ticket reference is invalid.");
+    let body: {visitorKey?:unknown;sessionId?:unknown;content?:unknown;clientMessageId?:unknown}|null = null;
+    if (request.method === "POST") body = await readJson(request, 12_000);
+    const identity = await visitorIdentity(
+      request.method === "GET" ? url.searchParams.get("visitorKey") : body?.visitorKey,
+      request.method === "GET" ? url.searchParams.get("sessionId") : body?.sessionId,
+    );
+    const ticket = await requireVerifiedGuestTicket(env.DB, ticketId, identity);
+    if (request.method === "GET") {
+      const rawAfter = url.searchParams.get("after");
+      const rawBefore = url.searchParams.get("before");
+      const rawLimit = url.searchParams.get("limit");
+      if (rawAfter !== null && rawBefore !== null) throw new HttpError(400, "invalid_message_cursor", "Use either an after or before message cursor, not both.");
+      const afterSequence = rawAfter === null ? undefined : Number(rawAfter);
+      const beforeSequence = rawBefore === null ? undefined : Number(rawBefore);
+      const limit = rawLimit === null ? 50 : Number(rawLimit);
+      if ((afterSequence !== undefined && (!Number.isSafeInteger(afterSequence)||afterSequence<0)) ||
+          (beforeSequence !== undefined && (!Number.isSafeInteger(beforeSequence)||beforeSequence<1)) ||
+          !Number.isInteger(limit)||limit<1||limit>100) {
+        throw new HttpError(400, "invalid_message_cursor", "The ticket message cursor or page size is invalid.");
+      }
+      const page = await listSupportMessages(env.DB,{
+        conversationId:ticket.humanConversationId,
+        ...(afterSequence===undefined?{}:{afterSequence}),
+        ...(beforeSequence===undefined?{}:{beforeSequence}),
+        limit,
+        includeInternal:false,
+      });
+      const lastReadSequence = page.messages.reduce((max,message)=>Math.max(max,message.conversationSequence),0);
+      const cursor = await env.DB.prepare(
+        "INSERT INTO support_read_cursors (conversation_id,principal_id,last_read_sequence,updated_at) VALUES (?,?,?,?) " +
+        "ON CONFLICT(conversation_id,principal_id) DO UPDATE SET last_read_sequence=MAX(last_read_sequence,excluded.last_read_sequence),updated_at=excluded.updated_at",
+      ).bind(ticket.humanConversationId,ticket.principalId,lastReadSequence,new Date().toISOString()).run();
+      if (!cursor.success) throw new HttpError(503,"guest_ticket_read_state_unavailable","The ticket messages loaded, but read status could not be saved.");
+      return jsonResponse({
+        data:{
+          ticket:{ticketId:ticket.ticketId,ticketNumber:ticket.ticketNumber,status:ticket.status,emailVerified:true,guestName:ticket.guestName,guestEmailMasked:ticket.guestEmail.replace(/^(.).+(@.+)$/,"$1••••$2")},
+          ...page,
+        },
+      },{headers:{"Cache-Control":"no-store"}});
+    }
+
+    if (request.method === "POST") {
+      const messageBody = body ?? {};
+      const text = typeof messageBody.content === "string" ? messageBody.content.trim() : "";
+      if (!text) throw new HttpError(400,"message_content_required","A ticket reply cannot be empty.");
+      if (text.length>5_000) throw new HttpError(400,"message_content_too_long","Ticket replies must be 5,000 characters or fewer.");
+      const clientMessageId = typeof messageBody.clientMessageId === "string" ? messageBody.clientMessageId : "";
+      if (!CLIENT_MESSAGE_ID.test(clientMessageId)) throw new HttpError(400,"client_message_id_required","A valid message ID is required. Please retry your reply.");
+      if (["closed","archived","converted"].includes(ticket.status)) {
+        throw new HttpError(409,"guest_ticket_not_writable","This ticket is closed and no longer accepts replies.");
+      }
+      const rateWindow = new Date(Date.now()-60_000).toISOString();
+      const recent = await env.DB.prepare(
+        "SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id=? AND sender_type='visitor' AND created_at>=?",
+      ).bind(ticket.humanConversationId,rateWindow).first<{total:number}>();
+      if ((recent?.total??0)>=10) throw new HttpError(429,"guest_ticket_reply_rate_limited","Please wait a moment before sending another reply.");
+      const saved = await appendSupportMessage(env.DB,{
+        conversationId:ticket.humanConversationId,
+        ticketId:ticket.ticketId,
+        senderPrincipalId:ticket.principalId,
+        senderType:"visitor",
+        content:text,
+        clientMessageId,
+      });
+      return jsonResponse({data:saved},{status:saved.duplicate?200:201,headers:{"Cache-Control":"no-store"}});
+    }
+    throw new HttpError(405,"method_not_allowed","This method is not supported for this endpoint.");
   }
 
   if (feedbackMatch) {
