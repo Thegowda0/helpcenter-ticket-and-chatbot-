@@ -6,6 +6,7 @@ import {
   createKnowledgeCategory,
   listKnowledgeCategories,
   listPublishedKnowledgeCategories,
+  reorderKnowledgeCategories,
   updateKnowledgeCategory,
 } from "../src/support/knowledge-categories";
 import {
@@ -50,6 +51,50 @@ describe("knowledge category taxonomy", () => {
     expect(listed.items.find(item => item.categoryId === child.categoryId)).toMatchObject({
       depth: 1, parentCategoryId: root.categoryId, name: "Returns",
     });
+  });
+
+  it("reorders every active top-level category atomically while retaining each child hierarchy", async () => {
+    const { db, at } = await setup();
+    const first = await createKnowledgeCategory(db, { name: "Accounts", sortOrder: 0 }, "admin-1", at);
+    const child = await createKnowledgeCategory(db, {
+      name: "Login", parentCategoryId: first.categoryId, sortOrder: 4,
+    }, "admin-1", at);
+    const second = await createKnowledgeCategory(db, { name: "Orders", sortOrder: 0 }, "admin-1", at);
+    const third = await createKnowledgeCategory(db, { name: "Payments", sortOrder: 0 }, "admin-1", at);
+    const archived = await createKnowledgeCategory(db, { name: "Legacy", sortOrder: 0 }, "admin-1", at);
+    await archiveKnowledgeCategory(db, archived.categoryId, "admin-1", at);
+
+    const saved = await reorderKnowledgeCategories(
+      db, [third.categoryId, first.categoryId, second.categoryId], "admin-1", "2026-12-10T00:01:00.000Z",
+    );
+    expect(saved).toMatchObject({ categoryIds: [third.categoryId, first.categoryId, second.categoryId], total: 3 });
+
+    const listed = await listKnowledgeCategories(db);
+    expect(listed.items.filter(category => category.depth === 0 && category.status !== "archived").map(category => category.categoryId))
+      .toEqual([third.categoryId, first.categoryId, second.categoryId]);
+    expect(listed.items.find(category => category.categoryId === child.categoryId)).toMatchObject({
+      depth: 1, parentCategoryId: first.categoryId,
+    });
+    expect(listed.items.find(category => category.categoryId === first.categoryId)?.sortOrder).toBe(20);
+    expect(listed.items.find(category => category.categoryId === archived.categoryId)?.status).toBe("archived");
+  });
+
+  it("rejects duplicate, nested and stale category order submissions without changing sort order", async () => {
+    const { db, at } = await setup();
+    const first = await createKnowledgeCategory(db, { name: "Accounts" }, "admin-1", at);
+    const child = await createKnowledgeCategory(db, {
+      name: "Login", parentCategoryId: first.categoryId,
+    }, "admin-1", at);
+    const second = await createKnowledgeCategory(db, { name: "Orders" }, "admin-1", at);
+    await expect(reorderKnowledgeCategories(db, [first.categoryId, first.categoryId], "admin-1", at))
+      .rejects.toMatchObject({ status: 400, code: "knowledge_category_order_duplicate" });
+    await expect(reorderKnowledgeCategories(db, [first.categoryId, child.categoryId], "admin-1", at))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_category_order_stale" });
+    await expect(reorderKnowledgeCategories(db, [first.categoryId], "admin-1", at))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_category_order_stale" });
+    const listed = await listKnowledgeCategories(db);
+    expect(listed.items.find(category => category.categoryId === first.categoryId)?.sortOrder).toBe(0);
+    expect(listed.items.find(category => category.categoryId === second.categoryId)?.sortOrder).toBe(0);
   });
 
   it("stores custom Font Awesome icons and retains them when an edit omits the icon field", async () => {
