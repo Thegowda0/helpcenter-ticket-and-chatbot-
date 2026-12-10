@@ -221,3 +221,7 @@ body.admin-module-page .admin-module-view>.panel{margin-bottom:18px}
 .admin-contact-inquiries td:last-child{min-width:150px}
 .admin-contact-inquiries td:last-child select{display:block;width:100%;margin-bottom:6px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--surface,#fff);color:var(--text,#243247)}
 @media(max-width:700px){.admin-contact-inquiries .retention-filters{grid-template-columns:1fr}.admin-contact-inquiries .table-wrap{overflow-x:auto}.admin-contact-inquiries table{min-width:860px}}
+
+.admin-contact-inquiries .contact-inquiry-attachments{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+.admin-contact-inquiries .contact-inquiry-attachment{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface,#fff);color:var(--accent,#2563eb);font-size:11px;text-decoration:none;overflow-wrap:anywhere}
+.admin-contact-inquiries .contact-inquiry-attachment:hover{border-color:var(--accent,#2563eb);text-decoration:underline}
