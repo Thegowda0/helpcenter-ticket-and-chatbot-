@@ -491,7 +491,7 @@ function suggestCorrectedKnowledgeQuery(query: string, articles: KnowledgeArticl
 }
 
 async function hydrateKnowledgeSearchRows(database: D1Database, candidateRows: ArticleRow[], limit: number): Promise<KnowledgeArticle[]> {
-  const ids = candidateRows.slice(0, Math.max(1, Math.min(50, limit))).map(row => row.articleId);
+  const ids = candidateRows.slice(0, Math.max(1, Math.min(100, limit))).map(row => row.articleId);
   if (!ids.length) return [];
   const placeholders = ids.map(() => "?").join(",");
   const result = await database.prepare("SELECT " + SELECT_COLUMNS + " FROM support_knowledge_articles " +
@@ -508,12 +508,17 @@ export async function searchPublishedKnowledgeWithSuggestions(
   limit = 4,
   categoryId?: string,
   tagSlug?: string,
-): Promise<{ items: KnowledgeArticle[]; suggestedQuery?: string }> {
+  offset = 0,
+): Promise<{ items: KnowledgeArticle[]; total: number; suggestedQuery?: string }> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+      !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) {
+    throw new HttpError(400, "knowledge_search_pagination_invalid", "Choose a search page size from 1 to 100 and a valid result offset.");
+  }
   const normalizedQuery = query.trim().slice(0, 300);
   const normalized = normalizeKnowledgeSearchText(normalizedQuery);
   const baseTerms = knowledgeSearchTokens(normalizedQuery);
   const terms = await expandKnowledgeSearchTerms(database, normalized, baseTerms);
-  if (!terms.length && !categoryId && !tagSlug) return { items: [] };
+  if (!terms.length && !categoryId && !tagSlug) return { items: [], total: 0 };
   if (categoryId) {
     if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
     const category = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1")
@@ -556,17 +561,18 @@ export async function searchPublishedKnowledgeWithSuggestions(
     candidateRows = fallback.results;
   }
   const candidates = await Promise.all(candidateRows.map(mapArticleRow));
-  if (!terms.length) return { items: await hydrateKnowledgeSearchRows(database, candidateRows, limit) };
+  if (!terms.length) return { items: await hydrateKnowledgeSearchRows(database, candidateRows.slice(offset, offset + limit), limit), total: candidateRows.length };
   const ranked = candidates
     .map((article, index) => ({ article, row: candidateRows[index], score: scoreKnowledgeArticle(article, terms, normalized) }))
     .filter(item => item.score > 0)
     .sort((left, right) => right.score - left.score
       || left.article.sortOrder - right.article.sortOrder
       || right.article.updatedAt.localeCompare(left.article.updatedAt));
-  const selectedRows = ranked.slice(0, Math.max(1, Math.min(50, limit))).map(item => item.row);
+  const total = ranked.length;
+  const selectedRows = ranked.slice(offset, offset + limit).map(item => item.row);
   const items = await hydrateKnowledgeSearchRows(database, selectedRows, limit);
   const suggestedQuery = ranked.length ? suggestCorrectedKnowledgeQuery(normalizedQuery, candidates, terms) : undefined;
-  return { items, ...(suggestedQuery ? { suggestedQuery } : {}) };
+  return { items, total, ...(suggestedQuery ? { suggestedQuery } : {}) };
 }
 
 export async function searchPublishedKnowledge(
