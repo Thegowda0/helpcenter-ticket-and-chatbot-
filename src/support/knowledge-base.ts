@@ -598,6 +598,47 @@ export interface PublishedKnowledgeCategoryArticlePage {
   totalPages: number;
 }
 
+export interface PublishedKnowledgeArticlePage {
+  items: KnowledgeArticle[];
+  total: number;
+  page: number;
+  perPage: number;
+  totalPages: number;
+}
+
+export async function listLatestPublishedKnowledgeArticles(
+  database: D1Database,
+  page = 1,
+  perPage = 10,
+): Promise<PublishedKnowledgeArticlePage> {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100000) {
+    throw new HttpError(400, "knowledge_latest_page_invalid", "Choose a valid Latest articles page.");
+  }
+  if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 100) {
+    throw new HttpError(400, "knowledge_latest_page_size_invalid", "Latest article page size must be between 1 and 100.");
+  }
+  const count = await database.prepare(
+    "SELECT COUNT(*) AS total FROM support_knowledge_articles WHERE status='published'",
+  ).first<{ total: number }>();
+  if (!count) throw new HttpError(503, "knowledge_latest_unavailable", "Latest help articles could not be loaded.");
+  const total = Number(count.total || 0);
+  const totalPages = Math.ceil(total / perPage);
+  if (totalPages && page > totalPages) return { items: [], total, page, perPage, totalPages };
+  const result = await database.prepare(`SELECT ${SELECT_COLUMNS}
+    FROM support_knowledge_articles
+    WHERE status='published'
+    ORDER BY updated_at DESC,created_at DESC,article_id DESC
+    LIMIT ? OFFSET ?`).bind(perPage, (page - 1) * perPage).all<ArticleRow>();
+  if (!result.success) throw new HttpError(503, "knowledge_latest_unavailable", "Latest help articles could not be loaded.");
+  return {
+    items: await Promise.all(result.results.map(mapArticleRow)),
+    total,
+    page,
+    perPage,
+    totalPages,
+  };
+}
+
 export async function listPublishedKnowledgeCategoryArticles(
   database: D1Database,
   categoryId: string,
