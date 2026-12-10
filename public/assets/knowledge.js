@@ -1,6 +1,9 @@
 (() => {
  "use strict";
  const $=id=>document.getElementById(id);
+ const homeFaqSection=$("kbFaqSection");
+ const homeFaqParent=homeFaqSection?.parentNode||null;
+ const homeFaqNext=homeFaqSection?.nextSibling||null;
  const DEFAULT_DISPLAY_SETTINGS={faqPosition:"bottom",showBreadcrumbs:true,showFaqs:true,showRelated:true,showToc:true,showHelpful:true,showReadingTime:true,showViewCount:true,showShare:true,showPrint:true,searchResultsPerPage:12};
  const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null,searchSuggestedQuery:"",searchResults:{total:0,page:1,perPage:0,totalPages:0},displaySettings:{...DEFAULT_DISPLAY_SETTINGS}};
  const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -160,6 +163,9 @@
   list.innerHTML=items.map(faq=>'<details class="kb-faq-item"><summary>'+esc(faq.question)+'</summary><div class="kb-faq-answer kb-markdown">'+renderMarkdown(faq.answerMarkdown)+'</div></details>').join("");
  }
  function showHome(showAllCategories=false){
+  if(homeFaqSection&&homeFaqParent){
+   homeFaqParent.insertBefore(homeFaqSection,homeFaqNext&&homeFaqNext.parentNode===homeFaqParent?homeFaqNext:null);
+  }
   setPageChrome(!showAllCategories);
   $("kbHome").hidden=false;$("kbCategoryPage").hidden=true;$("kbListing").hidden=true;$("kbArticleLayout").hidden=true;$("kbArticle").hidden=true;$("kbEmpty").hidden=true;
   $("kbFaqSection").hidden=false;
