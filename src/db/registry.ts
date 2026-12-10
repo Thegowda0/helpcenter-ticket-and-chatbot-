@@ -1077,6 +1077,17 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_guest_identities_visitor ON support_guest_identities (visitor_key_hash,updated_at DESC)",
       "CREATE INDEX idx_support_guest_identities_email ON support_guest_identities (guest_email,updated_at DESC)"
     ]
+  },
+  {
+    id: "0054_guest_ticket_email_otp",
+    statements: [
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_hash TEXT",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_expires_at TEXT",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_sent_at TEXT",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_attempts INTEGER NOT NULL DEFAULT 0 CHECK(otp_attempts BETWEEN 0 AND 5)",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_send_count INTEGER NOT NULL DEFAULT 0 CHECK(otp_send_count BETWEEN 0 AND 10)",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_window_started_at TEXT"
+    ]
   }
 
 ];
