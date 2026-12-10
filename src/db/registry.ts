@@ -1095,6 +1095,25 @@ export const migrations: readonly Migration[] = [
     ]
   },
   {
+  {
+    id: "0056_ticket_related_orders",
+    statements: [
+      `CREATE TABLE support_ticket_orders (
+        ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        order_id TEXT NOT NULL CHECK (length(order_id) BETWEEN 1 AND 18),
+        order_number TEXT NOT NULL CHECK (length(order_number) BETWEEN 1 AND 80),
+        order_status TEXT NOT NULL DEFAULT '' CHECK (length(order_status) <= 40),
+        order_date TEXT,
+        order_total TEXT NOT NULL DEFAULT '' CHECK (length(order_total) <= 40),
+        currency TEXT NOT NULL DEFAULT '' CHECK (length(currency) <= 8),
+        item_name TEXT NOT NULL DEFAULT '' CHECK (length(item_name) <= 240),
+        item_image TEXT,
+        linked_at TEXT NOT NULL,
+        PRIMARY KEY (ticket_id, order_id)
+      )`,
+      "CREATE INDEX idx_support_ticket_orders_order_id ON support_ticket_orders (order_id, ticket_id)"
+    ]
+  },
     id: "0055_ticket_categories",
     statements: [
       "ALTER TABLE support_tickets ADD COLUMN category TEXT NOT NULL DEFAULT 'Pre-Sale Question' CHECK (length(category) BETWEEN 2 AND 80)"
