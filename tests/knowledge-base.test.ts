@@ -8,6 +8,7 @@ import {
   listKnowledgeArticles,
   listPublishedKnowledgeArticles,
   getPublishedKnowledgeArticleBySlug,
+  getKnowledgeArticleById,
   listKnowledgeArticleRevisions,
   searchPublishedKnowledge,
   searchPublishedKnowledgeWithSuggestions,
