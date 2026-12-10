@@ -113,7 +113,7 @@ export async function updateKnowledgeDisplaySettings(
     throw new HttpError(400, "knowledge_display_version_required", "Reload Knowledge Base display settings before saving.");
   }
   if (input.faqPosition !== "top" && input.faqPosition !== "bottom") {
-    throw new HttpError(400, "knowledge_display_faq_position_invalid", "Choose whether article FAQs appear above or below the article.");
+    throw new HttpError(400, "knowledge_display_faq_position_invalid", "Choose a supported FAQ placement.");
   }
   for (const field of BOOLEAN_FIELDS) {
     if (typeof input[field] !== "boolean") {
@@ -122,7 +122,7 @@ export async function updateKnowledgeDisplaySettings(
   }
   if (!Number.isSafeInteger(input.searchResultsPerPage) ||
       Number(input.searchResultsPerPage) < 5 || Number(input.searchResultsPerPage) > 1000) {
-    throw new HttpError(400, "knowledge_display_page_size_invalid", "Category articles per page must be between 5 and 1000.");
+    throw new HttpError(400, "knowledge_display_page_size_invalid", "Search results per page must be between 5 and 1000.");
   }
   if (typeof input.actorPrincipalId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.actorPrincipalId)) {
     throw new HttpError(400, "knowledge_display_actor_invalid", "A valid administrator is required.");
