@@ -1054,5 +1054,14 @@ export const migrations: readonly Migration[] = [
       "CREATE TRIGGER trg_support_ai_response_job_enqueue AFTER INSERT ON support_messages WHEN NEW.sender_type IN ('customer','visitor') AND NEW.visibility='public' AND NEW.message_kind='message' AND EXISTS (SELECT 1 FROM support_conversations c WHERE c.conversation_id=NEW.conversation_id AND c.conversation_type='ai') BEGIN INSERT OR IGNORE INTO support_ai_response_jobs (job_id,conversation_id,trigger_message_id,status,attempts,available_at,created_at,updated_at) VALUES (lower(hex(randomblob(16))),NEW.conversation_id,NEW.message_id,'pending',0,NEW.created_at,NEW.created_at,NEW.created_at); END"
     ]
   }
+,
+  {
+    id: "0051_public_ai_answer_feedback",
+    statements: [
+      "CREATE TABLE support_ai_answer_feedback (feedback_id TEXT PRIMARY KEY NOT NULL,conversation_id TEXT NOT NULL REFERENCES support_conversations(conversation_id) ON DELETE CASCADE,message_id TEXT NOT NULL REFERENCES support_messages(message_id) ON DELETE CASCADE,visitor_key_hash TEXT NOT NULL CHECK(length(visitor_key_hash)=64),helpful INTEGER NOT NULL CHECK(helpful IN (0,1)),comment TEXT NOT NULL DEFAULT '' CHECK(length(comment)<=1000),created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(message_id,visitor_key_hash))",
+      "CREATE INDEX idx_support_ai_answer_feedback_conversation ON support_ai_answer_feedback (conversation_id,created_at DESC)",
+      "CREATE INDEX idx_support_ai_answer_feedback_vote ON support_ai_answer_feedback (message_id,helpful)"
+    ]
+  }
 
 ];
