@@ -18,7 +18,7 @@ describe("customer ticket creation",()=>{
   expect(page).toContain('id="customerTicketConcern"');
   expect(page).toContain('id="customerTicketPriority"');
   expect(page).toContain('id="customerTicketCategory"');
-  expect(page).toContain('<option value="Return / Refund">Return / Refund</option>');
+  expect(page).toContain('disabled>\\n          <option value="">Loading configured categories…</option>');
   expect(page).toContain('id="customerTicketFiles"');
   expect(page).toContain('id="customerTicketOrders"');
   expect(page).toContain('id="customerTicketOrdersStatus"');
@@ -38,7 +38,10 @@ describe("customer ticket creation",()=>{
   expect(script).toContain('api("/v1/tickets"');
   expect(script).toContain("category,initialConcern,priority");
   expect(script).toContain('api("/v1/customer/orders")');
+  expect(script).toContain("renderCustomerCategories(result?.categories||[])");
+  expect(script).toContain('item.value.includes("order")');
   expect(script).toContain("relatedOrderIds");
+  expect(script).toContain("Support categories have not loaded");
   expect(script).toContain('"Idempotency-Key":attemptKey');
   expect(script).toContain("attemptFingerprint");
   expect(script).toContain("window.HCAttachments.upload");
