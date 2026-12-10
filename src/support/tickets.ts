@@ -39,8 +39,9 @@ export async function createSupportTicket(
   const subject = input.subject.trim();
   const initialConcern = (input.initialConcern ?? "").trim();
   const category = (input.category ?? "Pre-Sale Question").trim();
-  const allowedCategories = ["Pre-Sale Question", "Order Related", "Technical Issue", "Return / Refund", "Other", "HelpCenter"];
-  if (!allowedCategories.includes(category)) throw new HttpError(400, "invalid_ticket_category", "Choose a valid ticket category.");
+  if (category.length < 2 || category.length > 80) {
+    throw new HttpError(400, "invalid_ticket_category", "Choose a valid ticket category.");
+  }
   const priority = input.priority ?? "normal";
   const year = input.year ?? new Date().getUTCFullYear();
   if (!subject || subject.length > 180 || initialConcern.length > 20000) {
