@@ -148,6 +148,31 @@
     </form>
     <div class="table-wrap"><table><thead><tr><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="6" class="empty">Loading categories…</td></tr></tbody></table></div>
   </section>
+  <section class="knowledge-taxonomy knowledge-popular-manager" id="knowledgePopularPanel">
+    <div class="panel-head">
+      <div><h3><i class="fa-solid fa-fire" aria-hidden="true"></i> Popular Articles</h3><p>Choose published articles for the homepage and drag them into display order. Curated articles appear first; remaining places are filled by most-viewed published articles.</p></div>
+      <span id="knowledgePopularCount">Loading curated articles…</span>
+    </div>
+    <div class="knowledge-popular-toolbar">
+      <label for="knowledgePopularSearch">Find published articles</label>
+      <input id="knowledgePopularSearch" type="search" maxlength="120" autocomplete="off" placeholder="Search article titles…">
+      <button id="knowledgePopularRefresh" type="button" class="replay"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
+    </div>
+    <div id="knowledgePopularSearchResults" class="knowledge-popular-results" aria-live="polite">
+      <p class="knowledge-popular-hint">Enter at least 2 characters to find published articles.</p>
+    </div>
+    <div class="knowledge-popular-selected-wrap">
+      <div class="panel-head"><div><h4>Homepage display order</h4><p>Drag rows to reorder. You can also use the move buttons for keyboard and touch access.</p></div><span class="knowledge-popular-limit">Maximum 100 curated articles</span></div>
+      <ol id="knowledgePopularSelected" class="knowledge-popular-selected" aria-label="Curated Popular article order">
+        <li class="knowledge-popular-empty">Loading curated articles…</li>
+      </ol>
+    </div>
+    <div class="knowledge-actions knowledge-popular-actions">
+      <button id="knowledgePopularSave" type="button" class="replay"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save display order</button>
+      <span id="knowledgePopularStatus" role="status" aria-live="polite"></span>
+    </div>
+    <p class="scan-footnote">Removing an article here does not archive or delete it. It remains eligible for automatic Popular ranking by views. Only published articles can be curated.</p>
+  </section>
   <section class="knowledge-faq-manager">
     <div class="panel-head"><div><h3>Frequently asked questions</h3><p>Manage concise customer questions and approved answers. Only published FAQs appear in public Help Center browsing.</p></div><span id="knowledgeFaqCount">Loading FAQs…</span></div>
     <form id="knowledgeFaqForm" class="knowledge-category-form">
