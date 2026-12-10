@@ -40,6 +40,10 @@ database_id = "23d53a4c-3b0f-4edc-9d73-01bc5ff6ded3"
 binding = "SUPPORT_ATTACHMENTS"
 bucket_name = "hc-hckimg-site-2foticu-attachments"
 
+[[services]]
+binding = "ATTACHMENT_SCANNER"
+service = "helpcenter-attachment-scanner"
+
 [[queues.producers]]
 binding = "SUPPORT_JOBS"
 queue = "hc-hckimg-site-2foticu-jobs"
@@ -76,6 +80,10 @@ database_id = "5d949964-c0f9-48e1-8ab7-1a21fe1eacab"
 [[env.staging.r2_buckets]]
 binding = "SUPPORT_ATTACHMENTS"
 bucket_name = "helpcenter-staging-attachments"
+
+[[env.staging.services]]
+binding = "ATTACHMENT_SCANNER"
+service = "helpcenter-attachment-scanner"
 
 [[env.staging.queues.producers]]
 binding = "SUPPORT_JOBS"
