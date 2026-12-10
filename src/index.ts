@@ -11,6 +11,7 @@ import { scanPendingSupportAttachments } from "./support/attachment-scanner";
 import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-worker";
 import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
 import { dispatchWaitingLiveChats } from "./support/live-chat-routing";
+import { convertStaleGuestLiveChatsToTickets } from "./support/guest-live-chat-conversion";
 
 function mayReleaseTicketCapacity(request: Request): boolean {
   if (request.method !== "POST") return false;
@@ -88,6 +89,14 @@ export default {
         }
       } catch (error) {
         console.error("support_ticket.scheduled_queue_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      try {
+        const conversion = await convertStaleGuestLiveChatsToTickets(env, new Date(), 40);
+        if (conversion.converted || conversion.otpSent || conversion.failed) {
+          console.info("guest_live_chat.timeout_conversion", conversion);
+        }
+      } catch (error) {
+        console.error("guest_live_chat.timeout_conversion_failed", error instanceof Error ? error.message : "unknown_error");
       }
       try {
         if (env.DB) {
