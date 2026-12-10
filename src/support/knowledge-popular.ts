@@ -22,7 +22,7 @@ function mapArticle(row: {
   viewCount: number;
   sortOrder?: number;
 }): CuratedPopularArticle {
-  const words = String(row.bodyMarkdown || "").trim().split(/\\s+/).filter(Boolean).length;
+  const words = String(row.bodyMarkdown || "").trim().split(/\s+/).filter(Boolean).length;
   return {
     articleId: row.articleId,
     slug: row.slug,
