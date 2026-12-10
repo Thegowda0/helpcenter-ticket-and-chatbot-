@@ -62,6 +62,7 @@ describe("support domain migration", () => {
       "0057_ticket_order_line_items",
       "0058_knowledge_article_autosaves",
       "0059_knowledge_faq_autosaves",
+      "0060_contact_form_attachments",
     ]);
     expect(support).toBeDefined();
   });
@@ -131,6 +132,20 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("reference_code TEXT NOT NULL UNIQUE");
     expect(migrationSql).toContain("idempotency_key TEXT NOT NULL UNIQUE");
     expect(migrationSql).toContain("status IN ('new','in_progress','resolved','spam')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds short-lived guest upload sessions and clean-scanned private Contact attachment metadata", () => {
+    const migration = migrations.find(item => item.id === "0060_contact_form_attachments");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_contact_upload_sessions");
+    expect(migrationSql).toContain("token_hash TEXT NOT NULL UNIQUE");
+    expect(migrationSql).toContain("client_ip_hash TEXT NOT NULL");
+    expect(migrationSql).toContain("CREATE TABLE support_contact_attachments");
+    expect(migrationSql).toContain("byte_size INTEGER NOT NULL CHECK (byte_size BETWEEN 1 AND 5242880)");
+    expect(migrationSql).toContain("scan_status TEXT NOT NULL CHECK (scan_status IN ('clean','rejected'))");
+    expect(migrationSql).toContain("inquiry_id TEXT REFERENCES support_contact_inquiries");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
