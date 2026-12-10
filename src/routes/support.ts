@@ -262,16 +262,21 @@ async function ticketDetail(
             t.retention_hold_at AS retentionHoldAt, t.retention_hold_reason AS retentionHoldReason,
             t.last_activity_at AS lastActivityAt, t.created_at AS createdAt,
             t.unread_customer_count AS unreadCustomerCount,
-            t.unread_agent_count AS unreadAgentCount
+            t.unread_agent_count AS unreadAgentCount,
+            (SELECT json_group_array(json_object(
+              'id',o.order_id,'number',o.order_number,'status',o.order_status,
+              'date',o.order_date,'total',o.order_total,'currency',o.currency,
+              'itemName',o.item_name,'itemImage',o.item_image
+            )) FROM support_ticket_orders o WHERE o.ticket_id=t.ticket_id) AS relatedOrdersJson
        FROM support_tickets t WHERE t.ticket_id = ? LIMIT 1`,
   ).bind(ticketId).first<{
     ticketId: string; ticketNumber: string; customerPrincipalId: string | null;
-    subject: string; initialConcern: string; status: string; priority: string;
+    subject: string; initialConcern: string; category: string; status: string; priority: string;
     assignedAgentPrincipalId: string | null; assignedAgentName: string | null;
     humanConversationId: string | null; originAiConversationId: string | null;
     firstResponseDueAt: string | null; resolutionDueAt: string | null;
     firstResponseAt: string | null; slaPausedAt: string | null; slaPausedTotalSeconds: number; resolvedAt: string | null; closedAt: string | null;
-    lastActivityAt: string; createdAt: string; unreadCustomerCount: number; unreadAgentCount: number;
+    lastActivityAt: string; createdAt: string; unreadCustomerCount: number; unreadAgentCount: number; relatedOrdersJson: string | null;
   }>();
   if (!ticket) throw new HttpError(404, "ticket_not_found", "The ticket was not found.");
   if (context.principalType === "customer" && ticket.customerPrincipalId !== context.principalId) {
@@ -280,7 +285,15 @@ async function ticketDetail(
   if (ticket.humanConversationId) {
     await canReadConversation(database, ticket.humanConversationId, context.principalId, context.roles);
   }
-  const { customerPrincipalId: _owner, ...safeTicket } = ticket;
+  let relatedOrders: Array<{id:string;number:string;status:string;date:string|null;total:string;currency:string;itemName:string;itemImage:string|null}> = [];
+  try {
+    const parsed: unknown = JSON.parse(ticket.relatedOrdersJson ?? "[]");
+    if (Array.isArray(parsed)) relatedOrders = parsed.filter((item): item is typeof relatedOrders[number] =>
+      Boolean(item && typeof item === "object" && typeof item.id === "string" && typeof item.number === "string"));
+  } catch {
+    relatedOrders = [];
+  }
+  const { customerPrincipalId: _owner, relatedOrdersJson: _ordersJson, ...safeTicket } = ticket;
   let customer: {
     displayName: string | null;
     email: string | null;
@@ -313,7 +326,7 @@ async function ticketDetail(
       previousTickets: history.success ? history.results : [],
     };
   }
-  return jsonResponse({ data: { ...safeTicket, ...(context.principalType === "customer" ? {} : { customer }) } });
+  return jsonResponse({ data: { ...safeTicket, relatedOrders, ...(context.principalType === "customer" ? {} : { customer }) } });
 }
 
 export async function supportApiRoute(request: Request, env: Env): Promise<Response | null> {
