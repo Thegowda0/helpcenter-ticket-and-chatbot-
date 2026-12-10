@@ -899,3 +899,84 @@ export async function listKnowledgeArticleRevisions(
   if (!result.success) throw new HttpError(503, "knowledge_revisions_unavailable", "Article revisions could not be loaded.");
   return result.results.map(mapRevision);
 }
+
+
+export interface KnowledgeArticleAutosave {
+  articleId: string;
+  baseVersion: number;
+  fields: { title: string; slug: string; summary: string; bodyMarkdown: string };
+  savedAt: string;
+}
+function validateAutosaveFields(value: unknown): KnowledgeArticleAutosave["fields"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpError(400, "knowledge_autosave_fields_invalid", "Article recovery fields are invalid.");
+  }
+  const fields = value as Record<string, unknown>;
+  const limits = { title: 160, slug: 180, summary: 500, bodyMarkdown: 20000 };
+  const result = {} as KnowledgeArticleAutosave["fields"];
+  for (const key of Object.keys(limits) as Array<keyof KnowledgeArticleAutosave["fields"]>) {
+    const field = fields[key];
+    if (typeof field !== "string" || field.length > limits[key]) {
+      throw new HttpError(400, "knowledge_autosave_fields_invalid", "Article recovery fields are invalid.");
+    }
+    result[key] = field;
+  }
+  return result;
+}
+function validateAutosaveKey(articleId: string): void {
+  if (articleId !== "new" && !ID.test(articleId)) {
+    throw new HttpError(400, "knowledge_autosave_article_invalid", "Choose a valid article for autosave.");
+  }
+}
+export async function saveKnowledgeArticleAutosave(
+  database: D1Database, articleId: string, baseVersion: number, fieldsInput: unknown,
+  principalId: string, now = new Date().toISOString(),
+): Promise<KnowledgeArticleAutosave> {
+  validateAutosaveKey(articleId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_autosave_actor_invalid", "A valid administrator is required.");
+  if (!Number.isSafeInteger(baseVersion) || baseVersion < 0) {
+    throw new HttpError(400, "knowledge_autosave_version_invalid", "The article version is invalid.");
+  }
+  const fields = validateAutosaveFields(fieldsInput);
+  if (articleId !== "new") {
+    const current = await readArticle(database, articleId);
+    if (!current || current.status === "archived") throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
+    if (baseVersion !== current.version) {
+      throw new HttpError(409, "knowledge_article_version_conflict", "This article has a newer version. Reload it before continuing.");
+    }
+  }
+  const result = await database.prepare(`INSERT INTO support_knowledge_article_autosaves
+    (principal_id,article_key,base_version,snapshot_json,saved_at) VALUES (?,?,?,?,?)
+    ON CONFLICT(principal_id,article_key) DO UPDATE SET
+      base_version=excluded.base_version,snapshot_json=excluded.snapshot_json,saved_at=excluded.saved_at`)
+    .bind(principalId, articleId, baseVersion, JSON.stringify(fields), now).run();
+  if (!result.success) throw new HttpError(503, "knowledge_autosave_failed", "The article recovery copy could not be saved.");
+  return { articleId, baseVersion, fields, savedAt: now };
+}
+export async function getKnowledgeArticleAutosave(
+  database: D1Database, articleId: string, principalId: string,
+): Promise<KnowledgeArticleAutosave | null> {
+  validateAutosaveKey(articleId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_autosave_actor_invalid", "A valid administrator is required.");
+  const row = await database.prepare(`SELECT base_version AS baseVersion,snapshot_json AS snapshotJson,saved_at AS savedAt
+    FROM support_knowledge_article_autosaves WHERE principal_id=? AND article_key=?`)
+    .bind(principalId, articleId).first<{ baseVersion: number; snapshotJson: string; savedAt: string }>();
+  if (!row) return null;
+  if (articleId !== "new") {
+    const current = await readArticle(database, articleId);
+    if (!current || current.status === "archived" || current.version !== row.baseVersion) return null;
+  }
+  let fields: KnowledgeArticleAutosave["fields"];
+  try { fields = validateAutosaveFields(JSON.parse(row.snapshotJson)); }
+  catch { throw new HttpError(503, "knowledge_autosave_corrupt", "The article recovery copy could not be read."); }
+  return { articleId, baseVersion: row.baseVersion, fields, savedAt: row.savedAt };
+}
+export async function deleteKnowledgeArticleAutosave(
+  database: D1Database, articleId: string, principalId: string,
+): Promise<void> {
+  validateAutosaveKey(articleId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_autosave_actor_invalid", "A valid administrator is required.");
+  const result = await database.prepare("DELETE FROM support_knowledge_article_autosaves WHERE principal_id=? AND article_key=?")
+    .bind(principalId, articleId).run();
+  if (!result.success) throw new HttpError(503, "knowledge_autosave_delete_failed", "The article recovery copy could not be cleared.");
+}

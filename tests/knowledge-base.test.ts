@@ -12,6 +12,9 @@ import {
   searchPublishedKnowledge,
   searchPublishedKnowledgeWithSuggestions,
   updateKnowledgeArticle,
+  saveKnowledgeArticleAutosave,
+  getKnowledgeArticleAutosave,
+  deleteKnowledgeArticleAutosave,
 } from "../src/support/knowledge-base";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -419,6 +422,33 @@ describe("support knowledge base", () => {
     await expect(createKnowledgeArticle(db, { ...article, sortOrder: -1 }, "admin-1"))
       .rejects.toMatchObject({ status: 400, code: "knowledge_sort_order_invalid" });
   });
+
+  it("stores administrator-scoped server autosaves without changing the published article", async () => {
+    const { db } = await setup();
+    const published = await createKnowledgeArticle(db, { ...article, status: "published" }, "admin-1", "2026-12-07T01:00:00.000Z");
+    const fields = { title: "Working title", slug: "working-title", summary: "Private working summary",
+      bodyMarkdown: "Private working article body content that has not been published." };
+    const saved = await saveKnowledgeArticleAutosave(db, published.articleId, published.version, fields, "admin-1", "2026-12-07T02:00:00.000Z");
+    expect(saved).toMatchObject({ articleId: published.articleId, baseVersion: 1, fields });
+    expect(await getKnowledgeArticleAutosave(db, published.articleId, "admin-1")).toMatchObject({ fields });
+    expect(await getKnowledgeArticleAutosave(db, published.articleId, "admin-2")).toBeNull();
+    expect(await getKnowledgeArticleById(db, published.articleId)).toMatchObject({
+      title: article.title, bodyMarkdown: article.bodyMarkdown, status: "published", version: 1,
+    });
+    await deleteKnowledgeArticleAutosave(db, published.articleId, "admin-1");
+    expect(await getKnowledgeArticleAutosave(db, published.articleId, "admin-1")).toBeNull();
+  });
+
+  it("supports a new unsaved editor and rejects stale article versions", async () => {
+    const { db } = await setup();
+    const fields = { title: "New draft", slug: "new-draft", summary: "", bodyMarkdown: "A sufficiently long article body for an autosave." };
+    await saveKnowledgeArticleAutosave(db, "new", 0, fields, "admin-1", "2026-12-07T03:00:00.000Z");
+    expect(await getKnowledgeArticleAutosave(db, "new", "admin-1")).toMatchObject({ articleId: "new", fields });
+    const created = await createKnowledgeArticle(db, { ...article, status: "draft" }, "admin-1");
+    await expect(saveKnowledgeArticleAutosave(db, created.articleId, 99, fields, "admin-1"))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_article_version_conflict" });
+  });
+
   it("backfills existing articles as the first immutable revision during upgrade", async () => {
     database = new SQLiteD1();
     const db = database as unknown as D1Database;

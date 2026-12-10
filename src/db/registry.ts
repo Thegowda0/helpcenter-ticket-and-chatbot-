@@ -1124,6 +1124,20 @@ export const migrations: readonly Migration[] = [
     statements: [
       "ALTER TABLE support_ticket_orders ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(items_json))"
     ]
+  },
+  {
+    id: "0058_knowledge_article_autosaves",
+    statements: [
+      `CREATE TABLE support_knowledge_article_autosaves (
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        article_key TEXT NOT NULL CHECK (length(article_key) BETWEEN 1 AND 128),
+        base_version INTEGER NOT NULL DEFAULT 0 CHECK (base_version >= 0),
+        snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+        saved_at TEXT NOT NULL,
+        PRIMARY KEY (principal_id, article_key)
+      )`,
+      "CREATE INDEX idx_support_knowledge_article_autosaves_saved_at ON support_knowledge_article_autosaves (saved_at)"
+    ]
   }
 
 ];
