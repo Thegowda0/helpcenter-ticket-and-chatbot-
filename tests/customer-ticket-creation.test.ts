@@ -17,6 +17,8 @@ describe("customer ticket creation",()=>{
   expect(page).toContain('id="customerTicketSubject"');
   expect(page).toContain('id="customerTicketConcern"');
   expect(page).toContain('id="customerTicketPriority"');
+  expect(page).toContain('id="customerTicketCategory"');
+  expect(page).toContain('<option value="Return / Refund">Return / Refund</option>');
   expect(page).toContain('id="customerTicketFiles"');
   expect(page).toContain('maxlength="180"');
   expect(page).toContain('maxlength="12000"');
@@ -32,6 +34,7 @@ describe("customer ticket creation",()=>{
  });
  it("uses an idempotency key for ticket creation and attaches files to the created conversation",()=>{
   expect(script).toContain('api("/v1/tickets"');
+  expect(script).toContain("category,initialConcern,priority");
   expect(script).toContain('"Idempotency-Key":attemptKey');
   expect(script).toContain("attemptFingerprint");
   expect(script).toContain("window.HCAttachments.upload");
