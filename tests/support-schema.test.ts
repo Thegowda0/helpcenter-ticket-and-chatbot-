@@ -58,6 +58,7 @@ describe("support domain migration", () => {
       "0053_knowledge_faq_page_placement",
       "0054_contact_channel_settings",
       "0055_ticket_categories",
+      "0056_ticket_related_orders",
     ]);
     expect(support).toBeDefined();
   });
@@ -137,6 +138,19 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("ALTER TABLE support_knowledge_faqs ADD COLUMN placement");
     expect(migrationSql).toContain("DEFAULT 'home'");
     expect(migrationSql).toContain("IN ('home','contact')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("stores verified, bounded order snapshots linked to a support ticket", () => {
+    const migration = migrations.find(item => item.id === "0056_ticket_related_orders");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_ticket_orders");
+    expect(migrationSql).toContain("ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id)");
+    expect(migrationSql).toContain("PRIMARY KEY (ticket_id, order_id)");
+    expect(migrationSql).toContain("order_number TEXT NOT NULL");
+    expect(migrationSql).toContain("item_image TEXT");
+    expect(migrationSql).toContain("idx_support_ticket_orders_order_id");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
