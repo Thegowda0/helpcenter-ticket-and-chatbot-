@@ -254,3 +254,17 @@
  .knowledge-article-category-quick-add button{width:100%;justify-content:center}
  .knowledge-article-category-options{max-height:220px}
 }
+
+
+/* Knowledge editor browser autosave and recovery state. */
+.knowledge-autosave-status{margin:4px 0 12px;color:#7a8aa1;font-size:10px;line-height:1.5}
+.knowledge-recovery-panel{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px;padding:12px 13px;border:1px solid #e8cf8a;border-radius:10px;background:#fffaf0;color:#765723}
+.knowledge-recovery-panel[hidden]{display:none}
+.knowledge-recovery-panel strong{display:block;font-size:11px;font-weight:850}
+.knowledge-recovery-panel p{margin:4px 0 0;color:#8b7044;font-size:10px;line-height:1.5}
+.knowledge-recovery-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.knowledge-recovery-actions button{min-height:34px;padding:6px 10px}
+@media(max-width:620px){
+ .knowledge-recovery-panel{align-items:stretch;flex-direction:column}
+ .knowledge-recovery-actions{display:grid;grid-template-columns:1fr 1fr}
+}

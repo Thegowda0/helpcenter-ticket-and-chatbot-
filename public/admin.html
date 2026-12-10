@@ -37,6 +37,11 @@
 <section class="section-head agent-section-head"><div><h2 id="admin-nav-knowledge">AI knowledge base</h2><p>Publish approved support guidance. Only published articles can be retrieved by the customer-facing AI assistant.</p></div><span id="knowledgeCount">Loading articles…</span></section>
 <section class="panel knowledge-panel">
   <form id="knowledgeForm" class="knowledge-form">
+<div id="knowledgeRecoveryPanel" class="knowledge-recovery-panel" hidden role="status" aria-live="polite">
+  <div><strong>Recovery copy available</strong><p id="knowledgeRecoveryText">An unsaved browser copy is available for this editor.</p></div>
+  <div class="knowledge-recovery-actions"><button type="button" id="knowledgeRestoreRecovery" class="replay">Restore copy</button><button type="button" id="knowledgeDismissRecovery" class="replay">Dismiss</button></div>
+</div>
+<p id="knowledgeAutosaveStatus" class="knowledge-autosave-status" role="status" aria-live="polite">Browser recovery is on while you edit. Save the article to apply changes.</p>
     <input id="knowledgeArticleId" type="hidden">
     <input id="knowledgeVersion" type="hidden">
     <label>Article title<input id="knowledgeTitle" type="text" minlength="3" maxlength="160" required placeholder="e.g. Refund and return policy"></label>
