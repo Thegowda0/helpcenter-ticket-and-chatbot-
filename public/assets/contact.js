@@ -75,8 +75,8 @@
     } catch {
       profile = {
         organizationName: "HelpCenter",
-        ticketsEnabled: true,
-        liveChatUrl: "/?view=live-support",
+        ticketsEnabled: false,
+        liveChatUrl: "",
         showContactFaqs: true,
       };
     }
