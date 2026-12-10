@@ -168,3 +168,15 @@ Adds a visitor-session digest to AI conversations so one browser visitor can kee
 ### 0051_public_ai_answer_feedback
 
 Adds one visitor-scoped rating per public assistant answer, with an optional bounded comment. Votes are uniquely keyed by assistant message and hashed visitor identity; changing a vote updates the existing row. Feedback references existing messages and conversations, stores no raw visitor/session key, and does not create any customer, ticket, email or notification records.
+
+### 0052_guest_ai_ticket_contact
+
+Adds bounded guest name and email fields to support tickets so an anonymous human-support request can become a ticket without creating a registered account.
+
+### 0053_guest_live_chat_identities
+
+Adds a guest identity record linked to a deterministic internal customer principal. Only SHA-256 visitor and visitor-session digests are stored. This enables the existing live-chat queue and agent assignment machinery to serve anonymous visitors while the public API enforces browser/session ownership.
+
+### 0054_guest_ticket_email_otp
+
+Adds one-time-code hash, expiration, attempt count, resend timestamp and hourly send-limit fields to guest identities. The code is single-use, expires after ten minutes, allows at most five verification attempts and is sent through the Cloudflare Email Service binding.
