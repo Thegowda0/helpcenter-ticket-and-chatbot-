@@ -1,7 +1,7 @@
 (() => {
  "use strict";
  const $=id=>document.getElementById(id);
- const DEFAULT_DISPLAY_SETTINGS={faqPosition:"bottom",showBreadcrumbs:true,showFaqs:true,showRelated:true,showToc:true,showHelpful:true,showReadingTime:true,showViewCount:true,showShare:true,showPrint:true,categoryArticlesPerPage:12};
+ const DEFAULT_DISPLAY_SETTINGS={faqPosition:"bottom",showBreadcrumbs:true,showFaqs:true,showRelated:true,showToc:true,showHelpful:true,showReadingTime:true,showViewCount:true,showShare:true,showPrint:true,searchResultsPerPage:12};
  const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null,searchSuggestedQuery:"",displaySettings:{...DEFAULT_DISPLAY_SETTINGS}};
  const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
  async function api(path,options={}){
@@ -230,7 +230,7 @@
     const views=Number(item.viewCount||0);
     const updated=relativeArticleDate(item.updatedAt);
     const metadata=[];
-    if(state.displaySettings.showReadingTime)metadata.push('<span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+minutes+' min read</span>');
+    metadata.push('<span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+minutes+' min read</span>');
     if(state.displaySettings.showViewCount)metadata.push('<span><i class="fa-regular fa-eye" aria-hidden="true"></i> '+views+' views</span>');
     metadata.push('<span><i class="fa-regular fa-calendar" aria-hidden="true"></i> '+esc(updated)+'</span>');
     return '<a href="/knowledge.html?article='+encodeURIComponent(item.slug)+'" class="hc-article-row">'+
@@ -255,7 +255,8 @@
    const faqSection=$("kbFaqSection"),categoryPage=$("kbCategoryPage");
    if(faqSection&&categoryPage?.parentNode){
     if(state.displaySettings.faqPosition==="top"){
-     categoryPage.insertBefore(faqSection,$("kbSubcategoriesSection"));
+     const articlesSection=$("kbCategoryArticleList")?.closest(".hc-section");
+     categoryPage.insertBefore(faqSection,articlesSection||null);
     }else{
      categoryPage.parentNode.insertBefore(faqSection,categoryPage.nextSibling);
     }
@@ -615,9 +616,10 @@
    renderArticleFaqs([]);
   }
   const articleFaqSection=$("kbArticleFaqSection"),articleToc=$("kbToc"),articleHelpful=$("hcHelpful");
-  if(articleFaqSection&&state.displaySettings.faqPosition==="top"&&articleToc?.parentNode){
-   articleToc.parentNode.insertBefore(articleFaqSection,articleToc);
+  if(articleFaqSection&&state.displaySettings.faqPosition==="top"){
+   articleFaqSection.hidden=true;
   }else if(articleFaqSection&&articleHelpful?.parentNode){
+   articleFaqSection.hidden=false;
    articleHelpful.parentNode.insertBefore(articleFaqSection,articleHelpful.nextSibling);
   }
   refreshArticleFeedback(article.slug);
