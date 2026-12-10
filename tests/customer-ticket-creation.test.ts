@@ -20,6 +20,7 @@ describe("customer ticket creation",()=>{
   expect(page).toContain('id="customerTicketCategory"');
   expect(page).toContain('<option value="">Loading configured categories…</option>');
   expect(page).toContain('id="customerTicketFiles"');
+  expect(page).toContain('id="customerTicketAttachmentHint"');
   expect(page).toContain('id="customerTicketOrders"');
   expect(page).toContain('id="customerTicketOrdersStatus"');
   expect(page).toContain('maxlength="180"');
@@ -33,6 +34,9 @@ describe("customer ticket creation",()=>{
   expect(script).toContain('file.size>10*1024*1024');
   expect(script).toContain('const allowed=["application/pdf","image/jpeg","image/png","image/gif","image/webp","text/plain"]');
   expect(script).toContain("validateFiles(files)");
+  expect(script).toContain("applyAttachmentPolicy(result?.attachmentPolicy)");
+  expect(script).toContain("attachmentPolicy.allowedExtensions.includes(extension)");
+  expect(script).toContain("attachmentPolicy.maxFileSizeMb");
  });
  it("uses an idempotency key for ticket creation and attaches files to the created conversation",()=>{
   expect(script).toContain('api("/v1/tickets"');
