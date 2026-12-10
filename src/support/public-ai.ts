@@ -288,10 +288,13 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     if (!reference) return jsonResponse({ data: { liveChat: null } }, { headers: { "Cache-Control": "no-store" } });
     const liveChat = await getOwnedLiveChat(env.DB, reference.liveChatId, guest.principalId);
     const ticket = liveChat?.status === "expired" ? await env.DB.prepare(
-      "SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,status,guest_email AS guestEmail " +
-      "FROM support_tickets WHERE human_conversation_id=? AND guest_key_hash=? LIMIT 1",
-    ).bind(liveChat.conversationId,identity.visitorKeyHash).first<{
-      ticketId:string;ticketNumber:string;status:string;guestEmail:string;
+      "SELECT t.ticket_id AS ticketId,t.ticket_number AS ticketNumber,t.status,t.guest_email AS guestEmail," +
+      "g.email_verified_at AS emailVerifiedAt " +
+      "FROM support_tickets t JOIN support_guest_identities g ON g.principal_id=t.customer_principal_id " +
+      "AND g.visitor_key_hash=t.guest_key_hash " +
+      "WHERE t.human_conversation_id=? AND t.guest_key_hash=? AND g.visitor_session_hash=? LIMIT 1",
+    ).bind(liveChat.conversationId,identity.visitorKeyHash,identity.visitorSessionHash).first<{
+      ticketId:string;ticketNumber:string;status:string;guestEmail:string;emailVerifiedAt:string|null;
     }>() : null;
     return jsonResponse({
       data: {
@@ -300,7 +303,8 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
           ticketId:ticket.ticketId,
           ticketNumber:ticket.ticketNumber,
           status:ticket.status,
-          accessVerificationRequired:true,
+          accessVerificationRequired:!ticket.emailVerifiedAt,
+          emailVerified:!!ticket.emailVerifiedAt,
           emailMasked:ticket.guestEmail.replace(/^(.).+(@.+)$/,"$1••••$2"),
         } : null,
         maxWaitMessages: 3,
@@ -322,6 +326,9 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     if (!guest) throw new HttpError(404, "live_chat_not_found", "The live conversation was not found.");
     const chat = await getOwnedLiveChat(env.DB, liveChatId, guest.principalId);
     if (!chat) throw new HttpError(404, "live_chat_not_found", "The live conversation was not found.");
+    if (chat.status === "expired") {
+      throw new HttpError(409, "guest_ticket_email_verification_required", "This waiting conversation has moved to a secure email-verified ticket.");
+    }
 
     if (request.method === "GET") {
       const rawAfter = url.searchParams.get("after");
