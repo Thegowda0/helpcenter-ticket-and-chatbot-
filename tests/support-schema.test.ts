@@ -54,6 +54,8 @@ describe("support domain migration", () => {
       "0049_workspace_profile_settings",
       "0050_knowledge_faq_article_context",
       "0051_knowledge_category_icons",
+      "0052_contact_inquiries",
+      "0053_knowledge_faq_page_placement",
     ]);
     expect(support).toBeDefined();
   });
@@ -112,6 +114,27 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("ALTER TABLE support_knowledge_categories ADD COLUMN icon_class");
     expect(migrationSql).toContain("DEFAULT 'fa-folder'");
     expect(migrationSql).toContain("CHECK (length(icon_class) BETWEEN 1 AND 120)");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds a durable public contact inquiry inbox without storing attachment bytes or deleting history", () => {
+    const migration = migrations.find(item => item.id === "0052_contact_inquiries");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_contact_inquiries");
+    expect(migrationSql).toContain("reference_code TEXT NOT NULL UNIQUE");
+    expect(migrationSql).toContain("idempotency_key TEXT NOT NULL UNIQUE");
+    expect(migrationSql).toContain("status IN ('new','in_progress','resolved','spam')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds a separate contact-page FAQ placement while preserving existing home FAQs", () => {
+    const migration = migrations.find(item => item.id === "0053_knowledge_faq_page_placement");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_knowledge_faqs ADD COLUMN placement");
+    expect(migrationSql).toContain("DEFAULT 'home'");
+    expect(migrationSql).toContain("IN ('home','contact')");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
