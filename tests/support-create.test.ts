@@ -69,6 +69,35 @@ describe("support conversation and ticket creation", () => {
       .rejects.toMatchObject({ status: 400, code: "ticket_customer_required" });
   });
 
+  it("enforces the original customer subject and description lengths", async () => {
+    await expect(createSupportTicket(fakeDb(), {
+      customerPrincipalId: "principal_customer_1",
+      subject: "Help",
+      initialConcern: "My order did not arrive.",
+      idempotencyKey: "customer-ticket-short-subject",
+    })).rejects.toMatchObject({ status: 400, code: "invalid_ticket_content" });
+
+    await expect(createSupportTicket(fakeDb(), {
+      customerPrincipalId: "principal_customer_1",
+      subject: "Order delivery issue",
+      initialConcern: "Too short",
+      idempotencyKey: "customer-ticket-short-description",
+    })).rejects.toMatchObject({ status: 400, code: "invalid_ticket_content" });
+  });
+
+  it("allows a longer 200-character customer subject", async () => {
+    const longSubject = "S".repeat(200);
+    const db = fakeDb();
+    const ticket = await createSupportTicket(db, {
+      customerPrincipalId: "principal_customer_1",
+      subject: longSubject,
+      initialConcern: "My order has not arrived, please check the delivery status.",
+      year: 2026,
+      idempotencyKey: "customer-ticket-max-subject-200",
+    });
+    expect(ticket.ticketNumber).toBe("HC-2026-000001");
+  });
+
   it("rejects an invalid ticket priority", async () => {
     await expect(createSupportTicket(fakeDb(), {
       guestKeyHash: "b".repeat(64), subject: "Need help", idempotencyKey: "customer-ticket-key-0001", priority: "critical" as never,
