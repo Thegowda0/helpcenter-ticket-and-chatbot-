@@ -20,6 +20,8 @@ describe("customer ticket creation",()=>{
   expect(page).toContain('id="customerTicketCategory"');
   expect(page).toContain('<option value="Return / Refund">Return / Refund</option>');
   expect(page).toContain('id="customerTicketFiles"');
+  expect(page).toContain('id="customerTicketOrders"');
+  expect(page).toContain('id="customerTicketOrdersStatus"');
   expect(page).toContain('maxlength="180"');
   expect(page).toContain('maxlength="12000"');
   expect(page).toContain('id="customerTicketSubjectCount"');
@@ -35,6 +37,8 @@ describe("customer ticket creation",()=>{
  it("uses an idempotency key for ticket creation and attaches files to the created conversation",()=>{
   expect(script).toContain('api("/v1/tickets"');
   expect(script).toContain("category,initialConcern,priority");
+  expect(script).toContain('api("/v1/customer/orders")');
+  expect(script).toContain("relatedOrderIds");
   expect(script).toContain('"Idempotency-Key":attemptKey');
   expect(script).toContain("attemptFingerprint");
   expect(script).toContain("window.HCAttachments.upload");
@@ -55,7 +59,9 @@ describe("customer ticket creation",()=>{
   const route=readFileSync(new URL("../src/routes/support.ts",import.meta.url),"utf8");
   expect(route).toContain("t.category");
   expect(detail).toContain('id="category"');
+  expect(detail).toContain('id="relatedOrderDetails"');
   expect(detailScript).toContain('ticket.category||"Other"');
+  expect(detailScript).toContain("renderRelatedOrders(ticket.relatedOrders||[])");
  });
  it("contains syntactically valid browser JavaScript",()=>{expect(()=>new Script(script)).not.toThrow();});
 });
