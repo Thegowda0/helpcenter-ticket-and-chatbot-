@@ -40,11 +40,13 @@ async function refreshContactInquiries(){
    const statusClass=item.status==="new"?"effective-off":item.status==="in_progress"?"manual-off":item.status==="resolved"?"effective-on":"manual-off";
    const message=String(item.message||"");
    const excerpt=message.length>140?message.slice(0,140)+"…":message;
+   const attachments=Array.isArray(item.attachments)?item.attachments:[];
+   const attachmentLinks=attachments.map(file=>'<a class="contact-inquiry-attachment" href="/v1/admin/contact-inquiries/'+encodeURIComponent(item.inquiryId)+'/attachments/'+encodeURIComponent(file.attachmentId)+'" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> '+esc(file.fileName)+' · '+Math.ceil(Number(file.byteSize||0)/1024)+' KB</a>').join("");
    const statusOptions=["new","in_progress","resolved","spam"].map(value=>'<option value="'+value+'"'+(item.status===value?" selected":"")+'>'+({new:"New",in_progress:"In progress",resolved:"Resolved",spam:"Spam"}[value])+'</option>').join("");
    return '<tr data-contact-inquiry-row="'+esc(item.inquiryId)+'">'+
     '<td><strong>'+esc(item.referenceCode)+'</strong><small class="contact-inquiry-date">'+esc(date(item.createdAt))+'</small></td>'+
     '<td><strong>'+esc(item.name)+'</strong><small class="contact-inquiry-email"><a href="mailto:'+encodeURIComponent(item.email)+'">'+esc(item.email)+'</a></small></td>'+
-    '<td><strong>'+esc(item.subject)+'</strong><details class="contact-inquiry-message"><summary>'+esc(excerpt)+'</summary><p>'+esc(message)+'</p></details></td>'+
+    '<td><strong>'+esc(item.subject)+'</strong><details class="contact-inquiry-message"><summary>'+esc(excerpt)+'</summary><p>'+esc(message)+'</p></details>'+(attachmentLinks?'<div class="contact-inquiry-attachments">'+attachmentLinks+'</div>':'')+'</td>'+
     '<td><span class="presence-pill '+statusClass+'">'+esc(item.status.replace("_"," "))+'</span></td>'+
     '<td>'+esc(date(item.updatedAt))+'</td>'+
     '<td><select data-contact-inquiry-status aria-label="Set status for '+esc(item.referenceCode)+'">'+statusOptions+'</select><button type="button" class="replay" data-contact-inquiry-save="'+esc(item.inquiryId)+'" data-version="'+Number(item.version||1)+'">Save</button></td>'+
