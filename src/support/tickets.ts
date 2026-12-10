@@ -185,6 +185,9 @@ export async function createSupportTicket(
       ).bind(humanConversationId, ticketId, humanConversationId),
       ...(input.existingHumanConversationId ? [
         database.prepare(
+          "UPDATE support_conversations SET origin_ticket_id=?,updated_at=? WHERE conversation_id=? AND conversation_type='human' AND principal_id=? AND origin_ticket_id IS NULL AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)",
+        ).bind(ticketId, createdAt, humanConversationId, input.customerPrincipalId, ticketId, humanConversationId),
+        database.prepare(
           "UPDATE support_live_chat_requests SET status='expired',ended_at=?,updated_at=? WHERE conversation_id=? AND status='waiting' AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)",
         ).bind(createdAt, createdAt, humanConversationId, ticketId, humanConversationId),
       ] : []),
