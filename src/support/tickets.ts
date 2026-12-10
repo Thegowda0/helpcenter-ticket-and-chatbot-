@@ -158,9 +158,9 @@ export async function createSupportTicket(
       ).bind(humanConversationId, input.customerPrincipalId, createdAt, ticketId, humanConversationId)] : []),
       ...relatedOrders.map(order => database.prepare(
         `INSERT INTO support_ticket_orders
-          (ticket_id,order_id,order_number,order_status,order_date,order_total,currency,item_name,item_image,linked_at)
-         SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
-      ).bind(ticketId,order.id,order.number,order.status,order.date,order.total,order.currency,order.itemName,order.itemImage,createdAt,ticketId)),
+          (ticket_id,order_id,order_number,order_status,order_date,order_total,currency,item_name,item_image,items_json,linked_at)
+         SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
+      ).bind(ticketId,order.id,order.number,order.status,order.date,order.total,order.currency,order.itemName,order.itemImage,JSON.stringify(order.items ?? []),createdAt,ticketId)),
       database.prepare(
         `INSERT INTO support_audit_events
           (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, request_id, created_at)
