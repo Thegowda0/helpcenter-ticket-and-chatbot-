@@ -344,6 +344,13 @@ export async function bulkUpdateKnowledgeCategories(
   }
 
   const statements: D1PreparedStatement[] = [];
+  const mutationIndexes: number[] = [];
+  const addGuardedMutation = (statement: D1PreparedStatement) => {
+    mutationIndexes.push(statements.length);
+    statements.push(statement);
+    // A failed conditional mutation must abort the D1 batch, not commit the other selected rows.
+    statements.push(database.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE abs(-9223372036854775808) END"));
+  };
   if (action === "permanent_delete" || action === "empty_trash") {
     const parentById = new Map(current.results.map(row => [row.categoryId, row.parentCategoryId]));
     const depth = (id: string): number => {
@@ -356,7 +363,7 @@ export async function bulkUpdateKnowledgeCategories(
     };
     ids.sort((a, b) => depth(b) - depth(a));
     for (const id of ids) {
-      statements.push(database.prepare("DELETE FROM support_knowledge_categories WHERE category_id=? AND status='archived' AND NOT EXISTS (SELECT 1 FROM support_knowledge_categories WHERE parent_category_id=?) AND NOT EXISTS (SELECT 1 FROM support_knowledge_article_categories WHERE category_id=?)")
+      addGuardedMutation(database.prepare("DELETE FROM support_knowledge_categories WHERE category_id=? AND status='archived' AND NOT EXISTS (SELECT 1 FROM support_knowledge_categories WHERE parent_category_id=?) AND NOT EXISTS (SELECT 1 FROM support_knowledge_article_categories WHERE category_id=?)")
         .bind(id, id, id));
     }
   } else {
@@ -364,13 +371,13 @@ export async function bulkUpdateKnowledgeCategories(
     const sourceCondition = action === "archive" ? "status IN ('draft','published')"
       : action === "restore" ? "status='archived'" : action === "publish" ? "status='draft'" : "status='published'";
     for (const id of ids) {
-      statements.push(database.prepare(`UPDATE support_knowledge_categories
+      addGuardedMutation(database.prepare(`UPDATE support_knowledge_categories
         SET status=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE category_id=? AND ${sourceCondition}`)
         .bind(status, actorPrincipalId, now, id));
     }
   }
   const results = await database.batch(statements);
-  if (results.some(result => !result.success || result.meta.changes !== 1)) {
+  if (mutationIndexes.some(index => !results[index]?.success || results[index].meta.changes !== 1)) {
     throw new HttpError(409, "knowledge_category_bulk_conflict", "The selected categories changed while the bulk action was saving. Refresh and retry.");
   }
   return { action, categoryIds: ids, total: ids.length };
