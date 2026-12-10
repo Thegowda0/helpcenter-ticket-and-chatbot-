@@ -18,6 +18,7 @@ import { dispatchWaitingSupportTickets } from "../support/ticket-routing";
 import { acceptLiveChat } from "../support/live-chat-accept";
 import { createLiveChatRequest } from "../support/live-chat-create";
 import { createSupportTicket } from "../support/tickets";
+import { listWordPressCustomerOrders } from "../support/wordpress-orders";
 import { closeSupportTicket } from "../support/ticket-lifecycle";
 import { updateSupportTicketPriority } from "../support/ticket-priority";
 import { listSupportTicketTags, createSupportTicketTag, updateSupportTicketTag, archiveSupportTicketTag, getSupportTicketTags, setSupportTicketTags } from "../support/ticket-tags";
@@ -372,6 +373,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const qualityReviewMatch = /^\/v1\/admin\/ticket-quality-reviews\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketDetailMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const ticketListMatch = url.pathname === "/v1/tickets";
+  const customerOrdersRoute = url.pathname === "/v1/customer/orders";
   const customerNotifications = url.pathname === "/v1/notifications";
   const pushConfig = url.pathname === "/v1/push/config";
   const pushSubscriptions = url.pathname === "/v1/push/subscriptions";
@@ -447,7 +449,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicContactInquiries && !adminContactInquiries && !adminContactInquiryMatch && !publicKnowledgeCategories && !publicKnowledgeCategoryArticlesMatch && !publicKnowledgePopular && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !customerOrdersRoute && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicContactInquiries && !adminContactInquiries && !adminContactInquiryMatch && !publicKnowledgeCategories && !publicKnowledgeCategoryArticlesMatch && !publicKnowledgePopular && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicContactInquiries) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -702,6 +704,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context } = await auth(request, env);
+  if (customerOrdersRoute && request.method === "GET") {
+    requireAnyRole(context as never, ["customer"]);
+    return jsonResponse({ data: await listWordPressCustomerOrders(database, env, context.principalId) }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (customerOrdersRoute) throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
   if (workspaceProfileSettingsRoute && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     return jsonResponse({ data: await getWorkspaceSettings(database) }, { headers: { "Cache-Control": "no-store" } });
@@ -1623,9 +1630,25 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
 
   if (ticketListMatch && request.method === "POST") {
     requireAnyRole(context as never, ["customer"]);
-    const body = await readJson<{subject?:string;category?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent";originAiConversationId?:string}>(request, 24_000);
+    const body = await readJson<{subject?:string;category?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent";originAiConversationId?:string;relatedOrderIds?:unknown}>(request, 24_000);
     if (typeof body.subject !== "string" || typeof body.initialConcern !== "string") throw new HttpError(400, "ticket_fields_required", "A subject and initial concern are required.");
-    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, category: body.category, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
+    let relatedOrders: Awaited<ReturnType<typeof listWordPressCustomerOrders>>["items"] = [];
+    if (body.relatedOrderIds !== undefined) {
+      if (!Array.isArray(body.relatedOrderIds) || body.relatedOrderIds.length > 30 ||
+          body.relatedOrderIds.some(id => typeof id !== "string" || !/^[1-9][0-9]{0,17}$/.test(id)) ||
+          new Set(body.relatedOrderIds).size !== body.relatedOrderIds.length) {
+        throw new HttpError(400, "invalid_ticket_orders", "Select up to 30 valid related orders.");
+      }
+      if (body.relatedOrderIds.length) {
+        const available = await listWordPressCustomerOrders(database, env, context.principalId);
+        const byId = new Map(available.items.map(order => [order.id, order]));
+        relatedOrders = body.relatedOrderIds.map(id => byId.get(id as string)).filter((order): order is NonNullable<typeof order> => Boolean(order));
+        if (relatedOrders.length !== body.relatedOrderIds.length) {
+          throw new HttpError(400, "ticket_order_not_owned", "One or more selected orders are not available on your store account.");
+        }
+      }
+    }
+    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, category: body.category, relatedOrders, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
     return jsonResponse({ data: created }, { status: created.created ? 201 : 200 });
   }
   if (ticketListMatch && request.method === "GET") return listTickets(database, context, url);
