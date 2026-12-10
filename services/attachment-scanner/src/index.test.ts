@@ -35,6 +35,31 @@ describe("private attachment scanner Worker",()=>{
   const response=await handleScannerRequest(req(bytes,digest),{CLAMAV_GATEWAY_URL:"https://scanner.example.test",SCANNER_GATEWAY_TOKEN:"secret"});
   expect(response.status).toBe(200);expect(await response.json()).toEqual({verdict:"rejected",sha256:digest});spy.mockRestore();
  });
+ it("accepts the HCK default ZIP, DOC and DOCX content types for malware scanning",async()=>{
+  const digest=await hash(bytes);
+  const forwarded:string[]=[];
+  const spy=vi.spyOn(globalThis,"fetch").mockImplementation(async(_input,init)=>{
+   forwarded.push(new Headers(init?.headers).get("Content-Type")||"");
+   return Response.json({verdict:"clean",sha256:digest});
+  });
+  const types=[
+   "application/zip",
+   "application/msword",
+   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ];
+  for(const type of types){
+   const request=new Request("https://internal/v1/scan",{
+    method:"POST",
+    headers:{"Content-Type":type,"X-Attachment-Id":"att_test_01","X-Content-Length":String(bytes.byteLength),"X-Content-SHA256":digest},
+    body:bytes,
+   });
+   const response=await handleScannerRequest(request,{CLAMAV_GATEWAY_URL:"https://scanner.example.test",SCANNER_GATEWAY_TOKEN:"secret"});
+   expect(response.status).toBe(200);
+  }
+  expect(forwarded).toEqual(types);
+  spy.mockRestore();
+ });
+
  it("fails closed when the gateway is unavailable or returns non-JSON",async()=>{
   const digest=await hash(bytes);const spy=vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response("upstream unavailable",{status:502}));
   const response=await handleScannerRequest(req(bytes,digest),{CLAMAV_GATEWAY_URL:"https://scanner.example.test",SCANNER_GATEWAY_TOKEN:"secret"});
