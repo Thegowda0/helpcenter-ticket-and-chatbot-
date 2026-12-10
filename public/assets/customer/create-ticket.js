@@ -88,7 +88,7 @@
     const subject=$("customerTicketSubject").value.trim(),category=$("customerTicketCategory").value,initialConcern=$("customerTicketConcern").value.trim(),priority=$("customerTicketPriority").value;
     const files=Array.from($("customerTicketFiles").files||[]);
     if(!subject||!initialConcern){setStatus("Enter a subject and describe your concern.",true);return;}
-    if(!category){setStatus("Your support categories have not loaded. Refresh the page and try again.",true);return;}
+    if(!category){setStatus("Support categories have not loaded. Refresh the page and try again.",true);return;}
     try{validateFiles(files);}catch(error){setStatus(error.message,true);return;}
     const relatedOrderIds=Array.from(document.querySelectorAll("#customerTicketOrders input[name='relatedOrderIds']:checked")).map(input=>input.value);
     const fingerprint=JSON.stringify({subject,category,initialConcern,priority,relatedOrderIds,files:files.map(f=>[f.name,f.size,f.type,f.lastModified])});
