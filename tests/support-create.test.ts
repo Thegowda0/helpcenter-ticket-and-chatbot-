@@ -5,7 +5,7 @@ import { createSupportConversation } from "../src/support/conversations";
 function fakeDb() {
   let idempotencyLookups = 0;
   const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
-    subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal", originAiConversationId: null,
+    subject: "Order delivery issue", category: "Pre-Sale Question", initialConcern: "My order has not arrived.", priority: "normal", originAiConversationId: null,
   })));
   const requestHashPromise = digest.then(value => Array.from(new Uint8Array(value), b => b.toString(16).padStart(2, "0")).join(""));
   const db = {
