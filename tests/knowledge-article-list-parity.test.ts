@@ -4,6 +4,7 @@ const html = readFileSync(new URL("../public/admin.html", import.meta.url), "utf
 const js = readFileSync(new URL("../public/assets/admin.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../public/assets/knowledge-admin-refinement.css", import.meta.url), "utf8");
 const service = readFileSync(new URL("../src/support/knowledge-base.ts", import.meta.url), "utf8");
+const publicKnowledge = readFileSync(new URL("../public/assets/knowledge.js", import.meta.url), "utf8");
 
 describe("Knowledge Base article list parity", () => {
   it("exposes the five source views and count badges", () => {
@@ -26,6 +27,22 @@ describe("Knowledge Base article list parity", () => {
     expect(html).toContain('id="knowledgeNextPage"');
     expect(js).toContain('page:String(knowledgeArticlePage)');
     expect(css).toContain(".knowledge-pagination");
+  });
+
+
+  it("builds article breadcrumbs from the full parent/subcategory hierarchy", () => {
+    expect(publicKnowledge).toContain("function categoryAncestors(category)");
+    expect(publicKnowledge).toContain("function articleCategoryTrail(categories)");
+    expect(publicKnowledge).toContain("articleCategoryTrail(cats).map(category=>");
+    expect(publicKnowledge).not.toContain('if(cats[1])crumbs.push');
+  });
+
+  it("ranks related articles across the article's category trail and sibling hierarchy", () => {
+    expect(publicKnowledge).toContain("const relatedCategories=articleCategoryTrail(cats)");
+    expect(publicKnowledge).toContain("Promise.all(relatedCategories.map(category=>loadArticles({category:category.slug})))");
+    expect(publicKnowledge).toContain("const direct=ids.filter(id=>currentIds.has(id)).length");
+    expect(publicKnowledge).toContain("const relatedPath=ids.reduce");
+    expect(publicKnowledge).toContain("ranked.slice(0,5)");
   });
 
   it("uses a fixed server-side sort allowlist and computes hidden category visibility", () => {
