@@ -27,7 +27,7 @@ async function ensureAiHandoffSummary(database: D1Database, chat: LiveChatRow, o
   const messages = page.results ?? [];
   const firstConcern = messages.find(message => message.senderType === "customer")?.content?.trim() || "No customer message was recorded before escalation.";
   const recent = messages.slice(-8).map(message => {
-    const speaker = message.senderType === "customer" ? "Customer" : message.senderType === "assistant" ? "AI assistant" : "Support";
+    const speaker = message.senderType === "customer" || message.senderType === "visitor" ? "Customer" : message.senderType === "assistant" ? "AI assistant" : "Support";
     return speaker + ": " + message.content.replace(/\s+/g," ").slice(0,700);
   });
   const summary = ["PRIVATE AI-TO-HUMAN HANDOFF SUMMARY","Original customer concern: " + firstConcern.slice(0,1800),"Recent conversation context:",...(recent.length ? recent : ["No additional AI conversation messages."]),"Source AI conversation: " + originAiConversationId].join("\n");
