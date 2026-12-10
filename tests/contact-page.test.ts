@@ -24,6 +24,11 @@ describe("reference HelpCenter Contact page", () => {
     expect(page).toContain('data-contact-show-form');
     expect(page).toContain('href="/customer/create-ticket.html"');
     expect(page).toContain('href="/?view=live-support"');
+    expect(page).toContain('id="contactPhoneCard"');
+    expect(script).toContain("profile.liveChatUrl");
+    expect(script).toContain("profile.supportPhone");
+    expect(script).toContain("profile.ticketsEnabled");
+    expect(script).toContain("profile.showContactFaqs");
   });
 
   it("keeps the message form hidden until the Email Us card is selected", () => {
