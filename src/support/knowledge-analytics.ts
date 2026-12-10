@@ -154,17 +154,24 @@ export interface PopularKnowledgeArticle {
 export async function listPopularPublishedKnowledgeArticles(
   database: D1Database,
   limit = 6,
+  offset = 0,
 ): Promise<PopularKnowledgeArticle[]> {
-  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(12, Math.trunc(limit))) : 6;
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.trunc(limit))) : 6;
+  const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.min(10000, Math.trunc(offset))) : 0;
   const result = await database.prepare(`SELECT
       a.article_id AS articleId,a.slug,a.title,a.summary,a.category,a.updated_at AS updatedAt,
       a.body_markdown AS bodyMarkdown,COUNT(v.view_id) AS views
     FROM support_knowledge_articles a
+    LEFT JOIN support_knowledge_popular_articles curated ON curated.article_id=a.article_id
     LEFT JOIN support_knowledge_article_views v ON v.article_id=a.article_id
     WHERE a.status='published'
-    GROUP BY a.article_id,a.slug,a.title,a.summary,a.category,a.updated_at,a.body_markdown
-    ORDER BY views DESC,a.updated_at DESC,a.title ASC
-    LIMIT ?`).bind(safeLimit).all<{
+    GROUP BY a.article_id,a.slug,a.title,a.summary,a.category,a.updated_at,a.body_markdown,
+      curated.article_id,curated.sort_order
+    ORDER BY
+      CASE WHEN curated.article_id IS NULL THEN 1 ELSE 0 END ASC,
+      CASE WHEN curated.article_id IS NULL THEN 2147483647 ELSE curated.sort_order END ASC,
+      views DESC,a.updated_at DESC,a.title ASC
+    LIMIT ? OFFSET ?`).bind(safeLimit,safeOffset).all<{
       articleId: string; slug: string; title: string; summary: string; category: string;
       updatedAt: string; bodyMarkdown: string; views: number;
     }>();
