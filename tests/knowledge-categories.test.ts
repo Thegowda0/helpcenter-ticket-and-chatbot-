@@ -149,6 +149,25 @@ describe("knowledge category taxonomy", () => {
     expect(items.find(item => item.categoryId === hidden.categoryId)?.status).toBe("draft");
   });
 
+  it("preserves parent-child integrity when restoring and bulk archiving a full category branch", async () => {
+    const { db, at } = await setup();
+    const parent = await createKnowledgeCategory(db, { name: "Orders" }, "admin-1", at);
+    const child = await createKnowledgeCategory(db, { name: "Returns", parentCategoryId: parent.categoryId }, "admin-1", at);
+    await archiveKnowledgeCategory(db, child.categoryId, "admin-1", at);
+    await archiveKnowledgeCategory(db, parent.categoryId, "admin-1", at);
+    await expect(restoreKnowledgeCategory(db, child.categoryId, "admin-1", at))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_category_parent_archived" });
+    await bulkUpdateKnowledgeCategories(db, [parent.categoryId, child.categoryId], "restore", "admin-1", at);
+    let items = (await listKnowledgeCategories(db)).items;
+    expect(items.find(item => item.categoryId === parent.categoryId)?.status).toBe("draft");
+    expect(items.find(item => item.categoryId === child.categoryId)?.status).toBe("draft");
+
+    await bulkUpdateKnowledgeCategories(db, [parent.categoryId, child.categoryId], "archive", "admin-1", at);
+    items = (await listKnowledgeCategories(db, { status: "archived" })).items;
+    expect(items.find(item => item.categoryId === parent.categoryId)?.status).toBe("archived");
+    expect(items.find(item => item.categoryId === child.categoryId)?.status).toBe("archived");
+  });
+
   it("rejects a bulk archive before changing any category when a selected category has active children", async () => {
     const { db, at } = await setup();
     const parent = await createKnowledgeCategory(db, { name: "Parent" }, "admin-1", at);
