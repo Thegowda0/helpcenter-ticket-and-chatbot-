@@ -1214,7 +1214,7 @@ export const migrations: readonly Migration[] = [
         show_view_count INTEGER NOT NULL DEFAULT 1 CHECK (show_view_count IN (0,1)),
         show_share INTEGER NOT NULL DEFAULT 1 CHECK (show_share IN (0,1)),
         show_print INTEGER NOT NULL DEFAULT 1 CHECK (show_print IN (0,1)),
-        category_articles_per_page INTEGER NOT NULL DEFAULT 12 CHECK (category_articles_per_page BETWEEN 5 AND 1000),
+        search_results_per_page INTEGER NOT NULL DEFAULT 12 CHECK (search_results_per_page BETWEEN 5 AND 1000),
         version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
         updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
         updated_at TEXT NOT NULL
