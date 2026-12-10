@@ -639,8 +639,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
         .bind(slug).first<{ category_id: string }>();
       if (!category) throw new HttpError(404, "knowledge_category_not_found", "This category could not be found.");
       const page = Number(url.searchParams.get("page") ?? "1");
-      const displaySettings = await getKnowledgeDisplaySettings(env.DB);
-      const data = await listPublishedKnowledgeCategoryArticles(env.DB, category.category_id, page, displaySettings.categoryArticlesPerPage);
+      const data = await listPublishedKnowledgeCategoryArticles(env.DB, category.category_id, page, 10);
       return jsonResponse({ data }, { headers: { "Cache-Control": "public, max-age=30, s-maxage=60" } });
     }
     if (publicKnowledgePopular) {
@@ -725,12 +724,26 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       if (!category) return jsonResponse({ data: { items: [], total: 0 } }, { headers: { "Cache-Control": "public, max-age=30" } });
       categoryId = category.category_id;
     }
-    const searchResult = query || categoryId || tagSlug
-      ? await searchPublishedKnowledgeWithSuggestions(env.DB, query, 50, categoryId, tagSlug || undefined)
-      : { items: await listPublishedKnowledgeArticles(env.DB, 50) };
+    if (query || categoryId || tagSlug) {
+      const displaySettings = await getKnowledgeDisplaySettings(env.DB);
+      const perPage = Math.max(5, Math.min(100, displaySettings.searchResultsPerPage));
+      const rawPage = url.searchParams.get("page") ?? url.searchParams.get("paged");
+      const page = rawPage === null ? 1 : Number(rawPage);
+      if (!Number.isSafeInteger(page) || page < 1 || page > 100000) {
+        throw new HttpError(400, "knowledge_search_page_invalid", "Choose a valid search results page.");
+      }
+      const searchResult = await searchPublishedKnowledgeWithSuggestions(
+        env.DB, query, perPage, categoryId, tagSlug || undefined, (page - 1) * perPage,
+      );
+      const totalPages = Math.ceil(searchResult.total / perPage);
+      return jsonResponse({ data: {
+        items: searchResult.items, total: searchResult.total, page, perPage, totalPages,
+        ...(searchResult.suggestedQuery ? { suggestedQuery: searchResult.suggestedQuery } : {}),
+      } }, { headers: { "Cache-Control": "public, max-age=30" } });
+    }
+    const articles = await listPublishedKnowledgeArticles(env.DB, 50);
     return jsonResponse({ data: {
-      items: searchResult.items, total: searchResult.items.length,
-      ...(searchResult.suggestedQuery ? { suggestedQuery: searchResult.suggestedQuery } : {}),
+      items: articles, total: articles.length, page: 1, perPage: 50, totalPages: 1,
     } }, { headers: { "Cache-Control": "public, max-age=30" } });
   }
 
