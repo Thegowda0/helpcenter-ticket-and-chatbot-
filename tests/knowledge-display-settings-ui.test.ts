@@ -32,7 +32,8 @@ describe("Knowledge Base display settings UI parity", () => {
     expect(publicKnowledge).toContain('state.displaySettings.faqPosition==="top"');
     expect(publicKnowledge).toContain('const articlesSection=$("kbCategoryArticleList")?.closest(".hc-section")');
     expect(publicKnowledge).toContain('categoryPage.insertBefore(faqSection,articlesSection||null)');
-    expect(publicKnowledge).toContain('if(articleFaqSection&&state.displaySettings.faqPosition==="top"){\\n   articleFaqSection.hidden=true;');
+    expect(publicKnowledge).toContain('if(articleFaqSection&&state.displaySettings.faqPosition==="top"){');
+    expect(publicKnowledge).toContain('articleFaqSection.hidden=true;');
     expect(publicKnowledge).toContain('state.displaySettings.showReadingTime)metadata.push');
     expect(publicKnowledge).toContain('state.displaySettings.showViewCount)metadata.push');
     expect(publicKnowledge).toContain('!state.displaySettings.showBreadcrumbs');
@@ -45,12 +46,12 @@ describe("Knowledge Base display settings UI parity", () => {
     expect(publicKnowledge).toContain('state.displaySettings.showPrint');
   });
 
-  it("uses the configured category page size at the public API boundary", () => {
+  it("preserves fixed category pages and uses configurable search pagination", () => {
     expect(routes).toContain('listPublishedKnowledgeCategoryArticles(env.DB, category.category_id, page, 10)');
     expect(routes).toContain('displaySettings.searchResultsPerPage');
     expect(publicKnowledge).toContain('searchResults:{total:0,page:1,perPage:0,totalPages:0}');
     expect(publicKnowledge).toContain('params.set("paged",String(next))');
     expect(registry).toContain('id: "0062_knowledge_display_settings"');
-    expect(registry).toContain('category_articles_per_page INTEGER NOT NULL DEFAULT 12');
+    expect(registry).toContain('search_results_per_page INTEGER NOT NULL DEFAULT 12');
   });
 });
