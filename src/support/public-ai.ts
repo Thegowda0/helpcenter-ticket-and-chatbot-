@@ -289,9 +289,11 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     const liveChat = await getOwnedLiveChat(env.DB, reference.liveChatId, guest.principalId);
     const ticket = liveChat?.status === "expired" ? await env.DB.prepare(
       "SELECT t.ticket_id AS ticketId,t.ticket_number AS ticketNumber,t.status,t.guest_email AS guestEmail," +
-      "g.email_verified_at AS emailVerifiedAt " +
+      "a.email_verified_at AS emailVerifiedAt " +
       "FROM support_tickets t JOIN support_guest_identities g ON g.principal_id=t.customer_principal_id " +
       "AND g.visitor_key_hash=t.guest_key_hash " +
+      "LEFT JOIN support_guest_ticket_access a ON a.ticket_id=t.ticket_id AND a.guest_principal_id=g.principal_id " +
+      "AND a.visitor_key_hash=g.visitor_key_hash AND a.visitor_session_hash=g.visitor_session_hash " +
       "WHERE t.human_conversation_id=? AND t.guest_key_hash=? AND g.visitor_session_hash=? LIMIT 1",
     ).bind(liveChat.conversationId,identity.visitorKeyHash,identity.visitorSessionHash).first<{
       ticketId:string;ticketNumber:string;status:string;guestEmail:string;emailVerifiedAt:string|null;
