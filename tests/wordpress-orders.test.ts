@@ -13,6 +13,12 @@ const envBase = {
   WP_COMMERCE_API_URL: "https://shop.example.com/wp-json/hc-support/v1/customer/orders",
 };
 
+const sampleCategories = [
+  { value: "pre-sale-question", label: "Pre-Sale Question" },
+  { value: "order-related", label: "Order Related" },
+  { value: "delivery-delay", label: "Delivery Delay" },
+];
+
 const sampleOrder = {
   id: "8201",
   number: "8201",
@@ -93,7 +99,7 @@ describe("WordPress-backed customer order lookup", () => {
         headers.get("x-hc-timestamp") ?? "",
         headers.get("x-hc-nonce") ?? "",
       ));
-      return new Response(JSON.stringify({ orders: [sampleOrder] }), {
+      return new Response(JSON.stringify({ orders: [sampleOrder], categories: sampleCategories }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -105,7 +111,7 @@ describe("WordPress-backed customer order lookup", () => {
     }), { ...envBase, DB: db } as never);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ data: { items: [sampleOrder] } });
+    expect(await response.json()).toMatchObject({ data: { items: [sampleOrder], categories: sampleCategories } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -125,7 +131,7 @@ describe("WordPress-backed customer order lookup", () => {
       },
       body: JSON.stringify({
         subject: "Question about my order",
-        category: "Order Related",
+        category: "order-related",
         initialConcern: "Please help me with this recent order.",
         priority: "normal",
         relatedOrderIds: ["99999"],
@@ -177,11 +183,68 @@ describe("WordPress-backed customer order lookup", () => {
     expect(await detail.json()).toMatchObject({ data: { relatedOrders: [{ id: "8201", number: "8201" }] } });
   });
 
+  it("accepts and stores a category configured in WordPress by its slug and canonical label", async () => {
+    const { db, ownerToken } = await setup();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      orders: [],
+      categories: [{ value: "delivery-delay", label: "Delivery Delay" }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } })));
+
+    const response = await handleRequest(new Request("https://support.test/v1/tickets", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + ownerToken,
+        "Content-Type": "application/json",
+        "Idempotency-Key": "customer-order-ticket-custom-category",
+      },
+      body: JSON.stringify({
+        subject: "Delayed order",
+        category: "delivery-delay",
+        initialConcern: "My order is delayed and I need an update.",
+        priority: "normal",
+      }),
+    }), { ...envBase, DB: db } as never);
+
+    expect(response.status).toBe(201);
+    const created = await response.json() as { data: { ticketId: string } };
+    const row = await db.prepare("SELECT category FROM support_tickets WHERE ticket_id=?")
+      .bind(created.data.ticketId).first<{ category: string }>();
+    expect(row?.category).toBe("Delivery Delay");
+  });
+
+  it("rejects a stale or forged category that is no longer configured in WordPress", async () => {
+    const { db, ownerToken } = await setup();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      orders: [],
+      categories: sampleCategories,
+    }), { status: 200, headers: { "Content-Type": "application/json" } })));
+
+    const response = await handleRequest(new Request("https://support.test/v1/tickets", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + ownerToken,
+        "Content-Type": "application/json",
+        "Idempotency-Key": "customer-order-ticket-stale-category",
+      },
+      body: JSON.stringify({
+        subject: "Help with my order",
+        category: "removed-category",
+        initialConcern: "Please check my support category selection.",
+        priority: "normal",
+      }),
+    }), { ...envBase, DB: db } as never);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_ticket_category" });
+    const count = await db.prepare("SELECT COUNT(*) AS total FROM support_tickets").first<{ total: number }>();
+    expect(count?.total).toBe(0);
+  });
+
   it("does not expose another customer's order list to a different session", async () => {
     const { db, otherToken } = await setup();
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       expect(JSON.parse(String(init?.body ?? ""))).toEqual({ userId: "77" });
-      return new Response(JSON.stringify({ orders: [] }), { status: 200 });
+      return new Response(JSON.stringify({ orders: [], categories: sampleCategories }), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
     const response = await handleRequest(new Request("https://support.test/v1/customer/orders", {
@@ -208,6 +271,10 @@ describe("WordPress-backed customer order lookup", () => {
     const bridge = readFileSync(new URL("../wordpress-plugin/helpcenter-cloudflare-bridge.php", import.meta.url), "utf8");
     expect(bridge).toContain("register_rest_route('hc-support/v1', '/customer/orders'");
     expect(bridge).toContain("authorize_customer_orders_request");
+    expect(bridge).toContain("customer_ticket_categories");
+    expect(bridge).toContain("hck_ticket_categories");
+    expect(bridge).toContain("sanitize_title($label)");
+    expect(bridge).toContain("'categories' => self::customer_ticket_categories()");
     expect(bridge).toContain("hash_equals($expected, $signature)");
     expect(bridge).toContain("add_option($nonce_option");
     expect(bridge).toContain("'customer_id' => (int) $user_id");
