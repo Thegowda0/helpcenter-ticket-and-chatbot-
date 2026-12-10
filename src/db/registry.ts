@@ -1138,6 +1138,20 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_article_autosaves_saved_at ON support_knowledge_article_autosaves (saved_at)"
     ]
+  },
+  {
+    id: "0059_knowledge_faq_autosaves",
+    statements: [
+      `CREATE TABLE support_knowledge_faq_autosaves (
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        faq_key TEXT NOT NULL CHECK (length(faq_key) BETWEEN 1 AND 128),
+        base_version INTEGER NOT NULL DEFAULT 0 CHECK (base_version >= 0),
+        snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+        saved_at TEXT NOT NULL,
+        PRIMARY KEY (principal_id, faq_key)
+      )`,
+      "CREATE INDEX idx_support_knowledge_faq_autosaves_saved_at ON support_knowledge_faq_autosaves (saved_at)"
+    ]
   }
 
 ];

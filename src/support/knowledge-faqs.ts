@@ -308,6 +308,142 @@ export async function updateKnowledgeFaq(
   return saved;
 }
 
+export interface KnowledgeFaqAutosave {
+  faqId: string;
+  baseVersion: number;
+  fields: { question: string; answerMarkdown: string };
+  savedAt: string;
+  draftUpdated?: boolean;
+  created?: boolean;
+}
+
+function validateFaqAutosaveFields(value: unknown): KnowledgeFaqAutosave["fields"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpError(400, "knowledge_faq_autosave_invalid", "FAQ recovery fields are invalid.");
+  }
+  const fields = value as Record<string, unknown>;
+  if (typeof fields.question !== "string" || fields.question.length > 240 ||
+      typeof fields.answerMarkdown !== "string" || fields.answerMarkdown.length > 12000) {
+    throw new HttpError(400, "knowledge_faq_autosave_invalid", "FAQ recovery fields are invalid.");
+  }
+  return { question: fields.question, answerMarkdown: fields.answerMarkdown };
+}
+
+function validateFaqAutosaveKey(faqId: string): void {
+  if (faqId !== "new" && !ID.test(faqId)) {
+    throw new HttpError(400, "knowledge_faq_autosave_reference_invalid", "Choose a valid FAQ for autosave.");
+  }
+}
+
+async function storeFaqAutosave(
+  database: D1Database, faqId: string, baseVersion: number,
+  fields: KnowledgeFaqAutosave["fields"], principalId: string, now: string,
+): Promise<KnowledgeFaqAutosave> {
+  const result = await database.prepare(`INSERT INTO support_knowledge_faq_autosaves
+    (principal_id,faq_key,base_version,snapshot_json,saved_at) VALUES (?,?,?,?,?)
+    ON CONFLICT(principal_id,faq_key) DO UPDATE SET
+      base_version=excluded.base_version,snapshot_json=excluded.snapshot_json,saved_at=excluded.saved_at`)
+    .bind(principalId, faqId, baseVersion, JSON.stringify(fields), now).run();
+  if (!result.success) throw new HttpError(503, "knowledge_faq_autosave_failed", "The FAQ recovery copy could not be saved.");
+  return { faqId, baseVersion, fields, savedAt: now };
+}
+
+export async function saveKnowledgeFaqAutosave(
+  database: D1Database, faqId: string, baseVersion: number, fieldsInput: unknown,
+  principalId: string, now = new Date().toISOString(),
+): Promise<KnowledgeFaqAutosave> {
+  validateFaqAutosaveKey(faqId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_faq_autosave_actor_invalid", "A valid administrator is required.");
+  if (!Number.isSafeInteger(baseVersion) || baseVersion < 0) {
+    throw new HttpError(400, "knowledge_faq_autosave_version_invalid", "The FAQ version is invalid.");
+  }
+  const fields = validateFaqAutosaveFields(fieldsInput);
+
+  if (faqId === "new") {
+    const question = fields.question.trim() || "Untitled FAQ";
+    const answerMarkdown = fields.answerMarkdown.trim();
+    if (question.length < 5 || answerMarkdown.length < 10) {
+      return storeFaqAutosave(database, "new", 0, fields, principalId, now);
+    }
+    const createdId = crypto.randomUUID();
+    const results = await database.batch([
+      database.prepare(`INSERT INTO support_knowledge_faqs
+        (faq_id,question,answer_markdown,category_id,article_id,placement,status,sort_order,version,
+         created_by_principal_id,updated_by_principal_id,created_at,updated_at)
+        VALUES (?,?,?,NULL,NULL,'home','draft',0,1,?,?,?,?)`)
+        .bind(createdId, question, answerMarkdown, principalId, principalId, now, now),
+      revisionInsert(database, createdId, principalId, now, 1),
+      database.prepare("DELETE FROM support_knowledge_faq_autosaves WHERE principal_id=? AND faq_key='new'").bind(principalId),
+    ]);
+    if (results.some(result => !result.success) || results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
+      throw new HttpError(503, "knowledge_faq_autosave_failed", "The new FAQ draft could not be created.");
+    }
+    return { faqId: createdId, baseVersion: 1, fields: { question, answerMarkdown }, savedAt: now, created: true };
+  }
+
+  const current = await readFaq(database, faqId);
+  if (!current || current.status === "archived") {
+    throw new HttpError(404, "knowledge_faq_not_found", "The FAQ was not found.");
+  }
+  if (baseVersion !== current.version) {
+    throw new HttpError(409, "knowledge_faq_version_conflict", "This FAQ has a newer version. Reload it before continuing.");
+  }
+
+  if (current.status === "draft") {
+    const question = fields.question.trim() || "Untitled FAQ";
+    const answerMarkdown = fields.answerMarkdown.trim();
+    if (question.length < 5 || answerMarkdown.length < 10) {
+      return storeFaqAutosave(database, faqId, baseVersion, fields, principalId, now);
+    }
+    const changed = question !== current.question || answerMarkdown !== current.answerMarkdown;
+    let nextVersion = current.version;
+    if (changed) {
+      const result = await database.prepare(`UPDATE support_knowledge_faqs SET
+        question=?,answer_markdown=?,version=version+1,updated_by_principal_id=?,updated_at=?
+        WHERE faq_id=? AND version=? AND status='draft'`)
+        .bind(question, answerMarkdown, principalId, now, faqId, current.version).run();
+      if (!result.success) throw new HttpError(503, "knowledge_faq_autosave_failed", "The FAQ draft could not be autosaved.");
+      if (result.meta.changes !== 1) {
+        throw new HttpError(409, "knowledge_faq_version_conflict", "This FAQ changed while you were editing it. Reload the latest draft.");
+      }
+      nextVersion = current.version + 1;
+    }
+    await database.prepare("DELETE FROM support_knowledge_faq_autosaves WHERE faq_key=?").bind(faqId).run();
+    return { faqId, baseVersion: nextVersion, fields: { question, answerMarkdown }, savedAt: now, draftUpdated: true };
+  }
+
+  return storeFaqAutosave(database, faqId, baseVersion, fields, principalId, now);
+}
+
+export async function getKnowledgeFaqAutosave(
+  database: D1Database, faqId: string, principalId: string,
+): Promise<KnowledgeFaqAutosave | null> {
+  validateFaqAutosaveKey(faqId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_faq_autosave_actor_invalid", "A valid administrator is required.");
+  const row = await database.prepare(`SELECT base_version AS baseVersion,snapshot_json AS snapshotJson,saved_at AS savedAt
+    FROM support_knowledge_faq_autosaves WHERE principal_id=? AND faq_key=? LIMIT 1`)
+    .bind(principalId, faqId).first<{ baseVersion: number; snapshotJson: string; savedAt: string }>();
+  if (!row) return null;
+  if (faqId !== "new") {
+    const current = await readFaq(database, faqId);
+    if (!current || current.status === "archived" || current.version !== row.baseVersion) return null;
+  }
+  let fields: KnowledgeFaqAutosave["fields"];
+  try { fields = validateFaqAutosaveFields(JSON.parse(row.snapshotJson)); }
+  catch { throw new HttpError(503, "knowledge_faq_autosave_corrupt", "The FAQ recovery copy could not be read."); }
+  return { faqId, baseVersion: row.baseVersion, fields, savedAt: row.savedAt };
+}
+
+export async function deleteKnowledgeFaqAutosave(
+  database: D1Database, faqId: string, principalId: string,
+): Promise<void> {
+  validateFaqAutosaveKey(faqId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_faq_autosave_actor_invalid", "A valid administrator is required.");
+  const result = await database.prepare("DELETE FROM support_knowledge_faq_autosaves WHERE principal_id=? AND faq_key=?")
+    .bind(principalId, faqId).run();
+  if (!result.success) throw new HttpError(503, "knowledge_faq_autosave_delete_failed", "The FAQ recovery copy could not be cleared.");
+}
+
 export async function archiveKnowledgeFaq(
   database: D1Database,
   faqId: string,

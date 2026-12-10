@@ -151,6 +151,11 @@
   <section class="knowledge-faq-manager">
     <div class="panel-head"><div><h3>Frequently asked questions</h3><p>Manage concise customer questions and approved answers. Only published FAQs appear in public Help Center browsing.</p></div><span id="knowledgeFaqCount">Loading FAQs…</span></div>
     <form id="knowledgeFaqForm" class="knowledge-category-form">
+      <p id="knowledgeFaqAutosaveStatus" class="knowledge-autosave-status" role="status" aria-live="polite">FAQ recovery is available while you edit. Save the FAQ to apply changes.</p>
+      <div id="knowledgeFaqRecoveryPanel" class="knowledge-recovery-panel" hidden role="status">
+        <span id="knowledgeFaqRecoveryText">A saved FAQ recovery copy is available.</span>
+        <div class="knowledge-actions"><button id="knowledgeFaqRestoreRecovery" type="button" class="replay">Restore recovery</button><button id="knowledgeFaqDismissRecovery" type="button" class="replay">Dismiss</button></div>
+      </div>
       <input id="knowledgeFaqId" type="hidden">
       <input id="knowledgeFaqVersion" type="hidden">
       <label class="wide">Question<input id="knowledgeFaqQuestion" type="text" minlength="5" maxlength="240" required placeholder="e.g. How can I track my order?"></label>

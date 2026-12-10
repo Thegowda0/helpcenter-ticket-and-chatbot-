@@ -7,6 +7,9 @@ import {
   archiveKnowledgeFaq,
   createKnowledgeFaq,
   listKnowledgeFaqRevisions,
+  getKnowledgeFaqAutosave,
+  saveKnowledgeFaqAutosave,
+  deleteKnowledgeFaqAutosave,
   listKnowledgeFaqs,
   listPublishedKnowledgeFaqs,
   updateKnowledgeFaq,
@@ -195,6 +198,72 @@ describe("Knowledge Base FAQ management", () => {
       placement: "contact",
       status: "published",
     }, "admin-1", at)).rejects.toMatchObject({ code: "knowledge_faq_context_conflict" });
+  });
+
+  it("keeps published FAQ autosaves private to the administrator until manual save", async () => {
+    const { db, at } = await setup();
+    const published = await createKnowledgeFaq(db, { ...faq, status: "published" }, "admin-1", at);
+    const fields = { question: "Working copy: where is my order?", answerMarkdown: "Private unpublished working answer for the FAQ editor." };
+    const saved = await saveKnowledgeFaqAutosave(db, published.faqId, published.version, fields, "admin-1", "2026-12-07T04:00:00.000Z");
+    expect(saved).toMatchObject({ faqId: published.faqId, baseVersion: published.version, fields });
+    expect(await getKnowledgeFaqAutosave(db, published.faqId, "admin-1")).toMatchObject({ fields });
+    expect(await getKnowledgeFaqAutosave(db, published.faqId, "admin-2")).toBeNull();
+    expect((await listKnowledgeFaqs(db)).items.find(item => item.faqId === published.faqId))
+      .toMatchObject({ question: faq.question, answerMarkdown: faq.answerMarkdown, status: "published", version: 1 });
+    await deleteKnowledgeFaqAutosave(db, published.faqId, "admin-1");
+    expect(await getKnowledgeFaqAutosave(db, published.faqId, "admin-1")).toBeNull();
+  });
+
+  it("autosaves existing FAQ drafts directly without adding a revision for each debounce", async () => {
+    const { db, at } = await setup();
+    const draft = await createKnowledgeFaq(db, { ...faq, status: "draft" }, "admin-1", at);
+    const revisionCount = (await listKnowledgeFaqRevisions(db, draft.faqId)).length;
+    const firstFields = {
+      question: "How can I check my order status?",
+      answerMarkdown: "Open your account and view the latest order status in the Orders section.",
+    };
+    const first = await saveKnowledgeFaqAutosave(db, draft.faqId, draft.version, firstFields, "admin-1", "2026-12-07T04:01:00.000Z");
+    expect(first).toMatchObject({ draftUpdated: true, baseVersion: 2, fields: firstFields });
+    expect((await listKnowledgeFaqs(db)).items.find(item => item.faqId === draft.faqId))
+      .toMatchObject({ question: firstFields.question, answerMarkdown: firstFields.answerMarkdown, status: "draft", version: 2 });
+    expect((await listKnowledgeFaqRevisions(db, draft.faqId)).length).toBe(revisionCount);
+    const secondFields = { ...firstFields, answerMarkdown: "Updated answer with more complete order tracking details." };
+    const second = await saveKnowledgeFaqAutosave(db, draft.faqId, first.baseVersion, secondFields, "admin-1", "2026-12-07T04:02:00.000Z");
+    expect(second).toMatchObject({ draftUpdated: true, baseVersion: 3, fields: secondFields });
+    expect((await listKnowledgeFaqRevisions(db, draft.faqId)).length).toBe(revisionCount);
+    await expect(saveKnowledgeFaqAutosave(db, draft.faqId, draft.version, secondFields, "admin-1"))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_faq_version_conflict" });
+  });
+
+  it("creates a new draft FAQ on the first valid autosave and preserves incomplete input", async () => {
+    const { db } = await setup();
+    const incomplete = { question: "Why?", answerMarkdown: "" };
+    await saveKnowledgeFaqAutosave(db, "new", 0, incomplete, "admin-1", "2026-12-07T04:03:00.000Z");
+    expect(await getKnowledgeFaqAutosave(db, "new", "admin-1")).toMatchObject({ faqId: "new", fields: incomplete });
+    const fields = {
+      question: "How can I check the delivery status?",
+      answerMarkdown: "Open your account, choose the order, and review the latest delivery status.",
+    };
+    const created = await saveKnowledgeFaqAutosave(db, "new", 0, fields, "admin-1", "2026-12-07T04:04:00.000Z");
+    expect(created).toMatchObject({ created: true, baseVersion: 1, fields });
+    expect(await getKnowledgeFaqAutosave(db, "new", "admin-1")).toBeNull();
+    expect((await listKnowledgeFaqs(db)).items[0]).toMatchObject({
+      faqId: created.faqId, question: fields.question, answerMarkdown: fields.answerMarkdown,
+      status: "draft", placement: "home", categoryId: null, articleId: null, version: 1,
+    });
+    const updated = await saveKnowledgeFaqAutosave(db, created.faqId, created.baseVersion,
+      { ...fields, question: "How can I check delivery progress?" }, "admin-1", "2026-12-07T04:05:00.000Z");
+    expect(updated).toMatchObject({ draftUpdated: true, baseVersion: 2 });
+  });
+
+  it("rejects stale FAQ autosaves and does not recover archived FAQs", async () => {
+    const { db, at } = await setup();
+    const created = await createKnowledgeFaq(db, { ...faq, status: "published" }, "admin-1", at);
+    await expect(saveKnowledgeFaqAutosave(db, created.faqId, created.version + 1, faq, "admin-1"))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_faq_version_conflict" });
+    await archiveKnowledgeFaq(db, created.faqId, "admin-1");
+    await expect(saveKnowledgeFaqAutosave(db, created.faqId, created.version + 1, faq, "admin-1"))
+      .rejects.toMatchObject({ status: 404, code: "knowledge_faq_not_found" });
   });
 
   it("validates FAQ question, answer, category reference and sort order", async () => {

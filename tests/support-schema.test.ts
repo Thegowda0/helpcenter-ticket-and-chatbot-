@@ -61,6 +61,7 @@ describe("support domain migration", () => {
       "0056_ticket_related_orders",
       "0057_ticket_order_line_items",
       "0058_knowledge_article_autosaves",
+      "0059_knowledge_faq_autosaves",
     ]);
     expect(support).toBeDefined();
   });
