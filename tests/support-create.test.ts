@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { createSupportTicket } from "../src/support/tickets";
 import { createSupportConversation } from "../src/support/conversations";
 
-function fakeDb() {
+function fakeDb(options: {
+  requestHashPayload?: Record<string, unknown>;
+  source?: { principalId: string | null; visitorKeyHash: string | null; conversationType: string; status: string } | null;
+} = {}) {
   let idempotencyLookups = 0;
-  const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
+  const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(options.requestHashPayload ?? {
     subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal", originAiConversationId: null,
   })));
   const requestHashPromise = digest.then(value => Array.from(new Uint8Array(value), b => b.toString(16).padStart(2, "0")).join(""));
@@ -14,6 +17,7 @@ function fakeDb() {
         bind: vi.fn(() => statement),
         first: vi.fn(async () => {
           if (sql.includes("support_ticket_sla_policy")) return { firstResponseMinutes: 240, resolutionMinutes: 1440, version: 1 };
+          if (sql.includes("FROM support_conversations WHERE conversation_id")) return options.source ?? null;
           if (sql.includes("support_idempotency_keys")) {
             if (idempotencyLookups++ === 0) return null;
             return { requestHash: await requestHashPromise, resourceId: "ticket-1" };
@@ -62,6 +66,78 @@ describe("support conversation and ticket creation", () => {
     expect(ticket.humanConversationId).toBeTruthy();
     expect(db.batch).toHaveBeenCalledTimes(1);
     expect((db.batch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toHaveLength(8);
+  });
+
+  it("allows a guest to hand off only the AI conversation bound to the same visitor hash", async () => {
+    const guestKeyHash = "c".repeat(64);
+    const originAiConversationId = "guest-ai-conversation-1";
+    const guestName = "Guest Customer";
+    const guestEmail = "guest@example.com";
+    const subject = "Order delivery issue";
+    const initialConcern = "My order has not arrived and I need help tracking the parcel.";
+    const priority = "normal";
+    const db = fakeDb({
+      requestHashPayload: {
+        subject, initialConcern, priority, originAiConversationId, guestName, guestEmail,
+      },
+      source: {
+        principalId: null,
+        visitorKeyHash: guestKeyHash,
+        conversationType: "ai",
+        status: "active",
+      },
+    });
+
+    const ticket = await createSupportTicket(db, {
+      guestKeyHash,
+      guestName,
+      guestEmail,
+      originAiConversationId,
+      subject,
+      initialConcern,
+      priority,
+      year: 2026,
+      idempotencyKey: "guest-ai-handoff-key-0001",
+    });
+
+    expect(ticket.ticketNumber).toBe("HC-2026-000001");
+    expect(ticket.humanConversationId).toBeTruthy();
+    expect(db.batch).toHaveBeenCalledTimes(1);
+    expect(db.prepare.mock.calls.some(([sql]) =>
+      String(sql).includes("guest_name, guest_email, origin_ai_conversation_id"),
+    )).toBe(true);
+  });
+
+  it("rejects a guest handoff when the source AI conversation belongs to another visitor", async () => {
+    const guestKeyHash = "c".repeat(64);
+    const db = fakeDb({
+      source: {
+        principalId: null,
+        visitorKeyHash: "d".repeat(64),
+        conversationType: "ai",
+        status: "active",
+      },
+    });
+    await expect(createSupportTicket(db, {
+      guestKeyHash,
+      guestName: "Guest Customer",
+      guestEmail: "guest@example.com",
+      originAiConversationId: "guest-ai-conversation-2",
+      subject: "Order delivery issue",
+      initialConcern: "My order has not arrived and I need help tracking the parcel.",
+      idempotencyKey: "guest-ai-handoff-key-0002",
+    })).rejects.toMatchObject({ status: 409, code: "ai_handoff_unavailable" });
+    expect(db.batch).not.toHaveBeenCalled();
+  });
+
+  it("requires guest contact details when a guest AI session is converted to a ticket", async () => {
+    await expect(createSupportTicket(fakeDb(), {
+      guestKeyHash: "c".repeat(64),
+      originAiConversationId: "guest-ai-conversation-3",
+      subject: "Order delivery issue",
+      initialConcern: "My order has not arrived and I need help tracking the parcel.",
+      idempotencyKey: "guest-ai-handoff-key-0003",
+    })).rejects.toMatchObject({ status: 400, code: "ai_handoff_guest_contact_required" });
   });
 
   it("requires either an internal customer principal or a hashed guest identity", async () => {
