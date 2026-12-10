@@ -82,3 +82,110 @@
 .admin-ticket-filters select{max-width:100%}
 @media(max-width:1050px){.admin-ticket-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.admin-ticket-filters{grid-template-columns:1fr}}
+
+
+/* Ticket manager becomes compact, readable cards on narrow screens instead of a squeezed table. */
+@media(max-width:680px){
+ body.app-staff .admin-ticket-manager .table-wrap{
+  margin:0;
+  overflow:visible;
+  border:0;
+  border-radius:0;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table{
+  width:100%;
+  min-width:0;
+  border-collapse:separate;
+  border-spacing:0 10px;
+  table-layout:fixed;
+  white-space:normal;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table thead{display:none}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody tr{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0;
+  margin:0 0 10px;
+  overflow:hidden;
+  border:1px solid #e1e8f2;
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 5px 15px rgba(26,54,93,.045);
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:5px;
+  min-width:0;
+  padding:10px;
+  border:0;
+  border-top:1px solid #edf1f6;
+  color:#435a79;
+  font-size:11px;
+  line-height:1.45;
+  white-space:normal;
+  overflow-wrap:anywhere;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td[data-label]::before{
+  content:attr(data-label);
+  display:block;
+  color:#8593a8;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.45px;
+  line-height:1.3;
+  text-transform:uppercase;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td.admin-ticket-select-col{
+  display:flex;
+  grid-column:1/-1;
+  align-items:center;
+  justify-content:flex-start;
+  min-height:36px;
+  padding:8px 11px;
+  border-top:0;
+  background:#f8faff;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td.admin-ticket-select-col::before{content:none}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(2),
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(3),
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(8){grid-column:1/-1}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(2){border-top:1px solid #edf1f6}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(3){background:#fbfcff}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td[colspan]{
+  display:block;
+  grid-column:1/-1;
+  padding:18px;
+  border:0;
+  text-align:center;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td strong{
+  color:#243e61;
+  font-size:12px;
+  font-weight:850;
+  overflow-wrap:anywhere;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td small{
+  display:block;
+  max-width:100%;
+  color:#8190a6;
+  font-size:10px;
+  line-height:1.5;
+  white-space:normal;
+  overflow-wrap:anywhere;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td .ticket-tag-chip{
+  justify-self:start;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td .admin-ticket-open{
+  display:flex;
+  width:100%;
+  justify-content:center;
+  align-items:center;
+  min-height:38px;
+ }
+}
