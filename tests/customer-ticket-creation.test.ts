@@ -52,6 +52,7 @@ describe("customer ticket creation",()=>{
  it("shows the saved category on the customer ticket detail page",()=>{
   const detail=readFileSync(new URL("../public/customer/ticket.html",import.meta.url),"utf8");
   const detailScript=readFileSync(new URL("../public/assets/customer/ticket.js",import.meta.url),"utf8");
+  const route=readFileSync(new URL("../src/routes/support.ts",import.meta.url),"utf8");
   expect(route).toContain("t.category");
   expect(detail).toContain('id="category"');
   expect(detailScript).toContain('ticket.category||"Other"');
