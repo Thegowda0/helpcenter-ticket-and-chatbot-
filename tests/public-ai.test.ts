@@ -99,30 +99,25 @@ describe("public HelpCenter AI assistant", () => {
     const opened = await call(env, "/v1/public/ai-conversations/current", "POST", { visitorKey: ownerKey });
     const conversationId = String(opened.payload.data?.conversationId);
 
-    const history = await call(
+    await expect(call(
       env,
       "/v1/public/ai-conversations/" + conversationId + "/messages?visitorKey=" + encodeURIComponent(otherKey),
       "GET",
-    );
-    expect(history.response.status).toBe(404);
-    expect(history.payload.error).toBe("ai_conversation_not_found");
+    )).rejects.toMatchObject({ status: 404, code: "ai_conversation_not_found" });
   });
 
   it("rejects malformed visitor identity and oversized messages", async () => {
     const { env } = await setup();
-    const invalid = await call(env, "/v1/public/ai-conversations/current", "POST", { visitorKey: "short" });
-    expect(invalid.response.status).toBe(400);
-    expect(invalid.payload.error).toBe("visitor_identity_invalid");
+    await expect(call(env, "/v1/public/ai-conversations/current", "POST", { visitorKey: "short" }))
+      .rejects.toMatchObject({ status: 400, code: "visitor_identity_invalid" });
 
     const visitorKey = "public-visitor-key-0000000000000006";
     const opened = await call(env, "/v1/public/ai-conversations/current", "POST", { visitorKey });
     const conversationId = String(opened.payload.data?.conversationId);
-    const tooLong = await call(env, "/v1/public/ai-conversations/" + conversationId + "/messages", "POST", {
+    await expect(call(env, "/v1/public/ai-conversations/" + conversationId + "/messages", "POST", {
       visitorKey,
       content: "x".repeat(8001),
       clientMessageId: "visitor-message-oversized",
-    });
-    expect(tooLong.response.status).toBe(400);
-    expect(tooLong.payload.error).toBe("message_content_too_long");
+    })).rejects.toMatchObject({ status: 400, code: "message_content_too_long" });
   });
 });
