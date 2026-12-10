@@ -55,6 +55,7 @@ describe("support domain migration", () => {
       "0050_reference_ai_widget_guest_sessions",
       "0051_public_ai_answer_feedback",
       "0052_guest_ai_ticket_contact",
+      "0053_guest_live_chat_identities",
     ]);
     expect(support).toBeDefined();
   });
@@ -259,6 +260,21 @@ describe("guest AI ticket contact migration", () => {
     expect(sql).toContain("ALTER TABLE support_tickets ADD COLUMN guest_email");
     expect(sql).toContain("DEFAULT ''");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
+  });
+});
+
+
+describe("guest live chat identity migration", () => {
+  it("stores hashed browser/session ownership and a non-authenticating customer principal", () => {
+    const migration = migrations.find((item) => item.id === "0053_guest_live_chat_identities");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_guest_identities");
+    expect(sql).toContain("visitor_session_hash TEXT PRIMARY KEY");
+    expect(sql).toContain("visitor_key_hash TEXT NOT NULL");
+    expect(sql).toContain("principal_id TEXT NOT NULL UNIQUE REFERENCES support_principals");
+    expect(sql).toContain("email_verified_at TEXT");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
 
