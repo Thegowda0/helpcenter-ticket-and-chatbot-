@@ -103,8 +103,9 @@ describe("support conversation and ticket creation", () => {
     expect(ticket.ticketNumber).toBe("HC-2026-000001");
     expect(ticket.humanConversationId).toBeTruthy();
     expect(db.batch).toHaveBeenCalledTimes(1);
-    expect(db.prepare.mock.calls.some(([sql]) =>
-      String(sql).includes("guest_name, guest_email, origin_ai_conversation_id"),
+    const prepareSpy = db.prepare as unknown as ReturnType<typeof vi.fn>;
+    expect(prepareSpy.mock.calls.some((call: unknown[]) =>
+      String(call[0]).includes("guest_name, guest_email, origin_ai_conversation_id"),
     )).toBe(true);
   });
 
