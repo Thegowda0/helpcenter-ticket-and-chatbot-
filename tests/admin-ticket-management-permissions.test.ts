@@ -62,7 +62,7 @@ describe("admin ticket management authorization", () => {
     for (const role of ["supervisor", "admin"] as const) {
       const result = await call(db, actors[role].token, "GET", "/v1/agent/ticket-assignment-targets");
       expect(result.response?.status).toBe(200);
-      expect(result.body.data?.items?.map(item => item.principalId)).toEqual(["admin-1", "supervisor-1"]);
+      expect(result.body.data?.items?.map(item => item.principalId)).toEqual(["admin-1", "agent-1", "supervisor-1"]);
     }
   });
 
