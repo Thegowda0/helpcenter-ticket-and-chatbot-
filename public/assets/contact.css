@@ -118,3 +118,7 @@ body.hc-body .hc-faq-a[hidden]{display:none}
  body.hc-body .hc-contact-form{padding:22px 18px}
  body.hc-body .hc-contact-form-header h2{font-size:18px}
 }
+
+body.hc-body .hc-contact-form-header{display:block;position:relative;padding-right:44px;margin-bottom:18px}
+body.hc-body .hc-contact-form-close{position:absolute;top:0;right:0;display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border:1px solid #E4E4E7;border-radius:10px;background:#F4F4F5;color:#64748B;font-size:13px}
+body.hc-body .hc-contact-form-close:hover{border-color:#FECACA;background:#FEE2E2;color:#DC2626}
