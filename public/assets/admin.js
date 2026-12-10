@@ -624,7 +624,8 @@ async function loadAdminModule(key){
    case "saved-replies":await refreshCannedResponses();break;
    case "quality":await refreshQualityReviews();break;
    case "satisfaction":await refreshTicketSatisfaction();break;
-   case "contact-inquiries":await refreshContactInquiries();break;
+   case "contact-inquiries":await refreshContactInquiries();
+loadKnowledgeServerRecovery(null).catch(()=>{});break;
   }
  }catch(error){
   $("error").textContent=error instanceof Error?error.message:"This module could not be loaded.";
@@ -793,6 +794,48 @@ async function refreshKnowledge(){
 }
 
 
+
+let knowledgeServerAutosaveTimer = null;
+let knowledgeServerRecoveryPending = null;
+function knowledgeServerAutosaveUrl(articleId) {
+ return "/v1/admin/knowledge/articles/"+encodeURIComponent(articleId||"new")+"/autosave";
+}
+function scheduleKnowledgeServerAutosave() {
+ if(knowledgeServerAutosaveTimer)clearTimeout(knowledgeServerAutosaveTimer);
+ knowledgeServerAutosaveTimer=setTimeout(async()=>{
+  knowledgeServerAutosaveTimer=null;
+  const articleId=knowledgeRecoveryArticleId()||"new";
+  const payload={baseVersion:Number($("knowledgeVersion").value||0),fields:{
+   title:$("knowledgeTitle").value,slug:$("knowledgeSlug").value,
+   summary:$("knowledgeSummary").value,bodyMarkdown:$("knowledgeBody").value
+  }};
+  try{
+   const saved=await api(knowledgeServerAutosaveUrl(articleId),{method:"POST",body:JSON.stringify(payload)});
+   knowledgeServerRecoveryPending=saved;
+   const status=$("knowledgeAutosaveStatus");
+   if(status)status.textContent="Server recovery saved at "+new Date(saved.savedAt).toLocaleTimeString()+". Save the article to apply changes.";
+  }catch(error){
+   const status=$("knowledgeAutosaveStatus");
+   if(status)status.textContent=(error.message||"Server recovery failed.")+" Browser recovery remains available.";
+  }
+ },900);
+}
+async function loadKnowledgeServerRecovery(article) {
+ const articleId=article?.articleId||"new";
+ const saved=await api(knowledgeServerAutosaveUrl(articleId));
+ if(!saved||!saved.fields)return;
+ if(article&&Number(saved.baseVersion)!==Number(article.version))return;
+ const local=knowledgeRecoveryPending;
+ if(local?.savedAt&&Date.parse(local.savedAt)>=Date.parse(saved.savedAt||""))return;
+ knowledgeServerRecoveryPending=saved;
+ knowledgeRecoveryPending=saved;
+ const panel=$("knowledgeRecoveryPanel"),textNode=$("knowledgeRecoveryText");
+ if(panel&&textNode){
+  textNode.textContent="A server recovery copy from "+new Date(saved.savedAt).toLocaleString()+" is available. Restore it to continue editing.";
+  panel.hidden=false;
+ }
+}
+
 let knowledgeRecoveryTimer = null;
 let knowledgeRecoveryPending = null;
 let knowledgeEditorIsDirty = false;
@@ -882,6 +925,7 @@ function restoreKnowledgeRecoveryCopy() {
   $("knowledgeRecoveryPanel").hidden = true;
   knowledgeRecoveryPending = null;
   scheduleKnowledgeRecoveryCopy();
+  scheduleKnowledgeServerAutosave();
   const status = $("knowledgeAutosaveStatus");
   if (status) status.textContent = "Recovery copy restored. Save the article to apply these changes.";
 }
@@ -1020,10 +1064,14 @@ $("knowledgeQuickAddCategory").addEventListener("click",async()=>{
  }finally{button.disabled=false;}
 });
 $("knowledgeForm").addEventListener("input", scheduleKnowledgeRecoveryCopy);
+$("knowledgeForm").addEventListener("input", scheduleKnowledgeServerAutosave);
 $("knowledgeForm").addEventListener("change", scheduleKnowledgeRecoveryCopy);
+$("knowledgeForm").addEventListener("change", scheduleKnowledgeServerAutosave);
 $("knowledgeRestoreRecovery").addEventListener("click", restoreKnowledgeRecoveryCopy);
 $("knowledgeDismissRecovery").addEventListener("click", () => {
   clearKnowledgeRecoveryCopy(knowledgeRecoveryArticleId());
+  api(knowledgeServerAutosaveUrl(knowledgeRecoveryArticleId()||"new"),{method:"DELETE",body:"{}"}).catch(()=>{});
+  knowledgeServerRecoveryPending=null;
   $("knowledgeRecoveryPanel").hidden = true;
   knowledgeRecoveryPending = null;
   const status = $("knowledgeAutosaveStatus");
@@ -1363,6 +1411,11 @@ $("knowledgeForm").addEventListener("submit",async event=>{
   const saved=await api(id?"/v1/admin/knowledge/articles/"+encodeURIComponent(id):"/v1/admin/knowledge/articles",{method:id?"PUT":"POST",body:JSON.stringify(payload)});
   if(id&&saved.version) $("knowledgeVersion").value=String(saved.version);
   clearKnowledgeRecoveryCopy(id || "");
+  if(knowledgeServerAutosaveTimer){clearTimeout(knowledgeServerAutosaveTimer);knowledgeServerAutosaveTimer=null;}
+  api(knowledgeServerAutosaveUrl(id||"new"),{method:"DELETE",body:"{}"}).catch(()=>{});
+  if(id)api(knowledgeServerAutosaveUrl("new"),{method:"DELETE",body:"{}"}).catch(()=>{});
+  knowledgeServerRecoveryPending=null;
+
   if (!id) clearKnowledgeRecoveryCopy("new");
   knowledgeEditorIsDirty=false;
   if (knowledgeRecoveryTimer) { window.clearTimeout(knowledgeRecoveryTimer); knowledgeRecoveryTimer=null; }
@@ -1398,6 +1451,7 @@ async function loadKnowledgeArticleIntoForm(articleId){
  const item=await api("/v1/admin/knowledge/articles/"+encodeURIComponent(articleId));
  if(!item||!item.articleId)throw new Error("The full knowledge article could not be loaded.");
  fillKnowledgeForm(item);
+ await loadKnowledgeServerRecovery(item);
  return item;
 }
 $("knowledgeRows").addEventListener("click",async event=>{
