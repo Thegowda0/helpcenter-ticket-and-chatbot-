@@ -627,7 +627,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
     if (publicKnowledgeDisplaySettings) {
       const data = await getKnowledgeDisplaySettings(env.DB);
-      return jsonResponse({ data }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } });
+      return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
     }
     if (publicKnowledgeCategories) {
       const data = await listPublishedKnowledgeCategories(env.DB);
