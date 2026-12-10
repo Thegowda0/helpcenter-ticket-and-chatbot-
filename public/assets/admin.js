@@ -966,7 +966,7 @@ function renderKnowledgeCategoryList(){
  if(archive){archive.hidden=knowledgeCategoryView!=="all";archive.disabled=true;}
  if(restore){restore.hidden=knowledgeCategoryView!=="archived";restore.disabled=true;}
  const selectAll=$("knowledgeCategorySelectAll");
- if(selectAll){selectAll.checked=false;selectAll.indeterminate=false;selectAll.disabled=!items.length;}
+ if(selectAll){selectAll.checked=false;selectAll.indeterminate=false;selectAll.disabled=!items.length||!["all","archived"].includes(knowledgeCategoryView);}
  updateKnowledgeCategorySelection();
 }
 
