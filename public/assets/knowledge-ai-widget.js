@@ -601,13 +601,14 @@
     try{
       await ensureConversation();
       msgs.replaceChildren();lastSequence=0;
-      var query='?visitorKey='+encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId)+'&after=0&limit=100';
+      var query=messageQuery(0);
       var history=await api(messagesPath()+query,'GET');
       var list=history.messages||[];
       if(list.length)list.forEach(appendMessage);
       else showWelcome();
       var titles=readJson(titleKey,{});
       rememberSession(sessionId,titles[sessionId]||'New conversation');
+      await restoreEscalationState();
       setStatus('');scrollBottom(true);startPolling();
     }catch(error){setStatus(error.message||'Could not restore this conversation.');}
     finally{opening=false;}
@@ -630,6 +631,7 @@
   async function sendQuestion(value){
     var text=String(value||'').trim();
     if(text.length<2||busy)return;
+    if(supportMode!=='ai'){await sendHumanMessage(text);return;}
     busy=true;send.disabled=true;input.disabled=true;
     if(pendingContent!==text||!pendingClientId){
       pendingContent=text;pendingClientId=newId().replace(/-/g,'');
