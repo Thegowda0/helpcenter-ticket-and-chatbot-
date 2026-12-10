@@ -6,6 +6,40 @@ export interface WordPressTicketCategory {
   label: string;
 }
 
+
+export interface WordPressAttachmentPolicy {
+  maxFileSizeMb: number;
+  allowedExtensions: string[];
+}
+
+export const DEFAULT_WORDPRESS_ATTACHMENT_POLICY: WordPressAttachmentPolicy = {
+  maxFileSizeMb: 10,
+  allowedExtensions: ["jpg", "jpeg", "png", "webp", "pdf", "zip", "doc", "docx"],
+};
+
+const SUPPORTED_ATTACHMENT_EXTENSIONS = new Set([
+  "jpg", "jpeg", "png", "gif", "webp", "pdf", "zip", "doc", "docx", "txt",
+]);
+
+function normalizeAttachmentPolicy(value: unknown): WordPressAttachmentPolicy {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { ...DEFAULT_WORDPRESS_ATTACHMENT_POLICY, allowedExtensions: [...DEFAULT_WORDPRESS_ATTACHMENT_POLICY.allowedExtensions] };
+  }
+  const item = value as Record<string, unknown>;
+  const rawMax = Number(item.maxFileSizeMb);
+  const maxFileSizeMb = Number.isFinite(rawMax)
+    ? Math.max(1, Math.min(10, Math.floor(rawMax)))
+    : DEFAULT_WORDPRESS_ATTACHMENT_POLICY.maxFileSizeMb;
+  const allowedExtensions = Array.isArray(item.allowedExtensions)
+    ? [...new Set(item.allowedExtensions
+        .filter((extension): extension is string => typeof extension === "string")
+        .map(extension => extension.trim().toLowerCase())
+        .filter(extension => /^[a-z0-9]{1,10}$/.test(extension) && SUPPORTED_ATTACHMENT_EXTENSIONS.has(extension))
+        .slice(0, 50))]
+    : [...DEFAULT_WORDPRESS_ATTACHMENT_POLICY.allowedExtensions];
+  return { maxFileSizeMb, allowedExtensions };
+}
+
 export interface WordPressCustomerOrder {
   id: string;
   number: string;
@@ -142,7 +176,7 @@ export async function listWordPressCustomerOrders(
   database: D1Database,
   env: Env,
   customerPrincipalId: string,
-): Promise<{ items: WordPressCustomerOrder[]; categories: WordPressTicketCategory[] }> {
+): Promise<{ items: WordPressCustomerOrder[]; categories: WordPressTicketCategory[]; attachmentPolicy: WordPressAttachmentPolicy }> {
   const identity = await database.prepare(
     `SELECT external_subject AS externalSubject
        FROM external_identities
@@ -188,7 +222,7 @@ export async function listWordPressCustomerOrders(
   if (contentLength > 128 * 1024) {
     throw new HttpError(502, "commerce_response_too_large", "The store returned an invalid order response.");
   }
-  const result = await response.json().catch(() => null) as { orders?: unknown; categories?: unknown } | null;
+  const result = await response.json().catch(() => null) as { orders?: unknown; categories?: unknown; attachmentPolicy?: unknown } | null;
   if (!response.ok || !result || !Array.isArray(result.orders)) {
     throw new HttpError(503, "commerce_service_unavailable", "Your store order history could not be loaded.");
   }
@@ -197,5 +231,5 @@ export async function listWordPressCustomerOrders(
     .slice(0, 30)
     .map(normalizeOrder)
     .filter((order): order is WordPressCustomerOrder => order !== null);
-  return { items, categories: normalizeTicketCategories(result.categories) };
+  return { items, categories: normalizeTicketCategories(result.categories), attachmentPolicy: normalizeAttachmentPolicy(result.attachmentPolicy) };
 }
