@@ -48,6 +48,58 @@ describe("public Knowledge Base analytics routes", () => {
     expect(JSON.stringify(stored.results)).not.toContain("daily-anonymous-browser-key-123");
   });
 
+  it("serves paginated Popular and Latest article archives without exposing draft content", async () => {
+    const { db, article } = await setup();
+    const env = { APP_ENV: "local", DB: db } as never;
+
+    const popular = await handleRequest(new Request(
+      "https://support.test/v1/public/knowledge/popular?limit=1&page=1",
+    ), env);
+    expect(popular.status).toBe(200);
+    expect(await popular.json()).toMatchObject({
+      data: {
+        total: 1,
+        page: 1,
+        limit: 1,
+        items: [{ articleId: article.articleId, slug: article.slug }],
+      },
+    });
+
+    const latest = await handleRequest(new Request(
+      "https://support.test/v1/public/knowledge/latest?limit=1&page=1",
+    ), env);
+    expect(latest.status).toBe(200);
+    expect(await latest.json()).toMatchObject({
+      data: {
+        total: 1,
+        page: 1,
+        perPage: 1,
+        totalPages: 1,
+        items: [{ articleId: article.articleId, slug: article.slug }],
+      },
+    });
+
+    const invalid = await handleRequest(new Request(
+      "https://support.test/v1/public/knowledge/popular?limit=0&page=1",
+    ), env);
+    expect(invalid.status).toBe(400);
+  });
+
+  it("protects curated Popular list, search and save routes from unauthenticated callers", async () => {
+    const { db } = await setup();
+    const env = { APP_ENV: "local", DB: db } as never;
+    const list = await handleRequest(new Request("https://support.test/v1/admin/knowledge/popular"), env);
+    const search = await handleRequest(new Request("https://support.test/v1/admin/knowledge/popular/search?q=guide"), env);
+    const save = await handleRequest(new Request("https://support.test/v1/admin/knowledge/popular", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: [] }),
+    }), env);
+    expect(list.status).toBe(401);
+    expect(search.status).toBe(401);
+    expect(save.status).toBe(401);
+  });
+
   it("rejects invalid anonymous keys and protects the administrator analytics report", async () => {
     const { db } = await setup();
     const env = { APP_ENV: "local", DB: db } as never;
