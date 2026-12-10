@@ -319,10 +319,11 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
         limit,
         includeInternal:false,
       });
+      const lastReadSequence = page.messages.reduce((max, message) => Math.max(max, message.conversationSequence), 0);
       const cursor = await env.DB.prepare(
         "INSERT INTO support_read_cursors (conversation_id,principal_id,last_read_sequence,updated_at) VALUES (?,?,?,?) " +
         "ON CONFLICT(conversation_id,principal_id) DO UPDATE SET last_read_sequence=MAX(last_read_sequence,excluded.last_read_sequence),updated_at=excluded.updated_at",
-      ).bind(chat.conversationId, guest.principalId, page.lastCommittedSequence, new Date().toISOString()).run();
+      ).bind(chat.conversationId, guest.principalId, lastReadSequence, new Date().toISOString()).run();
       if (!cursor.success) throw new HttpError(503, "live_chat_read_state_unavailable", "Your conversation was loaded but its read position could not be saved.");
       return jsonResponse({ data: { liveChat: chat, ...page } }, { headers: { "Cache-Control": "no-store" } });
     }
