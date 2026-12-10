@@ -24,13 +24,8 @@
         <label for="customerTicketSubject">Subject <span>Required</span></label>
         <input id="customerTicketSubject" name="subject" type="text" maxlength="180" required autocomplete="off" aria-describedby="customerTicketSubjectCount" placeholder="Briefly describe the issue"><small id="customerTicketSubjectCount" class="customer-input-counter">0 / 180 characters</small>
         <label for="customerTicketCategory">Category <span>Required</span></label>
-        <select id="customerTicketCategory" name="category" required>
-          <option value="Pre-Sale Question">Pre-Sale Question</option>
-          <option value="Order Related">Order Related</option>
-          <option value="Technical Issue">Technical Issue</option>
-          <option value="Return / Refund">Return / Refund</option>
-          <option value="Other">Other</option>
-          <option value="HelpCenter">HelpCenter</option>
+        <select id="customerTicketCategory" name="category" required disabled>
+          <option value="">Loading configured categories…</option>
         </select>
         <label for="customerTicketConcern">Description <span>Required</span></label>
         <textarea id="customerTicketConcern" name="initialConcern" rows="7" maxlength="12000" required aria-describedby="customerTicketConcernCount" placeholder="Include relevant details, what you expected and what happened…"></textarea><small id="customerTicketConcernCount" class="customer-input-counter">0 / 12,000 characters</small>
