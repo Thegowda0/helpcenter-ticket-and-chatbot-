@@ -1152,6 +1152,40 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_faq_autosaves_saved_at ON support_knowledge_faq_autosaves (saved_at)"
     ]
+  },
+  {
+    id: "0060_contact_form_attachments",
+    statements: [
+      `CREATE TABLE support_contact_upload_sessions (
+        session_id TEXT PRIMARY KEY NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash)=64),
+        client_ip_hash TEXT NOT NULL CHECK (length(client_ip_hash)=64),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','consumed','expired')),
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        consumed_at TEXT
+      )`,
+      "CREATE INDEX idx_support_contact_upload_sessions_ip_created ON support_contact_upload_sessions (client_ip_hash,created_at DESC)",
+      `CREATE TABLE support_contact_attachments (
+        attachment_id TEXT PRIMARY KEY NOT NULL,
+        session_id TEXT NOT NULL REFERENCES support_contact_upload_sessions(session_id) ON DELETE RESTRICT,
+        inquiry_id TEXT REFERENCES support_contact_inquiries(inquiry_id) ON DELETE RESTRICT,
+        storage_provider TEXT NOT NULL DEFAULT 'r2' CHECK (storage_provider='r2'),
+        object_key TEXT NOT NULL UNIQUE,
+        original_filename TEXT NOT NULL CHECK (length(original_filename) BETWEEN 1 AND 120),
+        content_type TEXT NOT NULL CHECK (content_type IN ('image/jpeg','image/png','application/pdf')),
+        byte_size INTEGER NOT NULL CHECK (byte_size BETWEEN 1 AND 5242880),
+        sha256_hex TEXT NOT NULL CHECK (length(sha256_hex)=64),
+        scan_status TEXT NOT NULL CHECK (scan_status IN ('clean','rejected')),
+        status TEXT NOT NULL CHECK (status IN ('staged','attached','orphaned','deleted')),
+        expires_at TEXT,
+        created_at TEXT NOT NULL,
+        deleted_at TEXT,
+        CHECK ((status='attached' AND inquiry_id IS NOT NULL) OR (status!='attached' AND inquiry_id IS NULL))
+      )`,
+      "CREATE INDEX idx_support_contact_attachments_session ON support_contact_attachments (session_id,status)",
+      "CREATE INDEX idx_support_contact_attachments_inquiry ON support_contact_attachments (inquiry_id,status)"
+    ]
   }
 
 ];
