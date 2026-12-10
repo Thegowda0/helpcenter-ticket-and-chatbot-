@@ -42,6 +42,13 @@ describe("workspace profile settings",()=>{
     await expect(updateWorkspaceSettings(db,{organizationName:"Acme",supportEmail:"",supportWebsite:"http://example.com",supportPhone:"",liveChatUrl:"/?view=live-support",ticketsEnabled:true,showContactFaqs:true,timezone:"UTC",expectedVersion:0,actorPrincipalId:"admin-1"})).rejects.toMatchObject({code:"invalid_workspace_website"});
     await expect(updateWorkspaceSettings(db,{organizationName:"Acme",supportEmail:"",supportWebsite:"",supportPhone:"",liveChatUrl:"/?view=live-support",ticketsEnabled:true,showContactFaqs:true,timezone:"Mars/Olympus",expectedVersion:0,actorPrincipalId:"admin-1"})).rejects.toMatchObject({code:"invalid_workspace_timezone"});
   });
+  it("validates optional phone and Live Chat destinations",async()=>{
+    const db=database();
+    const base={organizationName:"Acme",supportEmail:"",supportWebsite:"",supportPhone:"",liveChatUrl:"/?view=live-support",ticketsEnabled:true,showContactFaqs:true,timezone:"UTC",expectedVersion:0,actorPrincipalId:"admin-1"};
+    await expect(updateWorkspaceSettings(db,{...base,supportPhone:"call-me-now"})).rejects.toMatchObject({code:"invalid_workspace_phone"});
+    await expect(updateWorkspaceSettings(db,{...base,liveChatUrl:"javascript:alert(1)"})).rejects.toMatchObject({code:"invalid_workspace_live_chat_url"});
+    await expect(updateWorkspaceSettings(db,{...base,liveChatUrl:"//untrusted.example"})).rejects.toMatchObject({code:"invalid_workspace_live_chat_url"});
+  });
   it("rejects stale versions instead of overwriting another administrator's changes",async()=>{
     const db=database({organizationName:"Existing",supportEmail:"",supportWebsite:"",timezone:"UTC",version:2,updatedAt:"2026-01-01T00:00:00.000Z"});
     await expect(updateWorkspaceSettings(db,{organizationName:"New name",supportEmail:"",supportWebsite:"",supportPhone:"",liveChatUrl:"/?view=live-support",ticketsEnabled:true,showContactFaqs:true,timezone:"UTC",expectedVersion:1,actorPrincipalId:"admin-1"})).rejects.toMatchObject({code:"workspace_settings_conflict"});
