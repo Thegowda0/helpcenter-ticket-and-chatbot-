@@ -33,7 +33,7 @@ describe("Knowledge Base display settings", () => {
     showViewCount: false,
     showShare: true,
     showPrint: false,
-    categoryArticlesPerPage: 5,
+    searchResultsPerPage: 5,
     expectedVersion: 0,
     actorPrincipalId: "admin-1",
   } as const;
@@ -51,7 +51,7 @@ describe("Knowledge Base display settings", () => {
       showViewCount: true,
       showShare: true,
       showPrint: true,
-      categoryArticlesPerPage: 12,
+      searchResultsPerPage: 12,
       version: 0,
       updatedAt: null,
     });
@@ -71,7 +71,7 @@ describe("Knowledge Base display settings", () => {
       showViewCount: false,
       showShare: true,
       showPrint: false,
-      categoryArticlesPerPage: 5,
+      searchResultsPerPage: 5,
       version: 1,
       updatedAt: "2026-12-10T00:01:00.000Z",
     });
@@ -83,9 +83,9 @@ describe("Knowledge Base display settings", () => {
       .rejects.toMatchObject({ code: "knowledge_display_faq_position_invalid" });
     await expect(updateKnowledgeDisplaySettings(db, { ...baseSettings, showRelated: "yes" }))
       .rejects.toMatchObject({ code: "knowledge_display_toggle_invalid" });
-    await expect(updateKnowledgeDisplaySettings(db, { ...baseSettings, categoryArticlesPerPage: 4 }))
+    await expect(updateKnowledgeDisplaySettings(db, { ...baseSettings, searchResultsPerPage: 4 }))
       .rejects.toMatchObject({ code: "knowledge_display_page_size_invalid" });
-    await expect(updateKnowledgeDisplaySettings(db, { ...baseSettings, categoryArticlesPerPage: 1001 }))
+    await expect(updateKnowledgeDisplaySettings(db, { ...baseSettings, searchResultsPerPage: 1001 }))
       .rejects.toMatchObject({ code: "knowledge_display_page_size_invalid" });
   });
 
@@ -96,13 +96,13 @@ describe("Knowledge Base display settings", () => {
       .rejects.toMatchObject({ code: "knowledge_display_conflict" });
   });
 
-  it("serves public display settings and applies the configured category page size", async () => {
+  it("serves public display settings and applies search pagination while categories remain at ten", async () => {
     const { db, at } = await setup();
     const category = await createKnowledgeCategory(db, {
       name: "Orders", slug: "orders", status: "published",
     }, "admin-1", at);
     await updateKnowledgeDisplaySettings(db, baseSettings, at);
-    for (let index = 1; index <= 6; index++) {
+    for (let index = 1; index <= 11; index++) {
       await createKnowledgeArticle(db, {
         title: "Order guide " + index,
         summary: "Reference guide number " + index,
@@ -117,8 +117,8 @@ describe("Knowledge Base display settings", () => {
       { APP_ENV: "local", DB: db } as never,
     );
     expect(settingsResponse.status).toBe(200);
-    const settingsBody = await settingsResponse.json() as { data: { faqPosition: string; categoryArticlesPerPage: number } };
-    expect(settingsBody.data).toMatchObject({ faqPosition: "top", categoryArticlesPerPage: 5 });
+    const settingsBody = await settingsResponse.json() as { data: { faqPosition: string; searchResultsPerPage: number } };
+    expect(settingsBody.data).toMatchObject({ faqPosition: "top", searchResultsPerPage: 5 });
 
     const categoryResponse = await handleRequest(
       new Request("https://support.test/v1/public/knowledge/categories/orders/articles?page=1"),
@@ -126,7 +126,24 @@ describe("Knowledge Base display settings", () => {
     );
     expect(categoryResponse.status).toBe(200);
     const categoryBody = await categoryResponse.json() as { data: { items: unknown[]; total: number; perPage: number; totalPages: number } };
-    expect(categoryBody.data).toMatchObject({ total: 6, perPage: 5, totalPages: 2 });
-    expect(categoryBody.data.items).toHaveLength(5);
+    expect(categoryBody.data).toMatchObject({ total: 11, perPage: 10, totalPages: 2 });
+    expect(categoryBody.data.items).toHaveLength(10);
+
+    const searchPageOne = await handleRequest(
+      new Request("https://support.test/v1/public/knowledge/articles?q=order+guide&page=1"),
+      { APP_ENV: "local", DB: db } as never,
+    );
+    expect(searchPageOne.status).toBe(200);
+    const searchBodyOne = await searchPageOne.json() as { data: { items: unknown[]; total: number; page: number; perPage: number; totalPages: number } };
+    expect(searchBodyOne.data).toMatchObject({ total: 11, page: 1, perPage: 5, totalPages: 3 });
+    expect(searchBodyOne.data.items).toHaveLength(5);
+
+    const searchPageThree = await handleRequest(
+      new Request("https://support.test/v1/public/knowledge/articles?q=order+guide&page=3"),
+      { APP_ENV: "local", DB: db } as never,
+    );
+    const searchBodyThree = await searchPageThree.json() as { data: { items: unknown[]; total: number; page: number; perPage: number; totalPages: number } };
+    expect(searchBodyThree.data).toMatchObject({ total: 11, page: 3, perPage: 5, totalPages: 3 });
+    expect(searchBodyThree.data.items).toHaveLength(1);
   });
 });
