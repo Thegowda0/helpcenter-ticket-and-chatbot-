@@ -23,7 +23,7 @@ describe("reference HelpCenter Contact page", () => {
     expect(page).toContain("Email Us");
     expect(page).toContain('data-contact-show-form');
     expect(page).toContain('href="/customer/create-ticket.html"');
-    expect(page).toContain('href="/?view=live-support"');
+    expect(page).toContain('id="contactLiveChatCard" hidden');
     expect(page).toContain('id="contactPhoneCard"');
     expect(script).toContain("profile.liveChatUrl");
     expect(script).toContain("profile.supportPhone");
