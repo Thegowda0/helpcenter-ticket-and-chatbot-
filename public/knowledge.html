@@ -63,48 +63,61 @@
     <footer class="kb-footer"><a href="/">HelpCenter Support</a><span>Need more help? <a href="/#createTicketPanel">Contact our team</a></span></footer>
   </main>
   <div id="hc-ai-root"
-       data-visitor-key="hc_ai_visitor_v202"
-       data-history-key="hc_ai_sessions_v202"
-       data-session-key="hc_ai_session_v202"
-       data-retention-hours="24"
-       data-poll-ms="2000">
+       style="--hc-ai-primary:#294b70;--hc-ai-accent:#3b5d83;--hc-ai-panel-bg:#f8f8fc;--hc-ai-panel-color:#f8f8fc;--hc-ai-header-bg-color:#294b70;--hc-ai-header-text-color:#ffffff;--hc-ai-header-subtitle-color:#dce7f2;--hc-ai-messages-bg-color:#f7f9fc;--hc-ai-bot-bubble-bg-color:#ffffff;--hc-ai-bot-bubble-text-color:#26384e;--hc-ai-bot-bubble-border-color:#dce5ee;--hc-ai-customer-bubble-bg-color:#294b70;--hc-ai-customer-bubble-text-color:#ffffff;--hc-ai-input-bg-color:#ffffff;--hc-ai-input-text-color:#263238;--hc-ai-input-border-color:#d5dce5;--hc-ai-send-bg-color:#294b70;--hc-ai-send-text-color:#ffffff;--hc-ai-launcher-bg-color:#294b70;--hc-ai-launcher-text-color:#ffffff;--hc-ai-launcher-icon-color:#ffffff"
+       data-session-key="hc_ai_session_v202" data-history-key="hc_ai_sessions_v202" data-visitor-key="hc_ai_visitor_v202"
+       data-retention-hours="24" data-logged-in="0" data-input-placeholder="Ask anything about our Help Center…"
+       data-support-poll="2000" data-max-files="3" data-alerts-enabled="1" data-alert-sound="urgent"
+       data-alert-volume="0.9" data-browser-notifications="1" data-poll-ms="2000">
     <button id="hc-ai-launch" type="button" aria-label="Open Help Center assistant">
-      <span class="hc-ai-orb" aria-hidden="true"><i class="fa-solid fa-comments"></i></span>
-      <span>Ask us</span>
+      <span class="hc-ai-orb" aria-hidden="true"><i class="fa-solid fa-comments" aria-hidden="true"></i></span><span>Ask us</span>
     </button>
     <section id="hc-ai-panel" aria-label="Help Center AI assistant" aria-modal="false" role="dialog" hidden>
       <header class="hc-ai-header">
         <div class="hc-ai-header-agent-row">
-          <div class="hc-ai-avatar" aria-hidden="true"><i class="fa-solid fa-comments"></i></div>
+          <div class="hc-ai-avatar" aria-hidden="true"><i class="fa-solid fa-comments" aria-hidden="true"></i></div>
           <div class="hc-ai-heading"><b>Help Center Assistant</b><small>Here to help you find answers</small></div>
-          <button id="hc-ai-close" type="button" aria-label="Close chat" title="Close chat"><i class="fa-solid fa-xmark"></i></button>
+          <button id="hc-ai-close" type="button" aria-label="Close chat" title="Close chat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
         </div>
         <div id="hc-ai-header-tools" class="hc-ai-header-history-row">
-          <button id="hc-ai-history-toggle" type="button" aria-expanded="false" aria-controls="hc-ai-history-wrap" aria-label="Show conversation history" title="Conversation history"><i class="fa-solid fa-clock-rotate-left"></i><span>History</span></button>
-          <button id="hc-ai-new" type="button" aria-label="Start a new AI conversation" title="New conversation"><i class="fa-solid fa-plus"></i><span>New</span></button>
-          <button id="hc-ai-mute-toggle" type="button" aria-label="Mute chat sound" title="Mute chat sound"><i class="fa-solid fa-volume-high"></i></button>
+          <button id="hc-ai-history-toggle" type="button" aria-label="Show conversation history" title="Conversation history"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span>History</span></button>
+          <button id="hc-ai-new" type="button" aria-label="Start a new AI conversation" title="New conversation"><i class="fa-solid fa-plus" aria-hidden="true"></i><span>New</span></button>
+          <button id="hc-ai-ai-return" type="button" aria-label="Return to the selected AI conversation" title="Return to AI chat" hidden><i class="fa-solid fa-robot" aria-hidden="true"></i><span>AI chat</span></button>
+          <button id="hc-ai-ticket-return" type="button" aria-label="Return to human-support conversation" title="Return to human support" hidden><i class="fa-solid fa-headset" aria-hidden="true"></i><span>Human</span></button>
+          <button id="hc-ai-mute-toggle" type="button" aria-label="Mute chat sound" title="Mute chat sound"><i class="fa-solid fa-volume-high" aria-hidden="true"></i></button>
+          <button id="hc-ai-alert-settings-toggle" type="button" aria-label="Notification settings" title="Notification settings" hidden disabled><i class="fa-solid fa-bell" aria-hidden="true"></i><span>Alerts</span></button>
         </div>
       </header>
+      <div class="hc-ai-alert-settings" id="hc-ai-alert-settings" hidden>
+        <strong>Chat notifications</strong>
+        <p id="hc-ai-alert-status">Enable browser notifications to receive reply alerts.</p>
+        <div><button type="button" id="hc-ai-alert-enable">Enable notifications</button><button type="button" id="hc-ai-alert-test">Test sound</button></div>
+      </div>
       <div class="hc-ai-history-wrap" id="hc-ai-history-wrap" hidden>
         <label for="hc-ai-history">Conversations</label>
-        <select id="hc-ai-history" aria-label="AI conversation history"><option value="">Select a conversation</option></select>
+        <select id="hc-ai-history" aria-label="AI and human-support conversation history"><option value="">Select a conversation</option></select>
       </div>
       <div id="hc-ai-messages" aria-live="polite" aria-relevant="additions text">
         <div id="hc-ai-welcome" class="hc-ai-welcome">
-          <div class="hc-ai-welcome-mark"><i class="fa-solid fa-comments"></i></div>
           <h2>How can we help?</h2>
           <p>Ask a question or choose a topic to get started.</p>
           <div class="hc-ai-prompts">
-            <button type="button" data-prompt="How do I get started?">How do I get started? <span><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
-            <button type="button" data-prompt="Help me find an article about my issue.">Help me find an article about my issue. <span><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
-            <button type="button" data-prompt="I need help troubleshooting a problem.">I need help troubleshooting a problem. <span><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
+            <button type="button" data-prompt="How do I get started?">How do I get started? <span aria-hidden="true"><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
+            <button type="button" data-prompt="Help me find an article about my issue.">Help me find an article about my issue. <span aria-hidden="true"><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
+            <button type="button" data-prompt="I need help troubleshooting a problem.">I need help troubleshooting a problem. <span aria-hidden="true"><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
           </div>
         </div>
       </div>
       <div id="hc-ai-toast" class="hc-ai-toast" role="status" aria-live="polite"></div>
+      <div id="hc-ai-staged-files" class="hc-ai-staged-files" aria-live="polite" hidden></div>
       <form id="hc-ai-form">
+        <button id="hc-ai-attach" type="button" aria-label="Attach file" title="Attach file" hidden disabled><i class="fa-solid fa-paperclip" aria-hidden="true"></i></button>
+        <input id="hc-ai-file" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.txt,.csv,.pdf,.zip" hidden disabled>
         <textarea id="hc-ai-input" maxlength="1200" rows="2" placeholder="Ask anything about our Help Center…" autocomplete="off" aria-label="Your question" required></textarea>
-        <button id="hc-ai-send" type="submit" aria-label="Send message"><i class="fa-solid fa-paper-plane"></i></button>
+        <button id="hc-ai-send" type="submit" aria-label="Send message"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></button>
+        <div id="hc-ai-upload-progress" class="hc-ai-upload-progress" hidden>
+          <div class="hc-ai-upload-progress-head"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><small>Preparing upload…</small><b>0%</b></div>
+          <div class="hc-ai-upload-track"><span></span></div>
+        </div>
       </form>
       <footer>Answers are based on published HelpCenter articles. <a href="/contact.html">Contact support</a></footer>
     </section>
