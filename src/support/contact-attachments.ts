@@ -303,7 +303,7 @@ export async function purgeExpiredContactAttachments(env: Env, now = new Date(),
     }
   }
   await env.DB.prepare(
-    "DELETE FROM support_contact_upload_sessions WHERE status!='active' OR expires_at<=?",
+    "UPDATE support_contact_upload_sessions SET status='expired' WHERE status='active' AND expires_at<=?",
   ).bind(now.toISOString()).run();
   return result;
 }
