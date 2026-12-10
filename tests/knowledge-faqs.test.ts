@@ -166,7 +166,12 @@ describe("Knowledge Base FAQ management", () => {
   });
 
   it("keeps Contact page FAQs separate from Help Center home FAQs", async () => {
-    const { db, homeFaq, at } = await setup();
+    const { db, at } = await setup();
+    const homeFaq = await createKnowledgeFaq(db, {
+      question: "How can I contact support?",
+      answerMarkdown: "Use the Help Center home contact link.",
+      status: "published",
+    }, "admin-1", at);
     const contactFaq = await createKnowledgeFaq(db, {
       question: "How do I contact the support team?",
       answerMarkdown: "Use the message form on this page.",
