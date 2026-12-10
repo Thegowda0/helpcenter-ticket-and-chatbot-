@@ -33,6 +33,8 @@ final class HC_Cloudflare_Support_Bridge {
         add_action('admin_post_hc_support_verify', [self::class, 'handle_verify']);
         add_action('admin_post_hc_support_portal', [self::class, 'handle_portal_request']);
         add_action('admin_post_nopriv_hc_support_portal', [self::class, 'handle_portal_request']);
+        add_action('rest_api_init', [self::class, 'register_rest_routes']);
+        add_action('hc_support_cleanup_request_nonce', [self::class, 'cleanup_request_nonce']);
         add_filter('allowed_redirect_hosts', [self::class, 'allowed_redirect_hosts']);
     }
 
@@ -248,6 +250,159 @@ final class HC_Cloudflare_Support_Bridge {
         return defined('HC_SUPPORT_HMAC_SECRET') && strlen((string) HC_SUPPORT_HMAC_SECRET) >= 32
             ? (string) HC_SUPPORT_HMAC_SECRET
             : '';
+    }
+
+    /**
+     * Register a server-to-server endpoint for the current customer's WooCommerce orders.
+     * Browser requests cannot call this endpoint directly: it requires a short-lived
+     * HMAC signed by the private HelpCenter Worker using the WordPress bridge secret.
+     */
+    public static function register_rest_routes(): void {
+        register_rest_route('hc-support/v1', '/customer/orders', [
+            'methods' => WP_REST_Server::CREATABLE,
+            'callback' => [self::class, 'rest_customer_orders'],
+            'permission_callback' => [self::class, 'authorize_customer_orders_request'],
+        ]);
+    }
+
+    public static function cleanup_request_nonce($option_name): void {
+        if (is_string($option_name) && preg_match('/^hc_wp_order_nonce_[a-f0-9]{64}$/', $option_name)) {
+            delete_option($option_name);
+        }
+    }
+
+    public static function authorize_customer_orders_request(WP_REST_Request $request) {
+        if ($request->get_method() !== 'POST' || $request->get_route() !== '/hc-support/v1/customer/orders') {
+            return new WP_Error('hc_invalid_worker_request', __('The signed HelpCenter request is invalid.', 'hc-cloudflare-support'), ['status' => 401]);
+        }
+
+        $timestamp = (string) $request->get_header('x-hc-timestamp');
+        $nonce = (string) $request->get_header('x-hc-nonce');
+        $signature = (string) $request->get_header('x-hc-signature');
+        if (
+            !preg_match('/^[0-9]{10}$/', $timestamp) ||
+            !preg_match('/^[A-Za-z0-9_-]{24,128}$/', $nonce) ||
+            !preg_match('/^[A-Za-z0-9_-]{40,64}$/', $signature) ||
+            abs(time() - (int) $timestamp) > 60
+        ) {
+            return new WP_Error('hc_expired_worker_request', __('The signed HelpCenter request has expired.', 'hc-cloudflare-support'), ['status' => 401]);
+        }
+
+        $body = $request->get_body();
+        if (!is_string($body) || strlen($body) > 8192) {
+            return new WP_Error('hc_invalid_worker_body', __('The HelpCenter order request is invalid.', 'hc-cloudflare-support'), ['status' => 400]);
+        }
+        $secret = self::signing_secret(self::settings());
+        if (strlen($secret) < 32) {
+            return new WP_Error('hc_worker_secret_unavailable', __('The HelpCenter bridge is not configured.', 'hc-cloudflare-support'), ['status' => 503]);
+        }
+
+        $canonical = implode("\n", [
+            'POST',
+            '/hc-support/v1/customer/orders',
+            $timestamp,
+            $nonce,
+            hash('sha256', $body),
+        ]);
+        $expected = self::base64url(hash_hmac('sha256', $canonical, $secret, true));
+        if (!hash_equals($expected, $signature)) {
+            return new WP_Error('hc_invalid_worker_signature', __('The signed HelpCenter request could not be verified.', 'hc-cloudflare-support'), ['status' => 401]);
+        }
+
+        // add_option uses the database's unique option_name key, which makes nonce
+        // consumption atomic across concurrent WordPress requests.
+        $nonce_option = 'hc_wp_order_nonce_' . hash('sha256', $nonce);
+        if (!add_option($nonce_option, (int) $timestamp, '', 'no')) {
+            return new WP_Error('hc_replayed_worker_request', __('This HelpCenter request has already been used.', 'hc-cloudflare-support'), ['status' => 401]);
+        }
+        wp_schedule_single_event(time() + 300, 'hc_support_cleanup_request_nonce', [$nonce_option]);
+        return true;
+    }
+
+    public static function rest_customer_orders(WP_REST_Request $request) {
+        if (!function_exists('wc_get_orders')) {
+            return new WP_Error('hc_woocommerce_unavailable', __('WooCommerce order lookup is not available.', 'hc-cloudflare-support'), ['status' => 503]);
+        }
+
+        $body = $request->get_json_params();
+        $raw_user_id = is_array($body) ? (string) ($body['userId'] ?? '') : '';
+        $user_id = filter_var($raw_user_id, FILTER_VALIDATE_INT);
+        if (!preg_match('/^[1-9][0-9]{0,17}$/', $raw_user_id) || $user_id === false || $user_id < 1) {
+            return new WP_Error('hc_invalid_customer', __('The customer identity is invalid.', 'hc-cloudflare-support'), ['status' => 400]);
+        }
+        $user = get_user_by('id', $user_id);
+        if (!$user instanceof WP_User || !$user->exists()) {
+            return new WP_Error('hc_customer_not_found', __('The customer account could not be found.', 'hc-cloudflare-support'), ['status' => 404]);
+        }
+
+        try {
+            $orders = wc_get_orders([
+                'customer_id' => (int) $user_id,
+                'limit' => 30,
+                'orderby' => 'date',
+                'order' => 'DESC',
+                'return' => 'objects',
+            ]);
+        } catch (Throwable $error) {
+            return new WP_Error('hc_order_lookup_failed', __('The customer order history could not be loaded.', 'hc-cloudflare-support'), ['status' => 503]);
+        }
+
+        $result = [];
+        if (is_array($orders)) {
+            foreach ($orders as $order) {
+                if (
+                    !is_object($order) ||
+                    !method_exists($order, 'get_id') ||
+                    !method_exists($order, 'get_customer_id') ||
+                    (int) $order->get_customer_id() !== (int) $user_id
+                ) {
+                    continue;
+                }
+
+                $item_name = '';
+                $item_image = null;
+                if (method_exists($order, 'get_items')) {
+                    foreach ((array) $order->get_items('line_item') as $order_item) {
+                        if (!is_object($order_item)) {
+                            continue;
+                        }
+                        if (method_exists($order_item, 'get_name')) {
+                            $item_name = sanitize_text_field((string) $order_item->get_name());
+                        }
+                        if (method_exists($order_item, 'get_product')) {
+                            $product = $order_item->get_product();
+                            if (is_object($product) && method_exists($product, 'get_image_id')) {
+                                $image_id = (int) $product->get_image_id();
+                                $image_url = $image_id > 0 ? wp_get_attachment_image_url($image_id, 'thumbnail') : false;
+                                if (is_string($image_url) && wp_parse_url($image_url, PHP_URL_SCHEME) === 'https') {
+                                    $item_image = esc_url_raw($image_url);
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+
+                $created = method_exists($order, 'get_date_created') ? $order->get_date_created() : null;
+                $date = is_object($created) && method_exists($created, 'date') ? $created->date('c') : null;
+                $total = method_exists($order, 'get_total') ? (string) wc_format_decimal($order->get_total(), 2) : '0.00';
+                $result[] = [
+                    'id' => (string) $order->get_id(),
+                    'number' => method_exists($order, 'get_order_number') ? sanitize_text_field((string) $order->get_order_number()) : (string) $order->get_id(),
+                    'status' => method_exists($order, 'get_status') ? sanitize_key((string) $order->get_status()) : '',
+                    'date' => is_string($date) ? $date : null,
+                    'total' => $total,
+                    'currency' => method_exists($order, 'get_currency') ? sanitize_text_field((string) $order->get_currency()) : '',
+                    'itemName' => $item_name,
+                    'itemImage' => $item_image,
+                ];
+                if (count($result) >= 30) {
+                    break;
+                }
+            }
+        }
+
+        return rest_ensure_response(['orders' => $result]);
     }
 
     private static function base64url(string $value): string {
