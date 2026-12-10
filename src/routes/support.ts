@@ -532,6 +532,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     if (typeof body.website === "string" && body.website.trim() !== "") {
       return jsonResponse({ data: { referenceCode: "HC-RECEIVED", status: "new" } }, { status: 201, headers: { "Cache-Control": "no-store" } });
     }
+    if (body.attachmentId !== undefined || body.uploadToken !== undefined) {
+      if (typeof body.attachmentId !== "string" || typeof body.uploadToken !== "string") {
+        throw new HttpError(400, "contact_attachment_link_invalid", "Choose a valid attachment before submitting the form.");
+      }
+    }
     const result = await createContactInquiry(env.DB, {
       name: body.name,
       email: body.email,
@@ -540,10 +545,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       idempotencyKey: request.headers.get("idempotency-key") ?? "",
       attachmentId: body.attachmentId,
     });
-    if (body.attachmentId !== undefined || body.uploadToken !== undefined) {
-      if (typeof body.attachmentId !== "string" || typeof body.uploadToken !== "string") {
-        throw new HttpError(400, "contact_attachment_link_invalid", "Choose a valid attachment before submitting the form.");
-      }
+    if (typeof body.attachmentId === "string" && typeof body.uploadToken === "string") {
       await attachContactAttachment(env.DB, body.uploadToken, body.attachmentId, result.inquiry.inquiryId);
     }
     return jsonResponse({ data: result.inquiry }, { status: result.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
