@@ -51,6 +51,7 @@ import { listKnowledgeCategories, listPublishedKnowledgeCategories, createKnowle
 import { listKnowledgeFaqs, listPublishedKnowledgeFaqs, listKnowledgeFaqRevisions, createKnowledgeFaq, updateKnowledgeFaq, archiveKnowledgeFaq, saveKnowledgeFaqAutosave, getKnowledgeFaqAutosave, deleteKnowledgeFaqAutosave, type KnowledgeFaqInput } from "../support/knowledge-faqs";
 import { submitKnowledgeArticleFeedback, getPublishedKnowledgeArticleFeedback, listKnowledgeArticleFeedback } from "../support/knowledge-feedback";
 import { recordKnowledgeArticleView, recordKnowledgeSearchActivity, getKnowledgeAnalytics, listPopularPublishedKnowledgeArticles } from "../support/knowledge-analytics";
+import { listCuratedPopularArticles, searchPublishedArticlesForPopular, replaceCuratedPopularArticles } from "../support/knowledge-popular";
 import { getIntegrationReadiness } from "../support/integration-readiness";
 import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowledgeSearchSynonym, deleteKnowledgeSearchSynonym } from "../support/knowledge-search-synonyms";
 import { getWorkspaceSettings, updateWorkspaceSettings } from "../support/workspace-settings";
@@ -503,6 +504,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const publicKnowledgeArticleViewMatch = /^\/v1\/public\/knowledge\/articles\/([a-z0-9]+(?:-[a-z0-9]+)*)\/view$/.exec(url.pathname);
   const publicKnowledgeSearchActivity = url.pathname === "/v1/public/knowledge/search-activity";
   const adminKnowledgeAnalytics = url.pathname === "/v1/admin/knowledge/analytics";
+  const adminKnowledgePopular = url.pathname === "/v1/admin/knowledge/popular";
+  const adminKnowledgePopularSearch = url.pathname === "/v1/admin/knowledge/popular/search";
   const adminKnowledgeSynonyms = url.pathname === "/v1/admin/knowledge/search-synonyms";
   const adminKnowledgeSynonymMatch = /^\/v1\/admin\/knowledge\/search-synonyms\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeFeedback = url.pathname === "/v1/admin/knowledge/feedback";
@@ -522,7 +525,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleAutosaveMatch = /^\/v1\/admin\/knowledge\/articles\/(new|[A-Za-z0-9._:-]{1,128})\/autosave$/.exec(url.pathname);
   const adminKnowledgeArticleRestoreMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/restore$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !customerOrdersRoute && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicContactInquiries && !publicContactUploadSession && !publicContactAttachmentUpload && !adminContactInquiries && !adminContactInquiryMatch && !adminContactAttachmentMatch && !publicKnowledgeCategories && !publicKnowledgeCategoryArticlesMatch && !publicKnowledgePopular && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqAutosaveMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRestoreMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !conversationAttachmentPolicyMatch && !attachmentDownloadMatch && !adminKnowledgeArticleAutosaveMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !customerOrdersRoute && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicContactInquiries && !publicContactUploadSession && !publicContactAttachmentUpload && !adminContactInquiries && !adminContactInquiryMatch && !adminContactAttachmentMatch && !publicKnowledgeCategories && !publicKnowledgeCategoryArticlesMatch && !publicKnowledgePopular && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgePopular && !adminKnowledgePopularSearch && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqAutosaveMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRestoreMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !conversationAttachmentPolicyMatch && !attachmentDownloadMatch && !adminKnowledgeArticleAutosaveMatch) return null;
 
   if (publicContactInquiries) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -631,8 +634,22 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       return jsonResponse({ data }, { headers: { "Cache-Control": "public, max-age=30, s-maxage=60" } });
     }
     if (publicKnowledgePopular) {
-      const items = await listPopularPublishedKnowledgeArticles(env.DB, 6);
-      return jsonResponse({ data: { items, total: items.length } }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=120" } });
+      const rawLimit = url.searchParams.get("limit");
+      const rawPage = url.searchParams.get("page");
+      const limit = rawLimit === null ? 6 : Number(rawLimit);
+      const page = rawPage === null ? 1 : Number(rawPage);
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100 ||
+          !Number.isInteger(page) || page < 1 || page > 1000) {
+        throw new HttpError(400, "knowledge_popular_pagination_invalid", "Choose a page from 1 to 1000 and a page size from 1 to 100.");
+      }
+      const [items, count] = await Promise.all([
+        listPopularPublishedKnowledgeArticles(env.DB, limit, (page - 1) * limit),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM support_knowledge_articles WHERE status='published'")
+          .first<{ total: number }>(),
+      ]);
+      return jsonResponse({ data: { items, total: Number(count?.total || 0), page, limit } }, {
+        headers: { "Cache-Control": "public, max-age=60, s-maxage=120" },
+      });
     }
     if (publicKnowledgeFaqs) {
       const query = url.searchParams.get("q") ?? "";
@@ -982,6 +999,22 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["admin"]);
     const days = Number(url.searchParams.get("days") ?? 30);
     const data = await getKnowledgeAnalytics(database, days);
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgePopularSearch && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    const items = await searchPublishedArticlesForPopular(database, url.searchParams.get("q") ?? "");
+    return jsonResponse({ data: { items, total: items.length } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgePopular && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    const items = await listCuratedPopularArticles(database);
+    return jsonResponse({ data: { items, total: items.length, max: 100 } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminKnowledgePopular && request.method === "PUT") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ ids?: unknown }>(request, 16 * 1024);
+    const data = await replaceCuratedPopularArticles(database, body.ids);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
   if (adminKnowledgeSynonyms && request.method === "GET") {
