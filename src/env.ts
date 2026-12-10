@@ -16,6 +16,8 @@ export interface Env {
   /** Server-only HMAC key; configure as a Worker secret, never in wrangler.toml. */
   WP_ASSERTION_HMAC_SECRET?: string;
   WP_ASSERTION_ISSUER?: string;
+  /** HTTPS WordPress REST endpoint used for signed, customer-scoped WooCommerce order lookups. */
+  WP_COMMERCE_API_URL?: string;
   WP_ASSERTION_AUDIENCE?: string;
   /** HTTPS WordPress/OIDC bridge login URL; its callback must return the signed assertion fragment. */
   STAFF_SSO_LOGIN_URL?: string;
