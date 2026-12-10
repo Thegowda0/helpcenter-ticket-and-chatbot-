@@ -8,7 +8,8 @@ function fakeDb(options: {
 } = {}) {
   let idempotencyLookups = 0;
   const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(options.requestHashPayload ?? {
-    subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal", originAiConversationId: null,
+    subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal",
+    originAiConversationId: null, guestName: null, guestEmail: null,
   })));
   const requestHashPromise = digest.then(value => Array.from(new Uint8Array(value), b => b.toString(16).padStart(2, "0")).join(""));
   const db = {
