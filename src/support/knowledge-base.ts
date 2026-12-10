@@ -649,8 +649,8 @@ export async function listPublishedKnowledgeCategoryArticles(
   if (!Number.isSafeInteger(page) || page < 1 || page > 100000) {
     throw new HttpError(400, "knowledge_category_page_invalid", "Choose a valid article page.");
   }
-  if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 100) {
-    throw new HttpError(400, "knowledge_category_page_size_invalid", "Category page size must be between 1 and 100.");
+  if (!Number.isSafeInteger(perPage) || perPage < 5 || perPage > 1000) {
+    throw new HttpError(400, "knowledge_category_page_size_invalid", "Category page size must be between 5 and 1000.");
   }
   const category = await database.prepare(
     "SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1",
