@@ -751,8 +751,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     );
     return jsonResponse({ data: { items: revisions } }, { headers: { "Cache-Control": "no-store" } });
   }
-  if (adminContactInquiries && request.method === "GET") {
+  if (adminContactInquiries) {
     requireAnyRole(context as never, ["admin"]);
+    if (request.method !== "GET") {
+      throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    }
     const data = await listContactInquiries(database, {
       status: url.searchParams.get("status") ?? "all",
       search: url.searchParams.get("q") ?? "",
@@ -760,8 +763,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     });
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
-  if (adminContactInquiryMatch && request.method === "PATCH") {
+  if (adminContactInquiryMatch) {
     requireAnyRole(context as never, ["admin"]);
+    if (request.method !== "PATCH") {
+      throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    }
     const body = await readJson<{ status?: unknown; expectedVersion?: unknown }>(request, 2048);
     const data = await updateContactInquiryStatus(database, adminContactInquiryMatch[1], body);
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
