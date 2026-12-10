@@ -171,7 +171,7 @@ export async function createSupportTicket(
           FROM support_ticket_counters WHERE ticket_year = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND resource_id=?)`,
       ).bind(
         ticketId, year, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
-        input.guestKeyHash ? guestName : null, input.guestKeyHash ? guestEmail : null,
+        input.guestKeyHash ? guestName : "", input.guestKeyHash ? guestEmail : "",
         input.originAiConversationId ?? null, subject, initialConcern, priority, slaSnapshot.firstResponseDueAt, slaSnapshot.resolutionDueAt, slaSnapshot.slaPolicyVersion, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
       ),
       ...(input.existingHumanConversationId ? [] : [
