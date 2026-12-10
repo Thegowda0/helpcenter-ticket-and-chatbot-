@@ -48,7 +48,7 @@ function validateWebsite(value: string): string {
 
 function validatePhone(value: string): string {
   if (!value) return "";
-  if (!/^[+0-9().\-\s]{5,40}$/.test(value)) {
+  if (!/^\+?[0-9().\-\s]{5,39}$/.test(value)) {
     throw new HttpError(400, "invalid_workspace_phone", "Enter a valid support phone number.");
   }
   return value;
