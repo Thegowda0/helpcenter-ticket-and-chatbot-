@@ -326,13 +326,13 @@ export async function listKnowledgeArticles(
     database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_articles a WHERE " + whereSql)
       .bind(...params).first<{ total: number }>(),
     database.prepare(
-      "SELECT COUNT(*) AS all," +
+      "SELECT COUNT(*) AS all_count," +
       "COALESCE(SUM(CASE WHEN a.status='published' AND NOT " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS published," +
       "COALESCE(SUM(CASE WHEN a.status='draft' AND NOT " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS draft," +
       "COALESCE(SUM(CASE WHEN " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS hidden," +
       "COALESCE(SUM(CASE WHEN a.status='archived' THEN 1 ELSE 0 END),0) AS archived " +
       "FROM support_knowledge_articles a",
-    ).first<{ all: number; published: number; draft: number; hidden: number; archived: number }>(),
+    ).first<{ all_count: number; published: number; draft: number; hidden: number; archived: number }>(),
   ]);
   if (!count || !counts) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge article counts could not be loaded.");
   const totalPages = Math.max(1, Math.ceil(Number(count.total) / limit));
@@ -375,7 +375,7 @@ export async function listKnowledgeArticles(
     pageSize: limit,
     totalPages,
     counts: {
-      all: Number(counts.all ?? 0),
+      all: Number(counts.all_count ?? 0),
       published: Number(counts.published ?? 0),
       draft: Number(counts.draft ?? 0),
       hidden: Number(counts.hidden ?? 0),
