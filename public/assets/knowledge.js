@@ -782,6 +782,160 @@
   const comment=[reason,detail].filter(Boolean).join(": ");
   saveArticleVote(false,comment);
  });
+ function initPublicAiAssistant(){
+  const widget=$("hcKbAiWidget");if(!widget)return;
+  const launcher=$("hcKbAiLauncher"),panel=$("hcKbAiPanel"),close=$("hcKbAiClose");
+  const messages=$("hcKbAiMessages"),form=$("hcKbAiForm"),input=$("hcKbAiInput");
+  const send=$("hcKbAiSend"),status=$("hcKbAiStatus");
+  const visitorStorageKey="hc_public_ai_visitor_v1";
+  let visitorKey="",conversationId="",lastSequence=0,pollTimer=null,opening=false,sending=false,pendingMessageId="",pendingMessageContent="";
+
+  try{
+   visitorKey=localStorage.getItem(visitorStorageKey)||"";
+   if(!/^[A-Za-z0-9-]{32,128}$/.test(visitorKey)){
+    visitorKey=crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(24)),value=>value.toString(16).padStart(2,"0")).join("");
+    localStorage.setItem(visitorStorageKey,visitorKey);
+   }
+  }catch{
+   visitorKey=Array.from(crypto.getRandomValues(new Uint8Array(24)),value=>value.toString(16).padStart(2,"0")).join("");
+  }
+
+  const setStatus=value=>{status.textContent=value||"";};
+  const showWelcome=()=>{
+   const welcome=document.createElement("p");
+   welcome.className="hc-ai-welcome";
+   welcome.textContent="Hello! How can I help you today?";
+   messages.replaceChildren(welcome);
+  };
+  const addMessage=message=>{
+   const sequence=Number(message?.conversationSequence);
+   if(!Number.isSafeInteger(sequence)||sequence<=lastSequence)return false;
+   lastSequence=sequence;
+   const row=document.createElement("div");
+   row.className="hc-ai-message "+(["visitor","customer"].includes(message.senderType)?"is-user":"is-assistant");
+   const bubble=document.createElement("div");
+   bubble.className="hc-ai-bubble";
+   bubble.textContent=String(message.content||"");
+   row.appendChild(bubble);
+   messages.appendChild(row);
+   messages.scrollTop=messages.scrollHeight;
+   return message.senderType==="assistant";
+  };
+  async function api(path,method,body){
+   const response=await fetch(path,{
+    method,
+    headers:{"Accept":"application/json",...(body?{"Content-Type":"application/json"}:{})},
+    body:body?JSON.stringify(body):undefined,
+    credentials:"omit",
+    cache:"no-store"
+   });
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(result.message||"The assistant is temporarily unavailable.");
+   return result.data;
+  }
+  async function refresh(){
+   if(!conversationId)return;
+   const result=await api(
+    "/v1/public/ai-conversations/"+encodeURIComponent(conversationId)+"/messages?visitorKey="+encodeURIComponent(visitorKey)+"&after="+lastSequence+"&limit=50",
+    "GET"
+   );
+   let receivedAssistant=false;
+   (result.messages||[]).forEach(message=>{if(addMessage(message))receivedAssistant=true;});
+   if(receivedAssistant)setStatus("");
+  }
+  function stopPolling(){
+   if(pollTimer!==null)window.clearInterval(pollTimer);
+   pollTimer=null;
+  }
+  function startPolling(){
+   stopPolling();
+   pollTimer=window.setInterval(()=>{
+    if(!document.hidden&&!panel.hidden)refresh().catch(()=>{});
+   },2000);
+  }
+  async function openAssistant(){
+   panel.hidden=false;
+   launcher.setAttribute("aria-expanded","true");
+   if(opening)return;
+   opening=true;
+   setStatus("Connecting…");
+   try{
+    if(!conversationId){
+     const conversation=await api("/v1/public/ai-conversations/current","POST",{visitorKey});
+     conversationId=conversation.conversationId;
+     const history=await api(
+      "/v1/public/ai-conversations/"+encodeURIComponent(conversationId)+"/messages?visitorKey="+encodeURIComponent(visitorKey)+"&after=0&limit=100",
+      "GET"
+     );
+     messages.replaceChildren();
+     lastSequence=0;
+     (history.messages||[]).forEach(addMessage);
+     if(!lastSequence)showWelcome();
+    }else{
+     await refresh();
+    }
+    setStatus("");
+    input.focus();
+    startPolling();
+   }catch(error){
+    setStatus(error.message||"Could not connect to the assistant.");
+   }finally{
+    opening=false;
+   }
+  }
+  function closeAssistant(){
+   panel.hidden=true;
+   launcher.setAttribute("aria-expanded","false");
+   stopPolling();
+  }
+  launcher.addEventListener("click",()=>panel.hidden?openAssistant():closeAssistant());
+  close.addEventListener("click",closeAssistant);
+  form.addEventListener("submit",async event=>{
+   event.preventDefault();
+   const value=input.value.trim();
+   if(!value||!conversationId||sending)return;
+   sending=true;
+   send.disabled=true;
+   input.disabled=true;
+   setStatus("Sending…");
+   if(pendingMessageContent!==value||!pendingMessageId){pendingMessageContent=value;pendingMessageId=crypto.randomUUID?crypto.randomUUID():"visitor-"+Date.now()+"-"+Math.random().toString(36).slice(2);}
+   const clientMessageId=pendingMessageId;
+   try{
+    const saved=await api(
+     "/v1/public/ai-conversations/"+encodeURIComponent(conversationId)+"/messages",
+     "POST",
+     {visitorKey,content:value,clientMessageId}
+    );
+    addMessage({...saved,senderType:"visitor",content:value});
+    pendingMessageId="";pendingMessageContent="";
+    input.value="";
+    setStatus("Assistant is thinking…");
+    await refresh();
+    startPolling();
+   }catch(error){
+    setStatus(error.message||"Your message could not be sent. Please try again.");
+   }finally{
+    sending=false;
+    send.disabled=false;
+    input.disabled=false;
+    input.focus();
+   }
+  });
+  input.addEventListener("keydown",event=>{
+   if(event.key==="Enter"&&!event.shiftKey){
+    event.preventDefault();
+    form.requestSubmit();
+   }
+  });
+  document.addEventListener("keydown",event=>{
+   if(event.key==="Escape"&&!panel.hidden)closeAssistant();
+  });
+  document.addEventListener("visibilitychange",()=>{
+   if(!document.hidden&&!panel.hidden&&conversationId)refresh().catch(()=>{});
+  });
+  window.addEventListener("pagehide",stopPolling);
+ }
+
  async function init(){
   const params=new URLSearchParams(location.search);
   const article=params.get("article"),category=params.get("category"),tag=params.get("tag"),query=(params.get("q")||"").slice(0,300);
@@ -791,6 +945,7 @@
   if(query){$("kbSearch").value=query;$("kbHeaderSearch").value=query;}
   setPageChrome(!(article||category||query||tag||categoriesOnly||archiveOnly));
   initHeroPlaceholderTypewriter();
+  initPublicAiAssistant();
   try{
    setStatus("Loading help articles…");
    await Promise.all([loadCategories(),loadWorkspaceBranding(),loadDisplaySettings()]);

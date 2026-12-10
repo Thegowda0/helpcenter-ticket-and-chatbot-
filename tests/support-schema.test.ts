@@ -65,6 +65,7 @@ describe("support domain migration", () => {
       "0060_contact_form_attachments",
       "0061_curated_knowledge_popular_articles",
       "0062_knowledge_display_settings",
+      "0063_public_knowledge_ai_assistant",
     ]);
     expect(support).toBeDefined();
   });
@@ -325,6 +326,21 @@ describe("support domain migration", () => {
   it("enforces ticket status and priority vocabularies", () => {
     expect(sql).toContain("status IN ('queued', 'pending_email', 'active', 'waiting_agent', 'waiting_customer', 'closed', 'archived', 'converted')");
     expect(sql).toContain("priority IN ('low', 'normal', 'high', 'urgent')");
+  });
+});
+
+
+describe("public HelpCenter AI assistant migration", () => {
+  it("adds visitor-scoped active conversations and enqueues visitor messages without changing ticket data", () => {
+    const migration = migrations.find((item) => item.id === "0063_public_knowledge_ai_assistant");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("idx_support_ai_one_active_per_visitor");
+    expect(migrationSql).toContain("visitor_key_hash");
+    expect(migrationSql).toContain("DROP TRIGGER trg_support_ai_response_job_enqueue");
+    expect(migrationSql).toContain("NEW.sender_type IN ('customer','visitor')");
+    expect(migrationSql).toContain("support_ai_response_jobs");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
   });
 });
 

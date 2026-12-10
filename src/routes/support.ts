@@ -10,6 +10,7 @@ import { jsonResponse } from "../http/json";
 import { readJson } from "../http/body";
 import { appendSupportMessage } from "../support/messages";
 import { getOrCreateActiveAiConversation } from "../support/conversations";
+import { handlePublicAiRoute } from "../support/public-ai";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { transferSupportTicket } from "../support/ticket-transfer";
 import { listSupervisorAgentPresence, readAgentPresence, touchAgentPresence, updateAgentPresence } from "../support/agent-presence";
@@ -387,6 +388,8 @@ async function ticketDetail(
 
 export async function supportApiRoute(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
+  const publicAiResponse = await handlePublicAiRoute(request, env, url);
+  if (publicAiResponse) return publicAiResponse;
 
   // Public workspace identity contains only the organization name and deliberately
   // public support contact fields. Never expose the administrative time zone,

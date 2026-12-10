@@ -243,6 +243,18 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - The dictionary stores only administrator-entered terminology, never visitor queries or search histories.
 
 
+## Public HelpCenter AI assistant
+
+The public Knowledge Base can open an anonymous AI conversation without creating a customer account, live chat or ticket.
+
+- POST /v1/public/ai-conversations/current accepts a JSON body with visitorKey and creates or restores the visitor's single active AI conversation.
+- POST /v1/public/ai-conversations/{conversationId}/messages accepts visitorKey, content and clientMessageId. The client message ID is required for safe retries.
+- GET /v1/public/ai-conversations/{conversationId}/messages?visitorKey=...&after=0&limit=50 reads the public transcript. The visitor key must match the conversation owner.
+- The browser generates a high-entropy visitor key and retains it locally. Only its SHA-256 digest is persisted in D1; the raw key is not stored as a database value. A different key cannot read the transcript.
+- Visitor messages use the existing transactional message sequence and outbox. Migration 0063_public_knowledge_ai_assistant adds the one-active-conversation-per-visitor constraint and includes visitor messages in the existing AI response-job trigger.
+- The existing AI worker includes visitor messages in its context and retrieves only published Knowledge Base content. Realtime wake-up is provided by the support queue; the public widget polls the authorized transcript as a recovery path.
+- Human support remains a separate Contact Support workflow. The public AI assistant does not automatically create a ticket or live-chat request.
+
 ## Customer ticket satisfaction (CSAT)
 
 - A customer may submit or update one satisfaction response for a ticket they own after the ticket reaches `closed` or `archived`.
