@@ -35,6 +35,7 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
+    if (selectionId !== attachmentSelectionId) return null;
     const token = session.uploadToken;
     const data = new FormData();
     data.append("file", file);
