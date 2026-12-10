@@ -127,3 +127,8 @@ body.hc-body .hc-contact-methods[data-count="1"]{grid-template-columns:minmax(0,
 body.hc-body .hc-contact-methods[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr));max-width:640px;margin-left:auto;margin-right:auto}
 
 body.hc-body .hc-method-card[hidden]{display:none!important}
+
+/* Secure Contact attachment state */
+body.hc-body .hc-contact-attachment-group input[type="file"]{display:block;max-width:100%;padding:10px 12px;background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px}
+body.hc-body .hc-contact-attachment-group small{display:block;margin-top:7px;color:#64748B;font-size:12px}
+body.hc-body .hc-contact-attachment-status{margin:7px 0 0;color:#475569;font-size:12px;line-height:1.5}
