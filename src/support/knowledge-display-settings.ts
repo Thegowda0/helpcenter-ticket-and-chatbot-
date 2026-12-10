@@ -13,7 +13,7 @@ export interface KnowledgeDisplaySettings {
   showViewCount: boolean;
   showShare: boolean;
   showPrint: boolean;
-  categoryArticlesPerPage: number;
+  searchResultsPerPage: number;
   version: number;
   updatedAt: string | null;
 }
@@ -29,7 +29,7 @@ const DEFAULTS: KnowledgeDisplaySettings = {
   showViewCount: true,
   showShare: true,
   showPrint: true,
-  categoryArticlesPerPage: 12,
+  searchResultsPerPage: 12,
   version: 0,
   updatedAt: null,
 };
@@ -45,7 +45,7 @@ type SettingsRow = {
   showViewCount: number;
   showShare: number;
   showPrint: number;
-  categoryArticlesPerPage: number;
+  searchResultsPerPage: number;
   version: number;
   updatedAt: string;
 };
@@ -67,7 +67,7 @@ export async function getKnowledgeDisplaySettings(database: D1Database): Promise
             show_view_count AS showViewCount,
             show_share AS showShare,
             show_print AS showPrint,
-            category_articles_per_page AS categoryArticlesPerPage,
+            search_results_per_page AS searchResultsPerPage,
             version, updated_at AS updatedAt
        FROM support_knowledge_display_settings
       WHERE setting_id='default' LIMIT 1`,
@@ -84,7 +84,7 @@ export async function getKnowledgeDisplaySettings(database: D1Database): Promise
     showViewCount: Boolean(row.showViewCount),
     showShare: Boolean(row.showShare),
     showPrint: Boolean(row.showPrint),
-    categoryArticlesPerPage: Number(row.categoryArticlesPerPage),
+    searchResultsPerPage: Number(row.searchResultsPerPage),
     version: Number(row.version),
     updatedAt: row.updatedAt ?? null,
   };
@@ -103,7 +103,7 @@ export async function updateKnowledgeDisplaySettings(
     showViewCount?: unknown;
     showShare?: unknown;
     showPrint?: unknown;
-    categoryArticlesPerPage?: unknown;
+    searchResultsPerPage?: unknown;
     expectedVersion?: unknown;
     actorPrincipalId: string;
   },
@@ -120,8 +120,8 @@ export async function updateKnowledgeDisplaySettings(
       throw new HttpError(400, "knowledge_display_toggle_invalid", "Choose a valid value for every article display option.");
     }
   }
-  if (!Number.isSafeInteger(input.categoryArticlesPerPage) ||
-      Number(input.categoryArticlesPerPage) < 5 || Number(input.categoryArticlesPerPage) > 1000) {
+  if (!Number.isSafeInteger(input.searchResultsPerPage) ||
+      Number(input.searchResultsPerPage) < 5 || Number(input.searchResultsPerPage) > 1000) {
     throw new HttpError(400, "knowledge_display_page_size_invalid", "Category articles per page must be between 5 and 1000.");
   }
   if (typeof input.actorPrincipalId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.actorPrincipalId)) {
@@ -131,7 +131,7 @@ export async function updateKnowledgeDisplaySettings(
   const result = await database.prepare(
     `INSERT INTO support_knowledge_display_settings
        (setting_id,faq_position,show_breadcrumbs,show_faqs,show_related,show_toc,show_helpful,
-        show_reading_time,show_view_count,show_share,show_print,category_articles_per_page,
+        show_reading_time,show_view_count,show_share,show_print,search_results_per_page,
         version,updated_by_principal_id,updated_at)
      VALUES ('default',?,?,?,?,?,?,?,?,?,?,?,1,?,?)
      ON CONFLICT(setting_id) DO UPDATE SET
@@ -145,7 +145,7 @@ export async function updateKnowledgeDisplaySettings(
        show_view_count=excluded.show_view_count,
        show_share=excluded.show_share,
        show_print=excluded.show_print,
-       category_articles_per_page=excluded.category_articles_per_page,
+       search_results_per_page=excluded.search_results_per_page,
        version=support_knowledge_display_settings.version+1,
        updated_by_principal_id=excluded.updated_by_principal_id,
        updated_at=excluded.updated_at
@@ -161,7 +161,7 @@ export async function updateKnowledgeDisplaySettings(
     input.showViewCount ? 1 : 0,
     input.showShare ? 1 : 0,
     input.showPrint ? 1 : 0,
-    Number(input.categoryArticlesPerPage),
+    Number(input.searchResultsPerPage),
     input.actorPrincipalId,
     now,
     Number(input.expectedVersion),
