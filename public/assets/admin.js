@@ -568,7 +568,8 @@ async function refreshKnowledgePopular(){
   const data=await api("/v1/admin/knowledge/popular");
   knowledgePopularItems=Array.isArray(data.items)?data.items:[];
   renderKnowledgePopularSelected();
-  renderKnowledgePopularSearch([]);
+  window.__HC_POPULAR_SEARCH_RESULTS__=[];
+  $("knowledgePopularSearchResults").innerHTML='<p class="knowledge-popular-hint">Enter at least 2 characters to find published articles.</p>';
   $("knowledgePopularStatus").textContent="Saved order loaded.";
  }catch(error){
   $("knowledgePopularCount").textContent="Unavailable";
@@ -703,7 +704,6 @@ function initializeKnowledgePopularControls(){
   knowledgePopularDraggingId="";
   selected.querySelectorAll(".is-dragging,.drag-target").forEach(row=>row.classList.remove("is-dragging","drag-target"));
  });
- initializeKnowledgePopularControls();
 }
 
 function initializeKnowledgeAdminNavigation(){
