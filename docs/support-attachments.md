@@ -2,6 +2,13 @@
 
 Customer and agent human-conversation attachments are stored in a private Cloudflare R2 bucket. The Worker binding name must be `SUPPORT_ATTACHMENTS`; do not expose the bucket publicly or generate permanent public URLs.
 
+
+## Contact form attachments
+
+The public Contact form accepts one optional file per inquiry, matching the legacy HelpCenter form: JPEG/JPG, PNG or PDF, up to 5 MB. The browser first requests a short-lived upload session; only a SHA-256-bound `clean` verdict from the private scanner permits the file to be stored in R2. Upload tokens are stored as hashes in D1, are one-use, and expire after one hour. Unsubmitted staged files are removed by the scheduled cleanup. The public API never returns an object URL. Files are linked to the inquiry and downloaded only through the admin-authenticated Contact inbox route.
+
+The API Worker needs both the `SUPPORT_ATTACHMENTS` R2 binding and the `ATTACHMENT_SCANNER` service binding. The service binding points to the private `helpcenter-attachment-scanner` Worker configured by `wrangler.attachment-scanner.toml`. Deploy and configure that Worker (including its HTTPS ClamAV gateway URL and bearer-token secret) before enabling Contact file uploads. Missing scanner/storage configuration intentionally returns an unavailable response; it does not accept an unchecked file.
+
 ## Upload and quarantine policy
 
 - Maximum five attachments per message, 10 MB per file.
