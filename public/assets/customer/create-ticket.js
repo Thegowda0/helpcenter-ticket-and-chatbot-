@@ -42,7 +42,7 @@
   updateFieldGuidance();
   $("customerCreateTicketForm").addEventListener("submit",async event=>{
     event.preventDefault();if(creating)return;
-    const subject=$("customerTicketSubject").value.trim(),initialConcern=$("customerTicketConcern").value.trim(),priority=$("customerTicketPriority").value;
+    const subject=$("customerTicketSubject").value.trim(),category=$("customerTicketCategory").value,initialConcern=$("customerTicketConcern").value.trim(),priority=$("customerTicketPriority").value;
     const files=Array.from($("customerTicketFiles").files||[]);
     if(!subject||!initialConcern){setStatus("Enter a subject and describe your concern.",true);return;}
     try{validateFiles(files);}catch(error){setStatus(error.message,true);return;}
@@ -50,7 +50,7 @@
     if(!attemptKey||fingerprint!==attemptFingerprint){attemptKey=crypto.randomUUID?crypto.randomUUID():("ticket-"+Date.now()+"-"+Math.random().toString(36).slice(2));attemptFingerprint=fingerprint;}
     creating=true;const button=$("customerCreateTicketSubmit");button.disabled=true;button.innerHTML='<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Creating request…';setStatus("Creating your request securely…");
     try{
-      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":attemptKey},body:JSON.stringify({subject,initialConcern,priority})});
+      const created=await api("/v1/tickets",{method:"POST",headers:{"Idempotency-Key":attemptKey},body:JSON.stringify({subject,category,initialConcern,priority})});
       let attachmentWarning=false;
       if(files.length){
         try{
