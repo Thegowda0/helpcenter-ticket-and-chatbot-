@@ -40,6 +40,12 @@ function normalizeAttachmentPolicy(value: unknown): WordPressAttachmentPolicy {
   return { maxFileSizeMb, allowedExtensions };
 }
 
+export interface WordPressCustomerOrderLineItem {
+  name: string;
+  quantity: number;
+  image: string | null;
+}
+
 export interface WordPressCustomerOrder {
   id: string;
   number: string;
@@ -49,6 +55,7 @@ export interface WordPressCustomerOrder {
   currency: string;
   itemName: string;
   itemImage: string | null;
+  items: WordPressCustomerOrderLineItem[];
 }
 
 function base64Url(bytes: Uint8Array): string {
@@ -160,6 +167,26 @@ function normalizeOrder(value: unknown): WordPressCustomerOrder | null {
   const date = typeof item.date === "string" && item.date.length <= 40 && !Number.isNaN(Date.parse(item.date))
     ? item.date
     : null;
+  const items: WordPressCustomerOrderLineItem[] = [];
+  if (Array.isArray(item.items)) {
+    for (const candidate of item.items.slice(0, 30)) {
+      if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
+      const line = candidate as Record<string, unknown>;
+      if (typeof line.name !== "string" || !line.name.trim()) continue;
+      const rawQuantity = Number(line.quantity);
+      const quantity = Number.isSafeInteger(rawQuantity) ? Math.max(1, Math.min(999, rawQuantity)) : 1;
+      let image: string | null = null;
+      if (typeof line.image === "string" && line.image.length <= 2048) {
+        try {
+          const parsedImage = new URL(line.image);
+          if (parsedImage.protocol === "https:" && !parsedImage.username && !parsedImage.password) image = parsedImage.toString();
+        } catch {
+          image = null;
+        }
+      }
+      items.push({ name: line.name.trim().slice(0, 240), quantity, image });
+    }
+  }
 
   return {
     id: item.id,
@@ -170,6 +197,7 @@ function normalizeOrder(value: unknown): WordPressCustomerOrder | null {
     currency: item.currency.slice(0, 8),
     itemName: item.itemName.slice(0, 240),
     itemImage,
+    items,
   };
 }
 
