@@ -63,8 +63,9 @@ async function findOwnedConversation(
  */
 export async function handlePublicAiRoute(request: Request, env: Env, url: URL): Promise<Response | null> {
   const collection = url.pathname === "/v1/public/ai-conversations";
+  const feedbackMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/messages\/([A-Za-z0-9._:-]{1,128})\/feedback$/.exec(url.pathname);
   const messagesMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
-  if (!collection && !messagesMatch) return null;
+  if (!collection && !messagesMatch && !feedbackMatch) return null;
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
 
   if (collection && request.method === "POST") {
@@ -112,6 +113,55 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     }>();
     if (!rows.success) throw new HttpError(503, "ai_conversation_history_unavailable", "Conversation history could not be loaded.");
     return jsonResponse({ data: { items: rows.results } }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (feedbackMatch) {
+    if (request.method !== "POST") {
+      throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
+    }
+    const conversationId = feedbackMatch[1];
+    const messageId = feedbackMatch[2];
+    const body = await readJson<{ visitorKey?: unknown; sessionId?: unknown; helpful?: unknown; comment?: unknown }>(request, 4096);
+    const identity = await visitorIdentity(body.visitorKey, body.sessionId);
+    const conversation = await findOwnedConversation(env.DB, conversationId, identity.visitorKeyHash, identity.visitorSessionHash);
+    if (!conversation) throw new HttpError(404, "ai_conversation_not_found", "The assistant conversation was not found.");
+    if (typeof body.helpful !== "boolean") {
+      throw new HttpError(400, "ai_feedback_vote_invalid", "Choose whether this answer was helpful.");
+    }
+    const comment = typeof body.comment === "string" ? body.comment.trim() : "";
+    if (comment.length > 1000) throw new HttpError(400, "ai_feedback_comment_too_long", "Feedback comments must be 1,000 characters or fewer.");
+
+    const answer = await env.DB.prepare(
+      "SELECT message_id FROM support_messages WHERE message_id=? AND conversation_id=? AND sender_type='assistant' AND visibility='public' AND message_kind='message' AND deleted_at IS NULL LIMIT 1",
+    ).bind(messageId, conversationId).first<{ message_id: string }>();
+    if (!answer) throw new HttpError(404, "ai_answer_not_found", "The assistant answer was not found.");
+
+    const now = new Date().toISOString();
+    const feedbackId = crypto.randomUUID();
+    const saved = await env.DB.prepare(
+      "INSERT INTO support_ai_answer_feedback (feedback_id,conversation_id,message_id,visitor_key_hash,helpful,comment,created_at,updated_at) " +
+      "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(message_id,visitor_key_hash) DO UPDATE SET helpful=excluded.helpful,comment=excluded.comment,updated_at=excluded.updated_at",
+    ).bind(feedbackId, conversationId, messageId, identity.visitorKeyHash, body.helpful ? 1 : 0, comment, now, now).run();
+    if (!saved.success) throw new HttpError(503, "ai_feedback_save_failed", "Your feedback could not be saved. Please try again.");
+
+    const counts = await env.DB.prepare(
+      "SELECT COUNT(*) AS total,COALESCE(SUM(helpful),0) AS helpfulCount," +
+      "COALESCE(SUM(CASE WHEN helpful=0 THEN 1 ELSE 0 END),0) AS notHelpfulCount " +
+      "FROM support_ai_answer_feedback WHERE message_id=?",
+    ).bind(messageId).first<{ total: number; helpfulCount: number; notHelpfulCount: number }>();
+    const current = await env.DB.prepare(
+      "SELECT feedback_id AS feedbackId FROM support_ai_answer_feedback WHERE message_id=? AND visitor_key_hash=? LIMIT 1",
+    ).bind(messageId, identity.visitorKeyHash).first<{ feedbackId: string }>();
+    if (!counts || !current) throw new HttpError(503, "ai_feedback_summary_unavailable", "Your feedback was saved, but its summary could not be loaded.");
+    return jsonResponse({
+      data: {
+        feedbackId: current.feedbackId,
+        helpful: body.helpful,
+        total: Number(counts.total) || 0,
+        helpfulCount: Number(counts.helpfulCount) || 0,
+        notHelpfulCount: Number(counts.notHelpfulCount) || 0,
+      },
+    }, { headers: { "Cache-Control": "no-store" } });
   }
 
   const conversationId = messagesMatch![1];
