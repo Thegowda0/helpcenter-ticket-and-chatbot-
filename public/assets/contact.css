@@ -71,3 +71,50 @@ body.hc-body .hc-contact-back a:hover{color:#4F46E5}
  body.hc-body .hc-contact-form-footer{align-items:stretch;flex-direction:column}
  body.hc-body .hc-contact-submit{width:100%}
 }
+
+/* Source-template parity: original HelpCenter Contact layout and accordion. */
+body.hc-body .hc-contact-page{max-width:1200px;margin:0 auto;padding:20px 0 48px}
+body.hc-body .hc-back-link{display:inline-flex;align-items:center;gap:8px;margin:0 0 24px;padding:6px 12px;border-radius:8px;color:#64748B;font-size:13.5px;font-weight:600;text-decoration:none;transition:all 160ms ease}
+body.hc-body .hc-back-link:hover{color:#4F46E5;background:#EEF2FF}
+body.hc-body .hc-contact-hero{margin:0 0 40px}
+body.hc-body .hc-contact-methods{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:40px}
+body.hc-body .hc-method-card{gap:16px;padding:20px 22px;border-radius:14px}
+body.hc-body .hc-method-card-body h3{margin:0 0 3px;color:#0F172A;font-size:15px;font-weight:700;letter-spacing:-.01em}
+body.hc-body .hc-method-card-body p{margin:0;color:#64748B;font-size:13px;line-height:1.45;white-space:normal}
+body.hc-body .hc-contact-form-section{max-width:100%;margin-bottom:40px;scroll-margin-top:100px}
+body.hc-body .hc-contact-form-header{margin-bottom:20px}
+body.hc-body .hc-contact-form-header h2{margin:0 0 4px;font-size:20px;font-weight:700}
+body.hc-body .hc-contact-form-header p{margin:0;color:#64748B;font-size:14px}
+body.hc-body .hc-contact-form{display:block;max-width:100%;padding:40px 48px;border:1px solid #E4E4E7;border-radius:16px;background:#fff;box-shadow:0 1px 2px rgba(9,9,11,.03)}
+body.hc-body .hc-form-grid{display:block}
+body.hc-body .hc-form-group{display:block;margin-bottom:18px}
+body.hc-body .hc-form-group label{display:block;margin-bottom:7px;color:#0F172A;font-size:13px;font-weight:600}
+body.hc-body .hc-form-group input,body.hc-body .hc-form-group textarea{width:100%;max-width:100%;min-height:44px;padding:12px 16px;border:1px solid #E2E8F0;border-radius:10px;background:#F8FAFC;color:#0F172A;font-family:inherit;font-size:14.5px;transition:all 180ms ease}
+body.hc-body .hc-form-group textarea{min-height:130px;line-height:1.6;resize:vertical}
+body.hc-body .hc-form-group input:hover,body.hc-body .hc-form-group textarea:hover{border-color:#CBD5E1;background:#fff}
+body.hc-body .hc-form-group input:focus,body.hc-body .hc-form-group textarea:focus{outline:0;border-color:#4F46E5;background:#fff;box-shadow:0 0 0 4px rgba(79,70,229,.1)}
+body.hc-body .hc-contact-upload-note{margin:12px 0 0;padding:0;border:0;background:transparent;color:#64748B;font-size:12px}
+body.hc-body .hc-contact-upload-note a{color:#4F46E5}
+body.hc-body .hc-contact-submit{display:flex;width:100%;min-height:46px;margin-top:10px}
+body.hc-body .hc-contact-form-msg{display:none;margin-top:18px;padding:12px 16px;border-radius:10px}
+body.hc-body .hc-contact-form-msg.success,body.hc-body .hc-contact-form-msg.error{display:block}
+body.hc-body .hc-contact-faq{margin-top:40px}
+body.hc-body .hc-contact-faq-heading{display:none}
+body.hc-body .hc-contact-faq h2.hc-contact-faq-title{display:flex;align-items:center;gap:10px;margin:0 0 18px;color:#0F172A;font-size:20px;font-weight:700}
+body.hc-body .hc-faq-list{display:grid;gap:10px}
+body.hc-body .hc-faq-item{overflow:hidden;border:1px solid #DFE5EE;border-radius:13px;background:#fff}
+body.hc-body .hc-faq-q{display:flex;width:100%;align-items:center;justify-content:space-between;gap:14px;padding:15px 17px;border:0;background:#fff;color:#202B3E;text-align:left;font:inherit;font-size:14px;font-weight:700;line-height:1.5;cursor:pointer}
+body.hc-body .hc-faq-q:hover{color:#4F46E5}
+body.hc-body .hc-faq-icon{flex:0 0 auto;color:#4F46E5}
+body.hc-body .hc-faq-a{padding:0 17px 16px;color:#52617A;font-size:13px;line-height:1.7;white-space:pre-wrap}
+body.hc-body .hc-faq-a[hidden]{display:none}
+@media(max-width:900px){body.hc-body .hc-contact-methods{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ body.hc-body .hc-contact-page{padding:8px 0 40px}
+ body.hc-body .hc-contact-hero h1{font-size:26px}
+ body.hc-body .hc-contact-hero p{font-size:14px}
+ body.hc-body .hc-contact-hero-icon{width:64px;height:64px;font-size:26px}
+ body.hc-body .hc-contact-methods{grid-template-columns:1fr}
+ body.hc-body .hc-contact-form{padding:22px 18px}
+ body.hc-body .hc-contact-form-header h2{font-size:18px}
+}
