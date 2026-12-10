@@ -1518,17 +1518,42 @@ $("knowledgeCategoryIconChoices").addEventListener("click",event=>{
 $("knowledgeCategoryRows").addEventListener("click",async event=>{
  const edit=event.target.closest("[data-knowledge-category-edit]");
  const archive=event.target.closest("[data-knowledge-category-archive]");
+ const restore=event.target.closest("[data-knowledge-category-restore]");
+ const permanent=event.target.closest("[data-knowledge-category-permanent]");
  if(edit){
   const category=knowledgeCategoriesCache.find(item=>item.categoryId===edit.dataset.knowledgeCategoryEdit);
   if(category){fillKnowledgeCategoryForm(category);await refreshKnowledgeCategories();$("knowledgeCategoryParent").value=category.parentCategoryId||"";}
   return;
  }
+ if(restore){
+  const category=knowledgeCategoriesCache.find(item=>item.categoryId===restore.dataset.knowledgeCategoryRestore);
+  restore.disabled=true;
+  try{
+   await api("/v1/admin/knowledge/categories/"+encodeURIComponent(restore.dataset.knowledgeCategoryRestore)+"/restore",{method:"POST",body:"{}"});
+   toast("Category restored as Hidden. Publish it when it is ready for public browsing.");
+   resetKnowledgeCategoryForm();await refreshKnowledgeCategories();await refreshKnowledge();
+  }catch(error){toast(error.message||"Category could not be restored.");restore.disabled=false;}
+  return;
+ }
+ if(permanent){
+  const category=knowledgeCategoriesCache.find(item=>item.categoryId===permanent.dataset.knowledgeCategoryPermanent);
+  if(!category)return;
+  const typed=window.prompt("Permanently delete '"+category.name+"'? This cannot be undone. Type the category name to confirm.");
+  if(typed!==category.name)return;
+  permanent.disabled=true;
+  try{
+   await api("/v1/admin/knowledge/categories/"+encodeURIComponent(category.categoryId)+"/permanent",{method:"DELETE",body:"{}"});
+   toast("Category permanently deleted.");
+   resetKnowledgeCategoryForm();await refreshKnowledgeCategories();await refreshKnowledge();
+  }catch(error){toast(error.message||"Category cannot be permanently deleted while it has article assignments or subcategories.");permanent.disabled=false;}
+  return;
+ }
  if(archive){
-  if(!window.confirm("Archive this category? Its article links and content will be retained."))return;
+  if(!window.confirm("Move this category to Trash? Its article links and content will be retained."))return;
   archive.disabled=true;
   try{
    await api("/v1/admin/knowledge/categories/"+encodeURIComponent(archive.dataset.knowledgeCategoryArchive),{method:"DELETE",body:"{}"});
-   toast("Category archived.");resetKnowledgeCategoryForm();await refreshKnowledgeCategories();await refreshKnowledge();
+   toast("Category moved to Trash.");resetKnowledgeCategoryForm();await refreshKnowledgeCategories();await refreshKnowledge();
   }catch(error){toast(error.message);archive.disabled=false;}
  }
 });
