@@ -29,3 +29,37 @@
 @media print{.kb-article-feedback{display:none!important}}
 
 .kb-search-suggestion{margin:0 0 14px;padding:11px 14px;border:1px solid #cbdcf5;border-radius:9px;background:#edf4ff;color:#526783;font-size:12px;line-height:1.5}.kb-search-suggestion p{margin:0}.kb-search-suggestion a{font-weight:800;color:#1e55a5;text-decoration:underline}
+
+
+/* Public HelpCenter AI assistant */
+.hc-ai-widget{position:fixed;right:24px;bottom:24px;z-index:1200;font-family:Inter,system-ui,sans-serif}
+.hc-ai-launcher{display:flex;align-items:center;gap:10px;min-height:54px;padding:0 21px;border:0;border-radius:999px;background:linear-gradient(135deg,#1d5cae,#3487db);color:#fff;font-weight:800;font-size:14px;box-shadow:0 12px 34px rgba(22,72,137,.28);cursor:pointer}
+.hc-ai-launcher i{font-size:18px}
+.hc-ai-panel{position:absolute;right:0;bottom:68px;display:flex;flex-direction:column;width:min(380px,calc(100vw - 28px));height:min(570px,calc(100dvh - 120px));overflow:hidden;border:1px solid #dce6f3;border-radius:18px;background:#fff;box-shadow:0 22px 70px rgba(18,43,78,.22)}
+.hc-ai-panel[hidden]{display:none}
+.hc-ai-panel-head{display:flex;align-items:center;gap:11px;padding:15px 16px;background:linear-gradient(120deg,#174f98,#327dc8);color:#fff}
+.hc-ai-avatar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.18);font-size:17px}
+.hc-ai-panel-head>span:nth-child(2){display:grid;gap:3px;flex:1}
+.hc-ai-panel-head strong{font-size:13px}
+.hc-ai-panel-head small{font-size:10px;color:#e1edff}
+.hc-ai-panel-head button{width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#fff;font-size:18px;cursor:pointer}
+.hc-ai-messages{display:flex;flex:1;flex-direction:column;gap:11px;overflow:auto;padding:17px;background:#f6f8fc}
+.hc-ai-welcome{align-self:flex-start;max-width:85%;margin:0;padding:11px 13px;border:1px solid #e5ebf4;border-radius:13px 13px 13px 4px;background:#fff;color:#354761;font-size:12px;line-height:1.6}
+.hc-ai-message{display:flex;width:100%}
+.hc-ai-message.is-user{justify-content:flex-end}
+.hc-ai-bubble{max-width:86%;padding:11px 13px;border-radius:13px 13px 13px 4px;background:#fff;color:#34465f;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 1px 3px rgba(20,45,75,.06)}
+.hc-ai-message.is-user .hc-ai-bubble{border-radius:13px 13px 4px 13px;background:#e5f0ff;color:#174f98}
+.hc-ai-status{min-height:16px;margin:0;padding:0 15px;color:#6c7f99;font-size:10px}
+.hc-ai-composer{display:flex;align-items:flex-end;gap:8px;padding:11px 12px;border-top:1px solid #e8edf5;background:#fff}
+.hc-ai-composer textarea{flex:1;min-height:40px;max-height:100px;resize:vertical;padding:11px 12px;border:1px solid #dce5f0;border-radius:11px;background:#fbfcfe;color:#263b58;font:inherit;font-size:12px;outline:none}
+.hc-ai-composer textarea:focus{border-color:#78a8e6;box-shadow:0 0 0 3px rgba(50,125,200,.1)}
+.hc-ai-composer button{display:grid;place-items:center;flex:0 0 40px;height:40px;border:0;border-radius:11px;background:#2468b5;color:#fff;cursor:pointer}
+.hc-ai-composer button:disabled{opacity:.55;cursor:wait}
+.hc-ai-contact{padding:0 14px 12px;text-align:center;color:#54749d;font-size:10px;text-decoration:none}
+.hc-ai-contact:hover{text-decoration:underline}
+.hc-ai-launcher:focus-visible,.hc-ai-panel button:focus-visible,.hc-ai-composer textarea:focus-visible{outline:3px solid rgba(42,113,191,.35);outline-offset:2px}
+@media(max-width:600px){
+ .hc-ai-widget{right:14px;bottom:14px}
+ .hc-ai-panel{position:fixed;right:10px;bottom:78px;width:calc(100vw - 20px);height:min(72dvh,620px);max-height:calc(100dvh - 100px)}
+ .hc-ai-launcher{min-height:50px;padding:0 17px}
+}
