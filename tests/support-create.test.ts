@@ -2,11 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { createSupportTicket } from "../src/support/tickets";
 import { createSupportConversation } from "../src/support/conversations";
 
-function fakeDb() {
+function fakeDb(expectedRequest = {
+  subject: "Order delivery issue",
+  category: "Pre-Sale Question",
+  initialConcern: "My order has not arrived.",
+  priority: "normal",
+  relatedOrderIds: [],
+  originAiConversationId: null,
+}) {
   let idempotencyLookups = 0;
-  const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
-    subject: "Order delivery issue", category: "Pre-Sale Question", initialConcern: "My order has not arrived.", priority: "normal", relatedOrderIds: [], originAiConversationId: null,
-  })));
+  const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(expectedRequest)));
   const requestHashPromise = digest.then(value => Array.from(new Uint8Array(value), b => b.toString(16).padStart(2, "0")).join(""));
   const db = {
     prepare: vi.fn((sql: string) => {
@@ -87,11 +92,19 @@ describe("support conversation and ticket creation", () => {
 
   it("allows a longer 200-character customer subject", async () => {
     const longSubject = "S".repeat(200);
-    const db = fakeDb();
+    const initialConcern = "My order has not arrived, please check the delivery status.";
+    const db = fakeDb({
+      subject: longSubject,
+      category: "Pre-Sale Question",
+      initialConcern,
+      priority: "normal",
+      relatedOrderIds: [],
+      originAiConversationId: null,
+    });
     const ticket = await createSupportTicket(db, {
       customerPrincipalId: "principal_customer_1",
       subject: longSubject,
-      initialConcern: "My order has not arrived, please check the delivery status.",
+      initialConcern,
       year: 2026,
       idempotencyKey: "customer-ticket-max-subject-200",
     });
