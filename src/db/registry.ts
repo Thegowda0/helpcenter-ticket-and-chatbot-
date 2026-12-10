@@ -1200,4 +1200,27 @@ export const migrations: readonly Migration[] = [
     ]
   }
 
+  ,{
+    id: "0062_knowledge_display_settings",
+    statements: [
+      `CREATE TABLE support_knowledge_display_settings (
+        setting_id TEXT PRIMARY KEY NOT NULL CHECK (setting_id='default'),
+        faq_position TEXT NOT NULL DEFAULT 'bottom' CHECK (faq_position IN ('top','bottom')),
+        show_breadcrumbs INTEGER NOT NULL DEFAULT 1 CHECK (show_breadcrumbs IN (0,1)),
+        show_faqs INTEGER NOT NULL DEFAULT 1 CHECK (show_faqs IN (0,1)),
+        show_related INTEGER NOT NULL DEFAULT 1 CHECK (show_related IN (0,1)),
+        show_toc INTEGER NOT NULL DEFAULT 1 CHECK (show_toc IN (0,1)),
+        show_helpful INTEGER NOT NULL DEFAULT 1 CHECK (show_helpful IN (0,1)),
+        show_reading_time INTEGER NOT NULL DEFAULT 1 CHECK (show_reading_time IN (0,1)),
+        show_view_count INTEGER NOT NULL DEFAULT 1 CHECK (show_view_count IN (0,1)),
+        show_share INTEGER NOT NULL DEFAULT 1 CHECK (show_share IN (0,1)),
+        show_print INTEGER NOT NULL DEFAULT 1 CHECK (show_print IN (0,1)),
+        category_articles_per_page INTEGER NOT NULL DEFAULT 12 CHECK (category_articles_per_page BETWEEN 5 AND 1000),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_at TEXT NOT NULL
+      )`
+    ]
+  }
+
 ];
