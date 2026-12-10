@@ -68,6 +68,12 @@ Reference implementation: `hck-ticket/hck-loader.php`, `hck-ticket/hck-rewrite.p
 - Public `/v1/public/knowledge/popular` supports pagination and applies curated-first/view-ranked-fallback ordering. `/v1/public/knowledge/latest` provides a separate updated-date archive. The public Knowledge home has “View all” links for both sections.
 - The original defaults are retained: six Popular cards on home, twenty per Popular archive page, and ten per Latest archive page. Visual comparison against the reference in a live browser is still required before declaring pixel parity.
 
+## Article category hierarchy parity
+
+- Public article breadcrumbs now walk the primary category's parent chain before showing the article, rather than displaying only the first two assigned category records.
+- Related-article discovery queries every category in that hierarchy, deduplicates candidates, prioritizes direct category overlap, then sibling/subcategory relationships, and uses most-recent updates as a tie-breaker.
+- This is a client-side ranking over published article results; verify with multi-category and deeply nested fixtures before production rollout.
+
 ## Implementation controls
 
 1. Compare the exact reference template, CSS, JS, route, and server behavior before changing a module.
