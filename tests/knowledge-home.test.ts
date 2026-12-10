@@ -56,9 +56,22 @@ describe("reference HelpCenter public knowledge home", () => {
     expect(styles).toContain('.hc-cat-grid{grid-template-columns:minmax(0,1fr)}');
   });
 
-  it("exposes popular content through a public read-only endpoint", () => {
+  it("exposes curated-first, view-ranked Popular content and a separate paginated Latest archive", () => {
     expect(routes).toContain('const publicKnowledgePopular = url.pathname === "/v1/public/knowledge/popular"');
-    expect(routes).toContain('listPopularPublishedKnowledgeArticles(env.DB, 6)');
+    expect(routes).toContain("listPopularPublishedKnowledgeArticles(env.DB, limit, (page - 1) * limit)");
+    expect(routes).toContain('const publicKnowledgeLatest = url.pathname === "/v1/public/knowledge/latest"');
+    expect(routes).toContain("listLatestPublishedKnowledgeArticles(env.DB, page, limit)");
+    expect(routes).toContain("adminKnowledgePopularSearch");
+    expect(routes).toContain("replaceCuratedPopularArticles(database, body.ids)");
+  });
+
+  it("provides Popular and Latest archive links and page navigation", () => {
+    expect(page).toContain('href="/knowledge.html?view=popular"');
+    expect(page).toContain('href="/knowledge.html?view=latest"');
+    expect(page).toContain('id="kbArchivePagination"');
+    expect(script).toContain("async function showArchive(kind,page=1)");
+    expect(script).toContain('view==="popular"||view==="latest"');
+    expect(script).toContain('limit="+perPage+"&page="+currentPage');
   });
 });
 
