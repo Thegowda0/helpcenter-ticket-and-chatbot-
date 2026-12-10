@@ -68,6 +68,15 @@ Reference implementation: `hck-ticket/hck-loader.php`, `hck-ticket/hck-rewrite.p
 - Public `/v1/public/knowledge/popular` supports pagination and applies curated-first/view-ranked-fallback ordering. `/v1/public/knowledge/latest` provides a separate updated-date archive. The public Knowledge home has “View all” links for both sections.
 - The original defaults are retained: six Popular cards on home, twenty per Popular archive page, and ten per Latest archive page. Visual comparison against the reference in a live browser is still required before declaring pixel parity.
 
+## Category Trash, restore and bulk actions
+
+- Restoring a trashed category is a direct action, not an edit-form shortcut. It returns the category as Hidden/Draft so recovery cannot accidentally publish content.
+- A subcategory cannot be restored while its parent remains archived. Restore the parent first, or select the complete archived branch in the bulk restore action.
+- Permanent deletion is available only from Trash and requires typing the exact category name. The API independently checks all child-category rows and article-category assignments, including links to archived articles; any dependency blocks deletion.
+- Bulk actions support up to 100 selected categories. Archive accepts Published and Hidden categories, retains article links, and requires every active child to be included with its parent. Restore changes archived categories to Hidden and requires any archived parent to be included or restored first.
+- Bulk updates are submitted through D1 batch so selected rows change together. The API validates the full selection and current statuses before writing; stale, duplicate, partial or mixed-status selections are rejected.
+- No schema migration is required.
+
 ## Category manager ordering parity
 
 - The category manager's All view excludes archived categories; the separate Trash view retains them for recovery. Published and Hidden filters remain distinct.
