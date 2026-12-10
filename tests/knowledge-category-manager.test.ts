@@ -27,6 +27,21 @@ describe("Knowledge Base category manager parity", () => {
     expect(js).toContain('Array.from(articleSelect.selectedOptions)');
   });
 
+  it("offers persisted top-level drag ordering with accessible move controls", () => {
+    expect(html).toContain('id="knowledgeCategorySortNote"');
+    expect(html).toContain('<th class="knowledge-category-move-col">Move</th>');
+    expect(js).toContain('category.status!=="archived"');
+    expect(js).toContain('data-category-drag-handle');
+    expect(js).toContain('data-category-move="up"');
+    expect(js).toContain('data-category-move="down"');
+    expect(js).toContain('function knowledgeCategoryRootBlock(root)');
+    expect(js).toContain('await api("/v1/admin/knowledge/categories/order"');
+    expect(js).toContain('knowledgeCategoryView==="all"&&!search');
+    expect(css).toContain(".knowledge-category-drag");
+    expect(css).toContain(".knowledge-category-move-buttons");
+    expect(css).toContain("#knowledgeCategoryRows tr.is-drop-target");
+  });
+
   it("keeps archived content recoverable and exposes source-style status labels", () => {
     expect(js).toContain('category.status==="draft"?"hidden":category.status==="archived"?"trash":"published"');
     expect(js).toContain('data-knowledge-category-edit');
