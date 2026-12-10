@@ -1154,13 +1154,89 @@ let adminTicketItems=[];
 let adminTicketCursor=null;
 let adminTicketLoading=false;
 let adminTicketSearchTimer=0;
+let adminTicketSelectedIds=new Set();
+let adminTicketAssignmentTargets=[];
+let adminTicketBulkRunning=false;
+function updateAdminTicketBulkControls(){
+ const selectedCount=adminTicketSelectedIds.size;
+ const countLabel=$("adminTicketSelectedCount"),assignButton=$("adminTicketBulkAssign");
+ const targetSelect=$("adminTicketAssignee"),selectLoaded=$("adminTicketSelectLoaded");
+ if(countLabel)countLabel.textContent=selectedCount+" ticket"+(selectedCount===1?"":"s")+" selected";
+ if(assignButton)assignButton.disabled=adminTicketBulkRunning||selectedCount===0||!targetSelect||!targetSelect.value;
+ if(targetSelect)targetSelect.disabled=adminTicketBulkRunning||adminTicketAssignmentTargets.length===0;
+ if(selectLoaded){
+  const selectable=adminTicketItems.filter(ticket=>!["closed","archived","converted"].includes(ticket.status));
+  const selected=selectable.filter(ticket=>adminTicketSelectedIds.has(ticket.ticketId)).length;
+  selectLoaded.disabled=adminTicketBulkRunning||selectable.length===0;
+  selectLoaded.checked=selectable.length>0&&selected===selectable.length;
+  selectLoaded.indeterminate=selected>0&&selected<selectable.length;
+ }
+}
+async function refreshAdminTicketAssignmentTargets(){
+ const select=$("adminTicketAssignee");
+ if(!select)return;
+ const previous=select.value;
+ select.disabled=true;
+ select.innerHTML='<option value="">Loading eligible staff…</option>';
+ try{
+  const data=await api("/v1/agent/ticket-assignment-targets");
+  adminTicketAssignmentTargets=Array.isArray(data.items)?data.items:[];
+  select.innerHTML='<option value="">Choose a staff member</option>'+adminTicketAssignmentTargets.map(agent=>{
+   const remaining=Number(agent.capacityRemaining||0);
+   const availability=agent.effectiveAvailable?"Available":"Not currently available";
+   return '<option value="'+esc(agent.principalId)+'">'+esc(agent.displayName)+' · '+remaining+' ticket slot'+(remaining===1?"":"s")+' · '+availability+'</option>';
+  }).join("");
+  if(previous&&adminTicketAssignmentTargets.some(agent=>agent.principalId===previous))select.value=previous;
+  if(!adminTicketAssignmentTargets.length)select.innerHTML='<option value="">No staff with remaining ticket capacity</option>';
+ }catch(error){
+  adminTicketAssignmentTargets=[];
+  select.innerHTML='<option value="">Staff list unavailable</option>';
+  select.title=error.message||"Eligible staff could not be loaded.";
+ }
+ updateAdminTicketBulkControls();
+}
+async function assignSelectedAdminTickets(){
+ const selectedIds=Array.from(adminTicketSelectedIds);
+ const targetId=$("adminTicketAssignee")?.value||"";
+ const target=adminTicketAssignmentTargets.find(agent=>agent.principalId===targetId);
+ if(!selectedIds.length||!target||adminTicketBulkRunning)return;
+ if(!window.confirm("Assign "+selectedIds.length+" selected ticket"+(selectedIds.length===1?"":"s")+" to "+target.displayName+"?"))return;
+ adminTicketBulkRunning=true;
+ updateAdminTicketBulkControls();
+ $("adminTicketStatusMessage").textContent="Assigning "+selectedIds.length+" tickets to "+target.displayName+"…";
+ const assigned=[];
+ const failed=[];
+ try{
+  // Process sequentially so each server-side capacity check observes the previous assignment.
+  for(const ticketId of selectedIds){
+   try{
+    await api("/v1/tickets/"+encodeURIComponent(ticketId)+"/assignment",{
+     method:"POST",
+     body:JSON.stringify({agentPrincipalId:targetId,assignmentType:"manual"})
+    });
+    assigned.push(ticketId);
+   }catch(error){
+    failed.push({ticketId,message:error.message||"Assignment failed."});
+   }
+  }
+ }finally{
+  adminTicketBulkRunning=false;
+  adminTicketSelectedIds.clear();
+  updateAdminTicketBulkControls();
+ }
+ await refreshAdminTicketManager();
+ await refreshAdminTicketAssignmentTargets();
+ const resultMessage=assigned.length+" assigned, "+failed.length+" failed.";
+ $("adminTicketStatusMessage").textContent="Bulk assignment complete: "+resultMessage+(failed.length?" First issue: "+failed[0].message:"");
+ toast("Bulk assignment complete: "+resultMessage);
+}
 async function refreshAdminTicketManager(append=false){
  const rows=$("adminTicketRows");
  if(!rows||adminTicketLoading)return;
  adminTicketLoading=true;
  const button=$("adminTicketRefresh");
  if(button)button.disabled=true;
- if(!append){adminTicketCursor=null;adminTicketItems=[];rows.innerHTML='<tr><td colspan="7" class="empty">Loading tickets…</td></tr>';}
+ if(!append){adminTicketCursor=null;adminTicketItems=[];adminTicketSelectedIds.clear();rows.innerHTML='<tr><td colspan="8" class="empty">Loading tickets…</td></tr>';}
  $("adminTicketStatusMessage").textContent="Loading tickets…";
  try{
   const query=new URLSearchParams({limit:"50",queue:$("adminTicketQueue").value||"all"});
@@ -1179,12 +1255,15 @@ async function refreshAdminTicketManager(append=false){
   $("adminTicketStatusMessage").textContent=adminTicketItems.length?"Showing tickets ordered by most recent activity.":"No tickets match these filters.";
   rows.innerHTML=adminTicketItems.length?adminTicketItems.map(ticket=>{
    const tags=(ticket.tags||[]).map(tag=>'<span class="ticket-tag-chip" style="--tag-color:'+esc(tag.color)+'">'+esc(tag.name)+'</span>').join(" ");
-   return '<tr><td><strong>'+esc(ticket.ticketNumber)+'</strong><small>'+esc(ticket.subject)+'</small></td><td>'+esc(date(ticket.lastActivityAt))+'<small>'+esc(ticket.latestMessage||"No public reply yet")+'</small></td><td><span class="presence-pill">'+esc(String(ticket.status||"").replace(/_/g," "))+'</span></td><td>'+esc(ticket.priority)+'</td><td>'+esc(ticket.assignedAgentName||"Unassigned")+'</td><td>'+ (tags||"—")+'</td><td><a class="replay admin-ticket-open" href="/agent.html?ticket='+encodeURIComponent(ticket.ticketId)+'" target="_blank" rel="noopener">Open ticket <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></td></tr>';
-  }).join(""):'<tr><td colspan="7" class="empty">No tickets match these filters.</td></tr>';
+   const assignable=!["closed","archived","converted"].includes(ticket.status);
+   return '<tr><td class="admin-ticket-select-col"><input type="checkbox" data-admin-ticket-select="'+esc(ticket.ticketId)+'" aria-label="Select ticket '+esc(ticket.ticketNumber)+'"'+(assignable?"":" disabled title=\"Closed or converted tickets cannot be reassigned.\"")+(adminTicketSelectedIds.has(ticket.ticketId)?" checked":"")+'></td><td><strong>'+esc(ticket.ticketNumber)+'</strong><small>'+esc(ticket.subject)+'</small></td><td>'+esc(date(ticket.lastActivityAt))+'<small>'+esc(ticket.latestMessage||"No public reply yet")+'</small></td><td><span class="presence-pill">'+esc(String(ticket.status||"").replace(/_/g," "))+'</span></td><td>'+esc(ticket.priority)+'</td><td>'+esc(ticket.assignedAgentName||"Unassigned")+'</td><td>'+ (tags||"—")+'</td><td><a class="replay admin-ticket-open" href="/agent.html?ticket='+encodeURIComponent(ticket.ticketId)+'" target="_blank" rel="noopener">Open ticket <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></td></tr>';
+  }).join(""):'<tr><td colspan="8" class="empty">No tickets match these filters.</td></tr>';
+  updateAdminTicketBulkControls();
  }catch(error){
   $("adminTicketCount").textContent="Unavailable";
   $("adminTicketStatusMessage").textContent=error.message||"Tickets could not be loaded.";
-  if(!append)rows.innerHTML='<tr><td colspan="7" class="empty">'+esc(error.message||"Tickets could not be loaded.")+'</td></tr>';
+  if(!append)rows.innerHTML='<tr><td colspan="8" class="empty">'+esc(error.message||"Tickets could not be loaded.")+'</td></tr>';
+  updateAdminTicketBulkControls();
  }finally{
   adminTicketLoading=false;
   if(button)button.disabled=false;
@@ -1192,6 +1271,7 @@ async function refreshAdminTicketManager(append=false){
 }
 async function refreshAdminTicketManagerAndTags(){
  await refreshTicketTags();
+ await refreshAdminTicketAssignmentTargets();
  const tagSelect=$("adminTicketTag");
  if(tagSelect){
   const selected=tagSelect.value;

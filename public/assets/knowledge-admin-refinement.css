@@ -56,3 +56,23 @@
 .knowledge-category-icon-choices button{display:grid;place-items:center;min-width:0;min-height:38px;border:1px solid var(--line,#e5eaf3);border-radius:8px;background:#fff;color:#60718d;cursor:pointer}
 .knowledge-category-icon-choices button:hover,.knowledge-category-icon-choices button[aria-pressed=true]{border-color:#9db7e5;background:#eef4ff;color:#245fc2}
 @media(max-width:760px){.knowledge-category-icon-choices{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+ 
+/* Bulk ticket assignment controls: compact at desktop and stacked for mobile. */
+.admin-ticket-bulk{display:flex;align-items:flex-end;gap:12px;margin:12px 0;padding:13px;border:1px solid #dfe8f4;border-radius:11px;background:#f7faff}
+.admin-ticket-bulk-summary{display:grid;gap:5px;flex:1;min-width:190px}
+.admin-ticket-bulk-summary strong{color:#253e60;font-size:12px;font-weight:800}
+.admin-ticket-bulk-summary small{max-width:460px;color:#75859c;font-size:10px;line-height:1.5}
+.admin-ticket-bulk>label{display:grid;gap:6px;flex:0 1 270px;min-width:190px;color:#687b96;font-size:10px;font-weight:750}
+.admin-ticket-bulk select{width:100%;min-width:0;min-height:37px;padding:8px 10px;border:1px solid #d7e1ef;border-radius:8px;background:#fff;color:#263e60;font:inherit}
+.admin-ticket-bulk .replay{min-height:37px;flex:0 0 auto}
+.admin-ticket-bulk .replay:disabled{cursor:not-allowed;opacity:.48}
+.admin-ticket-select-col{width:42px;text-align:center!important}
+.admin-ticket-select-col input{width:16px;height:16px;margin:0;accent-color:#2e69bd;vertical-align:middle}
+.admin-ticket-table td.admin-ticket-select-col{vertical-align:middle;text-align:center}
+@media(max-width:700px){
+ .admin-ticket-bulk{align-items:stretch;flex-direction:column;gap:10px;padding:11px}
+ .admin-ticket-bulk-summary{min-width:0}
+ .admin-ticket-bulk>label{min-width:0;flex-basis:auto}
+ .admin-ticket-bulk .replay{width:100%;justify-content:center}
+}

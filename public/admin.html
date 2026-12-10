@@ -258,8 +258,13 @@
   <label>Tag<select id="adminTicketTag"><option value="">All tags</option></select></label>
   <button id="adminTicketRefresh" type="button" class="replay">Refresh</button>
  </div>
+ <div class="admin-ticket-bulk" aria-label="Bulk ticket assignment">
+  <div class="admin-ticket-bulk-summary"><strong id="adminTicketSelectedCount">0 tickets selected</strong><small>Select one or more open tickets, then assign them to a staff member with remaining capacity.</small></div>
+  <label for="adminTicketAssignee">Assign selected tickets to<select id="adminTicketAssignee"><option value="">Loading eligible staff…</option></select></label>
+  <button id="adminTicketBulkAssign" type="button" class="replay" disabled>Assign selected</button>
+ </div>
  <p id="adminTicketStatusMessage" class="muted" role="status" aria-live="polite">Loading tickets…</p>
- <div class="table-wrap"><table class="admin-ticket-table"><thead><tr><th>Ticket</th><th>Customer activity</th><th>Status</th><th>Priority</th><th>Assigned agent</th><th>Tags</th><th>Action</th></tr></thead><tbody id="adminTicketRows"><tr><td colspan="7" class="empty">Loading tickets…</td></tr></tbody></table></div>
+ <div class="table-wrap"><table class="admin-ticket-table"><thead><tr><th class="admin-ticket-select-col"><input id="adminTicketSelectLoaded" type="checkbox" aria-label="Select all assignable loaded tickets" title="Select all assignable loaded tickets"></th><th>Ticket</th><th>Customer activity</th><th>Status</th><th>Priority</th><th>Assigned agent</th><th>Tags</th><th>Action</th></tr></thead><tbody id="adminTicketRows"><tr><td colspan="8" class="empty">Loading tickets…</td></tr></tbody></table></div>
  <div class="admin-ticket-pagination"><span id="adminTicketPageInfo">—</span><button id="adminTicketMore" type="button" class="replay" hidden>Load more</button></div>
 </section>
 <section class="section-head agent-section-head"><div><h2 >Ticket tags</h2><p>Create and manage labels used to organise support tickets. Archiving preserves existing ticket associations.</p></div><span id="ticketTagCount">0 tags</span></section>
