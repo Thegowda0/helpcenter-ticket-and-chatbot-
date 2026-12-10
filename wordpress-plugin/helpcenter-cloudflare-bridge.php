@@ -369,6 +369,57 @@ final class HC_Cloudflare_Support_Bridge {
         return $items;
     }
 
+    /** Read the same attachment limits and extension allow-list used by HCK uploads. */
+    private static function customer_ticket_attachment_policy(): array {
+        global $wpdb;
+        $table = $wpdb->prefix . 'hck_ticket_settings';
+        $max_raw = $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$table} WHERE setting_key = %s LIMIT 1",
+            'hck_max_attachment_size'
+        ));
+        $types_raw = $wpdb->get_var($wpdb->prepare(
+            "SELECT setting_value FROM {$table} WHERE setting_key = %s LIMIT 1",
+            'hck_allowed_file_types'
+        ));
+
+        $configured_max = $max_raw === null || $max_raw === '' ? 10 : (int) $max_raw;
+        // The current private scanner pipeline buffers one file at a time and is
+        // deliberately capped at 10 MB. Return the effective limit, not a larger
+        // WordPress value that the support Worker cannot safely accept yet.
+        $max_mb = max(1, min(10, $configured_max));
+
+        $raw_types = is_string($types_raw) && trim($types_raw) !== ''
+            ? $types_raw
+            : 'jpg,jpeg,png,webp,pdf,zip,doc,docx';
+        $blocked = [
+            'php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'pht', 'phar', 'phps',
+            'cgi', 'pl', 'py', 'sh', 'bash', 'exe', 'dll', 'bat', 'cmd', 'com', 'msi',
+            'js', 'mjs', 'html', 'htm', 'xhtml', 'svg', 'swf', 'jar', 'vbs', 'htaccess', 'ini',
+        ];
+        $supported = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'zip', 'doc', 'docx', 'txt'];
+        $allowed = [];
+        foreach (explode(',', strtolower($raw_types)) as $extension) {
+            $extension = trim($extension);
+            if (
+                !preg_match('/^[a-z0-9]{1,10}$/', $extension) ||
+                in_array($extension, $blocked, true) ||
+                !in_array($extension, $supported, true) ||
+                in_array($extension, $allowed, true)
+            ) {
+                continue;
+            }
+            $allowed[] = $extension;
+            if (count($allowed) >= 50) {
+                break;
+            }
+        }
+
+        return [
+            'maxFileSizeMb' => $max_mb,
+            'allowedExtensions' => $allowed,
+        ];
+    }
+
     public static function rest_customer_orders(WP_REST_Request $request) {
         $body = $request->get_json_params();
         $raw_user_id = is_array($body) ? (string) ($body['userId'] ?? '') : '';
@@ -454,6 +505,7 @@ final class HC_Cloudflare_Support_Bridge {
         return rest_ensure_response([
             'orders' => $result,
             'categories' => self::customer_ticket_categories(),
+            'attachmentPolicy' => self::customer_ticket_attachment_policy(),
         ]);
     }
 
