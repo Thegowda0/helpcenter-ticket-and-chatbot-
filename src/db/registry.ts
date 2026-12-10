@@ -1089,8 +1089,8 @@ export const migrations: readonly Migration[] = [
     id: "0054_contact_channel_settings",
     statements: [
       "ALTER TABLE support_workspace_settings ADD COLUMN support_phone TEXT NOT NULL DEFAULT '' CHECK (length(support_phone) <= 40)",
-      "ALTER TABLE support_workspace_settings ADD COLUMN live_chat_url TEXT NOT NULL DEFAULT '/?view=live-support' CHECK (length(live_chat_url) <= 500)",
-      "ALTER TABLE support_workspace_settings ADD COLUMN tickets_enabled INTEGER NOT NULL DEFAULT 1 CHECK (tickets_enabled IN (0,1))",
+      "ALTER TABLE support_workspace_settings ADD COLUMN live_chat_url TEXT NOT NULL DEFAULT '' CHECK (length(live_chat_url) <= 500)",
+      "ALTER TABLE support_workspace_settings ADD COLUMN tickets_enabled INTEGER NOT NULL DEFAULT 0 CHECK (tickets_enabled IN (0,1))",
       "ALTER TABLE support_workspace_settings ADD COLUMN show_contact_faqs INTEGER NOT NULL DEFAULT 1 CHECK (show_contact_faqs IN (0,1))"
     ]
   }
