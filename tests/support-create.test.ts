@@ -10,6 +10,7 @@ function fakeDb(options: {
   const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(options.requestHashPayload ?? {
     subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal",
     originAiConversationId: null, guestName: null, guestEmail: null,
+    guestSessionHash: null, existingHumanConversationId: null,
   })));
   const requestHashPromise = digest.then(value => Array.from(new Uint8Array(value), b => b.toString(16).padStart(2, "0")).join(""));
   const db = {
@@ -80,6 +81,7 @@ describe("support conversation and ticket creation", () => {
     const db = fakeDb({
       requestHashPayload: {
         subject, initialConcern, priority, originAiConversationId, guestName, guestEmail,
+        guestSessionHash: null, existingHumanConversationId: null,
       },
       source: {
         principalId: null,
