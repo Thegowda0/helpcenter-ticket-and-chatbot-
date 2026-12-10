@@ -3,8 +3,11 @@ import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import {
   archiveKnowledgeCategory,
+  bulkUpdateKnowledgeCategories,
   createKnowledgeCategory,
   listKnowledgeCategories,
+  permanentlyDeleteKnowledgeCategory,
+  restoreKnowledgeCategory,
   listPublishedKnowledgeCategories,
   reorderKnowledgeCategories,
   updateKnowledgeCategory,
@@ -95,6 +98,68 @@ describe("knowledge category taxonomy", () => {
     const listed = await listKnowledgeCategories(db);
     expect(listed.items.find(category => category.categoryId === first.categoryId)?.sortOrder).toBe(0);
     expect(listed.items.find(category => category.categoryId === second.categoryId)?.sortOrder).toBe(0);
+  });
+
+  it("restores an archived category directly as hidden without publishing it", async () => {
+    const { db, at } = await setup();
+    const category = await createKnowledgeCategory(db, { name: "Account recovery", status: "published" }, "admin-1", at);
+    await archiveKnowledgeCategory(db, category.categoryId, "admin-1", at);
+    await restoreKnowledgeCategory(db, category.categoryId, "admin-1", "2026-12-10T00:02:00.000Z");
+    const restored = (await listKnowledgeCategories(db)).items.find(item => item.categoryId === category.categoryId);
+    expect(restored).toMatchObject({ status: "draft", version: 3, updatedAt: "2026-12-10T00:02:00.000Z" });
+    expect((await listPublishedKnowledgeCategories(db)).items.some(item => item.categoryId === category.categoryId)).toBe(false);
+  });
+
+  it("permanently deletes only archived categories with no child or article references", async () => {
+    const { db, at } = await setup();
+    const linked = await createKnowledgeCategory(db, { name: "Linked articles" }, "admin-1", at);
+    const article = await createKnowledgeArticle(db, {
+      title: "Category retention policy",
+      bodyMarkdown: "Article assignments must survive category archiving.",
+      categoryIds: [linked.categoryId],
+    }, "admin-1", at);
+    await archiveKnowledgeCategory(db, linked.categoryId, "admin-1", at);
+    await expect(permanentlyDeleteKnowledgeCategory(db, linked.categoryId, "admin-1"))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_category_has_dependencies" });
+    expect((await listKnowledgeCategories(db)).items.some(item => item.categoryId === linked.categoryId)).toBe(true);
+    expect((await listKnowledgeArticles(db, { status: "all" })).items.some(item => item.articleId === article.articleId)).toBe(true);
+
+    const empty = await createKnowledgeCategory(db, { name: "Empty category" }, "admin-1", at);
+    await archiveKnowledgeCategory(db, empty.categoryId, "admin-1", at);
+    await permanentlyDeleteKnowledgeCategory(db, empty.categoryId, "admin-1");
+    expect((await listKnowledgeCategories(db)).items.some(item => item.categoryId === empty.categoryId)).toBe(false);
+  });
+
+  it("bulk archives published and hidden categories, then restores them as hidden atomically", async () => {
+    const { db, at } = await setup();
+    const published = await createKnowledgeCategory(db, { name: "Published group", status: "published" }, "admin-1", at);
+    const hidden = await createKnowledgeCategory(db, { name: "Hidden group", status: "draft" }, "admin-1", at);
+    const archived = await bulkUpdateKnowledgeCategories(
+      db, [published.categoryId, hidden.categoryId], "archive", "admin-1", "2026-12-10T00:03:00.000Z",
+    );
+    expect(archived).toMatchObject({ action: "archive", total: 2 });
+    expect((await listKnowledgeCategories(db, { status: "archived" })).items.map(item => item.categoryId))
+      .toEqual(expect.arrayContaining([published.categoryId, hidden.categoryId]));
+    const restored = await bulkUpdateKnowledgeCategories(
+      db, [published.categoryId, hidden.categoryId], "restore", "admin-1", "2026-12-10T00:04:00.000Z",
+    );
+    expect(restored).toMatchObject({ action: "restore", total: 2 });
+    const items = (await listKnowledgeCategories(db)).items;
+    expect(items.find(item => item.categoryId === published.categoryId)?.status).toBe("draft");
+    expect(items.find(item => item.categoryId === hidden.categoryId)?.status).toBe("draft");
+  });
+
+  it("rejects a bulk archive before changing any category when a selected category has active children", async () => {
+    const { db, at } = await setup();
+    const parent = await createKnowledgeCategory(db, { name: "Parent" }, "admin-1", at);
+    const child = await createKnowledgeCategory(db, { name: "Child", parentCategoryId: parent.categoryId }, "admin-1", at);
+    const other = await createKnowledgeCategory(db, { name: "Other" }, "admin-1", at);
+    await expect(bulkUpdateKnowledgeCategories(db, [parent.categoryId, other.categoryId], "archive", "admin-1", at))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_category_has_children" });
+    const items = (await listKnowledgeCategories(db)).items;
+    expect(items.find(item => item.categoryId === parent.categoryId)?.status).toBe("published");
+    expect(items.find(item => item.categoryId === other.categoryId)?.status).toBe("published");
+    expect(items.find(item => item.categoryId === child.categoryId)?.parentCategoryId).toBe(parent.categoryId);
   });
 
   it("stores custom Font Awesome icons and retains them when an edit omits the icon field", async () => {
