@@ -52,10 +52,30 @@ describe("Knowledge Base category manager parity", () => {
     expect(css).toContain("#knowledgeCategoryRows tr.is-drop-target");
   });
 
+  it("provides direct restore, guarded permanent deletion and bulk category controls", () => {
+    expect(html).toContain('id="knowledgeCategorySelectAll"');
+    expect(html).toContain('id="knowledgeCategoryBulkArchive"');
+    expect(html).toContain('id="knowledgeCategoryBulkRestore"');
+    expect(js).toContain('data-category-select');
+    expect(js).toContain('/v1/admin/knowledge/categories/bulk-actions');
+    expect(js).toContain('Restore as Hidden');
+    expect(js).toContain('Delete permanently');
+    expect(js).toContain('Type the category name to confirm');
+    expect(routes).toContain('adminKnowledgeCategoryBulk && request.method === "POST"');
+    expect(routes).toContain('adminKnowledgeCategoryRestoreMatch && request.method === "POST"');
+    expect(routes).toContain('adminKnowledgeCategoryPermanentDeleteMatch && request.method === "DELETE"');
+    expect(categoryService).toContain('knowledge_category_has_dependencies');
+    expect(categoryService).toContain('knowledge_category_delete_requires_trash');
+    expect(categoryService).toContain('database.batch(statements)');
+    expect(categoryService).toContain('status=\'draft\'');
+    expect(css).toContain('.knowledge-category-bulk');
+    expect(css).toContain('#knowledgeCategoryRows .danger');
+  });
+
   it("keeps archived content recoverable and exposes source-style status labels", () => {
     expect(js).toContain('category.status==="draft"?"hidden":category.status==="archived"?"trash":"published"');
     expect(js).toContain('data-knowledge-category-edit');
-    expect(js).toContain('>Restore</button>');
+    expect(js).toContain('data-knowledge-category-restore');
     expect(html).toContain("Hidden — excluded from public browsing");
     expect(css).toContain(".knowledge-category-tabs button.active");
     expect(css).toContain("@media(max-width:760px)");
