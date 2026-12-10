@@ -228,6 +228,22 @@
 }
 
 
+/* Category selection and safe bulk actions. */
+.knowledge-category-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.knowledge-category-select-all{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:650}
+.knowledge-category-select-col{width:48px}
+.knowledge-category-select-cell{text-align:center;vertical-align:middle}
+.knowledge-category-select-cell input,.knowledge-category-select-all input{width:16px;height:16px;accent-color:#315fbd}
+#knowledgeCategoryBulkArchive,#knowledgeCategoryBulkRestore{min-height:34px}
+#knowledgeCategoryRows .danger{border-color:#efcaca;color:#a62b2b;background:#fff8f8}
+#knowledgeCategoryRows .danger:hover{background:#ffeded;border-color:#d99}
+@media(max-width:760px){
+ .knowledge-category-bulk{align-items:flex-start}
+ .knowledge-category-select-col{width:38px}
+ .knowledge-category-bulk button{font-size:11px;padding:7px 9px}
+}
+
+
 /* Source-aligned article list tabs, sorting and pagination. */
 .knowledge-article-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
 .knowledge-article-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:35px;padding:6px 11px;border:1px solid #dce5f0;border-radius:8px;background:#fff;color:#60718d;font-size:10px;font-weight:750;cursor:pointer}
