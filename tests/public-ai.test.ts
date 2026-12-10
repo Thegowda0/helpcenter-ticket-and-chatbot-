@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { handlePublicAiRoute } from "../src/support/public-ai";
+import { claimAiResponseJob } from "../src/support/ai-response-jobs";
+import { processClaimedAiResponseJob } from "../src/support/ai-response-worker";
 import type { Env } from "../src/env";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -77,6 +79,24 @@ describe("public HelpCenter AI assistant", () => {
       "SELECT COUNT(*) AS total FROM support_ai_response_jobs WHERE conversation_id=? AND status='pending'",
     ).bind(conversationId).first<{ total: number }>();
     expect(jobs?.total).toBe(1);
+
+    const workerTime = new Date(Date.now() + 1_000).toISOString();
+    const job = await claimAiResponseJob(db, { now: workerTime });
+    expect(job?.conversationId).toBe(conversationId);
+    expect(job).toBeTruthy();
+    const responseMessageId = await processClaimedAiResponseJob(db, job!, {
+      generate: async (messages) => {
+        expect(messages).toContainEqual({ role: "user", content: body.content });
+        return "I can help you track your order.";
+      },
+    }, workerTime);
+    const assistantMessage = await db.prepare(
+      "SELECT sender_type AS senderType,content FROM support_messages WHERE message_id=?",
+    ).bind(responseMessageId).first<{ senderType: string; content: string }>();
+    expect(assistantMessage).toEqual({
+      senderType: "assistant",
+      content: "I can help you track your order.",
+    });
 
     const history = await call(
       env,
