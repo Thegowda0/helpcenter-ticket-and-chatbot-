@@ -135,3 +135,57 @@ export async function getKnowledgeAnalytics(
     topArticles: articleRows.results.map(row => ({ ...row, views: Number(row.views) })),
   };
 }
+
+export interface PopularKnowledgeArticle {
+  articleId: string;
+  slug: string;
+  title: string;
+  summary: string;
+  category: string;
+  updatedAt: string;
+  views: number;
+  readingTimeMinutes: number;
+}
+
+/**
+ * Public homepage ranking. Counts only anonymous, deduplicated article views;
+ * when no usage history exists, updated time provides a stable fallback order.
+ */
+export async function listPopularPublishedKnowledgeArticles(
+  database: D1Database,
+  limit = 6,
+  offset = 0,
+): Promise<PopularKnowledgeArticle[]> {
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100, Math.trunc(limit))) : 6;
+  const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.min(100000, Math.trunc(offset))) : 0;
+  const result = await database.prepare(`SELECT
+      a.article_id AS articleId,a.slug,a.title,a.summary,a.category,a.updated_at AS updatedAt,
+      a.body_markdown AS bodyMarkdown,COUNT(v.view_id) AS views
+    FROM support_knowledge_articles a
+    LEFT JOIN support_knowledge_popular_articles curated ON curated.article_id=a.article_id
+    LEFT JOIN support_knowledge_article_views v ON v.article_id=a.article_id
+    WHERE a.status='published'
+    GROUP BY a.article_id,a.slug,a.title,a.summary,a.category,a.updated_at,a.body_markdown,
+      curated.article_id,curated.sort_order
+    ORDER BY
+      CASE WHEN curated.article_id IS NULL THEN 1 ELSE 0 END ASC,
+      CASE WHEN curated.article_id IS NULL THEN 2147483647 ELSE curated.sort_order END ASC,
+      views DESC,a.updated_at DESC,a.title ASC
+    LIMIT ? OFFSET ?`).bind(safeLimit,safeOffset).all<{
+      articleId: string; slug: string; title: string; summary: string; category: string;
+      updatedAt: string; bodyMarkdown: string; views: number;
+    }>();
+  if (!result.success) {
+    throw new HttpError(503, "knowledge_popular_unavailable", "Popular help articles could not be loaded.");
+  }
+  return result.results.map(row => ({
+    articleId: row.articleId,
+    slug: row.slug,
+    title: row.title,
+    summary: row.summary,
+    category: row.category,
+    updatedAt: row.updatedAt,
+    views: Number(row.views),
+    readingTimeMinutes: Math.max(1, Math.ceil(String(row.bodyMarkdown || "").trim().split(/\s+/).filter(Boolean).length / 200)),
+  }));
+}

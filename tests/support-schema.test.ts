@@ -52,6 +52,19 @@ describe("support domain migration", () => {
       "0047_staff_password_auth",
       "0048_customer_sso_identity_link",
       "0049_workspace_profile_settings",
+      "0050_knowledge_faq_article_context",
+      "0051_knowledge_category_icons",
+      "0052_contact_inquiries",
+      "0053_knowledge_faq_page_placement",
+      "0054_contact_channel_settings",
+      "0055_ticket_categories",
+      "0056_ticket_related_orders",
+      "0057_ticket_order_line_items",
+      "0058_knowledge_article_autosaves",
+      "0059_knowledge_faq_autosaves",
+      "0060_contact_form_attachments",
+      "0061_curated_knowledge_popular_articles",
+      "0062_knowledge_display_settings",
     ]);
     expect(support).toBeDefined();
   });
@@ -90,6 +103,106 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("support_knowledge_search_activity");
     expect(migrationSql).toContain("UNIQUE(visitor_key_hash,bucket_start)");
     expect(migrationSql).not.toMatch(/search_query|ip_address|customer_principal_id/i);
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds article-specific Knowledge Base FAQ context without changing existing homepage or category FAQs", () => {
+    const migration = migrations.find(item => item.id === "0050_knowledge_faq_article_context");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_knowledge_faqs ADD COLUMN article_id");
+    expect(migrationSql).toContain("REFERENCES support_knowledge_articles(article_id)");
+    expect(migrationSql).toContain("idx_support_knowledge_faq_article_status_order");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds a safe default Font Awesome icon class to support categories", () => {
+    const migration = migrations.find(item => item.id === "0051_knowledge_category_icons");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_knowledge_categories ADD COLUMN icon_class");
+    expect(migrationSql).toContain("DEFAULT 'fa-folder'");
+    expect(migrationSql).toContain("CHECK (length(icon_class) BETWEEN 1 AND 120)");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds a durable public contact inquiry inbox without storing attachment bytes or deleting history", () => {
+    const migration = migrations.find(item => item.id === "0052_contact_inquiries");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_contact_inquiries");
+    expect(migrationSql).toContain("reference_code TEXT NOT NULL UNIQUE");
+    expect(migrationSql).toContain("idempotency_key TEXT NOT NULL UNIQUE");
+    expect(migrationSql).toContain("status IN ('new','in_progress','resolved','spam')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds a separate curated Popular article ordering table", () => {
+    const migration = migrations.find(item => item.id === "0061_curated_knowledge_popular_articles");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_knowledge_popular_articles");
+    expect(migrationSql).toContain("article_id TEXT PRIMARY KEY");
+    expect(migrationSql).toContain("REFERENCES support_knowledge_articles(article_id)");
+    expect(migrationSql).toContain("sort_order INTEGER NOT NULL UNIQUE");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds short-lived guest upload sessions and clean-scanned private Contact attachment metadata", () => {
+    const migration = migrations.find(item => item.id === "0060_contact_form_attachments");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_contact_upload_sessions");
+    expect(migrationSql).toContain("token_hash TEXT NOT NULL UNIQUE");
+    expect(migrationSql).toContain("client_ip_hash TEXT NOT NULL");
+    expect(migrationSql).toContain("CREATE TABLE support_contact_attachments");
+    expect(migrationSql).toContain("byte_size INTEGER NOT NULL CHECK (byte_size BETWEEN 1 AND 5242880)");
+    expect(migrationSql).toContain("scan_status TEXT NOT NULL CHECK (scan_status IN ('clean','rejected'))");
+    expect(migrationSql).toContain("inquiry_id TEXT REFERENCES support_contact_inquiries");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds a separate contact-page FAQ placement while preserving existing home FAQs", () => {
+    const migration = migrations.find(item => item.id === "0053_knowledge_faq_page_placement");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_knowledge_faqs ADD COLUMN placement");
+    expect(migrationSql).toContain("DEFAULT 'home'");
+    expect(migrationSql).toContain("IN ('home','contact')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds bounded JSON order line items to existing ticket order snapshots without deleting links", () => {
+    const migration = migrations.find(item => item.id === "0057_ticket_order_line_items");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_ticket_orders ADD COLUMN items_json");
+    expect(migrationSql).toContain("DEFAULT '[]'");
+    expect(migrationSql).toContain("CHECK (json_valid(items_json))");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("stores verified, bounded order snapshots linked to a support ticket", () => {
+    const migration = migrations.find(item => item.id === "0056_ticket_related_orders");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_ticket_orders");
+    expect(migrationSql).toContain("ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id)");
+    expect(migrationSql).toContain("PRIMARY KEY (ticket_id, order_id)");
+    expect(migrationSql).toContain("order_number TEXT NOT NULL");
+    expect(migrationSql).toContain("item_image TEXT");
+    expect(migrationSql).toContain("idx_support_ticket_orders_order_id");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds non-destructive Contact channel visibility and phone settings", () => {
+    const migration = migrations.find(item => item.id === "0054_contact_channel_settings");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ADD COLUMN support_phone");
+    expect(migrationSql).toContain("ADD COLUMN live_chat_url");
+    expect(migrationSql).toContain("tickets_enabled INTEGER NOT NULL DEFAULT 0");
+    expect(migrationSql).toContain("show_contact_faqs INTEGER NOT NULL DEFAULT 1");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 

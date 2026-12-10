@@ -8,6 +8,7 @@ import { processSupportTicketSlaEscalations } from "./support/ticket-sla-escalat
 import { flushWebPushDeliveries } from "./support/web-push-delivery";
 import { purgeExpiredStagedAttachments } from "./support/attachments";
 import { scanPendingSupportAttachments } from "./support/attachment-scanner";
+import { purgeExpiredContactAttachments } from "./support/contact-attachments";
 import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-worker";
 import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
 import { dispatchWaitingLiveChats } from "./support/live-chat-routing";
@@ -134,6 +135,9 @@ export default {
       });
       await purgeExpiredStagedAttachments(env, new Date(), 100).catch((error) => {
         console.error("support_attachments.cleanup_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await purgeExpiredContactAttachments(env, new Date(), 100).catch((error) => {
+        console.error("contact_attachments.cleanup_failed", error instanceof Error ? error.message : "unknown_error");
       });
     })());
   },

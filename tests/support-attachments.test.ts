@@ -29,6 +29,42 @@ describe("private support attachments",()=>{
   sqlite.close();
  });
 
+ it("supports the original HCK default ZIP and Word document extensions with content-signature checks",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  const bucket={put:vi.fn(async()=>{})};
+  const env={DB:db,SUPPORT_ATTACHMENTS:bucket} as unknown as Env;
+  const zip=Uint8Array.from([0x50,0x4b,0x03,0x04,0,0,0,0]);
+  const doc=Uint8Array.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]);
+  const docx=Uint8Array.from([0x50,0x4b,0x03,0x04,0,0,0,0]);
+  const zipUpload=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([zip],"archive.zip",{type:"application/zip"})},new Date(at));
+  const docUpload=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([doc],"legacy.doc",{type:"application/msword"})},new Date(at));
+  const docxUpload=await uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([docx],"modern.docx",{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"})},new Date(at));
+  expect([zipUpload.contentType,docUpload.contentType,docxUpload.contentType]).toEqual([
+    "application/zip","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ]);
+  await expect(uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([Uint8Array.from([71,73,70,56,57,97])],"still.gif",{type:"image/gif"})},new Date(at)))
+    .rejects.toMatchObject({status:415,code:"attachment_type_unsupported"});
+  await expect(uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([new Uint8Array(1024*1024+1)],"large.pdf",{type:"application/pdf"}),policy:{maxFileSizeMb:1,allowedExtensions:["pdf"]}},new Date(at)))
+    .rejects.toMatchObject({status:413,code:"attachment_size_invalid"});
+  sqlite.close();
+ });
+
+ it("supports an extension only when the current WordPress policy enables it",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-05T12:00:00.000Z";
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('customer','customer','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_conversations(conversation_id,principal_id,conversation_type,status,title,created_at,updated_at) VALUES ('conv','customer','human','active','Support',?,?)").bind(at,at).run();
+  const bucket={put:vi.fn(async()=>{})};
+  const env={DB:db,SUPPORT_ATTACHMENTS:bucket} as unknown as Env;
+  const gif=Uint8Array.from([71,73,70,56,57,97,0]);
+  await expect(uploadSupportAttachment(env,{database:db,conversationId:"conv",ticketId:null,principalId:"customer",file:new File([gif],"allowed.gif",{type:"image/gif"}),policy:{maxFileSizeMb:10,allowedExtensions:["gif"]}},new Date(at)))
+    .resolves.toMatchObject({contentType:"image/gif",fileName:"allowed.gif"});
+  sqlite.close();
+ });
+
  it("only clears quarantine after an explicit clean scanner verdict",async()=>{
   const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
   const at="2026-12-05T12:00:00.000Z";

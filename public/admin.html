@@ -15,6 +15,7 @@
 <div class="admin-module-grid">
 <a class="admin-module-card" href="/admin.html?module=realtime"><span class="admin-module-icon"><i class="fa-solid fa-tower-broadcast" aria-hidden="true"></i></span><span class="admin-module-copy"><strong>System overview</strong><small>Realtime events, delivery health and operational status</small></span><i class="fa-solid fa-arrow-right admin-module-arrow" aria-hidden="true"></i></a>
 <a class="admin-module-card" href="/admin.html?module=knowledge"><span class="admin-module-icon"><i class="fa-solid fa-book-open" aria-hidden="true"></i></span><span class="admin-module-copy"><strong>Knowledge base</strong><small>Articles, categories, FAQs and search analytics</small></span><i class="fa-solid fa-arrow-right admin-module-arrow" aria-hidden="true"></i></a>
+<a class="admin-module-card" href="/admin.html?module=contact-inquiries"><span class="admin-module-icon"><i class="fa-solid fa-envelope-open-text" aria-hidden="true"></i></span><span class="admin-module-copy"><strong>Contact inbox</strong><small>Review public Contact page messages and follow-up details</small></span><i class="fa-solid fa-arrow-right admin-module-arrow" aria-hidden="true"></i></a>
 <a class="admin-module-card" href="/admin.html?module=delivery"><span class="admin-module-icon"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i></span><span class="admin-module-copy"><strong>Message delivery</strong><small>Outbox ledger, retries and delivery failures</small></span><i class="fa-solid fa-arrow-right admin-module-arrow" aria-hidden="true"></i></a>
 <a class="admin-module-card" href="/admin.html?module=notifications"><span class="admin-module-icon"><i class="fa-solid fa-bell" aria-hidden="true"></i></span><span class="admin-module-copy"><strong>Notifications</strong><small>Browser push queues and subscription health</small></span><i class="fa-solid fa-arrow-right admin-module-arrow" aria-hidden="true"></i></a>
 <a class="admin-module-card" href="/admin.html?module=attachments"><span class="admin-module-icon"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span><span class="admin-module-copy"><strong>Attachment security</strong><small>Quarantine, scanning and recovery actions</small></span><i class="fa-solid fa-arrow-right admin-module-arrow" aria-hidden="true"></i></a>
@@ -29,18 +30,35 @@
 <a class="admin-module-card" href="/admin.html?module=retention-history"><span class="admin-module-icon"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i></span><span class="admin-module-copy"><strong>Retention history</strong><small>Audited preservation hold activity</small></span><i class="fa-solid fa-arrow-right admin-module-arrow" aria-hidden="true"></i></a>
 <a class="admin-module-card" href="/admin.html?module=reliability"><span class="admin-module-icon"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i></span><span class="admin-module-copy"><strong>Reliability</strong><small>Dead-letter events and recovery monitoring</small></span><i class="fa-solid fa-arrow-right admin-module-arrow" aria-hidden="true"></i></a>
 </div></section>
-<nav class="admin-section-nav" aria-label="Administration sections"><a href="#admin-nav-realtime">Realtime</a><a href="#admin-nav-knowledge">Knowledge base</a><a href="#admin-nav-delivery">Delivery</a><a href="#admin-nav-notifications">Notifications</a><a href="#admin-nav-attachments">Attachments</a><a href="#admin-nav-staff">Staff</a><a href="#admin-nav-tickets">Tickets</a><a href="#admin-nav-presence">Presence</a><a href="#admin-nav-retention">Retention</a><a href="#admin-nav-sla">SLA</a><a href="#admin-nav-saved-replies">Saved replies</a><a href="#admin-nav-quality">Quality</a><a href="#admin-nav-satisfaction">Satisfaction</a><a href="#admin-nav-retention-history">Hold history</a><a href="#admin-nav-reliability">Reliability</a></nav>
+<nav class="admin-section-nav" aria-label="Administration sections"><a href="#admin-nav-realtime">Realtime</a><a href="#admin-nav-knowledge">Knowledge base</a><a href="#admin-nav-contact-inquiries">Contact inbox</a><a href="#admin-nav-delivery">Delivery</a><a href="#admin-nav-notifications">Notifications</a><a href="#admin-nav-attachments">Attachments</a><a href="#admin-nav-staff">Staff</a><a href="#admin-nav-tickets">Tickets</a><a href="#admin-nav-presence">Presence</a><a href="#admin-nav-retention">Retention</a><a href="#admin-nav-sla">SLA</a><a href="#admin-nav-saved-replies">Saved replies</a><a href="#admin-nav-quality">Quality</a><a href="#admin-nav-satisfaction">Satisfaction</a><a href="#admin-nav-retention-history">Hold history</a><a href="#admin-nav-reliability">Reliability</a></nav>
 <div class="admin-module-toolbar"><p id="adminModuleStatus" role="status" aria-live="polite">Choose a module to open its controls. Your operational overview remains available above.</p><button id="adminBackToOverview" type="button" hidden><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to module overview</button></div>
 <div class="section-head"><div><h2 id="admin-nav-realtime">Realtime outbox</h2><p>Transactional events waiting to reach support participants.</p></div><span id="updated">Not yet refreshed</span></div>
 <div id="error" class="error" hidden role="alert"></div>
 <section class="section-head agent-section-head"><div><h2 id="admin-nav-knowledge">AI knowledge base</h2><p>Publish approved support guidance. Only published articles can be retrieved by the customer-facing AI assistant.</p></div><span id="knowledgeCount">Loading articles…</span></section>
 <section class="panel knowledge-panel">
   <form id="knowledgeForm" class="knowledge-form">
+<div id="knowledgeRecoveryPanel" class="knowledge-recovery-panel" hidden role="status" aria-live="polite">
+  <div><strong>Recovery copy available</strong><p id="knowledgeRecoveryText">An unsaved browser copy is available for this editor.</p></div>
+  <div class="knowledge-recovery-actions"><button type="button" id="knowledgeRestoreRecovery" class="replay">Restore copy</button><button type="button" id="knowledgeDismissRecovery" class="replay">Dismiss</button></div>
+</div>
+<p id="knowledgeAutosaveStatus" class="knowledge-autosave-status" role="status" aria-live="polite">Browser recovery is on while you edit. Save the article to apply changes.</p>
     <input id="knowledgeArticleId" type="hidden">
     <input id="knowledgeVersion" type="hidden">
     <label>Article title<input id="knowledgeTitle" type="text" minlength="3" maxlength="160" required placeholder="e.g. Refund and return policy"></label>
     <label>URL slug<input id="knowledgeSlug" type="text" maxlength="180" placeholder="Auto-generated from title"></label>
-    <label class="wide">Article categories<select id="knowledgeCategoryIds" multiple size="5" aria-describedby="knowledgeCategoryHelp"></select><small id="knowledgeCategoryHelp">Select one or more categories. Use the category manager below to create parent categories and subcategories.</small></label>
+    <label class="wide knowledge-article-category-field">Article categories
+      <div class="knowledge-article-category-tools">
+        <div class="knowledge-article-category-quick-add">
+          <input id="knowledgeQuickCategoryName" type="text" maxlength="100" autocomplete="off" placeholder="Add a new category…">
+          <button id="knowledgeQuickAddCategory" type="button" class="replay">Add category</button>
+        </div>
+        <p id="knowledgeQuickCategoryMessage" class="knowledge-article-category-message" role="status" aria-live="polite">New categories are created as published top-level categories and selected for this article.</p>
+        <input id="knowledgeCategoryPickerSearch" type="search" maxlength="100" autocomplete="off" placeholder="Search categories…" aria-label="Search article categories">
+        <div id="knowledgeArticleCategoryOptions" class="knowledge-article-category-options" role="group" aria-label="Article category assignments"><p class="muted">Loading categories…</p></div>
+      </div>
+      <select id="knowledgeCategoryIds" multiple size="5" aria-describedby="knowledgeCategoryHelp" hidden aria-hidden="true" tabindex="-1"></select>
+      <small id="knowledgeCategoryHelp">Select one or more categories. Parent and child categories are shown in a nested tree; hidden categories remain selectable but are marked Hidden.</small>
+    </label>
     <label>Legacy category label<input id="knowledgeCategory" type="text" maxlength="80" value="General" required></label>
     <label>Sort order<input id="knowledgeSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
     <label class="wide">Article tags<input id="knowledgeTags" type="text" maxlength="500" placeholder="refunds, delivery, account access"><small>Separate tags with commas. Tags improve article discovery and AI retrieval.</small></label>
@@ -81,26 +99,105 @@
     </section>
   </form>
   <section class="knowledge-taxonomy">
-    <div class="panel-head"><div><h3>Categories and subcategories</h3><p>Build a hierarchy and assign multiple categories to each article. Archiving retains category links and article content.</p></div><span id="knowledgeCategoryCount">Loading categories…</span></div>
+    <div class="panel-head"><div><h3>Categories and subcategories</h3><p>Manage the category hierarchy used by articles and Help Center navigation. Archived categories remain recoverable.</p></div><span id="knowledgeCategoryCount">Loading categories…</span></div>
+    <div class="knowledge-category-toolbar">
+      <div class="knowledge-category-tabs" role="group" aria-label="Filter categories">
+        <button type="button" class="active" data-knowledge-category-view="all" aria-pressed="true">All <span id="knowledgeCategoryCountAll">0</span></button>
+        <button type="button" data-knowledge-category-view="published" aria-pressed="false">Published <span id="knowledgeCategoryCountPublished">0</span></button>
+        <button type="button" data-knowledge-category-view="draft" aria-pressed="false">Hidden <span id="knowledgeCategoryCountHidden">0</span></button>
+        <button type="button" data-knowledge-category-view="archived" aria-pressed="false">Trash <span id="knowledgeCategoryCountTrash">0</span></button>
+      </div>
+      <label class="knowledge-category-search">Search categories<input id="knowledgeCategorySearch" type="search" maxlength="100" autocomplete="off" placeholder="Search name, slug or description"></label>
+      <div class="knowledge-category-bulk" aria-label="Bulk category actions">
+        <label class="knowledge-category-select-all"><input id="knowledgeCategorySelectAll" type="checkbox"> Select visible</label>
+        <span id="knowledgeCategorySelectedCount" role="status" aria-live="polite">0 selected</span>
+        <button id="knowledgeCategoryBulkPublish" type="button" class="replay" disabled>Publish selected</button>
+        <button id="knowledgeCategoryBulkHide" type="button" class="replay" disabled>Hide selected</button>
+        <button id="knowledgeCategoryBulkArchive" type="button" class="replay" disabled>Move selected to Trash</button>
+        <button id="knowledgeCategoryBulkRestore" type="button" class="replay" disabled hidden>Restore selected as Hidden</button>
+        <button id="knowledgeCategoryBulkDelete" type="button" class="replay danger" disabled hidden>Delete selected permanently</button>
+        <button id="knowledgeCategoryEmptyTrash" type="button" class="replay danger" hidden>Empty Trash</button>
+      </div>
+    </div>
     <form id="knowledgeCategoryForm" class="knowledge-category-form">
       <input id="knowledgeCategoryId" type="hidden">
       <label>Category name<input id="knowledgeCategoryName" type="text" minlength="1" maxlength="100" required placeholder="e.g. Orders"></label>
       <label>URL slug<input id="knowledgeCategorySlug" type="text" maxlength="180" placeholder="Auto-generated from name"></label>
       <label>Parent category<select id="knowledgeCategoryParent"><option value="">Top-level category</option></select></label>
-      <label>Status<select id="knowledgeCategoryStatus"><option value="published">Published</option><option value="draft">Draft — hidden from public browsing</option></select></label>
+      <label>Status<select id="knowledgeCategoryStatus"><option value="published">Published</option><option value="draft">Hidden — excluded from public browsing</option></select></label>
       <label>Sort order<input id="knowledgeCategorySortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
       <label class="wide">Description<textarea id="knowledgeCategoryDescription" rows="2" maxlength="500" placeholder="Optional category description"></textarea></label>
+      <div class="wide knowledge-category-icon-picker">
+        <label for="knowledgeCategoryIconClass">Category icon (Font Awesome class)</label>
+        <div class="knowledge-category-icon-current"><i id="knowledgeCategoryIconPreview" class="fa-solid fa-folder" aria-hidden="true"></i><input id="knowledgeCategoryIconClass" type="text" maxlength="120" value="fa-folder" placeholder="fa-folder or fa-solid fa-folder"></div>
+        <div class="knowledge-category-icon-choices" aria-label="Quick category icons">
+          <button type="button" data-category-icon="fa-folder" aria-label="Folder"><i class="fa-solid fa-folder"></i></button>
+          <button type="button" data-category-icon="fa-rocket" aria-label="Rocket"><i class="fa-solid fa-rocket"></i></button>
+          <button type="button" data-category-icon="fa-gear" aria-label="Settings"><i class="fa-solid fa-gear"></i></button>
+          <button type="button" data-category-icon="fa-shield-halved" aria-label="Security"><i class="fa-solid fa-shield-halved"></i></button>
+          <button type="button" data-category-icon="fa-credit-card" aria-label="Payments"><i class="fa-solid fa-credit-card"></i></button>
+          <button type="button" data-category-icon="fa-truck" aria-label="Delivery"><i class="fa-solid fa-truck"></i></button>
+          <button type="button" data-category-icon="fa-user" aria-label="Account"><i class="fa-solid fa-user"></i></button>
+          <button type="button" data-category-icon="fa-star" aria-label="Featured"><i class="fa-solid fa-star"></i></button>
+          <button type="button" data-category-icon="fa-heart" aria-label="Favorites"><i class="fa-solid fa-heart"></i></button>
+          <button type="button" data-category-icon="fa-envelope" aria-label="Email"><i class="fa-solid fa-envelope"></i></button>
+          <button type="button" data-category-icon="fa-phone" aria-label="Phone"><i class="fa-solid fa-phone"></i></button>
+          <button type="button" data-category-icon="fa-comments" aria-label="Messages"><i class="fa-solid fa-comments"></i></button>
+          <button type="button" data-category-icon="fa-book" aria-label="Book"><i class="fa-solid fa-book"></i></button>
+          <button type="button" data-category-icon="fa-wrench" aria-label="Tools"><i class="fa-solid fa-wrench"></i></button>
+          <button type="button" data-category-icon="fa-key" aria-label="Access"><i class="fa-solid fa-key"></i></button>
+          <button type="button" data-category-icon="fa-life-ring" aria-label="Support"><i class="fa-solid fa-life-ring"></i></button>
+          <button type="button" data-category-icon="fa-circle-question" aria-label="Questions"><i class="fa-solid fa-circle-question"></i></button>
+          <button type="button" data-category-icon="fa-circle-info" aria-label="Information"><i class="fa-solid fa-circle-info"></i></button>
+          <button type="button" data-category-icon="fa-cart-shopping" aria-label="Shopping"><i class="fa-solid fa-cart-shopping"></i></button>
+          <button type="button" data-category-icon="fa-gift" aria-label="Gifts"><i class="fa-solid fa-gift"></i></button>
+        </div>
+        <small>Choose a suggested icon or enter a custom Font Awesome class, such as <code>fas fa-box-open</code>.</small>
+      </div>
       <div class="knowledge-actions"><button id="knowledgeCategorySave" type="submit" class="replay">Save category</button><button id="knowledgeCategoryReset" type="button" class="replay">Clear category form</button></div>
     </form>
-    <div class="table-wrap"><table><thead><tr><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="6" class="empty">Loading categories…</td></tr></tbody></table></div>
+    <p id="knowledgeCategorySortNote" class="knowledge-category-sort-note" role="status" aria-live="polite" hidden>Drag a top-level category to change its Help Center order. Subcategories move with their parent. Use the arrow controls for keyboard or touch reordering.</p>
+    <div class="table-wrap"><table><thead><tr><th class="knowledge-category-select-col">Select</th><th class="knowledge-category-move-col">Move</th><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="8" class="empty">Loading categories…</td></tr></tbody></table></div>
+  </section>
+  <section class="knowledge-taxonomy knowledge-popular-manager" id="knowledgePopularPanel">
+    <div class="panel-head">
+      <div><h3><i class="fa-solid fa-fire" aria-hidden="true"></i> Popular Articles</h3><p>Choose published articles for the homepage and drag them into display order. Curated articles appear first; remaining places are filled by most-viewed published articles.</p></div>
+      <span id="knowledgePopularCount">Loading curated articles…</span>
+    </div>
+    <div class="knowledge-popular-toolbar">
+      <label for="knowledgePopularSearch">Find published articles</label>
+      <input id="knowledgePopularSearch" type="search" maxlength="120" autocomplete="off" placeholder="Search article titles…">
+      <button id="knowledgePopularRefresh" type="button" class="replay"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button>
+    </div>
+    <div id="knowledgePopularSearchResults" class="knowledge-popular-results" aria-live="polite">
+      <p class="knowledge-popular-hint">Enter at least 2 characters to find published articles.</p>
+    </div>
+    <div class="knowledge-popular-selected-wrap">
+      <div class="panel-head"><div><h4>Homepage display order</h4><p>Drag rows to reorder. You can also use the move buttons for keyboard and touch access.</p></div><span class="knowledge-popular-limit">Maximum 100 curated articles</span></div>
+      <ol id="knowledgePopularSelected" class="knowledge-popular-selected" aria-label="Curated Popular article order">
+        <li class="knowledge-popular-empty">Loading curated articles…</li>
+      </ol>
+    </div>
+    <div class="knowledge-actions knowledge-popular-actions">
+      <button id="knowledgePopularSave" type="button" class="replay"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save display order</button>
+      <span id="knowledgePopularStatus" role="status" aria-live="polite"></span>
+    </div>
+    <p class="scan-footnote">Removing an article here does not archive or delete it. It remains eligible for automatic Popular ranking by views. Only published articles can be curated.</p>
   </section>
   <section class="knowledge-faq-manager">
     <div class="panel-head"><div><h3>Frequently asked questions</h3><p>Manage concise customer questions and approved answers. Only published FAQs appear in public Help Center browsing.</p></div><span id="knowledgeFaqCount">Loading FAQs…</span></div>
     <form id="knowledgeFaqForm" class="knowledge-category-form">
+      <p id="knowledgeFaqAutosaveStatus" class="knowledge-autosave-status" role="status" aria-live="polite">FAQ recovery is available while you edit. Save the FAQ to apply changes.</p>
+      <div id="knowledgeFaqRecoveryPanel" class="knowledge-recovery-panel" hidden role="status">
+        <span id="knowledgeFaqRecoveryText">A saved FAQ recovery copy is available.</span>
+        <div class="knowledge-actions"><button id="knowledgeFaqRestoreRecovery" type="button" class="replay">Restore recovery</button><button id="knowledgeFaqDismissRecovery" type="button" class="replay">Dismiss</button></div>
+      </div>
       <input id="knowledgeFaqId" type="hidden">
       <input id="knowledgeFaqVersion" type="hidden">
       <label class="wide">Question<input id="knowledgeFaqQuestion" type="text" minlength="5" maxlength="240" required placeholder="e.g. How can I track my order?"></label>
-      <label>Category<select id="knowledgeFaqCategoryId"><option value="">No category</option></select></label>
+      <label>Display on<select id="knowledgeFaqContext"><option value="home">Help Center home</option><option value="contact">Contact page</option><option value="category">A category</option><option value="article">An article</option></select></label>
+      <label id="knowledgeFaqCategoryField" hidden>Category<select id="knowledgeFaqCategoryId"><option value="">Choose a category</option></select></label>
+      <label id="knowledgeFaqArticleField" hidden>Article<select id="knowledgeFaqArticleId"><option value="">Choose an article</option></select></label>
       <label>Status<select id="knowledgeFaqStatus"><option value="draft">Draft — hidden from customers</option><option value="published">Published — visible in Help Center</option></select></label>
       <label>Sort order<input id="knowledgeFaqSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
       <div class="wide knowledge-markdown-editor">
@@ -123,15 +220,35 @@
       </div>
       <div class="knowledge-actions"><button id="knowledgeFaqSave" type="submit" class="replay">Save FAQ</button><button id="knowledgeFaqReset" type="button" class="replay">Clear form</button></div>
     </form>
-    <div class="retention-filters knowledge-filters"><label>Search FAQs<input id="knowledgeFaqSearch" type="search" maxlength="120" placeholder="Question or answer"></label><label>Status<select id="knowledgeFaqFilterStatus"><option value="all">All FAQs</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><button id="knowledgeFaqFilter" type="button" class="replay">Apply filters</button></div>
-    <div class="table-wrap"><table><thead><tr><th>Question</th><th>Category</th><th>Status</th><th>Sort</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeFaqRows"><tr><td colspan="6" class="empty">Loading FAQs…</td></tr></tbody></table></div>
+    <div class="retention-filters knowledge-filters"><label>Search FAQs<input id="knowledgeFaqSearch" type="search" maxlength="120" placeholder="Question or answer"></label><label>Status<select id="knowledgeFaqFilterStatus"><option value="all">All FAQs</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Trash</option></select></label><button id="knowledgeFaqFilter" type="button" class="replay">Apply filters</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Question</th><th>Displayed on</th><th>Status</th><th>Sort</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeFaqRows"><tr><td colspan="6" class="empty">Loading FAQs…</td></tr></tbody></table></div>
     <section id="knowledgeFaqHistoryPanel" class="knowledge-history" hidden aria-label="FAQ revision history">
       <div class="panel-head"><div><h4>FAQ revision history</h4><p>Immutable snapshots saved when an FAQ is created, updated or archived.</p></div><span id="knowledgeFaqHistoryCount">0 revisions</span></div>
       <div class="table-wrap"><table><thead><tr><th>Version</th><th>Saved at</th><th>Saved by</th><th>Question</th><th>Status</th></tr></thead><tbody id="knowledgeFaqHistoryRows"><tr><td colspan="5" class="empty">Choose an FAQ to load its history.</td></tr></tbody></table></div>
     </section>
   </section>
-  <div class="retention-filters knowledge-filters"><label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label><label>Status<select id="knowledgeFilterStatus"><option value="all">All articles</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><label>Category<select id="knowledgeFilterCategory"><option value="">All categories</option></select></label><button id="knowledgeFilter" type="button" class="replay">Apply filters</button><button id="knowledgeRefresh" type="button" class="replay">Refresh</button></div>
-  <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="5" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
+  <nav class="knowledge-article-tabs" role="group" aria-label="Filter knowledge articles">
+    <button type="button" class="active" data-knowledge-article-status="all" aria-pressed="true">All <span id="knowledgeArticleCountAll">0</span></button>
+    <button type="button" data-knowledge-article-status="published" aria-pressed="false">Published <span id="knowledgeArticleCountPublished">0</span></button>
+    <button type="button" data-knowledge-article-status="draft" aria-pressed="false">Draft <span id="knowledgeArticleCountDraft">0</span></button>
+    <button type="button" data-knowledge-article-status="hidden" aria-pressed="false">Hidden <span id="knowledgeArticleCountHidden">0</span></button>
+    <button type="button" data-knowledge-article-status="archived" aria-pressed="false">Trash <span id="knowledgeArticleCountTrash">0</span></button>
+  </nav>
+  <div class="retention-filters knowledge-filters knowledge-article-toolbar">
+    <label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label>
+    <label>Category<select id="knowledgeFilterCategory"><option value="">All categories</option></select></label>
+    <label>Show<select id="knowledgePageSize"><option value="10">10</option><option value="20">20</option><option value="50">50</option><option value="100">100</option><option value="200">200</option><option value="500">500</option><option value="1000">1000</option></select></label>
+    <label>Sort by<select id="knowledgeSortBy"><option value="last_action">Last action</option><option value="title">Title</option><option value="category">Category</option><option value="status">Status</option><option value="views">Views</option><option value="order">Order</option></select></label>
+    <label>Order<select id="knowledgeSortDirection"><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>
+    <button id="knowledgeFilter" type="button" class="replay">Apply filters</button>
+    <button id="knowledgeRefresh" type="button" class="replay">Refresh</button>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Views</th><th>Last action</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="6" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
+  <div class="knowledge-pagination" aria-label="Article list pagination">
+    <button type="button" id="knowledgePreviousPage" class="replay" disabled>← Previous</button>
+    <span id="knowledgePageInfo" aria-live="polite">Page 1 of 1 · 0 articles</span>
+    <button type="button" id="knowledgeNextPage" class="replay" disabled>Next →</button>
+  </div>
   <p class="scan-footnote">Drafts and archived articles are excluded from AI retrieval. Archiving preserves the article record. Review policy accuracy before publishing.</p>
   <section class="knowledge-taxonomy" id="knowledgeFeedbackPanel">
     <div class="panel-head"><div><h3>Customer article feedback</h3><p>Anonymous helpfulness votes and optional comments from published Knowledge Base articles.</p></div><span id="knowledgeFeedbackCount">Loading feedback…</span></div>
@@ -219,7 +336,26 @@
 </section>
 <section class="section-head agent-section-head"><div><h2>Agent accounts</h2><p>Manage staff roles, account access and maximum active tickets per agent. Capacity is a ticket-only limit (1–100); live-chat concurrency is configured separately. Administrator permissions required.</p></div><span id="accountCount">0 accounts</span></section>
 <section class="panel agent-panel"><div class="table-wrap"><table><thead><tr><th>Agent</th><th>Email</th><th>Role</th><th>Status</th><th>Max active tickets</th><th>Created</th><th>Actions</th></tr></thead><tbody id="accountRows"><tr><td colspan="7" class="empty">Administrator access required.</td></tr></tbody></table></div></section>
-<section class="section-head agent-section-head"><div><h2 id="admin-nav-tickets">Ticket tags</h2><p>Create and manage labels used to organise support tickets. Archiving preserves existing ticket associations.</p></div><span id="ticketTagCount">0 tags</span></section>
+<section class="section-head agent-section-head"><div><h2 id="admin-nav-tickets">Ticket management</h2><p>Search and review tickets across customer accounts. Open a ticket in the agent workspace without losing this administration page.</p></div><span id="adminTicketCount">Loading tickets…</span></section>
+<section class="panel agent-panel admin-ticket-manager">
+ <div class="retention-filters admin-ticket-filters">
+  <label>Search tickets<input id="adminTicketSearch" type="search" maxlength="100" placeholder="Ticket number or subject"></label>
+  <label>Queue<select id="adminTicketQueue"><option value="all">All tickets</option><option value="assigned">Assigned to me</option><option value="unassigned">Unassigned</option><option value="closed_by_me">Closed by me</option><option value="archived">Archived</option></select></label>
+  <label>Status<select id="adminTicketStatus"><option value="">All statuses</option><option value="queued">Queued</option><option value="pending_email">Pending email</option><option value="active">Active</option><option value="waiting_agent">Waiting for agent</option><option value="waiting_customer">Waiting for customer</option><option value="closed">Closed</option><option value="archived">Archived</option><option value="converted">Converted</option></select></label>
+  <label>Tag<select id="adminTicketTag"><option value="">All tags</option></select></label>
+  <label>Sort by<select id="adminTicketSort"><option value="activity_desc">Recent activity · newest first</option><option value="activity_asc">Recent activity · oldest first</option><option value="created_desc">Created · newest first</option><option value="created_asc">Created · oldest first</option></select></label>
+  <button id="adminTicketRefresh" type="button" class="replay">Refresh</button>
+ </div>
+ <div class="admin-ticket-bulk" aria-label="Bulk ticket assignment">
+  <div class="admin-ticket-bulk-summary"><strong id="adminTicketSelectedCount">0 tickets selected</strong><small>Select one or more open tickets, then assign them to a staff member with remaining capacity.</small></div>
+  <label for="adminTicketAssignee">Assign selected tickets to<select id="adminTicketAssignee"><option value="">Loading eligible staff…</option></select></label>
+  <button id="adminTicketBulkAssign" type="button" class="replay" disabled>Assign selected</button>
+ </div>
+ <p id="adminTicketStatusMessage" class="muted" role="status" aria-live="polite">Loading tickets…</p>
+ <div class="table-wrap"><table class="admin-ticket-table"><thead><tr><th class="admin-ticket-select-col"><input id="adminTicketSelectLoaded" type="checkbox" aria-label="Select all assignable loaded tickets" title="Select all assignable loaded tickets"></th><th>Ticket</th><th>Customer activity</th><th>Status</th><th>Priority</th><th>Assigned agent</th><th>Tags</th><th>Action</th></tr></thead><tbody id="adminTicketRows"><tr><td colspan="8" class="empty">Loading tickets…</td></tr></tbody></table></div>
+ <div class="admin-ticket-pagination"><span id="adminTicketPageInfo">—</span><button id="adminTicketMore" type="button" class="replay" hidden>Load more</button></div>
+</section>
+<section class="section-head agent-section-head"><div><h2 >Ticket tags</h2><p>Create and manage labels used to organise support tickets. Archiving preserves existing ticket associations.</p></div><span id="ticketTagCount">0 tags</span></section>
 <section class="panel agent-panel"><form id="ticketTagForm" class="retention-filters"><input id="ticketTagName" type="text" minlength="2" maxlength="60" required placeholder="Tag name (e.g. Refund, Delivery)"><label>Color<input id="ticketTagColor" type="color" value="#64748b"></label><button id="ticketTagSave" type="submit" class="replay">Create tag</button><button id="ticketTagReset" type="button" class="replay">Clear</button></form><div class="table-wrap"><table><thead><tr><th>Tag</th><th>Slug</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="ticketTagRows"><tr><td colspan="5" class="empty">Loading ticket tags…</td></tr></tbody></table></div></section>
 <section class="section-head agent-section-head"><div><h2 id="admin-nav-presence">Agent presence</h2><p>Availability and current workload across active support staff.</p></div><span id="agentCount">0 agents</span></section>
 <section class="panel agent-panel"><div class="table-wrap"><table><thead><tr><th>Agent</th><th>Roles</th><th>Manual status</th><th>Effective status</th><th>Daily schedule</th><th>Active chats</th><th>Open tickets / limit</th><th>Last updated</th></tr></thead><tbody id="agentRows"><tr><td colspan="8" class="empty">Loading agent presence…</td></tr></tbody></table></div></section>
@@ -286,4 +422,15 @@
 <section class="panel retention-panel"><div class="retention-filters"><label>Search<input id="retentionHistorySearch" type="search" maxlength="100" placeholder="Ticket number, subject or reason"></label><button id="retentionHistoryFilter" type="button" class="replay">Apply filters</button></div><div class="table-wrap"><table><thead><tr><th>Ticket</th><th>Action</th><th>When</th><th>Actor</th><th>Reason</th></tr></thead><tbody id="retentionHistoryRows"><tr><td colspan="5" class="empty">Loading retention history…</td></tr></tbody></table></div><div class="retention-footer"><span id="retentionHistoryPage">—</span><button id="retentionHistoryMore" type="button" class="replay" hidden>Load more</button></div></section>
 <section class="panel dead-panel"><div class="panel-head"><div><h3 id="admin-nav-reliability">Recent dead-letter events</h3><p>Most recent 50 events marked dead by the publisher.</p></div><span id="deadCount">0 events</span></div>
 <div class="table-wrap"><table><thead><tr><th>Event</th><th>Type</th><th>Aggregate</th><th>Attempts</th><th>Dead recipients</th><th>Created</th><th>Last error</th><th></th></tr></thead><tbody id="deadRows"><tr><td colspan="8" class="empty">No dead-letter events.</td></tr></tbody></table></div></section>
+<section class="admin-contact-inquiries" aria-label="Contact inbox">
+  <div class="section-head"><div><h2 id="admin-nav-contact-inquiries">Contact inbox</h2><p>Review messages submitted from the public Contact Support page. Email notifications are pending until Email Sending is configured.</p></div><span id="contactInquiryCount">Loading inquiries…</span></div>
+  <section class="panel">
+    <div class="panel-head"><div><h3>Customer messages</h3><p>Open a message to read its full details. Update its status after follow-up.</p></div><button id="contactInquiryRefresh" class="replay" type="button"><i class="fa-solid fa-rotate" aria-hidden="true"></i> Refresh</button></div>
+    <div class="retention-filters">
+      <label>Search<input id="contactInquirySearch" type="search" maxlength="180" placeholder="Name, email, subject or reference"></label>
+      <label>Status<select id="contactInquiryStatus"><option value="all">All inquiries</option><option value="new">New</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option><option value="spam">Spam</option></select></label>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Reference</th><th>Customer</th><th>Subject / message</th><th>Status</th><th>Received</th><th>Action</th></tr></thead><tbody id="contactInquiryRows"><tr><td colspan="6" class="empty">Loading contact inquiries…</td></tr></tbody></table></div>
+  </section>
+</section>
 </section><footer>HelpCenter · Restricted operational console</footer></main><div id="toast" role="status" aria-live="polite"></div><script src="/assets/session-bootstrap.js" data-page="admin" defer></script><script src="/assets/shared/workspace-shell.js" defer></script></body></html>

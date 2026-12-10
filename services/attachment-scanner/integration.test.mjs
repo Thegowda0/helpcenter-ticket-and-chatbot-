@@ -106,10 +106,12 @@ describe.skipIf(!enabled)("end-to-end private attachment scanner pipeline", () =
       const cleanUpload = await uploadSupportAttachment(env, {
         database: db, conversationId: "e2e-conv", ticketId: null, principalId: "customer",
         file: new File([cleanBytes], "clean.txt", { type: "text/plain" }),
+        policy: { maxFileSizeMb: 10, allowedExtensions: ["txt"] },
       }, now);
       const rejectedUpload = await uploadSupportAttachment(env, {
         database: db, conversationId: "e2e-conv", ticketId: null, principalId: "customer",
         file: new File([eicarBytes], "test-signature.txt", { type: "text/plain" }),
+        policy: { maxFileSizeMb: 10, allowedExtensions: ["txt"] },
       }, now);
 
       await db.prepare("UPDATE support_attachments SET status='attached' WHERE attachment_id IN (?,?)")

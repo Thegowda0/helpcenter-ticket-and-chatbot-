@@ -1044,6 +1044,182 @@ export const migrations: readonly Migration[] = [
       )`
     ]
   },
-
+  {
+    id: "0050_knowledge_faq_article_context",
+    statements: [
+      "ALTER TABLE support_knowledge_faqs ADD COLUMN article_id TEXT REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT",
+      "CREATE INDEX idx_support_knowledge_faq_article_status_order ON support_knowledge_faqs (article_id, status, sort_order, updated_at DESC)"
+    ]
+  },
+  {
+    id: "0051_knowledge_category_icons",
+    statements: [
+      "ALTER TABLE support_knowledge_categories ADD COLUMN icon_class TEXT NOT NULL DEFAULT 'fa-folder' CHECK (length(icon_class) BETWEEN 1 AND 120)"
+    ]
+  },
+  {
+    id: "0052_contact_inquiries",
+    statements: [
+      `CREATE TABLE support_contact_inquiries (
+        inquiry_id TEXT PRIMARY KEY NOT NULL,
+        reference_code TEXT NOT NULL UNIQUE,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        request_hash TEXT NOT NULL CHECK (length(request_hash)=64),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 100),
+        email TEXT NOT NULL CHECK (length(email) BETWEEN 3 AND 254),
+        subject TEXT NOT NULL CHECK (length(subject) BETWEEN 3 AND 180),
+        message TEXT NOT NULL CHECK (length(message) BETWEEN 10 AND 12000),
+        status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','in_progress','resolved','spam')),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_contact_inquiries_status_created ON support_contact_inquiries (status, created_at DESC)",
+      "CREATE INDEX idx_support_contact_inquiries_email_created ON support_contact_inquiries (email, created_at DESC)"
+    ]
+  },
+  {
+    id: "0053_knowledge_faq_page_placement",
+    statements: [
+      "ALTER TABLE support_knowledge_faqs ADD COLUMN placement TEXT NOT NULL DEFAULT 'home' CHECK (placement IN ('home','contact'))",
+      "CREATE INDEX idx_support_knowledge_faq_placement_status_order ON support_knowledge_faqs (placement, status, sort_order, updated_at DESC)"
+    ]
+  },
+  {
+    id: "0054_contact_channel_settings",
+    statements: [
+      "ALTER TABLE support_workspace_settings ADD COLUMN support_phone TEXT NOT NULL DEFAULT '' CHECK (length(support_phone) <= 40)",
+      "ALTER TABLE support_workspace_settings ADD COLUMN live_chat_url TEXT NOT NULL DEFAULT '' CHECK (length(live_chat_url) <= 500)",
+      "ALTER TABLE support_workspace_settings ADD COLUMN tickets_enabled INTEGER NOT NULL DEFAULT 0 CHECK (tickets_enabled IN (0,1))",
+      "ALTER TABLE support_workspace_settings ADD COLUMN show_contact_faqs INTEGER NOT NULL DEFAULT 1 CHECK (show_contact_faqs IN (0,1))"
+    ]
+  },
+  {
+    id: "0055_ticket_categories",
+    statements: [
+      "ALTER TABLE support_tickets ADD COLUMN category TEXT NOT NULL DEFAULT 'Pre-Sale Question' CHECK (length(category) BETWEEN 2 AND 80)"
+    ]
+  },
+  {
+    id: "0056_ticket_related_orders",
+    statements: [
+      `CREATE TABLE support_ticket_orders (
+        ticket_id TEXT NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE RESTRICT,
+        order_id TEXT NOT NULL CHECK (length(order_id) BETWEEN 1 AND 18),
+        order_number TEXT NOT NULL CHECK (length(order_number) BETWEEN 1 AND 80),
+        order_status TEXT NOT NULL DEFAULT '' CHECK (length(order_status) <= 40),
+        order_date TEXT,
+        order_total TEXT NOT NULL DEFAULT '' CHECK (length(order_total) <= 40),
+        currency TEXT NOT NULL DEFAULT '' CHECK (length(currency) <= 8),
+        item_name TEXT NOT NULL DEFAULT '' CHECK (length(item_name) <= 240),
+        item_image TEXT,
+        linked_at TEXT NOT NULL,
+        PRIMARY KEY (ticket_id, order_id)
+      )`,
+      "CREATE INDEX idx_support_ticket_orders_order_id ON support_ticket_orders (order_id, ticket_id)"
+    ]
+  },
+  {
+    id: "0057_ticket_order_line_items",
+    statements: [
+      "ALTER TABLE support_ticket_orders ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(items_json))"
+    ]
+  },
+  {
+    id: "0058_knowledge_article_autosaves",
+    statements: [
+      `CREATE TABLE support_knowledge_article_autosaves (
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        article_key TEXT NOT NULL CHECK (length(article_key) BETWEEN 1 AND 128),
+        base_version INTEGER NOT NULL DEFAULT 0 CHECK (base_version >= 0),
+        snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+        saved_at TEXT NOT NULL,
+        PRIMARY KEY (principal_id, article_key)
+      )`,
+      "CREATE INDEX idx_support_knowledge_article_autosaves_saved_at ON support_knowledge_article_autosaves (saved_at)"
+    ]
+  },
+  {
+    id: "0059_knowledge_faq_autosaves",
+    statements: [
+      `CREATE TABLE support_knowledge_faq_autosaves (
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        faq_key TEXT NOT NULL CHECK (length(faq_key) BETWEEN 1 AND 128),
+        base_version INTEGER NOT NULL DEFAULT 0 CHECK (base_version >= 0),
+        snapshot_json TEXT NOT NULL CHECK (json_valid(snapshot_json)),
+        saved_at TEXT NOT NULL,
+        PRIMARY KEY (principal_id, faq_key)
+      )`,
+      "CREATE INDEX idx_support_knowledge_faq_autosaves_saved_at ON support_knowledge_faq_autosaves (saved_at)"
+    ]
+  },
+  {
+    id: "0060_contact_form_attachments",
+    statements: [
+      `CREATE TABLE support_contact_upload_sessions (
+        session_id TEXT PRIMARY KEY NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash)=64),
+        client_ip_hash TEXT NOT NULL CHECK (length(client_ip_hash)=64),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','consumed','expired')),
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        consumed_at TEXT
+      )`,
+      "CREATE INDEX idx_support_contact_upload_sessions_ip_created ON support_contact_upload_sessions (client_ip_hash,created_at DESC)",
+      `CREATE TABLE support_contact_attachments (
+        attachment_id TEXT PRIMARY KEY NOT NULL,
+        session_id TEXT NOT NULL REFERENCES support_contact_upload_sessions(session_id) ON DELETE RESTRICT,
+        inquiry_id TEXT REFERENCES support_contact_inquiries(inquiry_id) ON DELETE RESTRICT,
+        storage_provider TEXT NOT NULL DEFAULT 'r2' CHECK (storage_provider='r2'),
+        object_key TEXT NOT NULL UNIQUE,
+        original_filename TEXT NOT NULL CHECK (length(original_filename) BETWEEN 1 AND 120),
+        content_type TEXT NOT NULL CHECK (content_type IN ('image/jpeg','image/png','application/pdf')),
+        byte_size INTEGER NOT NULL CHECK (byte_size BETWEEN 1 AND 5242880),
+        sha256_hex TEXT NOT NULL CHECK (length(sha256_hex)=64),
+        scan_status TEXT NOT NULL CHECK (scan_status IN ('clean','rejected')),
+        status TEXT NOT NULL CHECK (status IN ('staged','attached','orphaned','deleted')),
+        expires_at TEXT,
+        created_at TEXT NOT NULL,
+        deleted_at TEXT,
+        CHECK ((status='attached' AND inquiry_id IS NOT NULL) OR (status!='attached' AND inquiry_id IS NULL))
+      )`,
+      "CREATE INDEX idx_support_contact_attachments_session ON support_contact_attachments (session_id,status)",
+      "CREATE INDEX idx_support_contact_attachments_inquiry ON support_contact_attachments (inquiry_id,status)"
+    ]
+  },
+  {
+    id: "0061_curated_knowledge_popular_articles",
+    statements: [
+      `CREATE TABLE support_knowledge_popular_articles (
+        article_id TEXT PRIMARY KEY NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        sort_order INTEGER NOT NULL UNIQUE CHECK (sort_order BETWEEN 1 AND 100),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_knowledge_popular_articles_order ON support_knowledge_popular_articles (sort_order,article_id)"
+    ]
+  },
+  {
+    id: "0062_knowledge_display_settings",
+    statements: [
+      `CREATE TABLE support_knowledge_display_settings (
+        setting_id TEXT PRIMARY KEY NOT NULL CHECK (setting_id='default'),
+        faq_position TEXT NOT NULL DEFAULT 'bottom' CHECK (faq_position IN ('top','bottom')),
+        show_breadcrumbs INTEGER NOT NULL DEFAULT 1 CHECK (show_breadcrumbs IN (0,1)),
+        show_faqs INTEGER NOT NULL DEFAULT 1 CHECK (show_faqs IN (0,1)),
+        show_related INTEGER NOT NULL DEFAULT 1 CHECK (show_related IN (0,1)),
+        show_toc INTEGER NOT NULL DEFAULT 1 CHECK (show_toc IN (0,1)),
+        show_helpful INTEGER NOT NULL DEFAULT 1 CHECK (show_helpful IN (0,1)),
+        show_reading_time INTEGER NOT NULL DEFAULT 1 CHECK (show_reading_time IN (0,1)),
+        show_view_count INTEGER NOT NULL DEFAULT 1 CHECK (show_view_count IN (0,1)),
+        show_share INTEGER NOT NULL DEFAULT 1 CHECK (show_share IN (0,1)),
+        show_print INTEGER NOT NULL DEFAULT 1 CHECK (show_print IN (0,1)),
+        search_results_per_page INTEGER NOT NULL DEFAULT 12 CHECK (search_results_per_page BETWEEN 5 AND 1000),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        updated_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        updated_at TEXT NOT NULL
+      )`
+    ]
+  }
 
 ];

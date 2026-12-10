@@ -49,13 +49,28 @@ export interface KnowledgeArticle {
   updatedAt: string;
 }
 
+export interface KnowledgeArticleListItem {
+  articleId: string;
+  slug: string;
+  title: string;
+  summary: string;
+  category: string;
+  categoryIds: string[];
+  status: "draft" | "published" | "archived";
+  isHidden: boolean;
+  viewCount: number;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface KnowledgeArticleRevision {
   revisionId: string;
   articleId: string;
   version: number;
   actorPrincipalId: string;
   createdAt: string;
-  snapshot: Omit<KnowledgeArticle, "articleId" | "createdAt" | "updatedAt">;
+  snapshot: Omit<KnowledgeArticle, "articleId" | "createdAt" | "updatedAt"> & { archivedFromStatus?: "draft" | "published" };
 }
 
 interface ArticleRow extends Omit<KnowledgeArticle, "categoryIds" | "tags"> { categoryIdsCsv: string; tagsCsv: string }
@@ -151,6 +166,7 @@ function snapshot(value: { tags?: string[];
   slug: string; title: string; summary: string; bodyMarkdown: string; category: string; categoryIds?: string[];
   status: KnowledgeArticle["status"]; metaTitle: string; metaDescription: string; metaKeywords: string;
   schemaType: KnowledgeArticle["schemaType"]; robotsMeta: KnowledgeArticle["robotsMeta"]; sortOrder: number;
+  archivedFromStatus?: "draft" | "published";
 }, publishedAt: string | null, version: number) {
   return JSON.stringify({ ...value, categoryIds: value.categoryIds ?? [], tags: value.tags ?? [], publishedAt, version });
 }
@@ -229,45 +245,143 @@ function categoryAssignmentStatements(database: D1Database, articleId: string, i
 
 export async function listKnowledgeArticles(
   database: D1Database,
-  options: { status?: string; search?: string; limit?: number; categoryId?: string } = {},
-): Promise<{ items: KnowledgeArticle[]; total: number }> {
+  options: { status?: string; search?: string; limit?: number; page?: number; categoryId?: string; sortBy?: string; sortDirection?: string } = {},
+): Promise<{
+  items: KnowledgeArticleListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  counts: { all: number; published: number; draft: number; hidden: number; archived: number };
+}> {
   const status = options.status ?? "all";
-  if (status !== "all" && !STATUSES.includes(status as typeof STATUSES[number])) {
+  if (!["all", "published", "draft", "hidden", "archived"].includes(status)) {
     throw new HttpError(400, "knowledge_status_invalid", "Choose a valid article status.");
   }
   const search = (options.search ?? "").trim();
   if (search.length > 100) throw new HttpError(400, "knowledge_search_invalid", "Search must be 100 characters or fewer.");
   const categoryId = options.categoryId ?? "";
   if (categoryId && !ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
-  const limit = options.limit ?? 50;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new HttpError(400, "knowledge_limit_invalid", "Page size must be between 1 and 100.");
-  const [rows, count] = await Promise.all([
-    database.prepare(`SELECT ${SELECT_COLUMNS} FROM support_knowledge_articles
-      WHERE (? = 'all' OR status = ?)
-        AND (? = '' OR instr(lower(title), lower(?)) > 0
-          OR instr(lower(summary), lower(?)) > 0
-          OR instr(lower(body_markdown), lower(?)) > 0
-          OR instr(lower(category), lower(?)) > 0
-          OR instr(lower(slug), lower(?)) > 0
-          OR instr(lower(meta_keywords), lower(?)) > 0
-          OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac JOIN support_knowledge_categories c ON c.category_id=ac.category_id WHERE ac.article_id=support_knowledge_articles.article_id AND instr(lower(c.name),lower(?))>0))
-        AND (? = '' OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?))
-      ORDER BY sort_order ASC, CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, updated_at DESC
-      LIMIT ?`).bind(status, status, search, search, search, search, search, search, search, search, categoryId, categoryId, limit).all<ArticleRow>(),
-    database.prepare(`SELECT COUNT(*) AS total FROM support_knowledge_articles
-      WHERE (? = 'all' OR status = ?)
-        AND (? = '' OR instr(lower(title), lower(?)) > 0
-          OR instr(lower(summary), lower(?)) > 0
-          OR instr(lower(body_markdown), lower(?)) > 0
-          OR instr(lower(category), lower(?)) > 0
-          OR instr(lower(slug), lower(?)) > 0
-          OR instr(lower(meta_keywords), lower(?)) > 0
-          OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac JOIN support_knowledge_categories c ON c.category_id=ac.category_id WHERE ac.article_id=support_knowledge_articles.article_id AND instr(lower(c.name),lower(?))>0))
-        AND (? = '' OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?))`)
-      .bind(status, status, search, search, search, search, search, search, search, search, categoryId, categoryId).first<{ total: number }>(),
+  const limit = options.limit ?? 10;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    throw new HttpError(400, "knowledge_limit_invalid", "Page size must be between 1 and 1000.");
+  }
+  const requestedPage = options.page ?? 1;
+  if (!Number.isInteger(requestedPage) || requestedPage < 1 || requestedPage > 1000000) {
+    throw new HttpError(400, "knowledge_page_invalid", "Choose a valid article list page.");
+  }
+  const sortBy = options.sortBy ?? "last_action";
+  const sortDirection = options.sortDirection ?? "desc";
+  if (!["title", "category", "status", "views", "last_action", "order"].includes(sortBy)) {
+    throw new HttpError(400, "knowledge_sort_invalid", "Choose a valid article sort field.");
+  }
+  if (sortDirection !== "asc" && sortDirection !== "desc") {
+    throw new HttpError(400, "knowledge_sort_direction_invalid", "Choose ascending or descending order.");
+  }
+
+  const hiddenArticleCondition = "(" +
+    "a.status IN ('published','draft') " +
+    "AND EXISTS (SELECT 1 FROM support_knowledge_article_categories ac_any WHERE ac_any.article_id=a.article_id) " +
+    "AND NOT EXISTS (SELECT 1 FROM support_knowledge_article_categories ac_live " +
+      "JOIN support_knowledge_categories c_live ON c_live.category_id=ac_live.category_id " +
+      "WHERE ac_live.article_id=a.article_id AND c_live.status='published' " +
+      "AND (c_live.parent_category_id IS NULL OR EXISTS (SELECT 1 FROM support_knowledge_categories c_parent " +
+        "WHERE c_parent.category_id=c_live.parent_category_id AND c_parent.status='published')))" +
+  ")";
+  const statusWhere: Record<string, string> = {
+    all: "1=1",
+    published: "a.status='published' AND NOT " + hiddenArticleCondition,
+    draft: "a.status='draft' AND NOT " + hiddenArticleCondition,
+    hidden: hiddenArticleCondition,
+    archived: "a.status='archived'",
+  };
+  const where = [statusWhere[status]];
+  const params: string[] = [];
+  if (search) {
+    where.push("(instr(lower(a.title),lower(?))>0 OR instr(lower(a.summary),lower(?))>0 " +
+      "OR instr(lower(a.body_markdown),lower(?))>0 OR instr(lower(a.category),lower(?))>0 " +
+      "OR instr(lower(a.slug),lower(?))>0 OR instr(lower(a.meta_keywords),lower(?))>0 " +
+      "OR EXISTS (SELECT 1 FROM support_knowledge_article_categories ac_search " +
+        "JOIN support_knowledge_categories c_search ON c_search.category_id=ac_search.category_id " +
+        "WHERE ac_search.article_id=a.article_id AND instr(lower(c_search.name),lower(?))>0))");
+    params.push(search, search, search, search, search, search, search);
+  }
+  if (categoryId) {
+    where.push("EXISTS (SELECT 1 FROM support_knowledge_article_categories ac_filter " +
+      "WHERE ac_filter.article_id=a.article_id AND ac_filter.category_id=?)");
+    params.push(categoryId);
+  }
+  const whereSql = where.join(" AND ");
+  const sortColumns: Record<string, string> = {
+    title: "lower(a.title)",
+    category: "lower(COALESCE((SELECT c_sort.name FROM support_knowledge_article_categories ac_sort " +
+      "JOIN support_knowledge_categories c_sort ON c_sort.category_id=ac_sort.category_id " +
+      "WHERE ac_sort.article_id=a.article_id ORDER BY ac_sort.sort_order,c_sort.name LIMIT 1),a.category))",
+    status: "CASE WHEN " + hiddenArticleCondition + " THEN 'hidden' WHEN a.status='archived' THEN 'trash' ELSE a.status END",
+    views: "viewCount",
+    last_action: "a.updated_at",
+    order: "a.sort_order",
+  };
+  const [count, counts] = await Promise.all([
+    database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_articles a WHERE " + whereSql)
+      .bind(...params).first<{ total: number }>(),
+    database.prepare(
+      "SELECT COUNT(*) AS all_count," +
+      "COALESCE(SUM(CASE WHEN a.status='published' AND NOT " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS published," +
+      "COALESCE(SUM(CASE WHEN a.status='draft' AND NOT " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS draft," +
+      "COALESCE(SUM(CASE WHEN " + hiddenArticleCondition + " THEN 1 ELSE 0 END),0) AS hidden," +
+      "COALESCE(SUM(CASE WHEN a.status='archived' THEN 1 ELSE 0 END),0) AS archived " +
+      "FROM support_knowledge_articles a",
+    ).first<{ all_count: number; published: number; draft: number; hidden: number; archived: number }>(),
   ]);
-  if (!rows.success || !count) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge articles could not be loaded.");
-  return { items: await Promise.all(rows.results.map(mapArticleRow)), total: count.total };
+  if (!count || !counts) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge article counts could not be loaded.");
+  const totalPages = Math.max(1, Math.ceil(Number(count.total) / limit));
+  const page = Math.min(requestedPage, totalPages);
+  const offset = (page - 1) * limit;
+  const rows = await database.prepare(
+    "SELECT a.article_id AS articleId,a.slug,a.title,a.summary,a.category,a.status," +
+    "a.sort_order AS sortOrder,a.created_at AS createdAt,a.updated_at AS updatedAt," +
+    "COALESCE((SELECT group_concat(category_id, ',') FROM (" +
+      "SELECT ac.category_id FROM support_knowledge_article_categories ac " +
+      "WHERE ac.article_id=a.article_id ORDER BY ac.sort_order,ac.category_id)), '') AS categoryIdsCsv," +
+    "(SELECT COUNT(*) FROM support_knowledge_article_views v WHERE v.article_id=a.article_id) AS viewCount," +
+    "CASE WHEN " + hiddenArticleCondition + " THEN 1 ELSE 0 END AS isHidden " +
+    "FROM support_knowledge_articles a WHERE " + whereSql +
+    " ORDER BY " + sortColumns[sortBy] + " " + sortDirection.toUpperCase() +
+    ",a.updated_at DESC,a.created_at DESC,a.article_id ASC LIMIT ? OFFSET ?",
+  ).bind(...params, limit, offset).all<{
+    articleId: string; slug: string; title: string; summary: string; category: string;
+    status: "draft" | "published" | "archived"; sortOrder: number; createdAt: string; updatedAt: string;
+    categoryIdsCsv: string; viewCount: number; isHidden: number;
+  }>();
+  if (!rows.success) throw new HttpError(503, "knowledge_articles_unavailable", "Knowledge articles could not be loaded.");
+  return {
+    items: rows.results.map(row => ({
+      articleId: row.articleId,
+      slug: row.slug,
+      title: row.title,
+      summary: row.summary,
+      category: row.category,
+      categoryIds: row.categoryIdsCsv ? row.categoryIdsCsv.split(",").filter(Boolean) : [],
+      status: row.status,
+      isHidden: Boolean(row.isHidden),
+      viewCount: Number(row.viewCount ?? 0),
+      sortOrder: Number(row.sortOrder ?? 0),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    })),
+    total: Number(count.total),
+    page,
+    pageSize: limit,
+    totalPages,
+    counts: {
+      all: Number(counts.all_count ?? 0),
+      published: Number(counts.published ?? 0),
+      draft: Number(counts.draft ?? 0),
+      hidden: Number(counts.hidden ?? 0),
+      archived: Number(counts.archived ?? 0),
+    },
+  };
 }
 
 const SEARCH_STOP_WORDS = new Set([
@@ -377,7 +491,7 @@ function suggestCorrectedKnowledgeQuery(query: string, articles: KnowledgeArticl
 }
 
 async function hydrateKnowledgeSearchRows(database: D1Database, candidateRows: ArticleRow[], limit: number): Promise<KnowledgeArticle[]> {
-  const ids = candidateRows.slice(0, Math.max(1, Math.min(50, limit))).map(row => row.articleId);
+  const ids = candidateRows.slice(0, Math.max(1, Math.min(100, limit))).map(row => row.articleId);
   if (!ids.length) return [];
   const placeholders = ids.map(() => "?").join(",");
   const result = await database.prepare("SELECT " + SELECT_COLUMNS + " FROM support_knowledge_articles " +
@@ -394,17 +508,22 @@ export async function searchPublishedKnowledgeWithSuggestions(
   limit = 4,
   categoryId?: string,
   tagSlug?: string,
-): Promise<{ items: KnowledgeArticle[]; suggestedQuery?: string }> {
+  offset = 0,
+): Promise<{ items: KnowledgeArticle[]; total: number; suggestedQuery?: string }> {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+      !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) {
+    throw new HttpError(400, "knowledge_search_pagination_invalid", "Choose a search page size from 1 to 100 and a valid result offset.");
+  }
   const normalizedQuery = query.trim().slice(0, 300);
   const normalized = normalizeKnowledgeSearchText(normalizedQuery);
   const baseTerms = knowledgeSearchTokens(normalizedQuery);
   const terms = await expandKnowledgeSearchTerms(database, normalized, baseTerms);
-  if (!terms.length && !categoryId && !tagSlug) return { items: [] };
+  if (!terms.length && !categoryId && !tagSlug) return { items: [], total: 0 };
   if (categoryId) {
     if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
     const category = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1")
       .bind(categoryId).first<{ category_id: string }>();
-    if (!category) return { items: [] };
+    if (!category) return { items: [], total: 0 };
   }
   if (tagSlug && !SLUG.test(tagSlug)) throw new HttpError(400, "knowledge_tag_invalid", "Choose a valid article tag.");
   const categoryClause = categoryId
@@ -442,17 +561,18 @@ export async function searchPublishedKnowledgeWithSuggestions(
     candidateRows = fallback.results;
   }
   const candidates = await Promise.all(candidateRows.map(mapArticleRow));
-  if (!terms.length) return { items: await hydrateKnowledgeSearchRows(database, candidateRows, limit) };
+  if (!terms.length) return { items: await hydrateKnowledgeSearchRows(database, candidateRows.slice(offset, offset + limit), limit), total: candidateRows.length };
   const ranked = candidates
     .map((article, index) => ({ article, row: candidateRows[index], score: scoreKnowledgeArticle(article, terms, normalized) }))
     .filter(item => item.score > 0)
     .sort((left, right) => right.score - left.score
       || left.article.sortOrder - right.article.sortOrder
       || right.article.updatedAt.localeCompare(left.article.updatedAt));
-  const selectedRows = ranked.slice(0, Math.max(1, Math.min(50, limit))).map(item => item.row);
+  const total = ranked.length;
+  const selectedRows = ranked.slice(offset, offset + limit).map(item => item.row);
   const items = await hydrateKnowledgeSearchRows(database, selectedRows, limit);
   const suggestedQuery = ranked.length ? suggestCorrectedKnowledgeQuery(normalizedQuery, candidates, terms) : undefined;
-  return { items, ...(suggestedQuery ? { suggestedQuery } : {}) };
+  return { items, total, ...(suggestedQuery ? { suggestedQuery } : {}) };
 }
 
 export async function searchPublishedKnowledge(
@@ -474,6 +594,108 @@ export async function listPublishedKnowledgeArticles(
     LIMIT ?`).bind(Math.max(1, Math.min(50, limit))).all<ArticleRow>();
   if (!result.success) throw new HttpError(503, "knowledge_search_unavailable", "The support knowledge base is temporarily unavailable.");
   return await Promise.all(result.results.map(mapArticleRow));
+}
+
+export interface PublishedKnowledgeCategoryArticlePage {
+  items: Array<KnowledgeArticle & { viewCount: number; readingTimeMinutes: number }>;
+  total: number;
+  page: number;
+  perPage: number;
+  totalPages: number;
+}
+
+export interface PublishedKnowledgeArticlePage {
+  items: KnowledgeArticle[];
+  total: number;
+  page: number;
+  perPage: number;
+  totalPages: number;
+}
+
+export async function listLatestPublishedKnowledgeArticles(
+  database: D1Database,
+  page = 1,
+  perPage = 10,
+): Promise<PublishedKnowledgeArticlePage> {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100000) {
+    throw new HttpError(400, "knowledge_latest_page_invalid", "Choose a valid Latest articles page.");
+  }
+  if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 100) {
+    throw new HttpError(400, "knowledge_latest_page_size_invalid", "Latest article page size must be between 1 and 100.");
+  }
+  const count = await database.prepare(
+    "SELECT COUNT(*) AS total FROM support_knowledge_articles WHERE status='published'",
+  ).first<{ total: number }>();
+  if (!count) throw new HttpError(503, "knowledge_latest_unavailable", "Latest help articles could not be loaded.");
+  const total = Number(count.total || 0);
+  const totalPages = Math.ceil(total / perPage);
+  if (totalPages && page > totalPages) return { items: [], total, page, perPage, totalPages };
+  const result = await database.prepare(`SELECT ${SELECT_COLUMNS}
+    FROM support_knowledge_articles
+    WHERE status='published'
+    ORDER BY updated_at DESC,created_at DESC,article_id DESC
+    LIMIT ? OFFSET ?`).bind(perPage, (page - 1) * perPage).all<ArticleRow>();
+  if (!result.success) throw new HttpError(503, "knowledge_latest_unavailable", "Latest help articles could not be loaded.");
+  return {
+    items: await Promise.all(result.results.map(mapArticleRow)),
+    total,
+    page,
+    perPage,
+    totalPages,
+  };
+}
+
+export async function listPublishedKnowledgeCategoryArticles(
+  database: D1Database,
+  categoryId: string,
+  page = 1,
+  perPage = 10,
+): Promise<PublishedKnowledgeCategoryArticlePage> {
+  if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100000) {
+    throw new HttpError(400, "knowledge_category_page_invalid", "Choose a valid article page.");
+  }
+  if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 1000) {
+    throw new HttpError(400, "knowledge_category_page_size_invalid", "Category page size must be between 1 and 1000.");
+  }
+  const category = await database.prepare(
+    "SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1",
+  ).bind(categoryId).first<{ category_id: string }>();
+  if (!category) return { items: [], total: 0, page, perPage, totalPages: 0 };
+
+  const totalRow = await database.prepare(`SELECT COUNT(DISTINCT a.article_id) AS total
+    FROM support_knowledge_articles a
+    JOIN support_knowledge_article_categories ac ON ac.article_id=a.article_id
+    WHERE ac.category_id=? AND a.status='published'`)
+    .bind(categoryId).first<{ total: number }>();
+  if (!totalRow) throw new HttpError(503, "knowledge_category_articles_unavailable", "Category articles could not be loaded.");
+  const total = Number(totalRow.total || 0);
+  const totalPages = Math.ceil(total / perPage);
+  if (totalPages && page > totalPages) {
+    return { items: [], total, page, perPage, totalPages };
+  }
+  const offset = (page - 1) * perPage;
+  const result = await database.prepare(`SELECT ${SELECT_COLUMNS}
+    FROM support_knowledge_articles
+    WHERE status='published'
+      AND EXISTS (SELECT 1 FROM support_knowledge_article_categories ac
+        WHERE ac.article_id=support_knowledge_articles.article_id AND ac.category_id=?)
+    ORDER BY updated_at DESC,created_at DESC
+    LIMIT ? OFFSET ?`).bind(categoryId, perPage, offset).all<ArticleRow>();
+  if (!result.success) throw new HttpError(503, "knowledge_category_articles_unavailable", "Category articles could not be loaded.");
+  const items = await Promise.all(result.results.map(async row => {
+    const article = await mapArticleRow(row);
+    const views = await database.prepare(
+      "SELECT COUNT(*) AS total FROM support_knowledge_article_views WHERE article_id=?",
+    ).bind(article.articleId).first<{ total: number }>();
+    const words = article.bodyMarkdown.trim().split(/\s+/).filter(Boolean).length;
+    return {
+      ...article,
+      viewCount: Number(views?.total ?? 0),
+      readingTimeMinutes: Math.max(1, Math.ceil(words / 200)),
+    };
+  }));
+  return { items, total, page, perPage, totalPages };
 }
 
 export async function getPublishedKnowledgeArticleBySlug(
@@ -611,6 +833,7 @@ export async function archiveKnowledgeArticle(
     category: current.category, status: "archived" as const, metaTitle: current.metaTitle, tags: current.tags,
     metaDescription: current.metaDescription, metaKeywords: current.metaKeywords,
     schemaType: current.schemaType, robotsMeta: current.robotsMeta, sortOrder: current.sortOrder, categoryIds: current.categoryIds,
+    archivedFromStatus: current.status,
   };
   const results = await database.batch([
     database.prepare(`UPDATE support_knowledge_articles
@@ -629,6 +852,84 @@ export async function archiveKnowledgeArticle(
   }
 }
 
+
+/**
+ * Restores a soft-archived article. New archive revisions record the article's
+ * pre-archive status; legacy revisions without that field are restored as drafts.
+ */
+export async function restoreKnowledgeArticle(
+  database: D1Database,
+  articleId: string,
+  actorPrincipalId: string,
+  now = new Date().toISOString(),
+): Promise<KnowledgeArticle> {
+  if (!ID.test(articleId) || !ID.test(actorPrincipalId)) {
+    throw new HttpError(400, "knowledge_reference_invalid", "A valid article and administrator are required.");
+  }
+  const current = await readArticle(database, articleId);
+  if (!current || current.status !== "archived") {
+    throw new HttpError(404, "knowledge_article_not_archived", "The archived article was not found.");
+  }
+
+  const latestRevision = await database.prepare(`SELECT snapshot_json AS snapshotJson
+    FROM support_knowledge_article_revisions
+    WHERE article_id=? ORDER BY article_version DESC LIMIT 1`)
+    .bind(articleId).first<{ snapshotJson: string }>();
+  let archivedFromStatus: unknown;
+  if (latestRevision?.snapshotJson) {
+    try {
+      const parsed = JSON.parse(latestRevision.snapshotJson) as { archivedFromStatus?: unknown };
+      archivedFromStatus = parsed?.archivedFromStatus;
+    } catch {
+      archivedFromStatus = undefined;
+    }
+  }
+  const restoredStatus: "draft" | "published" = archivedFromStatus === "published" ? "published" : "draft";
+  const publishedAt = restoredStatus === "published" ? current.publishedAt ?? now : null;
+  const nextVersion = current.version + 1;
+  const snapshotValue = {
+    title: current.title,
+    slug: current.slug,
+    summary: current.summary,
+    bodyMarkdown: current.bodyMarkdown,
+    category: current.category,
+    status: restoredStatus,
+    metaTitle: current.metaTitle,
+    tags: current.tags,
+    metaDescription: current.metaDescription,
+    metaKeywords: current.metaKeywords,
+    schemaType: current.schemaType,
+    robotsMeta: current.robotsMeta,
+    sortOrder: current.sortOrder,
+    categoryIds: current.categoryIds,
+  };
+
+  const results = await database.batch([
+    database.prepare(`UPDATE support_knowledge_articles
+      SET status=?,published_at=?,version=version+1,updated_by_principal_id=?,updated_at=?
+      WHERE article_id=? AND version=? AND status='archived'`)
+      .bind(restoredStatus, publishedAt, actorPrincipalId, now, articleId, current.version),
+    database.prepare(`INSERT INTO support_knowledge_article_revisions
+      (revision_id,article_id,article_version,snapshot_json,actor_principal_id,created_at)
+      SELECT ?,article_id,version,?,?,? FROM support_knowledge_articles WHERE article_id=? AND version=?`)
+      .bind(crypto.randomUUID(), snapshot(snapshotValue, publishedAt, nextVersion), actorPrincipalId, now, articleId, nextVersion),
+  ]);
+  if (!results[0]?.success || results[0].meta.changes !== 1) {
+    throw new HttpError(409, "knowledge_article_version_conflict", "This article changed while it was being restored. Reload and retry.");
+  }
+  if (!results[1]?.success || results[1].meta.changes !== 1) {
+    throw new HttpError(503, "knowledge_revision_save_failed", "The article was restored but its revision record could not be created.");
+  }
+  const restored = await readArticle(database, articleId);
+  if (!restored) throw new HttpError(503, "knowledge_article_restore_failed", "The article was restored but could not be loaded.");
+  return restored;
+}
+
+export async function getKnowledgeArticleById(database: D1Database, articleId: string): Promise<KnowledgeArticle | null> {
+  if (!ID.test(articleId)) throw new HttpError(400, "knowledge_article_id_invalid", "Choose a valid knowledge article.");
+  return readArticle(database, articleId);
+}
+
 export async function listKnowledgeArticleRevisions(
   database: D1Database,
   articleId: string,
@@ -644,4 +945,123 @@ export async function listKnowledgeArticleRevisions(
     }>();
   if (!result.success) throw new HttpError(503, "knowledge_revisions_unavailable", "Article revisions could not be loaded.");
   return result.results.map(mapRevision);
+}
+
+
+export interface KnowledgeArticleAutosave {
+  articleId: string;
+  baseVersion: number;
+  fields: { title: string; slug: string; summary: string; bodyMarkdown: string };
+  savedAt: string;
+  /** True when autosave updated an existing draft record instead of a private recovery copy. */
+  draftUpdated?: boolean;
+}
+function validateAutosaveFields(value: unknown): KnowledgeArticleAutosave["fields"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new HttpError(400, "knowledge_autosave_fields_invalid", "Article recovery fields are invalid.");
+  }
+  const fields = value as Record<string, unknown>;
+  const limits = { title: 160, slug: 180, summary: 500, bodyMarkdown: 20000 };
+  const result = {} as KnowledgeArticleAutosave["fields"];
+  for (const key of Object.keys(limits) as Array<keyof KnowledgeArticleAutosave["fields"]>) {
+    const field = fields[key];
+    if (typeof field !== "string" || field.length > limits[key]) {
+      throw new HttpError(400, "knowledge_autosave_fields_invalid", "Article recovery fields are invalid.");
+    }
+    result[key] = field;
+  }
+  return result;
+}
+function validateAutosaveKey(articleId: string): void {
+  if (articleId !== "new" && !ID.test(articleId)) {
+    throw new HttpError(400, "knowledge_autosave_article_invalid", "Choose a valid article for autosave.");
+  }
+}
+export async function saveKnowledgeArticleAutosave(
+  database: D1Database, articleId: string, baseVersion: number, fieldsInput: unknown,
+  principalId: string, now = new Date().toISOString(),
+): Promise<KnowledgeArticleAutosave> {
+  validateAutosaveKey(articleId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_autosave_actor_invalid", "A valid administrator is required.");
+  if (!Number.isSafeInteger(baseVersion) || baseVersion < 0) {
+    throw new HttpError(400, "knowledge_autosave_version_invalid", "The article version is invalid.");
+  }
+  const fields = validateAutosaveFields(fieldsInput);
+  if (articleId !== "new") {
+    const current = await readArticle(database, articleId);
+    if (!current || current.status === "archived") throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
+    if (baseVersion !== current.version) {
+      throw new HttpError(409, "knowledge_article_version_conflict", "This article has a newer version. Reload it before continuing.");
+    }
+
+    // The reference editor autosaves existing drafts directly to the draft record.
+    // Keep the update narrow: editing the body must not replace categories, tags,
+    // publication metadata, or create a revision for every debounce cycle.
+    if (current.status === "draft") {
+      const title = fields.title.trim();
+      const summary = fields.summary.trim();
+      const bodyMarkdown = fields.bodyMarkdown;
+      const requestedSlug = fields.slug.trim() || title;
+      const slug = slugify(requestedSlug) || current.slug;
+      if (!SLUG.test(slug)) throw new HttpError(400, "knowledge_slug_invalid", "Use a URL-friendly slug containing letters, numbers and hyphens.");
+      if (await duplicateSlug(database, slug, articleId)) {
+        throw new HttpError(409, "knowledge_slug_conflict", "An article with this slug already exists. Choose a different slug.");
+      }
+      const changed = title !== current.title || slug !== current.slug || summary !== current.summary || bodyMarkdown !== current.bodyMarkdown;
+      let savedVersion = current.version;
+      if (changed) {
+        const result = await database.prepare(`UPDATE support_knowledge_articles SET
+          title=?,slug=?,summary=?,body_markdown=?,version=version+1,
+          updated_by_principal_id=?,updated_at=?
+          WHERE article_id=? AND version=? AND status='draft'`)
+          .bind(title, slug, summary, bodyMarkdown, principalId, now, articleId, current.version).run();
+        if (!result.success) throw new HttpError(503, "knowledge_autosave_failed", "The draft could not be autosaved.");
+        if (result.meta.changes !== 1) {
+          throw new HttpError(409, "knowledge_article_version_conflict", "This article changed while you were editing it. Reload the latest draft before continuing.");
+        }
+        savedVersion = current.version + 1;
+      }
+      // Any older per-user recovery copy is now stale because the shared draft
+      // itself is the source of truth for all administrators.
+      await database.prepare("DELETE FROM support_knowledge_article_autosaves WHERE article_key=?").bind(articleId).run();
+      return {
+        articleId, baseVersion: savedVersion,
+        fields: { title, slug, summary, bodyMarkdown }, savedAt: now, draftUpdated: true,
+      };
+    }
+  }
+  const result = await database.prepare(`INSERT INTO support_knowledge_article_autosaves
+    (principal_id,article_key,base_version,snapshot_json,saved_at) VALUES (?,?,?,?,?)
+    ON CONFLICT(principal_id,article_key) DO UPDATE SET
+      base_version=excluded.base_version,snapshot_json=excluded.snapshot_json,saved_at=excluded.saved_at`)
+    .bind(principalId, articleId, baseVersion, JSON.stringify(fields), now).run();
+  if (!result.success) throw new HttpError(503, "knowledge_autosave_failed", "The article recovery copy could not be saved.");
+  return { articleId, baseVersion, fields, savedAt: now };
+}
+export async function getKnowledgeArticleAutosave(
+  database: D1Database, articleId: string, principalId: string,
+): Promise<KnowledgeArticleAutosave | null> {
+  validateAutosaveKey(articleId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_autosave_actor_invalid", "A valid administrator is required.");
+  const row = await database.prepare(`SELECT base_version AS baseVersion,snapshot_json AS snapshotJson,saved_at AS savedAt
+    FROM support_knowledge_article_autosaves WHERE principal_id=? AND article_key=?`)
+    .bind(principalId, articleId).first<{ baseVersion: number; snapshotJson: string; savedAt: string }>();
+  if (!row) return null;
+  if (articleId !== "new") {
+    const current = await readArticle(database, articleId);
+    if (!current || current.status === "archived" || current.version !== row.baseVersion) return null;
+  }
+  let fields: KnowledgeArticleAutosave["fields"];
+  try { fields = validateAutosaveFields(JSON.parse(row.snapshotJson)); }
+  catch { throw new HttpError(503, "knowledge_autosave_corrupt", "The article recovery copy could not be read."); }
+  return { articleId, baseVersion: row.baseVersion, fields, savedAt: row.savedAt };
+}
+export async function deleteKnowledgeArticleAutosave(
+  database: D1Database, articleId: string, principalId: string,
+): Promise<void> {
+  validateAutosaveKey(articleId);
+  if (!ID.test(principalId)) throw new HttpError(400, "knowledge_autosave_actor_invalid", "A valid administrator is required.");
+  const result = await database.prepare("DELETE FROM support_knowledge_article_autosaves WHERE principal_id=? AND article_key=?")
+    .bind(principalId, articleId).run();
+  if (!result.success) throw new HttpError(503, "knowledge_autosave_delete_failed", "The article recovery copy could not be cleared.");
 }

@@ -64,7 +64,7 @@ describe("AI conversation ticket handoff", () => {
     const privateAi = await getOrCreateActiveAiConversation(d1,"customer-2");
     const convertedAi = await getOrCreateActiveAiConversation(d1,"customer-1");
     await database.prepare("UPDATE support_conversations SET status='converted' WHERE conversation_id=?").bind(convertedAi.conversationId).run();
-    const base = {customerPrincipalId:"customer-1",subject:"Help",initialConcern:"Concern",year:2026,createdAt:at};
+    const base = {customerPrincipalId:"customer-1",subject:"Need Help",initialConcern:"Concern",year:2026,createdAt:at};
     await expect(createSupportTicket(d1,{...base,idempotencyKey:"ticket-handoff-invalid-0001",originAiConversationId:privateAi.conversationId})).rejects.toMatchObject({status:409,code:"ai_handoff_unavailable"});
     await expect(createSupportTicket(d1,{...base,idempotencyKey:"ticket-handoff-invalid-0002",originAiConversationId:convertedAi.conversationId})).rejects.toMatchObject({status:409,code:"ai_handoff_unavailable"});
     const count = await database.prepare("SELECT COUNT(*) AS total FROM support_tickets").first<{total:number}>();

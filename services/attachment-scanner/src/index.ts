@@ -8,6 +8,17 @@ interface Env {
 const MAX_BYTES = 10 * 1024 * 1024;
 const HASH_RE = /^[a-f0-9]{64}$/i;
 const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const SUPPORTED_CONTENT_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "application/zip",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "text/plain",
+]);
 
 function json(status: number, value: Record<string, unknown>): Response {
   return Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -30,7 +41,7 @@ export async function handleScannerRequest(request: Request, env: Env): Promise<
   const contentType = request.headers.get("Content-Type") ?? "";
   if (!ID_RE.test(attachmentId) || !HASH_RE.test(expectedHash) ||
       !Number.isSafeInteger(declaredLength) || declaredLength < 1 || declaredLength > MAX_BYTES ||
-      !["application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp", "text/plain"].includes(contentType)) {
+      !SUPPORTED_CONTENT_TYPES.has(contentType)) {
     return json(400, { error: "invalid_scan_request" });
   }
 

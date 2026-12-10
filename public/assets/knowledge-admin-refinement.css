@@ -46,3 +46,299 @@
  .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar{top:64px;margin-inline:-4px}
  .admin-module-view[data-admin-view="knowledge"] .knowledge-admin-toolbar button{min-height:38px;padding-inline:10px;font-size:10px}
 }
+
+/* Category icon picker: mirrors the source category editor quick-icon selector. */
+.knowledge-category-icon-picker{display:grid;gap:10px}
+.knowledge-category-icon-current{display:flex;align-items:center;gap:12px}
+.knowledge-category-icon-current>i{display:grid;place-items:center;flex:0 0 48px;width:48px;height:48px;border:1px solid var(--line,#e5eaf3);border-radius:10px;background:#f4f7ff;color:#315fae;font-size:20px}
+.knowledge-category-icon-current input{flex:1;min-width:0}
+.knowledge-category-icon-choices{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px}
+.knowledge-category-icon-choices button{display:grid;place-items:center;min-width:0;min-height:38px;border:1px solid var(--line,#e5eaf3);border-radius:8px;background:#fff;color:#60718d;cursor:pointer}
+.knowledge-category-icon-choices button:hover,.knowledge-category-icon-choices button[aria-pressed=true]{border-color:#9db7e5;background:#eef4ff;color:#245fc2}
+@media(max-width:760px){.knowledge-category-icon-choices{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+ 
+/* Bulk ticket assignment controls: compact at desktop and stacked for mobile. */
+.admin-ticket-bulk{display:flex;align-items:flex-end;gap:12px;margin:12px 0;padding:13px;border:1px solid #dfe8f4;border-radius:11px;background:#f7faff}
+.admin-ticket-bulk-summary{display:grid;gap:5px;flex:1;min-width:190px}
+.admin-ticket-bulk-summary strong{color:#253e60;font-size:12px;font-weight:800}
+.admin-ticket-bulk-summary small{max-width:460px;color:#75859c;font-size:10px;line-height:1.5}
+.admin-ticket-bulk>label{display:grid;gap:6px;flex:0 1 270px;min-width:190px;color:#687b96;font-size:10px;font-weight:750}
+.admin-ticket-bulk select{width:100%;min-width:0;min-height:37px;padding:8px 10px;border:1px solid #d7e1ef;border-radius:8px;background:#fff;color:#263e60;font:inherit}
+.admin-ticket-bulk .replay{min-height:37px;flex:0 0 auto}
+.admin-ticket-bulk .replay:disabled{cursor:not-allowed;opacity:.48}
+.admin-ticket-select-col{width:42px;text-align:center!important}
+.admin-ticket-select-col input{width:16px;height:16px;margin:0;accent-color:#2e69bd;vertical-align:middle}
+.admin-ticket-table td.admin-ticket-select-col{vertical-align:middle;text-align:center}
+@media(max-width:700px){
+ .admin-ticket-bulk{align-items:stretch;flex-direction:column;gap:10px;padding:11px}
+ .admin-ticket-bulk-summary{min-width:0}
+ .admin-ticket-bulk>label{min-width:0;flex-basis:auto}
+ .admin-ticket-bulk .replay{width:100%;justify-content:center}
+}
+
+/* Ticket list sorting filter stays readable as the admin toolbar wraps. */
+.admin-ticket-filters label{min-width:0}
+.admin-ticket-filters select{max-width:100%}
+@media(max-width:1050px){.admin-ticket-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.admin-ticket-filters{grid-template-columns:1fr}}
+
+
+/* Ticket manager becomes compact, readable cards on narrow screens instead of a squeezed table. */
+@media(max-width:680px){
+ body.app-staff .admin-ticket-manager .table-wrap{
+  margin:0;
+  overflow:visible;
+  border:0;
+  border-radius:0;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table{
+  width:100%;
+  min-width:0;
+  border-collapse:separate;
+  border-spacing:0 10px;
+  table-layout:fixed;
+  white-space:normal;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table thead{display:none}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody tr{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0;
+  margin:0 0 10px;
+  overflow:hidden;
+  border:1px solid #e1e8f2;
+  border-radius:12px;
+  background:#fff;
+  box-shadow:0 5px 15px rgba(26,54,93,.045);
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:5px;
+  min-width:0;
+  padding:10px;
+  border:0;
+  border-top:1px solid #edf1f6;
+  color:#435a79;
+  font-size:11px;
+  line-height:1.45;
+  white-space:normal;
+  overflow-wrap:anywhere;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td[data-label]::before{
+  content:attr(data-label);
+  display:block;
+  color:#8593a8;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.45px;
+  line-height:1.3;
+  text-transform:uppercase;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td.admin-ticket-select-col{
+  display:flex;
+  grid-column:1/-1;
+  align-items:center;
+  justify-content:flex-start;
+  min-height:36px;
+  padding:8px 11px;
+  border-top:0;
+  background:#f8faff;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td.admin-ticket-select-col::before{content:none}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(2),
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(3),
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(8){grid-column:1/-1}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(2){border-top:1px solid #edf1f6}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td:nth-child(3){background:#fbfcff}
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td[colspan]{
+  display:block;
+  grid-column:1/-1;
+  padding:18px;
+  border:0;
+  text-align:center;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td strong{
+  color:#243e61;
+  font-size:12px;
+  font-weight:850;
+  overflow-wrap:anywhere;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td small{
+  display:block;
+  max-width:100%;
+  color:#8190a6;
+  font-size:10px;
+  line-height:1.5;
+  white-space:normal;
+  overflow-wrap:anywhere;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td .ticket-tag-chip{
+  justify-self:start;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+ }
+ body.app-staff .admin-ticket-manager .admin-ticket-table tbody td .admin-ticket-open{
+  display:flex;
+  width:100%;
+  justify-content:center;
+  align-items:center;
+  min-height:38px;
+ }
+}
+
+
+/* Knowledge category list controls: source-aligned All/Published/Hidden/Trash views. */
+.knowledge-category-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:14px 0 12px}
+.knowledge-category-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.knowledge-category-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:6px 10px;border:1px solid #dce5f0;border-radius:8px;background:#fff;color:#60718d;font-size:10px;font-weight:750;cursor:pointer}
+.knowledge-category-tabs button.active,.knowledge-category-tabs button[aria-pressed=true]{border-color:#9db8e7;background:#eef4ff;color:#2458a5}
+.knowledge-category-tabs button span{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:20px;background:#f1f4f9;color:#526780;font-size:9px;font-weight:800}
+.knowledge-category-tabs button.active span{background:#dce9ff;color:#2458a5}
+.knowledge-category-search{display:grid;gap:5px;flex:0 1 270px;min-width:190px;color:#60718d;font-size:10px;font-weight:750}
+.knowledge-category-search input{width:100%;min-width:0;min-height:35px;padding:8px 10px;border:1px solid #dce5f0;border-radius:8px;background:#fff;color:#2b486a;font:inherit;font-size:11px}
+@media(max-width:760px){
+ .knowledge-category-toolbar{align-items:stretch;flex-direction:column}
+ .knowledge-category-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .knowledge-category-tabs button{justify-content:space-between;min-width:0}
+ .knowledge-category-search{min-width:0;flex-basis:auto;width:100%}
+}
+
+
+/* Category order: keep parent rows and all descendant rows together during reordering. */
+.knowledge-category-sort-note{margin:10px 0;padding:10px 12px;border:1px solid #d9e5f8;border-radius:9px;background:#f2f6ff;color:#315b9c;font-size:11px;line-height:1.5}
+.knowledge-category-move-col{width:112px}
+.knowledge-category-move-cell{white-space:nowrap;vertical-align:middle}
+.knowledge-category-drag,.knowledge-category-move{display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border:1px solid #dce5f0;border-radius:7px;background:#f5f8fd;color:#58708e;cursor:pointer}
+.knowledge-category-drag{cursor:grab}
+.knowledge-category-drag:active{cursor:grabbing}
+.knowledge-category-move-buttons{display:inline-flex;gap:4px;margin-inline-start:4px;vertical-align:middle}
+.knowledge-category-move:hover:not(:disabled),.knowledge-category-drag:hover{border-color:#9db8e7;background:#eef4ff;color:#2458a5}
+.knowledge-category-move:disabled{opacity:.35;cursor:not-allowed}
+#knowledgeCategoryRows tr.is-dragging{opacity:.45}
+#knowledgeCategoryRows tr.is-drop-target>td{border-top:2px solid #3976cc}
+#knowledgeCategoryRows tr[data-category-root="true"]>td:nth-child(2){font-weight:750}
+@media(max-width:760px){
+ .knowledge-category-move-col{width:84px}
+ .knowledge-category-drag,.knowledge-category-move{width:27px;height:29px}
+ .knowledge-category-move-buttons{gap:2px;margin-inline-start:2px}
+}
+
+
+/* Category selection and safe bulk actions. */
+.knowledge-category-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.knowledge-category-select-all{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:650}
+.knowledge-category-select-col{width:48px}
+.knowledge-category-select-cell{text-align:center;vertical-align:middle}
+.knowledge-category-select-cell input,.knowledge-category-select-all input{width:16px;height:16px;accent-color:#315fbd}
+#knowledgeCategoryBulkArchive,#knowledgeCategoryBulkRestore{min-height:34px}
+#knowledgeCategoryRows .danger{border-color:#efcaca;color:#a62b2b;background:#fff8f8}
+#knowledgeCategoryRows .danger:hover{background:#ffeded;border-color:#d99}
+@media(max-width:760px){
+ .knowledge-category-bulk{align-items:flex-start}
+ .knowledge-category-select-col{width:38px}
+ .knowledge-category-bulk button{font-size:11px;padding:7px 9px}
+}
+
+
+/* Source-aligned article list tabs, sorting and pagination. */
+.knowledge-article-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.knowledge-article-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:35px;padding:6px 11px;border:1px solid #dce5f0;border-radius:8px;background:#fff;color:#60718d;font-size:10px;font-weight:750;cursor:pointer}
+.knowledge-article-tabs button.active,.knowledge-article-tabs button[aria-pressed=true]{border-color:#9db8e7;background:#eef4ff;color:#2458a5}
+.knowledge-article-tabs button span{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:#f1f4f9;color:#526780;font-size:9px;font-weight:800}
+.knowledge-article-tabs button.active span{background:#dce9ff;color:#2458a5}
+.knowledge-article-toolbar{grid-template-columns:minmax(180px,1.4fr) repeat(4,minmax(105px,.7fr)) auto auto}
+.knowledge-article-toolbar label{min-width:0}
+.knowledge-article-toolbar select{width:100%;min-width:0}
+.knowledge-views{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.knowledge-pagination{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;padding:15px 0;color:#61738d;font-size:11px}
+.knowledge-pagination button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:1050px){.knowledge-article-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){
+ .knowledge-article-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .knowledge-article-tabs button{justify-content:space-between;min-width:0}
+ .knowledge-article-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .knowledge-article-toolbar label:first-child{grid-column:1/-1}
+ .knowledge-article-toolbar button{min-width:0;justify-content:center}
+ .knowledge-pagination{gap:8px}
+ .knowledge-pagination button{flex:1;justify-content:center}
+ .knowledge-pagination span{flex-basis:100%;text-align:center;order:-1}
+}
+
+
+/* Article editor category picker: searchable nested checks and quick category creation. */
+.knowledge-article-category-field{min-width:0}
+.knowledge-article-category-tools{display:grid;gap:9px;min-width:0}
+.knowledge-article-category-quick-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.knowledge-article-category-quick-add input,
+.knowledge-article-category-tools>input{width:100%;min-width:0;min-height:37px;padding:8px 10px;border:1px solid #dce5f0;border-radius:8px;background:#fff;color:#2d4766;font:inherit;font-size:11px}
+.knowledge-article-category-quick-add button{min-height:37px;white-space:nowrap}
+.knowledge-article-category-message{margin:0;color:#7888a0;font-size:10px;line-height:1.5}
+.knowledge-article-category-options{display:grid;gap:2px;max-height:260px;overflow:auto;padding:7px;border:1px solid #dce5f0;border-radius:9px;background:#fff;overscroll-behavior:contain}
+.knowledge-article-category-option{display:flex;align-items:center;gap:8px;min-width:0;min-height:34px;padding:6px 9px;padding-inline-start:calc(9px + var(--knowledge-category-depth,0)*17px);border-radius:6px;color:#364c68;font-size:11px;font-weight:550;cursor:pointer}
+.knowledge-article-category-option:hover{background:#f3f7fd}
+.knowledge-article-category-option input{width:15px;height:15px;flex:0 0 auto;margin:0;accent-color:#3268b6}
+.knowledge-article-category-option i{flex:0 0 auto;color:#657b9c;font-size:12px}
+.knowledge-article-category-name{min-width:0;overflow-wrap:anywhere}
+.knowledge-article-category-hidden{flex:0 0 auto;margin-inline-start:auto;padding:2px 7px;border-radius:20px;background:#fff0ee;color:#b84e47;font-size:9px;font-weight:800}
+.knowledge-article-category-empty{margin:0;padding:15px;color:#8997aa;text-align:center;font-size:11px}
+@media(max-width:620px){
+ .knowledge-article-category-quick-add{grid-template-columns:1fr}
+ .knowledge-article-category-quick-add button{width:100%;justify-content:center}
+ .knowledge-article-category-options{max-height:220px}
+}
+
+
+/* Knowledge editor browser autosave and recovery state. */
+.knowledge-autosave-status{margin:4px 0 12px;color:#7a8aa1;font-size:10px;line-height:1.5}
+.knowledge-recovery-panel{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px;padding:12px 13px;border:1px solid #e8cf8a;border-radius:10px;background:#fffaf0;color:#765723}
+.knowledge-recovery-panel[hidden]{display:none}
+.knowledge-recovery-panel strong{display:block;font-size:11px;font-weight:850}
+.knowledge-recovery-panel p{margin:4px 0 0;color:#8b7044;font-size:10px;line-height:1.5}
+.knowledge-recovery-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.knowledge-recovery-actions button{min-height:34px;padding:6px 10px}
+@media(max-width:620px){
+ .knowledge-recovery-panel{align-items:stretch;flex-direction:column}
+ .knowledge-recovery-actions{display:grid;grid-template-columns:1fr 1fr}
+}
+
+/* Curated Popular articles manager */
+.knowledge-popular-manager{display:block;min-width:0}
+.knowledge-popular-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:end;margin:14px 0 10px}
+.knowledge-popular-toolbar label{grid-column:1/-1;color:#52647d;font-size:11px;font-weight:750}
+.knowledge-popular-toolbar input{width:100%;min-width:0;min-height:40px;padding:9px 12px;border:1px solid #dce5f0;border-radius:9px;background:#fff;color:#263d59;font:inherit;font-size:12px}
+.knowledge-popular-results{display:grid;gap:7px;max-height:270px;overflow:auto;margin:0 0 18px;padding:9px;border:1px solid #e4eaf2;border-radius:11px;background:#f8fafd}
+.knowledge-popular-result{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:9px 10px;border:1px solid #e6ebf2;border-radius:8px;background:#fff}
+.knowledge-popular-result>span{display:grid;gap:3px;min-width:0}
+.knowledge-popular-result strong{color:#283e5b;font-size:12px;overflow-wrap:anywhere}
+.knowledge-popular-result small{color:#7b8ba1;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.knowledge-popular-result button{flex:0 0 auto;min-height:32px;padding:5px 9px}
+.knowledge-popular-hint{margin:0;padding:13px;color:#7888a0;font-size:11px;line-height:1.5;text-align:center}
+.knowledge-popular-selected-wrap{margin-top:18px}
+.knowledge-popular-selected-wrap>.panel-head{align-items:end}
+.knowledge-popular-limit{color:#8291a6;font-size:10px}
+.knowledge-popular-selected{display:grid;gap:7px;margin:10px 0 0;padding:0;list-style:none}
+.knowledge-popular-item{display:grid;grid-template-columns:20px 27px minmax(0,1fr) auto;align-items:center;gap:9px;min-width:0;padding:10px;border:1px solid #e0e7f0;border-radius:10px;background:#fff;cursor:grab}
+.knowledge-popular-item.is-dragging{opacity:.45;border-style:dashed}
+.knowledge-popular-item.drag-target{border-color:#4778b9;background:#f3f7fd}
+.knowledge-popular-drag{color:#8796aa;text-align:center;cursor:grab}
+.knowledge-popular-rank{display:grid;place-items:center;width:25px;height:25px;border-radius:7px;background:#eef3f9;color:#3d5c82;font-size:11px;font-weight:850}
+.knowledge-popular-copy{display:grid;gap:3px;min-width:0}
+.knowledge-popular-copy strong{color:#263c58;font-size:12px;overflow-wrap:anywhere}
+.knowledge-popular-copy small{color:#7a8aa0;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.knowledge-popular-row-actions{display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:wrap}
+.knowledge-popular-row-actions button{min-height:30px;padding:5px 8px;font-size:10px}
+.knowledge-popular-empty{padding:20px 14px;border:1px dashed #d8e0eb;border-radius:9px;color:#7c8ba0;font-size:11px;line-height:1.5;text-align:center;list-style:none}
+.knowledge-popular-actions{align-items:center;gap:12px}
+#knowledgePopularStatus{color:#687c97;font-size:11px;line-height:1.5}
+@media(max-width:680px){
+ .knowledge-popular-toolbar{grid-template-columns:1fr}
+ .knowledge-popular-toolbar label{grid-column:auto}
+ .knowledge-popular-result{align-items:start}
+ .knowledge-popular-item{grid-template-columns:18px 25px minmax(0,1fr)}
+ .knowledge-popular-row-actions{grid-column:2/-1;justify-content:flex-start}
+ .knowledge-popular-row-actions button{min-height:34px}
+}

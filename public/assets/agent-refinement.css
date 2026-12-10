@@ -153,3 +153,34 @@ body.app-staff .notification-controls>[data-push-settings]>label{color:#647894;f
 body.app-staff .notification-controls [data-push-status][data-state="active"]{color:#28744f;font-weight:750}
 body.app-staff .notification-controls [data-push-status][data-state="blocked"],body.app-staff .notification-controls [data-push-status][data-state="error"]{color:#a4433d;font-weight:700}
 body.app-staff .notification-controls [data-push-status][data-state="disabled"],body.app-staff .notification-controls [data-push-status][data-state="waiting"]{color:#7a6a43}
+
+
+/* Contextual return link for tickets opened from the administration manager. */
+body.app-staff .admin-return-link{
+ display:inline-flex;
+ align-items:center;
+ justify-content:flex-start;
+ gap:8px;
+ width:max-content;
+ max-width:100%;
+ min-height:35px;
+ margin:0 0 11px;
+ padding:0 11px;
+ border:1px solid #d9e5f5;
+ border-radius:9px;
+ background:#f6f9ff;
+ color:#345d96;
+ font-size:10px;
+ font-weight:750;
+ text-decoration:none;
+}
+body.app-staff .admin-return-link:hover,
+body.app-staff .admin-return-link:focus-visible{
+ border-color:#b8cdec;
+ background:#edf4ff;
+ color:#1d4f9a;
+}
+body.app-staff .admin-return-link:focus-visible{outline:2px solid #7da8e8;outline-offset:2px}
+@media(max-width:620px){
+ body.app-staff .admin-return-link{width:100%;min-height:38px;margin-bottom:9px}
+}

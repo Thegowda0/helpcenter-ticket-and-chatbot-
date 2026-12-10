@@ -160,3 +160,40 @@ Adds administrator-managed ticket tags and ticket/tag associations. Tag archival
 ## Staff password authentication (`0047_staff_password_auth`)
 
 Adds separate staff credential and login-throttle tables. Password hashes are salted PBKDF2-HMAC-SHA-256 values; the migration does not populate passwords or alter existing WordPress identities. Existing SSO sessions remain valid. The migration is additive and must be applied through the normal migration runner before enabling password login.
+
+### 0050_knowledge_faq_article_context
+
+Adds a nullable article association to administrator-managed Knowledge Base FAQs. An FAQ is scoped to exactly one display context: Help Center home (no category or article reference), a category, or an article. Public endpoints only return published FAQs belonging to the requested context and hide FAQs assigned to draft or archived content. Existing home and category FAQ records are preserved. The migration is additive and does not alter article, ticket, conversation, or customer data.
+
+### 0051_knowledge_category_icons
+
+Adds a non-empty Font Awesome class string to Knowledge Base categories, defaulting existing and new records to `fa-folder`. Category create/update validates the class string; public category reads expose it so the customer Knowledge Base can reproduce category and subcategory iconography. The migration is additive and does not alter category hierarchy, article assignments, ticket or conversation records.
+
+
+### 0052_contact_inquiries
+
+Adds the public Contact Support inquiry ledger. Submissions use a unique idempotency key, a request hash, a generated reference code, bounded fields, and per-email hourly rate limiting. Administrators can search inquiries and move them through new, in-progress, resolved, and spam states using optimistic version checks. No email is sent by this migration; outbound email requires a separately configured provider. The migration is additive and does not modify ticket or conversation history.
+
+### 0053_knowledge_faq_page_placement
+
+Adds an explicit Help Center home or Contact page placement to standalone FAQs. Existing FAQs default to Help Center home. Contact page FAQs cannot also be assigned to a category or article. Public reads return only published FAQs from the selected page placement. The migration is additive and preserves existing FAQ content and revision history.
+
+
+### 0054_contact_channel_settings
+
+Adds the workspace profile controls used by the reference Contact page: optional support phone, configurable Live Chat URL, ticket-card visibility and Contact FAQ visibility. Existing workspaces default to ticket and Live Chat cards hidden until configured, Contact FAQs enabled, and the phone field empty. The migration is additive and does not alter ticket, conversation or inquiry records.
+
+
+### 0060_contact_form_attachments
+
+Adds short-lived, hashed guest upload sessions and a separate Contact attachment ledger. One optional JPG/JPEG, PNG or PDF file up to 5 MB is permitted per inquiry. The API checks file signatures and requires an explicit scanner verdict bound to the uploaded SHA-256 before storing the object in private R2. Only clean files can be linked to an inquiry; administrator downloads are served through an authenticated Worker route. Unsubmitted staged uploads expire after one hour and are removed by the scheduled cleanup. The migration does not reuse or alter authenticated chat attachment rows.
+
+
+### 0061_curated_knowledge_popular_articles
+
+Creates an explicit ordered selection of published Knowledge Base articles for the homepage Popular section. The public Popular feed returns curated entries first in administrator-selected order and fills remaining positions with published articles ranked by deduplicated views. Removing a curated entry does not change article publication status or exclude that article from automatic ranking. The Knowledge Base admin workspace provides published-article search, add/remove, drag ordering and save controls.
+
+
+### 0062_knowledge_display_settings
+
+Adds a singleton Knowledge Base presentation policy for article breadcrumbs, FAQs, related articles, table of contents, helpfulness feedback, reading time, view count, sharing and print controls. Category FAQ placement is configurable above or below the category article list; article FAQ visibility retains the source template's bottom-only display behavior when the position is bottom. Search result page size is configurable from 5 to 1,000 (default 12), with an effective public limit of 100. Category pages remain fixed at 10 articles per page. The migration is additive and stores no article content. Administrators update the policy with optimistic version checks; public readers receive only the display settings needed to render the published Knowledge Base. Apply this migration before deploying the matching Worker and admin UI; migrations remain operator-controlled and are not applied by deployment automation.

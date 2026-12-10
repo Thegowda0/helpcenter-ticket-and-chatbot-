@@ -216,6 +216,23 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - The search service is also used for AI knowledge retrieval, so the same relevance ranking applies to article selection for AI responses.
 
 
+## Public Knowledge Base categories and article pages
+
+- `GET /v1/public/knowledge/categories` returns the published category hierarchy, icon class, description, published article count, parent reference and depth. Category icons are Font Awesome class strings. A single bare class such as `fa-folder` is normalized to the solid icon style in the browser.
+- `GET /v1/public/knowledge/categories/:categorySlug/articles?page=<page>` returns ten published articles for the requested published category, ordered by `updated_at DESC, created_at DESC`. The response includes `items`, `total`, `page`, `perPage` and `totalPages`; each item carries its deduplicated article-view count and estimated reading time.
+- Category pages show the parent breadcrumb, category icon/description, published subcategories, paginated article rows, category FAQs and the contact-support call to action.
+- Administrators can choose one of the quick Font Awesome icons or enter a custom class string. The API rejects class values containing characters outside letters, numbers, underscores, hyphens and whitespace. Existing categories default to `fa-folder`.
+
+## Public Knowledge Base FAQs
+
+- `GET /v1/public/knowledge/faqs` returns published FAQs assigned to the Help Center home page (no category or article association).
+- `GET /v1/public/knowledge/faqs?category=<category-slug>` returns published FAQs assigned to that published category.
+- `GET /v1/public/knowledge/faqs?article=<article-slug>` returns published FAQs assigned to that published article.
+- A single FAQ belongs to one display context only: home, category, or article. Supplying both `category` and `article` is rejected.
+- FAQ answers use Markdown and are rendered as article-safe formatted content. Draft and archived FAQs are never returned publicly. A FAQ assigned to a draft or archived article is not exposed.
+- Administrators choose the display context when creating or editing an FAQ. Revision snapshots preserve the selected article association.
+- Migration `0050_knowledge_faq_article_context` adds the nullable article reference and index; existing FAQs remain in their existing homepage/category context.
+
 ## Administrator-managed Knowledge Base search synonyms
 
 - `GET /v1/admin/knowledge/search-synonyms` lists canonical search terms and their alternatives.

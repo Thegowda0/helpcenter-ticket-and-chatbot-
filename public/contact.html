@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Contact HelpCenter support. Submit a ticket, start a live chat or send our team a message.">
+  <title>Contact Support · HelpCenter</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css">
+  <link rel="stylesheet" href="/assets/knowledge-reference.css">
+  <link rel="stylesheet" href="/assets/contact.css">
+</head>
+<body class="hc-body hc-contact-document">
+  <header class="hc-header">
+    <div class="hc-header-inner">
+      <a href="/knowledge.html" class="hc-logo" aria-label="Help Center home">
+        <i class="fa-solid fa-circle-question" aria-hidden="true"></i>
+        <span id="contactBrandName">HelpCenter</span>
+      </a>
+      <nav class="hc-header-nav" aria-label="Help Center navigation">
+        <a href="/knowledge.html" class="hc-nav-link"><i class="fa-solid fa-house" aria-hidden="true"></i> Home</a>
+        <a href="/contact.html" class="hc-nav-link active" aria-current="page"><i class="fa-solid fa-headset" aria-hidden="true"></i> Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="hc-main">
+    <div class="hc-container hc-contact-container">
+      <a href="/knowledge.html" class="hc-back-link"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Help Center</a>
+
+      <div class="hc-contact-page">
+        <header class="hc-contact-hero">
+          <div class="hc-contact-hero-icon"><i class="fa-solid fa-headset" aria-hidden="true"></i></div>
+          <h1>Contact Support</h1>
+          <p>Pick the fastest way to reach us — we usually reply within 24 hours.</p>
+        </header>
+
+        <section id="contactMethods" class="hc-contact-methods" data-count="1" aria-label="Contact methods">
+          <a id="contactTicketCard" hidden href="/customer/create-ticket.html" target="_blank" rel="noopener noreferrer" class="hc-method-card">
+            <span class="hc-method-card-icon"><i class="fa-solid fa-ticket" aria-hidden="true"></i></span>
+            <span class="hc-method-card-body">
+              <h3>Submit a Ticket</h3>
+              <p>Track your request with a ticket ID</p>
+            </span>
+            <i class="fa-solid fa-arrow-up-right-from-square hc-method-card-arrow" aria-hidden="true"></i>
+          </a>
+
+          <a id="contactLiveChatCard" hidden href="" target="_blank" rel="noopener noreferrer" class="hc-method-card">
+            <span class="hc-method-card-icon"><i class="fa-solid fa-comments" aria-hidden="true"></i></span>
+            <span class="hc-method-card-body">
+              <h3>Live Chat</h3>
+              <p>Chat with us in real time</p>
+            </span>
+            <i class="fa-solid fa-arrow-up-right-from-square hc-method-card-arrow" aria-hidden="true"></i>
+          </a>
+
+          <button type="button" class="hc-method-card hc-method-card-email" data-contact-show-form>
+            <span class="hc-method-card-icon"><i class="fa-solid fa-envelope" aria-hidden="true"></i></span>
+            <span class="hc-method-card-body">
+              <h3>Email Us</h3>
+              <p>Send our team a message</p>
+            </span>
+            <i class="fa-solid fa-arrow-down hc-method-card-arrow" aria-hidden="true"></i>
+          </button>
+
+          <a id="contactPhoneCard" href="#" class="hc-method-card" hidden>
+            <span class="hc-method-card-icon"><i class="fa-solid fa-phone" aria-hidden="true"></i></span>
+            <span class="hc-method-card-body">
+              <h3>Call Us</h3>
+              <p id="contactPhoneText"></p>
+            </span>
+            <i class="fa-solid fa-arrow-right hc-method-card-arrow" aria-hidden="true"></i>
+          </a>
+        </section>
+
+        <section class="hc-contact-form-section" id="contactFormSection" hidden aria-labelledby="contactFormTitle">
+          <div class="hc-contact-form-header">
+            <button type="button" class="hc-contact-form-close" id="contactFormClose" aria-label="Close form">
+              <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+            <h2 id="contactFormTitle"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send us a message</h2>
+            <p>Fill in the form below and our team will follow up using your reference number.</p>
+          </div>
+
+          <form id="contactForm" class="hc-contact-form" novalidate>
+            <div class="hc-form-grid">
+              <div class="hc-form-group">
+                <label for="hc-c-name">Your name <span class="req">*</span></label>
+                <input type="text" id="hc-c-name" name="name" minlength="2" maxlength="100" autocomplete="name" required placeholder="John Doe">
+              </div>
+              <div class="hc-form-group">
+                <label for="hc-c-email">Email address <span class="req">*</span></label>
+                <input type="email" id="hc-c-email" name="email" maxlength="254" autocomplete="email" required placeholder="you@example.com">
+              </div>
+              <div class="hc-form-group hc-form-group-wide">
+                <label for="hc-c-subject">Subject <span class="req">*</span></label>
+                <input type="text" id="hc-c-subject" name="subject" minlength="3" maxlength="180" required placeholder="Briefly describe your issue">
+              </div>
+              <div class="hc-form-group hc-form-group-wide">
+                <label for="hc-c-message">Message <span class="req">*</span></label>
+                <textarea id="hc-c-message" name="message" rows="6" minlength="10" maxlength="12000" required placeholder="Tell us what you need help with…"></textarea>
+              </div>
+            </div>
+
+            <div class="hc-form-group hc-form-group-wide hc-contact-attachment-group">
+              <label for="hc-c-attachment">Attachment (optional)</label>
+              <input type="file" id="hc-c-attachment" name="attachment" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+              <small>Max 5 MB · JPG, PNG or PDF only. Files are security-checked before submission.</small>
+              <p id="contactAttachmentStatus" class="hc-contact-attachment-status" role="status" aria-live="polite"></p>
+            </div>
+
+            <div class="hc-contact-honeypot" aria-hidden="true">
+              <label for="contactWebsite">Leave this field empty</label>
+              <input type="text" id="contactWebsite" name="website" tabindex="-1" autocomplete="off">
+            </div>
+
+            <div class="hc-contact-form-footer">
+              <p id="hcContactMsg" class="hc-contact-form-msg" role="status" aria-live="polite"></p>
+              <button type="submit" class="hc-contact-submit" id="hcContactSubmit">
+                <i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Send Message
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section id="contactFaqSection" class="hc-contact-faq" hidden aria-labelledby="contactFaqTitle">
+          <h2 id="contactFaqTitle" class="hc-contact-faq-title"><i class="fa-solid fa-circle-question" aria-hidden="true"></i> Frequently Asked Questions</h2>
+          <div id="contactFaqList" class="hc-faq-list"></div>
+        </section>
+
+        <p class="hc-contact-back"><a href="/knowledge.html"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to Help Center</a></p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="hc-footer">
+    <div class="hc-footer-inner">
+      <p id="contactFooterCopyright">© 2026 · HelpCenter</p>
+      <div class="hc-footer-links"><a href="/knowledge.html">Help Center</a><a href="/contact.html">Contact</a></div>
+    </div>
+  </footer>
+
+  <script src="/assets/contact.js" defer></script>
+</body>
+</html>

@@ -63,7 +63,7 @@ export default {
       if ((result.verdict !== "clean" && result.verdict !== "rejected") || result.sha256 !== actualHash) {
         return json({ error: "invalid_scanner_response" }, 502);
       }
-      return json({ verdict: result.verdict });
+      return json({ verdict: result.verdict, sha256: actualHash });
     } catch {
       return json({ error: "scanner_unavailable" }, 503);
     }

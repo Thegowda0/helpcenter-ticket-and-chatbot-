@@ -77,3 +77,28 @@
 .load-older-messages{display:block;margin:8px auto 12px;padding:7px 13px;border:1px solid #d5dfec;border-radius:18px;background:#f7faff;color:#34547e;font-size:11px;font-weight:700;cursor:pointer}
 .load-older-messages[hidden]{display:none}
 .load-older-messages:disabled{opacity:.65;cursor:wait}
+
+
+/* Verified WooCommerce order context in staff ticket details. */
+.related-order-panel{display:grid;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #dbe4f0}
+.related-order-panel h3{margin:0;color:#18345f;font-size:14px}
+.related-order-list{display:grid;gap:10px;min-width:0}
+.related-order-card{min-width:0;padding:11px;border:1px solid #dfe7f1;border-radius:11px;background:#fbfdff}
+.related-order-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.related-order-card-head>div{display:grid;gap:3px;min-width:0}
+.related-order-card-head strong{font-size:11px;font-weight:800;color:#25456e;overflow-wrap:anywhere}
+.related-order-card-head small{font-size:9px;color:#8997aa}
+.related-order-status{flex:0 0 auto;padding:4px 7px;border-radius:20px;background:#edf3fc;color:#3d5e89;font-size:9px;font-weight:750}
+.related-order-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 8px;padding-bottom:8px;border-bottom:1px solid #e7edf5}
+.related-order-meta span{font-size:9px;color:#7d8ca1}
+.related-order-meta strong{font-size:10px;color:#2c4566}
+.related-order-lines{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.related-order-lines li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}
+.related-order-item-image{display:grid;place-items:center;width:34px;height:34px;overflow:hidden;border:1px solid #e3eaf2;border-radius:7px;background:#f2f6fb;color:#8496ac}
+.related-order-item-image img{width:100%;height:100%;object-fit:cover}
+.related-order-item-placeholder{display:grid;place-items:center;width:100%;height:100%}
+.related-order-item-name{min-width:0;overflow-wrap:anywhere;color:#4c607b;font-size:10px;line-height:1.4}
+.related-order-lines li>small{white-space:nowrap;color:#77879c;font-size:9px;font-weight:750}
+.related-order-no-lines{margin:0;color:#8795a9;font-size:10px}
+.related-order-panel[hidden]{display:none}
+@media(max-width:600px){.related-order-card{padding:9px}.related-order-meta{align-items:flex-start;flex-direction:column;gap:4px}}

@@ -2,11 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { createSupportTicket } from "../src/support/tickets";
 import { createSupportConversation } from "../src/support/conversations";
 
-function fakeDb() {
+function fakeDb(expectedRequest = {
+  subject: "Order delivery issue",
+  category: "Pre-Sale Question",
+  initialConcern: "My order has not arrived.",
+  priority: "normal",
+  relatedOrderIds: [],
+  originAiConversationId: null,
+}) {
   let idempotencyLookups = 0;
-  const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({
-    subject: "Order delivery issue", initialConcern: "My order has not arrived.", priority: "normal", originAiConversationId: null,
-  })));
+  const digest = crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(expectedRequest)));
   const requestHashPromise = digest.then(value => Array.from(new Uint8Array(value), b => b.toString(16).padStart(2, "0")).join(""));
   const db = {
     prepare: vi.fn((sql: string) => {
@@ -69,9 +74,46 @@ describe("support conversation and ticket creation", () => {
       .rejects.toMatchObject({ status: 400, code: "ticket_customer_required" });
   });
 
+  it("enforces the original customer subject and description lengths", async () => {
+    await expect(createSupportTicket(fakeDb(), {
+      customerPrincipalId: "principal_customer_1",
+      subject: "Help",
+      initialConcern: "My order did not arrive.",
+      idempotencyKey: "customer-ticket-short-subject",
+    })).rejects.toMatchObject({ status: 400, code: "invalid_ticket_content" });
+
+    await expect(createSupportTicket(fakeDb(), {
+      customerPrincipalId: "principal_customer_1",
+      subject: "Order delivery issue",
+      initialConcern: "Too short",
+      idempotencyKey: "customer-ticket-short-description",
+    })).rejects.toMatchObject({ status: 400, code: "invalid_ticket_content" });
+  });
+
+  it("allows a longer 200-character customer subject", async () => {
+    const longSubject = "S".repeat(200);
+    const initialConcern = "My order has not arrived, please check the delivery status.";
+    const db = fakeDb({
+      subject: longSubject,
+      category: "Pre-Sale Question",
+      initialConcern,
+      priority: "normal",
+      relatedOrderIds: [],
+      originAiConversationId: null,
+    });
+    const ticket = await createSupportTicket(db, {
+      customerPrincipalId: "principal_customer_1",
+      subject: longSubject,
+      initialConcern,
+      year: 2026,
+      idempotencyKey: "customer-ticket-max-subject-200",
+    });
+    expect(ticket.ticketNumber).toBe("HC-2026-000001");
+  });
+
   it("rejects an invalid ticket priority", async () => {
     await expect(createSupportTicket(fakeDb(), {
-      guestKeyHash: "b".repeat(64), subject: "Need help", idempotencyKey: "customer-ticket-key-0001", priority: "critical" as never,
+      guestKeyHash: "b".repeat(64), subject: "Need help", initialConcern: "Please help me with this issue.", idempotencyKey: "customer-ticket-key-0001", priority: "critical" as never,
     })).rejects.toMatchObject({ status: 400, code: "invalid_ticket_priority" });
   });
 });
