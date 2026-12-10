@@ -1,7 +1,8 @@
 (() => {
  "use strict";
  const $=id=>document.getElementById(id);
- const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null,searchSuggestedQuery:""};
+ const DEFAULT_DISPLAY_SETTINGS={faqPosition:"bottom",showBreadcrumbs:true,showFaqs:true,showRelated:true,showToc:true,showHelpful:true,showReadingTime:true,showViewCount:true,showShare:true,showPrint:true,categoryArticlesPerPage:12};
+ const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null,searchSuggestedQuery:"",displaySettings:{...DEFAULT_DISPLAY_SETTINGS}};
  const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
  async function api(path,options={}){
   const response=await fetch(path,{method:options.method||"GET",headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{})},body:options.body,credentials:"omit",cache:"no-store"});
@@ -53,7 +54,11 @@
  }
  function setStatus(message){$("kbStatus").textContent=message;$("kbStatus").hidden=!message;}
  function setBreadcrumb(parts){
-  $("kbBreadcrumbs").innerHTML='<a href="/knowledge.html">Help Center</a>'+parts.map((part,index)=>' <span>›</span> '+(part.href?'<a href="'+esc(part.href)+'">'+esc(part.label)+'</a>':'<span>'+esc(part.label)+'</span>')).join("");
+  const breadcrumbs=$("kbBreadcrumbs");
+  if(!breadcrumbs)return;
+  breadcrumbs.hidden=!state.displaySettings.showBreadcrumbs;
+  if(!state.displaySettings.showBreadcrumbs)return;
+  breadcrumbs.innerHTML='<a href="/knowledge.html">Help Center</a>'+parts.map((part,index)=>' <span>›</span> '+(part.href?'<a href="'+esc(part.href)+'">'+esc(part.label)+'</a>':'<span>'+esc(part.label)+'</span>')).join("");
  }
  function categoryById(id){return state.categories.find(item=>item.categoryId===id);}
  function categoryAncestors(category){
@@ -104,6 +109,14 @@
   const meta=isPopular?'<div class="hc-popular-meta"><span><i class="fa-solid fa-eye" aria-hidden="true"></i> '+Number(article.views||0)+' views</span><span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+Number(article.readingTimeMinutes||1)+' min</span></div>':"";
   return '<a href="'+href+'" class="hc-popular-item"><span class="hc-popular-num">'+number+'</span><span class="hc-popular-body"><h4>'+title+'</h4>'+(summary?'<p>'+summary+'</p>':"")+meta+'</span><i class="fa-solid fa-chevron-right hc-popular-arrow" aria-hidden="true"></i></a>';
  }
+ async function loadDisplaySettings(){
+  try{
+   const settings=await api("/v1/public/knowledge/display-settings");
+   state.displaySettings={...DEFAULT_DISPLAY_SETTINGS,...(settings||{})};
+  }catch{
+   state.displaySettings={...DEFAULT_DISPLAY_SETTINGS};
+  }
+ }
  async function loadCategories(){
   const result=await api("/v1/public/knowledge/categories");
   state.categories=Array.isArray(result.items)?result.items:[];
@@ -129,7 +142,7 @@
   state.faqs=Array.isArray(faqs)?faqs:[];
   const section=$("kbFaqSection"),list=$("kbFaqList");
   if(!section||!list)return;
-  section.hidden=!state.faqs.length;
+  section.hidden=!state.displaySettings.showFaqs||!state.faqs.length;
   $("kbFaqCount").textContent=state.faqs.length+" "+(state.faqs.length===1?"answer":"answers");
   list.innerHTML=state.faqs.map(faq=>'<details class="kb-faq-item"><summary>'+esc(faq.question)+'</summary><div class="kb-faq-answer kb-markdown">'+renderMarkdown(faq.answerMarkdown)+'</div>'+(faq.categoryName?'<small>'+esc(faq.categoryName)+'</small>':"")+'</details>').join("");
  }
@@ -141,7 +154,7 @@
   const section=$("kbArticleFaqSection"),list=$("kbArticleFaqList");
   const items=Array.isArray(faqs)?faqs:[];
   if(!section||!list)return;
-  section.hidden=!items.length;
+  section.hidden=!state.displaySettings.showFaqs||!items.length;
   list.innerHTML=items.map(faq=>'<details class="kb-faq-item"><summary>'+esc(faq.question)+'</summary><div class="kb-faq-answer kb-markdown">'+renderMarkdown(faq.answerMarkdown)+'</div></details>').join("");
  }
  function showHome(showAllCategories=false){
@@ -402,7 +415,7 @@
   if(!content||!wrap||!list)return;
   list.innerHTML="";
   const headings=Array.from(content.querySelectorAll("h2,h3,h4"));
-  wrap.hidden=headings.length<2;
+  wrap.hidden=!state.displaySettings.showToc||headings.length<2;
   wrap.classList.remove("open");
   if(toggle)toggle.setAttribute("aria-expanded","false");
   if(headings.length<2)return;
@@ -503,11 +516,11 @@
   const updated=relativeArticleDate(article.updatedAt);
   const minutes=Number(article.readingTimeMinutes)||estimateReadingMinutes(article.bodyMarkdown);
   const views=Number(article.viewCount||0);
-  $("kbArticleMeta").innerHTML=
-   '<span><i class="fa-solid fa-headset" aria-hidden="true"></i> Support Team</span>'+
-   '<time datetime="'+esc(article.updatedAt||"")+'"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Updated '+esc(updated)+'</time>'+
-   '<span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+minutes+' min read</span>'+
-   '<span><i class="fa-regular fa-eye" aria-hidden="true"></i> '+views.toLocaleString()+' views</span>';
+  const metadata=['<span><i class="fa-solid fa-headset" aria-hidden="true"></i> Support Team</span>',
+   '<time datetime="'+esc(article.updatedAt||"")+'"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Updated '+esc(updated)+'</time>'];
+  if(state.displaySettings.showReadingTime)metadata.push('<span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+minutes+' min read</span>');
+  if(state.displaySettings.showViewCount)metadata.push('<span><i class="fa-regular fa-eye" aria-hidden="true"></i> '+views.toLocaleString()+' views</span>');
+  $("kbArticleMeta").innerHTML=metadata.join("");
   $("kbArticleTags").innerHTML=(article.tags||[]).map(name=>{
    const tagSlug=String(name).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
    return '<a class="kb-tag" href="/knowledge.html?tag='+encodeURIComponent(tagSlug)+'">'+esc(name)+'</a>';
@@ -515,6 +528,7 @@
   $("kbArticleTags").hidden=!(article.tags||[]).length;
   $("kbArticleBody").innerHTML=renderMarkdown(article.bodyMarkdown);
   renderArticleToc();
+  $("hcHelpful").hidden=!state.displaySettings.showHelpful;
   $("kbFeedbackForm").hidden=true;
   $("kbFeedbackComment").value="";
   $("kbFeedbackForm").querySelectorAll('input[name="kbFeedbackReason"]').forEach(node=>node.checked=false);
@@ -524,6 +538,12 @@
   $("kbArticleFaqList").innerHTML="";
   $("kbRelated").hidden=true;
   $("kbBrowseCategories").hidden=true;
+  const articleTools=document.querySelector("#kbArticle .hc-article-tools");
+  const shareTools=document.querySelector("#kbArticle .hc-article-share-tools");
+  const printButton=$("kbPrint");
+  if(shareTools)shareTools.hidden=!state.displaySettings.showShare;
+  if(printButton)printButton.hidden=!state.displaySettings.showPrint;
+  if(articleTools)articleTools.hidden=!state.displaySettings.showShare&&!state.displaySettings.showPrint;
   document.title=(article.metaTitle||article.title)+" · HelpCenter";
   const description=article.metaDescription||article.summary||"HelpCenter support article.";
   const setMeta=(name,content,property=false)=>{
@@ -544,7 +564,7 @@
    schema.textContent=JSON.stringify({"@context":"https://schema.org","@type":article.schemaType,"headline":article.title,"description":description,"datePublished":article.publishedAt||undefined,"dateModified":article.updatedAt||undefined,"mainEntityOfPage":canonical.href});
    document.head.appendChild(schema);
   }
-  const relatedCategories=articleCategoryTrail(cats);
+  const relatedCategories=state.displaySettings.showRelated?articleCategoryTrail(cats):[];
   if(relatedCategories.length){
    try{
     const relatedGroups=await Promise.all(relatedCategories.map(category=>loadArticles({category:category.slug})));
@@ -575,10 +595,20 @@
   const otherCategories=state.categories.filter(item=>!item.parentCategoryId&&(!primary||item.categoryId!==primary.categoryId)).slice(0,6);
   $("kbSidebarCategories").innerHTML=otherCategories.map(renderSidebarCategory).join("");
   $("kbBrowseCategories").hidden=!otherCategories.length;
-  try{
-   renderArticleFaqs(await loadFaqs({article:article.slug}));
-  }catch(error){
+  if(state.displaySettings.showFaqs){
+   try{
+    renderArticleFaqs(await loadFaqs({article:article.slug}));
+   }catch(error){
+    renderArticleFaqs([]);
+   }
+  }else{
    renderArticleFaqs([]);
+  }
+  const articleFaqSection=$("kbArticleFaqSection"),articleToc=$("kbToc"),articleHelpful=$("hcHelpful");
+  if(articleFaqSection&&state.displaySettings.faqPosition==="top"&&articleToc?.parentNode){
+   articleToc.parentNode.insertBefore(articleFaqSection,articleToc);
+  }else if(articleFaqSection&&articleHelpful?.parentNode){
+   articleHelpful.parentNode.insertBefore(articleFaqSection,articleHelpful.nextSibling);
   }
   refreshArticleFeedback(article.slug);
  }
@@ -732,7 +762,7 @@
   initHeroPlaceholderTypewriter();
   try{
    setStatus("Loading help articles…");
-   await Promise.all([loadCategories(),loadWorkspaceBranding()]);
+   await Promise.all([loadCategories(),loadWorkspaceBranding(),loadDisplaySettings()]);
    setStatus("");
    if(article)await showArticle(article);
    else if(archiveOnly)await showArchive(view,Math.max(1,Number(params.get("page")||"1")));
