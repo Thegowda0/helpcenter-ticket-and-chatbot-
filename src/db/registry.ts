@@ -1198,9 +1198,8 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_knowledge_popular_articles_order ON support_knowledge_popular_articles (sort_order,article_id)"
     ]
-  }
-
-  ,{
+  },
+  {
     id: "0062_knowledge_display_settings",
     statements: [
       `CREATE TABLE support_knowledge_display_settings (
