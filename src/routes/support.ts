@@ -1663,6 +1663,14 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["customer"]);
     const body = await readJson<{subject?:string;category?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent";originAiConversationId?:string;relatedOrderIds?:unknown}>(request, 24_000);
     if (typeof body.subject !== "string" || typeof body.initialConcern !== "string") throw new HttpError(400, "ticket_fields_required", "A subject and initial concern are required.");
+    const subjectLength = body.subject.trim().length;
+    const concernLength = body.initialConcern.trim().length;
+    if (subjectLength < 5 || subjectLength > 200) {
+      throw new HttpError(400, "invalid_ticket_content", "Ticket subject must be between 5 and 200 characters.");
+    }
+    if (!body.originAiConversationId && concernLength < 10) {
+      throw new HttpError(400, "invalid_ticket_content", "Ticket description must contain at least 10 characters.");
+    }
     const idempotencyKey = request.headers.get("idempotency-key") ?? "";
     if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
       throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
