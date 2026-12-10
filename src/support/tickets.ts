@@ -7,6 +7,7 @@ export interface CreateSupportTicketInput {
   guestKeyHash?: string | null;
   originAiConversationId?: string | null;
   subject: string;
+  category?: string;
   initialConcern?: string;
   priority?: "low" | "normal" | "high" | "urgent";
   createdAt?: string;
@@ -35,6 +36,9 @@ export async function createSupportTicket(
 ): Promise<CreatedSupportTicket> {
   const subject = input.subject.trim();
   const initialConcern = (input.initialConcern ?? "").trim();
+  const category = (input.category ?? "Pre-Sale Question").trim();
+  const allowedCategories = ["Pre-Sale Question", "Order Related", "Technical Issue", "Return / Refund", "Other", "HelpCenter"];
+  if (!allowedCategories.includes(category)) throw new HttpError(400, "invalid_ticket_category", "Choose a valid ticket category.");
   const priority = input.priority ?? "normal";
   const year = input.year ?? new Date().getUTCFullYear();
   if (!subject || subject.length > 180 || initialConcern.length > 20000) {
@@ -56,7 +60,7 @@ export async function createSupportTicket(
     throw new HttpError(400, "ticket_customer_required", "A customer identity or guest access identity is required.");
   }
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, initialConcern, priority, originAiConversationId: input.originAiConversationId ?? null })));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, category, initialConcern, priority, originAiConversationId: input.originAiConversationId ?? null })));
   const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
   const scope = "ticket_create:" + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
   const ticketId = crypto.randomUUID();
@@ -106,7 +110,7 @@ export async function createSupportTicket(
       database.prepare(
         `INSERT INTO support_tickets (
           ticket_id, ticket_number, customer_principal_id, guest_key_hash,
-          origin_ai_conversation_id, subject, initial_concern, status, priority,
+          origin_ai_conversation_id, subject, initial_concern, category, status, priority,
           first_response_due_at, resolution_due_at, sla_policy_version,
           last_activity_at, last_committed_sequence, unread_customer_count,
           unread_agent_count, created_at, updated_at
@@ -115,7 +119,7 @@ export async function createSupportTicket(
           FROM support_ticket_counters WHERE ticket_year = ? AND changes()=1 AND EXISTS (SELECT 1 FROM support_idempotency_keys WHERE scope=? AND idempotency_key=? AND resource_id=?)`,
       ).bind(
         ticketId, year, input.customerPrincipalId ?? null, input.guestKeyHash ?? null,
-        input.originAiConversationId ?? null, subject, initialConcern, priority, slaSnapshot.firstResponseDueAt, slaSnapshot.resolutionDueAt, slaSnapshot.slaPolicyVersion, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
+        input.originAiConversationId ?? null, subject, initialConcern, category, priority, slaSnapshot.firstResponseDueAt, slaSnapshot.resolutionDueAt, slaSnapshot.slaPolicyVersion, createdAt, createdAt, createdAt, year, scope, input.idempotencyKey, ticketId,
       ),
       database.prepare(
         `INSERT INTO support_conversations (
