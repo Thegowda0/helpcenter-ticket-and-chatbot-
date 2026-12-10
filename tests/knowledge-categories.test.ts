@@ -149,6 +149,35 @@ describe("knowledge category taxonomy", () => {
     expect(items.find(item => item.categoryId === hidden.categoryId)?.status).toBe("draft");
   });
 
+  it("supports bulk publish, hide, permanent deletion and guarded Empty Trash", async () => {
+    const { db, at } = await setup();
+    const hidden = await createKnowledgeCategory(db, { name: "Bulk publish", status: "draft" }, "admin-1", at);
+    const visible = await createKnowledgeCategory(db, { name: "Bulk hide", status: "published" }, "admin-1", at);
+    await bulkUpdateKnowledgeCategories(db, [hidden.categoryId], "publish", "admin-1", at);
+    await bulkUpdateKnowledgeCategories(db, [visible.categoryId], "hide", "admin-1", at);
+    let items = (await listKnowledgeCategories(db)).items;
+    expect(items.find(item => item.categoryId === hidden.categoryId)?.status).toBe("published");
+    expect(items.find(item => item.categoryId === visible.categoryId)?.status).toBe("draft");
+
+    const removable = await createKnowledgeCategory(db, { name: "Bulk delete" }, "admin-1", at);
+    await archiveKnowledgeCategory(db, removable.categoryId, "admin-1", at);
+    const deleted = await bulkUpdateKnowledgeCategories(db, [removable.categoryId], "permanent_delete", "admin-1", at);
+    expect(deleted.total).toBe(1);
+    expect((await listKnowledgeCategories(db, { status: "archived" })).items.some(item => item.categoryId === removable.categoryId)).toBe(false);
+
+    const blocked = await createKnowledgeCategory(db, { name: "Retained category" }, "admin-1", at);
+    await createKnowledgeArticle(db, {
+      title: "Retained article",
+      bodyMarkdown: "This assignment prevents permanent category deletion.",
+      categoryIds: [blocked.categoryId],
+    }, "admin-1", at);
+    await archiveKnowledgeCategory(db, blocked.categoryId, "admin-1", at);
+    await expect(bulkUpdateKnowledgeCategories(db, [], "empty_trash", "admin-1", at))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_category_has_dependencies" });
+    items = (await listKnowledgeCategories(db, { status: "archived" })).items;
+    expect(items.some(item => item.categoryId === blocked.categoryId)).toBe(true);
+  });
+
   it("preserves parent-child integrity when restoring and bulk archiving a full category branch", async () => {
     const { db, at } = await setup();
     const parent = await createKnowledgeCategory(db, { name: "Orders" }, "admin-1", at);
