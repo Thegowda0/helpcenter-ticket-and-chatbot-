@@ -518,6 +518,194 @@ async function refresh(silent){
 }
 let knowledgeAdminInitialized=false;
 const knowledgeAdminLoaded=new Set();
+let knowledgePopularItems=[];
+let knowledgePopularSearchTimer=0;
+let knowledgePopularSearchGeneration=0;
+let knowledgePopularDraggingId="";
+
+function renderKnowledgePopularSelected(){
+ const list=$("knowledgePopularSelected");
+ if(!list)return;
+ $("knowledgePopularCount").textContent=knowledgePopularItems.length+" of 100 curated";
+ if(!knowledgePopularItems.length){
+  list.innerHTML='<li class="knowledge-popular-empty">No curated articles yet. Add published articles from the search above; the remaining Popular slots will be filled by article views.</li>';
+  return;
+ }
+ list.innerHTML=knowledgePopularItems.map((item,index)=>{
+  const views=Number(item.viewCount??item.views??0);
+  return '<li class="knowledge-popular-item" draggable="true" data-popular-id="'+esc(item.articleId)+'" data-popular-index="'+index+'">'+
+   '<span class="knowledge-popular-drag" aria-hidden="true"><i class="fa-solid fa-grip-vertical"></i></span>'+
+   '<span class="knowledge-popular-rank">'+(index+1)+'</span>'+
+   '<span class="knowledge-popular-copy"><strong>'+esc(item.title)+'</strong><small>'+esc(item.summary||item.slug||"Published help article")+' · '+views.toLocaleString()+' views</small></span>'+
+   '<span class="knowledge-popular-row-actions">'+
+    '<button type="button" class="replay" data-popular-move="up" data-popular-id="'+esc(item.articleId)+'" aria-label="Move '+esc(item.title)+' up"'+(index===0?" disabled":"")+'><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>'+
+    '<button type="button" class="replay" data-popular-move="down" data-popular-id="'+esc(item.articleId)+'" aria-label="Move '+esc(item.title)+' down"'+(index===knowledgePopularItems.length-1?" disabled":"")+'><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button>'+
+    '<button type="button" class="replay" data-popular-remove="'+esc(item.articleId)+'" aria-label="Remove '+esc(item.title)+' from curated Popular"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Remove</button>'+
+   '</span></li>';
+ }).join("");
+}
+
+function renderKnowledgePopularSearch(items){
+ const root=$("knowledgePopularSearchResults");
+ if(!root)return;
+ const selected=new Set(knowledgePopularItems.map(item=>item.articleId));
+ const available=(Array.isArray(items)?items:[]).filter(item=>!selected.has(item.articleId));
+ if(!available.length){
+  root.innerHTML='<p class="knowledge-popular-hint">No additional published articles matched that search.</p>';
+  return;
+ }
+ root.innerHTML=available.map(item=>'<div class="knowledge-popular-result">'+
+  '<span><strong>'+esc(item.title)+'</strong><small>'+esc(item.summary||item.slug||"Published article")+'</small></span>'+
+  '<button type="button" class="replay" data-popular-add="'+esc(item.articleId)+'"'+(knowledgePopularItems.length>=100?" disabled":"")+'><i class="fa-solid fa-plus" aria-hidden="true"></i> Add</button>'+
+  '</div>').join("");
+}
+
+async function refreshKnowledgePopular(){
+ const list=$("knowledgePopularSelected");
+ if(!list)return;
+ list.innerHTML='<li class="knowledge-popular-empty">Loading curated articles…</li>';
+ try{
+  const data=await api("/v1/admin/knowledge/popular");
+  knowledgePopularItems=Array.isArray(data.items)?data.items:[];
+  renderKnowledgePopularSelected();
+  renderKnowledgePopularSearch([]);
+  $("knowledgePopularStatus").textContent="Saved order loaded.";
+ }catch(error){
+  $("knowledgePopularCount").textContent="Unavailable";
+  list.innerHTML='<li class="knowledge-popular-empty">'+esc(error.message||"Curated Popular articles could not be loaded.")+'</li>';
+  $("knowledgePopularStatus").textContent="Could not load the saved order.";
+ }
+}
+
+async function searchKnowledgePopular(){
+ const query=$("knowledgePopularSearch").value.trim();
+ const generation=++knowledgePopularSearchGeneration;
+ const root=$("knowledgePopularSearchResults");
+ if(query.length<2){
+  root.innerHTML='<p class="knowledge-popular-hint">Enter at least 2 characters to find published articles.</p>';
+  return;
+ }
+ root.innerHTML='<p class="knowledge-popular-hint"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Searching published articles…</p>';
+ try{
+  const data=await api("/v1/admin/knowledge/popular/search?q="+encodeURIComponent(query));
+  if(generation!==knowledgePopularSearchGeneration)return;
+  window.__HC_POPULAR_SEARCH_RESULTS__=Array.isArray(data.items)?data.items:[];
+  renderKnowledgePopularSearch(window.__HC_POPULAR_SEARCH_RESULTS__);
+ }catch(error){
+  if(generation!==knowledgePopularSearchGeneration)return;
+  root.innerHTML='<p class="knowledge-popular-hint">'+esc(error.message||"Published articles could not be searched.")+'</p>';
+ }
+}
+
+async function saveKnowledgePopularOrder(){
+ const button=$("knowledgePopularSave");
+ button.disabled=true;
+ $("knowledgePopularStatus").textContent="Saving display order…";
+ try{
+  const data=await api("/v1/admin/knowledge/popular",{
+   method:"PUT",
+   body:JSON.stringify({ids:knowledgePopularItems.map(item=>item.articleId)})
+  });
+  knowledgePopularItems=Array.isArray(data.items)?data.items:knowledgePopularItems;
+  renderKnowledgePopularSelected();
+  renderKnowledgePopularSearch([]);
+  $("knowledgePopularStatus").textContent="Display order saved. The homepage will show curated articles first.";
+  toast("Popular article display order saved.");
+ }catch(error){
+  $("knowledgePopularStatus").textContent=error.message||"Popular article order could not be saved.";
+  toast(error.message||"Popular article order could not be saved.");
+ }finally{
+  button.disabled=false;
+ }
+}
+
+function moveKnowledgePopularItem(articleId,direction){
+ const index=knowledgePopularItems.findIndex(item=>item.articleId===articleId);
+ const next=index+direction;
+ if(index<0||next<0||next>=knowledgePopularItems.length)return;
+ const [item]=knowledgePopularItems.splice(index,1);
+ knowledgePopularItems.splice(next,0,item);
+ renderKnowledgePopularSelected();
+}
+
+function initializeKnowledgePopularControls(){
+ if($("knowledgePopularSelected")?.dataset.initialized==="true")return;
+ const selected=$("knowledgePopularSelected");
+ if(!selected)return;
+ selected.dataset.initialized="true";
+ $("knowledgePopularRefresh")?.addEventListener("click",()=>refreshKnowledgePopular());
+ $("knowledgePopularSave")?.addEventListener("click",()=>saveKnowledgePopularOrder());
+ $("knowledgePopularSearch")?.addEventListener("input",()=>{
+  clearTimeout(knowledgePopularSearchTimer);
+  knowledgePopularSearchTimer=setTimeout(()=>searchKnowledgePopular(),250);
+ });
+ $("knowledgePopularSearch")?.addEventListener("keydown",event=>{
+  if(event.key==="Enter"){event.preventDefault();clearTimeout(knowledgePopularSearchTimer);searchKnowledgePopular();}
+ });
+ $("knowledgePopularSearchResults")?.addEventListener("click",event=>{
+  const button=event.target.closest("[data-popular-add]");
+  if(!button)return;
+  const articleId=button.dataset.popularAdd;
+  if(knowledgePopularItems.length>=100||knowledgePopularItems.some(item=>item.articleId===articleId))return;
+  const searchItems=window.__HC_POPULAR_SEARCH_RESULTS__||[];
+  const found=searchItems.find(item=>item.articleId===articleId);
+  if(found)knowledgePopularItems.push(found);
+  else{
+   const title=button.closest(".knowledge-popular-result")?.querySelector("strong")?.textContent||"Published article";
+   knowledgePopularItems.push({articleId,title,summary:"",viewCount:0});
+  }
+  renderKnowledgePopularSelected();
+  renderKnowledgePopularSearch(searchItems);
+ });
+ $("knowledgePopularSelected")?.addEventListener("click",event=>{
+  const remove=event.target.closest("[data-popular-remove]");
+  const move=event.target.closest("[data-popular-move]");
+  if(remove){
+   knowledgePopularItems=knowledgePopularItems.filter(item=>item.articleId!==remove.dataset.popularRemove);
+   renderKnowledgePopularSelected();
+   renderKnowledgePopularSearch(window.__HC_POPULAR_SEARCH_RESULTS__||[]);
+  }else if(move){
+   moveKnowledgePopularItem(move.dataset.popularId,move.dataset.popularMove==="up"?-1:1);
+  }
+ });
+ selected.addEventListener("dragstart",event=>{
+  const row=event.target.closest("[data-popular-id]");
+  if(!row)return;
+  knowledgePopularDraggingId=row.dataset.popularId;
+  row.classList.add("is-dragging");
+  if(event.dataTransfer){event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain",knowledgePopularDraggingId);}
+ });
+ selected.addEventListener("dragover",event=>{
+  const target=event.target.closest("[data-popular-id]");
+  if(!knowledgePopularDraggingId||!target||target.dataset.popularId===knowledgePopularDraggingId)return;
+  event.preventDefault();
+  const dragging=selected.querySelector('[data-popular-id="'+CSS.escape(knowledgePopularDraggingId)+'"]');
+  if(dragging)target.classList.add("drag-target");
+ });
+ selected.addEventListener("dragleave",event=>{
+  const row=event.target.closest("[data-popular-id]");
+  if(row)row.classList.remove("drag-target");
+ });
+ selected.addEventListener("drop",event=>{
+  const target=event.target.closest("[data-popular-id]");
+  if(!knowledgePopularDraggingId||!target||target.dataset.popularId===knowledgePopularDraggingId)return;
+  event.preventDefault();
+  const from=knowledgePopularItems.findIndex(item=>item.articleId===knowledgePopularDraggingId);
+  const to=knowledgePopularItems.findIndex(item=>item.articleId===target.dataset.popularId);
+  if(from>=0&&to>=0){
+   const [item]=knowledgePopularItems.splice(from,1);
+   knowledgePopularItems.splice(to,0,item);
+   renderKnowledgePopularSelected();
+  }
+  knowledgePopularDraggingId="";
+ });
+ selected.addEventListener("dragend",()=>{
+  knowledgePopularDraggingId="";
+  selected.querySelectorAll(".is-dragging,.drag-target").forEach(row=>row.classList.remove("is-dragging","drag-target"));
+ });
+ initializeKnowledgePopularControls();
+}
+
 function initializeKnowledgeAdminNavigation(){
  if(knowledgeAdminInitialized)return;
  const root=$("dashboard")?.querySelector('[data-admin-view="knowledge"]');
@@ -532,6 +720,7 @@ function initializeKnowledgeAdminNavigation(){
  const sections=[
   {key:"articles",label:"Articles",description:"Create, edit, publish and review article history",icon:"fa-file-lines",nodes:[articleForm,articleFilters,articleTable,articleNote]},
   {key:"categories",label:"Categories",description:"Organise parent categories and subcategories",icon:"fa-folder-tree",nodes:[categorySection]},
+  {key:"popular",label:"Popular articles",description:"Curate homepage order and view-based fallback",icon:"fa-fire",nodes:[$("knowledgePopularPanel")]},
   {key:"faqs",label:"Frequently asked questions",description:"Manage approved question-and-answer content",icon:"fa-circle-question",nodes:[faqSection]},
   {key:"feedback",label:"Customer feedback",description:"Review article helpfulness and comments",icon:"fa-message",nodes:[$("knowledgeFeedbackPanel")]},
   {key:"analytics",label:"Usage analytics",description:"Review article views and search activity",icon:"fa-chart-line",nodes:[$("knowledgeAnalyticsPanel")]},
@@ -546,7 +735,7 @@ function initializeKnowledgeAdminNavigation(){
  const home=document.createElement("section");
  home.className="knowledge-admin-home";
  home.dataset.kbAdminHome="true";
- home.innerHTML='<div class="knowledge-admin-home-heading"><div><p class="admin-eyebrow">HELP CENTER CONTENT</p><h2>Knowledge base</h2><p>Choose one content area to manage. Article editing, categories and reporting are kept in separate workspaces.</p></div><span class="knowledge-admin-section-count">6 work areas</span></div><div class="knowledge-admin-card-grid">'+
+ home.innerHTML='<div class="knowledge-admin-home-heading"><div><p class="admin-eyebrow">HELP CENTER CONTENT</p><h2>Knowledge base</h2><p>Choose one content area to manage. Article editing, categories and reporting are kept in separate workspaces.</p></div><span class="knowledge-admin-section-count">7 work areas</span></div><div class="knowledge-admin-card-grid">'+
   sections.map(section=>'<button type="button" class="knowledge-admin-card" data-kb-admin-open="'+section.key+'"><span class="knowledge-admin-card-icon"><i class="fa-solid '+section.icon+'" aria-hidden="true"></i></span><span><strong>'+section.label+'</strong><small>'+section.description+'</small></span><i class="fa-solid fa-arrow-right knowledge-admin-card-arrow" aria-hidden="true"></i></button>').join("")+
   '</div>';
  const content=document.createElement("div");
@@ -576,7 +765,7 @@ function initializeKnowledgeAdminNavigation(){
 async function openKnowledgeAdminSection(key){
  const root=$("dashboard")?.querySelector('[data-admin-view="knowledge"]');
  if(!root)return;
- const allowed=["home","articles","categories","faqs","feedback","analytics","synonyms"];
+ const allowed=["home","articles","categories","popular","faqs","feedback","analytics","synonyms"];
  const section=allowed.includes(key)?key:"home";
  const home=root.querySelector("[data-kb-admin-home]");
  const toolbar=root.querySelector(".knowledge-admin-toolbar");
@@ -595,6 +784,7 @@ async function openKnowledgeAdminSection(key){
  const loaders={
   articles:async()=>{await refreshKnowledgeCategories();await refreshKnowledge();},
   categories:()=>refreshKnowledgeCategories(),
+  popular:async()=>{initializeKnowledgePopularControls();await refreshKnowledgePopular();},
   faqs:async()=>{await refreshKnowledgeCategories();await refreshKnowledgeFaqs();},
   feedback:()=>refreshKnowledgeFeedback(),
   analytics:()=>refreshKnowledgeAnalytics(),
