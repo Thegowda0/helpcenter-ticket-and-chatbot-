@@ -13,6 +13,7 @@ export interface ContactInquiry {
   email: string;
   subject: string;
   message: string;
+  attachments?: Array<{ attachmentId: string; fileName: string; contentType: string; byteSize: number; createdAt: string }>;
   status: ContactInquiryStatus;
   version: number;
   createdAt: string;
@@ -59,7 +60,7 @@ async function readByIdempotencyKey(
 
 export async function createContactInquiry(
   database: D1Database,
-  input: { name?: unknown; email?: unknown; subject?: unknown; message?: unknown; idempotencyKey?: unknown },
+  input: { name?: unknown; email?: unknown; subject?: unknown; message?: unknown; idempotencyKey?: unknown; attachmentId?: unknown },
   now = new Date().toISOString(),
 ): Promise<CreateContactInquiryResult> {
   const name = field(input.name, "name", 2, 100);
@@ -73,6 +74,7 @@ export async function createContactInquiry(
   const idempotencyKey = input.idempotencyKey;
   const requestHash = await sha256(JSON.stringify({
     name, email: email.toLowerCase(), subject, message,
+    attachmentId: typeof input.attachmentId === "string" ? input.attachmentId : "",
   }));
   const existing = await readByIdempotencyKey(database, idempotencyKey, requestHash);
   if (existing) {
@@ -161,7 +163,36 @@ export async function listContactInquiries(
         OR instr(lower(reference_code),lower(?))>0 OR instr(lower(subject),lower(?))>0
         OR instr(lower(message),lower(?))>0)`)
     .bind(status,status,search,search,search,search,search,search).first<{ total: number }>();
-  return { items: result.results, total: Number(count?.total || 0) };
+  const inquiryIds = result.results.map(item => item.inquiryId);
+  const attachmentsByInquiry = new Map<string, NonNullable<ContactInquiry["attachments"]>>();
+  if (inquiryIds.length) {
+    const placeholders = inquiryIds.map(() => "?").join(",");
+    const attachments = await database.prepare(
+      `SELECT inquiry_id AS inquiryId,attachment_id AS attachmentId,original_filename AS fileName,
+              content_type AS contentType,byte_size AS byteSize,created_at AS createdAt
+         FROM support_contact_attachments
+        WHERE inquiry_id IN (${placeholders}) AND status='attached' AND scan_status='clean'
+        ORDER BY created_at ASC`,
+    ).bind(...inquiryIds).all<{
+      inquiryId: string; attachmentId: string; fileName: string; contentType: string; byteSize: number; createdAt: string;
+    }>();
+    if (!attachments.success) throw new HttpError(503, "contact_attachments_unavailable", "Contact attachments could not be loaded.");
+    for (const attachment of attachments.results) {
+      const list = attachmentsByInquiry.get(attachment.inquiryId) ?? [];
+      list.push({
+        attachmentId: attachment.attachmentId,
+        fileName: attachment.fileName,
+        contentType: attachment.contentType,
+        byteSize: attachment.byteSize,
+        createdAt: attachment.createdAt,
+      });
+      attachmentsByInquiry.set(attachment.inquiryId, list);
+    }
+  }
+  return {
+    items: result.results.map(item => ({ ...item, attachments: attachmentsByInquiry.get(item.inquiryId) ?? [] })),
+    total: Number(count?.total || 0),
+  };
 }
 
 export async function updateContactInquiryStatus(
