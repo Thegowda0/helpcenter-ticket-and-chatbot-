@@ -1645,6 +1645,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["customer"]);
     const body = await readJson<{subject?:string;category?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent";originAiConversationId?:string;relatedOrderIds?:unknown}>(request, 24_000);
     if (typeof body.subject !== "string" || typeof body.initialConcern !== "string") throw new HttpError(400, "ticket_fields_required", "A subject and initial concern are required.");
+    const idempotencyKey = request.headers.get("idempotency-key") ?? "";
+    if (!/^[A-Za-z0-9._:-]{16,128}$/.test(idempotencyKey)) {
+      throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
+    }
     const relatedOrderIds = body.relatedOrderIds === undefined ? [] : body.relatedOrderIds;
     if (!Array.isArray(relatedOrderIds) || relatedOrderIds.length > 30 ||
         relatedOrderIds.some(id => typeof id !== "string" || !/^[1-9][0-9]{0,17}$/.test(id)) ||
@@ -1671,7 +1675,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       throw new HttpError(400, "ticket_order_not_owned", "One or more selected orders are not available on your store account.");
     }
 
-    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, category: selectedCategory.label, relatedOrders, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
+    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, category: selectedCategory.label, relatedOrders, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey });
     return jsonResponse({ data: created }, { status: created.created ? 201 : 200 });
   }
   if (ticketListMatch && request.method === "GET") return listTickets(database, context, url);
