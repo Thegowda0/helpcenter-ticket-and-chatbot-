@@ -57,6 +57,7 @@ describe("support domain migration", () => {
       "0052_contact_inquiries",
       "0053_knowledge_faq_page_placement",
       "0054_contact_channel_settings",
+      "0055_ticket_categories",
     ]);
     expect(support).toBeDefined();
   });
