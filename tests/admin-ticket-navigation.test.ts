@@ -16,7 +16,7 @@ describe("admin ticket detail navigation", () => {
     expect(agentHtml).toContain('id="adminReturnLink" class="admin-return-link" href="/admin.html?module=tickets" hidden');
     expect(agentJs).toContain('initialAgentParams.get("source")==="admin-tickets"&&Boolean(initialRequestedTicket)');
     expect(agentJs).toContain('$("adminReturnLink").hidden=!initialRequestedFromAdmin;');
-    expect(agentJs).not.toContain('location.search') === false;
+    expect(agentJs).toContain("new URLSearchParams(location.search)");
   });
 
   it("styles the contextual return link for desktop and mobile", () => {
