@@ -247,7 +247,7 @@ async function ticketDetail(
   const ticket = await database.prepare(
     `SELECT t.ticket_id AS ticketId, t.ticket_number AS ticketNumber,
             t.customer_principal_id AS customerPrincipalId,
-            t.subject, t.initial_concern AS initialConcern,
+            t.subject, t.initial_concern AS initialConcern, t.category,
             t.status, t.priority,
             t.assigned_agent_principal_id AS assignedAgentPrincipalId,
             t.assigned_agent_name_snapshot AS assignedAgentName,
