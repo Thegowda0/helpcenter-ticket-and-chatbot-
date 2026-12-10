@@ -23,6 +23,11 @@ describe("secure Contact form attachments", () => {
   }
 
   const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1, 2, 3]);
+  const asArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return copy.buffer;
+  };
 
   function makeEnv() {
     const objects = new Map<string, Uint8Array>();
@@ -30,7 +35,7 @@ describe("secure Contact form attachments", () => {
       put: vi.fn(async (key: string, bytes: Uint8Array) => { objects.set(key, bytes); }),
       get: vi.fn(async (key: string) => {
         const bytes = objects.get(key);
-        return bytes ? { body: new Blob([bytes]).stream() } : null;
+        return bytes ? { body: new Blob([asArrayBuffer(bytes)]).stream() } : null;
       }),
       delete: vi.fn(async (key: string) => { objects.delete(key); }),
     };
@@ -38,7 +43,7 @@ describe("secure Contact form attachments", () => {
       fetch: vi.fn(async (_url: string, init: RequestInit) => {
         const bytes = new Uint8Array(await new Response(init.body).arrayBuffer());
         const digest = Array.from(
-          new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+          new Uint8Array(await crypto.subtle.digest("SHA-256", asArrayBuffer(bytes))),
           b => b.toString(16).padStart(2, "0"),
         ).join("");
         return new Response(JSON.stringify({ verdict: "clean", sha256: digest }), { status: 200 });
@@ -58,7 +63,7 @@ describe("secure Contact form attachments", () => {
     const session = await createContactUploadSession(db, "192.0.2.10", new Date("2026-12-10T10:00:00.000Z"));
     const attachment = await uploadContactAttachment(
       env, db, session.uploadToken,
-      new File([png], "proof.png", { type: "image/png" }),
+      new File([asArrayBuffer(png)], "proof.png", { type: "image/png" }),
       new Date("2026-12-10T10:01:00.000Z"),
     );
 
@@ -89,11 +94,11 @@ describe("secure Contact form attachments", () => {
     const { env, scanner } = makeEnv();
 
     await expect(uploadContactAttachment(
-      env, db, session.uploadToken, new File([new TextEncoder().encode("not a png")], "proof.png"),
+      env, db, session.uploadToken, new File([asArrayBuffer(new TextEncoder().encode("not a png"))], "proof.png"),
     )).rejects.toMatchObject({ code: "contact_attachment_type_invalid" });
 
     await expect(uploadContactAttachment(
-      env, db, session.uploadToken, new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.pdf"),
+      env, db, session.uploadToken, new File([asArrayBuffer(new Uint8Array(5 * 1024 * 1024 + 1))], "big.pdf"),
     )).rejects.toMatchObject({ code: "contact_attachment_size_invalid" });
 
     expect(scanner.fetch).not.toHaveBeenCalled();
