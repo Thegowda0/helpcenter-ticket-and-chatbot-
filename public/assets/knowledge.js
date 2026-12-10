@@ -2,7 +2,7 @@
  "use strict";
  const $=id=>document.getElementById(id);
  const DEFAULT_DISPLAY_SETTINGS={faqPosition:"bottom",showBreadcrumbs:true,showFaqs:true,showRelated:true,showToc:true,showHelpful:true,showReadingTime:true,showViewCount:true,showShare:true,showPrint:true,searchResultsPerPage:12};
- const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null,searchSuggestedQuery:"",displaySettings:{...DEFAULT_DISPLAY_SETTINGS}};
+ const state={categories:[],articles:[],currentArticle:null,faqs:[],analyticsKey:null,analyticsDate:null,searchSuggestedQuery:"",searchResults:{total:0,page:1,perPage:0,totalPages:0},displaySettings:{...DEFAULT_DISPLAY_SETTINGS}};
  const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
  async function api(path,options={}){
   const response=await fetch(path,{method:options.method||"GET",headers:{"Accept":"application/json",...(options.body?{"Content-Type":"application/json"}:{})},body:options.body,credentials:"omit",cache:"no-store"});
@@ -126,8 +126,10 @@
   if(params.category)query.set("category",params.category);
   if(params.q)query.set("q",params.q);
   if(params.tag)query.set("tag",params.tag);
+  if(params.page)query.set("page",String(params.page));
   const result=await api("/v1/public/knowledge/articles"+(query.size?"?"+query.toString():""));
   state.searchSuggestedQuery=params.q&&typeof result.suggestedQuery==="string"?result.suggestedQuery:"";
+  state.searchResults={total:Number(result.total??(result.items||[]).length),page:Number(result.page||params.page||1),perPage:Number(result.perPage||0),totalPages:Number(result.totalPages||0)};
   return Array.isArray(result.items)?result.items:[];
  }
  async function loadFaqs(params={}){
@@ -316,7 +318,7 @@
     $("kbArchivePagination").hidden=false;
   }
  }
- async function showListing(categorySlug,query,tagSlug){
+ async function showListing(categorySlug,query,tagSlug,page=1){
   setPageChrome(false);
   const category=categorySlug?state.categories.find(item=>item.slug===categorySlug):null;
   if(categorySlug&&!category){showEmpty("This category could not be found.");return;}
@@ -327,8 +329,8 @@
   $("kbListingTitle").textContent=title;
   $("kbListingDescription").textContent=category?(category.description||"Browse articles in this category."):query?'Results for “'+query+'”':"Browse all published support guides and answers.";
   $("kbListingArticles").innerHTML='<p class="kb-status">Loading articles…</p>';
-  const articles=await loadArticles({category:categorySlug,q:query,tag:tagSlug});
-  if(query)recordKnowledgeAnalytics("/v1/public/knowledge/search-activity",{resultCount:articles.length});
+  const articles=await loadArticles({category:categorySlug,q:query,tag:tagSlug,page});
+  if(query&&page===1)recordKnowledgeAnalytics("/v1/public/knowledge/search-activity",{resultCount:state.searchResults.total});
   const suggestion=$("kbSearchSuggestion");
   if(query&&state.searchSuggestedQuery){
    suggestion.innerHTML='<p>Showing the closest matches. Did you mean <a href="/knowledge.html?q='+esc(encodeURIComponent(state.searchSuggestedQuery))+'">'+esc(state.searchSuggestedQuery)+'</a>?</p>';
@@ -337,9 +339,20 @@
    suggestion.textContent="";
    suggestion.hidden=true;
   }
-  $("kbListingCount").textContent=articles.length+" "+(articles.length===1?"article":"articles");
+  $("kbListingCount").textContent=state.searchResults.total+" "+(state.searchResults.total===1?"article":"articles");
   $("kbListingArticles").className="kb-article-list";
   $("kbArchivePagination").hidden=true;
+  if(state.searchResults.totalPages>1){
+   const params=new URLSearchParams();
+   if(query)params.set("q",query);
+   if(categorySlug)params.set("category",categorySlug);
+   if(tagSlug)params.set("tag",tagSlug);
+   const pageUrl=next=>{const nextParams=new URLSearchParams(params);nextParams.set("paged",String(next));return "/knowledge.html?"+nextParams.toString();};
+   const previous=page>1?'<a href="'+pageUrl(page-1)+'" rel="prev">← Previous</a>':"";
+   const next=page<state.searchResults.totalPages?'<a href="'+pageUrl(page+1)+'" rel="next">Next →</a>':"";
+   $("kbArchivePagination").innerHTML=previous+'<span>Page '+page+' of '+state.searchResults.totalPages+'</span>'+next;
+   $("kbArchivePagination").hidden=false;
+  }
   $("kbListingArticles").innerHTML=articles.length?articles.map(articleCard).join(""):'<div class="kb-empty"><h2>No articles found</h2><p>Try a different search or browse another category.</p></div>';
   if(categorySlug||query)await showFaqs({category:categorySlug,q:query});else renderFaqs([]);
  }
@@ -783,7 +796,7 @@
     if(selectedCategory)await showCategoryPage(selectedCategory,Math.max(1,Number(params.get("paged")||"1")));
     else showEmpty("This category could not be found.");
    }
-   else if(category||query||tag)await showListing(category,query,tag);
+   else if(category||query||tag)await showListing(category,query,tag,Math.max(1,Number(params.get("paged")||"1")));
    else{
     showHome(categoriesOnly);
     await loadHomeLists(categoriesOnly);
