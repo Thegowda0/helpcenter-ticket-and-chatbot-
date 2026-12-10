@@ -15,7 +15,7 @@ async function loadEscalation(){const d=await api("/v1/admin/tickets/sla-escalat
 async function loadKnowledgeDisplaySettings(){
  const d=await api("/v1/admin/knowledge/display-settings");
  $("kbDisplayFaqPosition").value=d.faqPosition||"bottom";
- $("kbDisplayCategoryArticlesPerPage").value=String(d.categoryArticlesPerPage||12);
+ $("kbDisplaySearchResultsPerPage").value=String(d.searchResultsPerPage||12);
  $("kbDisplayShowBreadcrumbs").checked=d.showBreadcrumbs!==false;
  $("kbDisplayShowFaqs").checked=d.showFaqs!==false;
  $("kbDisplayShowRelated").checked=d.showRelated!==false;
@@ -34,7 +34,7 @@ $("kbDisplayForm").addEventListener("submit",async e=>{
  try{
   const data=await api("/v1/admin/knowledge/display-settings",{method:"PUT",body:JSON.stringify({
    faqPosition:$("kbDisplayFaqPosition").value,
-   categoryArticlesPerPage:Number($("kbDisplayCategoryArticlesPerPage").value),
+   searchResultsPerPage:Number($("kbDisplaySearchResultsPerPage").value),
    showBreadcrumbs:$("kbDisplayShowBreadcrumbs").checked,
    showFaqs:$("kbDisplayShowFaqs").checked,
    showRelated:$("kbDisplayShowRelated").checked,
