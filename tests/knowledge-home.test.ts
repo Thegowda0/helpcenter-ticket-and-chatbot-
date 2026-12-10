@@ -137,7 +137,7 @@ describe("reference HelpCenter category detail", () => {
 
   it("exposes a ten-article paginated public category API", () => {
     expect(routes).toContain('publicKnowledgeCategoryArticlesMatch');
-    expect(routes).toContain('listPublishedKnowledgeCategoryArticles(env.DB, category.category_id, page, displaySettings.categoryArticlesPerPage)');
+    expect(routes).toContain('listPublishedKnowledgeCategoryArticles(env.DB, category.category_id, page, 10)');
     expect(styles).toContain('.hc-cat-header');
     expect(styles).toContain('.hc-subcat-card');
     expect(styles).toContain('.hc-article-row');
