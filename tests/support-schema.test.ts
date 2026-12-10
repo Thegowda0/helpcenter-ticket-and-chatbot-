@@ -52,6 +52,7 @@ describe("support domain migration", () => {
       "0047_staff_password_auth",
       "0048_customer_sso_identity_link",
       "0049_workspace_profile_settings",
+      "0050_reference_ai_widget_guest_sessions",
     ]);
     expect(support).toBeDefined();
   });
@@ -212,6 +213,22 @@ describe("support domain migration", () => {
   it("enforces ticket status and priority vocabularies", () => {
     expect(sql).toContain("status IN ('queued', 'pending_email', 'active', 'waiting_agent', 'waiting_customer', 'closed', 'archived', 'converted')");
     expect(sql).toContain("priority IN ('low', 'normal', 'high', 'urgent')");
+  });
+});
+
+
+describe("reference AI widget guest-session migration", () => {
+  it("binds each public AI session to a visitor hash and queues visitor messages", () => {
+    const migration = migrations.find((item) => item.id === "0050_reference_ai_widget_guest_sessions");
+    const migrationSql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_conversations ADD COLUMN visitor_session_hash TEXT");
+    expect(migrationSql).toContain("idx_support_ai_one_active_per_visitor_session");
+    expect(migrationSql).toContain("idx_support_ai_visitor_history");
+    expect(migrationSql).toContain("DROP TRIGGER trg_support_ai_response_job_enqueue");
+    expect(migrationSql).toContain("NEW.sender_type IN ('customer','visitor')");
+    expect(migrationSql).toContain("support_ai_response_jobs");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
   });
 });
 
