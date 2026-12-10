@@ -61,6 +61,13 @@ Reference implementation: `hck-ticket/hck-loader.php`, `hck-ticket/hck-rewrite.p
 - Current public knowledge APIs provide published categories, articles and FAQs. The original homepage also has curated popular ordering and latest-article ordering. The Cloudflare data/API parity for curated popular ordering must be verified before implementing that section; do not silently label a different ranking as identical.
 - Existing customer/agent/admin APIs and tests are useful implementation foundations, but their presence alone does not establish frontend or workflow parity.
 
+## Popular and Latest Knowledge Base workflows
+
+- The original Popular Articles manager stores an ordered set of selected published article IDs. The home page displays that list first, then fills the remaining positions with most-viewed published articles that were not selected.
+- The rebuild now stores the curated order in `support_knowledge_popular_articles` (migration `0061_curated_knowledge_popular_articles`). Admins can search published articles, add/remove them, drag to reorder, and save. Removing an entry does not archive the article; it remains eligible for automatic view-based ranking.
+- Public `/v1/public/knowledge/popular` supports pagination and applies curated-first/view-ranked-fallback ordering. `/v1/public/knowledge/latest` provides a separate updated-date archive. The public Knowledge home has “View all” links for both sections.
+- The original defaults are retained: six Popular cards on home, twenty per Popular archive page, and ten per Latest archive page. Visual comparison against the reference in a live browser is still required before declaring pixel parity.
+
 ## Implementation controls
 
 1. Compare the exact reference template, CSS, JS, route, and server behavior before changing a module.
