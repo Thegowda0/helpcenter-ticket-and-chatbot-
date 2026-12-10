@@ -37,16 +37,15 @@
       var created=newId();localStorage.setItem(visitorKeyName,created);return created;
     }catch(e){
       try{
-        var escaped=visitorKeyName.replace(/[.*+?^$  {}()|[\]\\]/g,'\\  function getVisitor(){
-    try{
-      var existing=localStorage.getItem(visitorKeyName)||'';
-      if(/^[a-f0-9-]{32,64}$/i.test(existing))return existing;
-      var created=newId();localStorage.setItem(visitorKeyName,created);return created;
-    }catch(e){return newId();}
-  }');
-        var match=document.cookie.match(new RegExp('(?:^|; )'+escaped+'=([^;]*)'));
-        var cookieId=match?decodeURIComponent(match[1]):'';
-        if(/^[a-f0-9-]{32,64}$/i.test(cookieId))return cookieId;
+        var cookies=document.cookie.split(';');
+        for(var i=0;i<cookies.length;i++){
+          var pair=cookies[i].trim().split('=');
+          var name=pair.shift();
+          if(name===visitorKeyName){
+            var value=decodeURIComponent(pair.join('='));
+            if(/^[a-f0-9-]{32,64}$/i.test(value))return value;
+          }
+        }
         var fresh=newId();
         document.cookie=visitorKeyName+'='+encodeURIComponent(fresh)+'; Max-Age=2592000; Path=/; SameSite=Lax; Secure';
         return fresh;
