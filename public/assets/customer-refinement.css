@@ -260,3 +260,32 @@ body.customer-workspace-ready .notification-controls>[data-push-settings]>label{
 body.customer-workspace-ready .notification-controls [data-push-status][data-state="active"]{color:#28744f;font-weight:750}
 body.customer-workspace-ready .notification-controls [data-push-status][data-state="blocked"],body.customer-workspace-ready .notification-controls [data-push-status][data-state="error"]{color:#a4433d;font-weight:700}
 body.customer-workspace-ready .notification-controls [data-push-status][data-state="disabled"],body.customer-workspace-ready .notification-controls [data-push-status][data-state="waiting"]{color:#7a6a43}
+
+
+/* WooCommerce order selector: compact selectable order cards for desktop/mobile. */
+.customer-order-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0 0 5px}
+.customer-order-option{position:relative;display:flex;align-items:center;gap:10px;min-width:0;padding:10px;border:1px solid #dbe5f1;border-radius:11px;background:#fff;cursor:pointer;transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}
+.customer-order-option:has(input:checked){border-color:#6d9dd1;background:#f3f8ff;box-shadow:0 0 0 2px rgba(69,125,190,.09)}
+.customer-order-option>input{width:16px;height:16px;flex:0 0 16px;margin:0;accent-color:#316da9}
+.customer-order-image{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;overflow:hidden;border:1px solid #e6edf5;border-radius:8px;background:#f5f8fc;color:#7890aa}
+.customer-order-image img{width:100%;height:100%;object-fit:cover}
+.customer-order-image-placeholder{display:grid;place-items:center;width:100%;height:100%}
+.customer-order-copy{display:grid;gap:3px;min-width:0;flex:1}
+.customer-order-copy strong{overflow:hidden;color:#253b57;font-size:11px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.customer-order-copy small{overflow:hidden;color:#75869b;font-size:9px;line-height:1.4;text-overflow:ellipsis;white-space:nowrap}
+.customer-order-check{display:none;color:#3177b9;font-size:12px}
+.customer-order-option:has(input:checked) .customer-order-check{display:block}
+.customer-order-loading,.customer-order-empty{grid-column:1/-1;margin:0;padding:13px;border:1px dashed #d6e2f0;border-radius:10px;background:#f8fafd;color:#7b8da5;font-size:11px;line-height:1.5}
+.customer-order-picker+.customer-field-hint{margin-top:0}
+@media(max-width:640px){.customer-order-picker{grid-template-columns:1fr}}
+
+.related-order-details{margin-top:18px;padding-top:14px;border-top:1px solid #e7edf4}
+.related-order-details h3{margin:0 0 10px;color:#334a65;font-size:12px;font-weight:800}
+#relatedOrderItems{display:grid;gap:8px}
+.related-order-item{display:flex;align-items:center;gap:9px;min-width:0;padding:8px;border:1px solid #e0e8f2;border-radius:9px;background:#fbfdff}
+.related-order-image{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;overflow:hidden;border-radius:7px;background:#f1f5fa;color:#7a91aa}
+.related-order-image img{width:100%;height:100%;object-fit:cover}
+.related-order-image-placeholder{display:grid;place-items:center;width:100%;height:100%}
+.related-order-copy{display:grid;gap:3px;min-width:0}
+.related-order-copy strong{color:#304760;font-size:10px;font-weight:800}
+.related-order-copy small{overflow-wrap:anywhere;color:#75869a;font-size:9px;line-height:1.4}
