@@ -523,7 +523,7 @@ export async function searchPublishedKnowledgeWithSuggestions(
     if (!ID.test(categoryId)) throw new HttpError(400, "knowledge_category_invalid", "Choose a valid category.");
     const category = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='published' LIMIT 1")
       .bind(categoryId).first<{ category_id: string }>();
-    if (!category) return { items: [] };
+    if (!category) return { items: [], total: 0 };
   }
   if (tagSlug && !SLUG.test(tagSlug)) throw new HttpError(400, "knowledge_tag_invalid", "Choose a valid article tag.");
   const categoryClause = categoryId
