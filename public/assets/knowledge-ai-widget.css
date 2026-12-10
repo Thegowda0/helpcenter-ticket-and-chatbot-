@@ -87,3 +87,5 @@
 #hc-ai-root .hc-ai-message-actions button.is-selected{background:#eaf1f8!important;border-color:#91abc5!important;color:#294b70!important}
 #hc-ai-root .hc-ai-message-actions button:disabled{opacity:.55!important;cursor:wait!important;transform:none!important}
 #hc-ai-root .hc-ai-message-actions button i{display:block!important;line-height:1!important}
+
+#hc-ai-root .hc-ai-header-history-row[hidden]{display:none!important}
