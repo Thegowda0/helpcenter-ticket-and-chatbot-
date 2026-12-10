@@ -54,6 +54,7 @@ describe("support domain migration", () => {
       "0049_workspace_profile_settings",
       "0050_reference_ai_widget_guest_sessions",
       "0051_public_ai_answer_feedback",
+      "0052_guest_ai_ticket_contact",
     ]);
     expect(support).toBeDefined();
   });
@@ -244,6 +245,19 @@ describe("public AI answer feedback migration", () => {
     expect(sql).toContain("visitor_key_hash TEXT NOT NULL");
     expect(sql).toContain("helpful INTEGER NOT NULL CHECK(helpful IN (0,1))");
     expect(sql).toContain("UNIQUE(message_id,visitor_key_hash)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
+  });
+});
+
+
+describe("guest AI ticket contact migration", () => {
+  it("adds bounded guest contact fields without changing existing ticket records", () => {
+    const migration = migrations.find((item) => item.id === "0052_guest_ai_ticket_contact");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("ALTER TABLE support_tickets ADD COLUMN guest_name");
+    expect(sql).toContain("ALTER TABLE support_tickets ADD COLUMN guest_email");
+    expect(sql).toContain("DEFAULT ''");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
   });
 });
