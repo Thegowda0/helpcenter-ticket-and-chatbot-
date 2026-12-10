@@ -224,6 +224,88 @@ export async function archiveKnowledgeCategory(
 }
 
 
+export async function restoreKnowledgeCategory(
+  database: D1Database,
+  categoryId: string,
+  actorPrincipalId: string,
+  now = new Date().toISOString(),
+): Promise<void> {
+  if (!ID.test(categoryId) || !ID.test(actorPrincipalId)) {
+    throw new HttpError(400, "knowledge_category_reference_invalid", "A valid category and administrator are required.");
+  }
+  const result = await database.prepare(`UPDATE support_knowledge_categories
+    SET status='draft',version=version+1,updated_by_principal_id=?,updated_at=?
+    WHERE category_id=? AND status='archived'`).bind(actorPrincipalId, now, categoryId).run();
+  if (!result.success) throw new HttpError(503, "knowledge_category_restore_failed", "The category could not be restored.");
+  if (result.meta.changes !== 1) throw new HttpError(409, "knowledge_category_restore_conflict", "The category is no longer in Trash. Refresh and retry.");
+}
+
+export async function permanentlyDeleteKnowledgeCategory(
+  database: D1Database,
+  categoryId: string,
+  actorPrincipalId: string,
+): Promise<void> {
+  if (!ID.test(categoryId) || !ID.test(actorPrincipalId)) {
+    throw new HttpError(400, "knowledge_category_reference_invalid", "A valid category and administrator are required.");
+  }
+  const current = await database.prepare("SELECT category_id FROM support_knowledge_categories WHERE category_id=? AND status='archived' LIMIT 1")
+    .bind(categoryId).first<{ category_id: string }>();
+  if (!current) throw new HttpError(409, "knowledge_category_delete_requires_trash", "Only categories in Trash can be permanently deleted.");
+  const dependencies = await database.prepare(`SELECT
+      (SELECT COUNT(*) FROM support_knowledge_categories WHERE parent_category_id=?) AS children,
+      (SELECT COUNT(*) FROM support_knowledge_article_categories WHERE category_id=?) AS articleLinks`)
+    .bind(categoryId, categoryId).first<{ children: number; articleLinks: number }>();
+  if (!dependencies) throw new HttpError(503, "knowledge_category_delete_check_failed", "Category dependencies could not be checked.");
+  if (dependencies.children > 0 || dependencies.articleLinks > 0) {
+    throw new HttpError(409, "knowledge_category_has_dependencies", "This category still has subcategories or article assignments. Remove those references before permanent deletion.");
+  }
+  const result = await database.prepare("DELETE FROM support_knowledge_categories WHERE category_id=? AND status='archived' AND NOT EXISTS (SELECT 1 FROM support_knowledge_categories WHERE parent_category_id=?) AND NOT EXISTS (SELECT 1 FROM support_knowledge_article_categories WHERE category_id=?)")
+    .bind(categoryId, categoryId, categoryId).run();
+  if (!result.success) throw new HttpError(503, "knowledge_category_delete_failed", "The category could not be permanently deleted.");
+  if (result.meta.changes !== 1) throw new HttpError(409, "knowledge_category_delete_conflict", "The category changed or gained dependencies. Refresh and retry.");
+}
+
+export async function bulkUpdateKnowledgeCategories(
+  database: D1Database,
+  categoryIds: unknown,
+  action: unknown,
+  actorPrincipalId: string,
+  now = new Date().toISOString(),
+): Promise<{ action: "archive" | "restore"; categoryIds: string[]; total: number }> {
+  if (!ID.test(actorPrincipalId)) throw new HttpError(400, "knowledge_category_actor_invalid", "A valid administrator is required.");
+  if (action !== "archive" && action !== "restore") throw new HttpError(400, "knowledge_category_bulk_action_invalid", "Choose archive or restore.");
+  if (!Array.isArray(categoryIds) || categoryIds.length < 1 || categoryIds.length > 100 ||
+      categoryIds.some(id => typeof id !== "string" || !ID.test(id))) {
+    throw new HttpError(400, "knowledge_category_bulk_selection_invalid", "Select between 1 and 100 valid categories.");
+  }
+  const ids = categoryIds as string[];
+  if (new Set(ids).size !== ids.length) throw new HttpError(400, "knowledge_category_bulk_duplicate", "A category can only be selected once.");
+  const placeholders = ids.map(() => "?").join(",");
+  const expectedStatus = action === "archive" ? "published" : "archived";
+  const current = await database.prepare(`SELECT category_id AS categoryId,parent_category_id AS parentCategoryId
+    FROM support_knowledge_categories WHERE category_id IN (${placeholders}) AND status=?`)
+    .bind(...ids, expectedStatus).all<{ categoryId: string; parentCategoryId: string | null }>();
+  if (!current.success) throw new HttpError(503, "knowledge_category_bulk_unavailable", "Selected categories could not be loaded.");
+  if (current.results.length !== ids.length) throw new HttpError(409, "knowledge_category_bulk_stale", "One or more selected categories changed. Refresh and retry.");
+  if (action === "archive") {
+    for (const id of ids) {
+      const children = await database.prepare("SELECT COUNT(*) AS total FROM support_knowledge_categories WHERE parent_category_id=? AND status<>'archived'")
+        .bind(id).first<{ total: number }>();
+      if ((children?.total ?? 0) > 0) throw new HttpError(409, "knowledge_category_has_children", "Move or archive a selected category's active subcategories first.");
+    }
+  }
+  const status = action === "archive" ? "archived" : "draft";
+  const statements = ids.map(id => database.prepare(`UPDATE support_knowledge_categories
+    SET status=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE category_id=? AND status=?`)
+    .bind(status, actorPrincipalId, now, id, expectedStatus));
+  const results = await database.batch(statements);
+  if (results.some(result => !result.success || result.meta.changes !== 1)) {
+    throw new HttpError(409, "knowledge_category_bulk_conflict", "The selected categories changed while the bulk action was saving. Refresh and retry.");
+  }
+  return { action, categoryIds: ids, total: ids.length };
+}
+
+
 export async function reorderKnowledgeCategories(
   database: D1Database,
   categoryIds: unknown,
