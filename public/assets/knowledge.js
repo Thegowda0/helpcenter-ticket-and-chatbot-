@@ -788,7 +788,7 @@
   const messages=$("hcKbAiMessages"),form=$("hcKbAiForm"),input=$("hcKbAiInput");
   const send=$("hcKbAiSend"),status=$("hcKbAiStatus");
   const visitorStorageKey="hc_public_ai_visitor_v1";
-  let visitorKey="",conversationId="",lastSequence=0,pollTimer=null,opening=false,sending=false;
+  let visitorKey="",conversationId="",lastSequence=0,pollTimer=null,opening=false,sending=false,pendingMessageId="",pendingMessageContent="";
 
   try{
    visitorKey=localStorage.getItem(visitorStorageKey)||"";
@@ -898,7 +898,8 @@
    send.disabled=true;
    input.disabled=true;
    setStatus("Sending…");
-   const clientMessageId=crypto.randomUUID?crypto.randomUUID():"visitor-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+   if(pendingMessageContent!==value||!pendingMessageId){pendingMessageContent=value;pendingMessageId=crypto.randomUUID?crypto.randomUUID():"visitor-"+Date.now()+"-"+Math.random().toString(36).slice(2);}
+   const clientMessageId=pendingMessageId;
    try{
     const saved=await api(
      "/v1/public/ai-conversations/"+encodeURIComponent(conversationId)+"/messages",
@@ -906,6 +907,7 @@
      {visitorKey,content:value,clientMessageId}
     );
     addMessage({...saved,senderType:"visitor",content:value});
+    pendingMessageId="";pendingMessageContent="";
     input.value="";
     setStatus("Assistant is thinking…");
     await refresh();
