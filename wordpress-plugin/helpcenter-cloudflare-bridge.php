@@ -333,7 +333,7 @@ final class HC_Cloudflare_Support_Bridge {
             'hck_ticket_categories'
         ));
         if (!is_string($raw) || trim($raw) === '') {
-            $raw = 'Pre-Sale Question, Order Related, Technical Issue, Return / Refund, Other';
+            $raw = 'Pre-Sale Question, Order Related, Technical Issue, Return / Refund, Other, HelpCenter';
         }
 
         $categories = [];
@@ -360,6 +360,13 @@ final class HC_Cloudflare_Support_Bridge {
                 'return-refund' => 'Return / Refund',
                 'other' => 'Other',
             ];
+        }
+        // Match the legacy HCK helper: this system category is always available.
+        if (!isset($categories['helpcenter'])) {
+            if (count($categories) >= 50) {
+                array_pop($categories);
+            }
+            $categories['helpcenter'] = 'HelpCenter';
         }
 
         $items = [];
