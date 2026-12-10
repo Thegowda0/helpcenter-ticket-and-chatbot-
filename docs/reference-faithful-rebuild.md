@@ -73,8 +73,11 @@ Reference implementation: `hck-ticket/hck-loader.php`, `hck-ticket/hck-rewrite.p
 - Restoring a trashed category is a direct action, not an edit-form shortcut. It returns the category as Hidden/Draft so recovery cannot accidentally publish content.
 - A subcategory cannot be restored while its parent remains archived. Restore the parent first, or select the complete archived branch in the bulk restore action.
 - Permanent deletion is available only from Trash and requires typing the exact category name. The API independently checks all child-category rows and article-category assignments, including links to archived articles; any dependency blocks deletion.
-- Bulk actions support up to 100 selected categories. Archive accepts Published and Hidden categories, retains article links, and requires every active child to be included with its parent. Restore changes archived categories to Hidden and requires any archived parent to be included or restored first.
-- Bulk updates are submitted through D1 batch so selected rows change together. The API validates the full selection and current statuses before writing; stale, duplicate, partial or mixed-status selections are rejected.
+- Bulk actions support Publish, Hide, Move to Trash, Restore, Delete Permanently and Empty Trash. Selection-based actions accept up to 100 categories at a time.
+- Archive accepts Published and Hidden categories, retains article links, and requires every active child to be included with its parent. Restore changes archived categories to Hidden and requires any archived parent to be included or restored first.
+- Publish and Hide accept only the corresponding current status. Permanent deletion and Empty Trash require every selected category to have no child rows and no article assignments; whole archived subtrees may be deleted together, child-first.
+- Empty Trash is deliberately capped at 100 archived categories per operation. If any selected item still has references, the complete operation is rejected rather than partially deleting content.
+- Bulk updates and deletes are submitted through D1 batch so selected rows change together. The API validates the full selection and current statuses before writing; stale, duplicate, partial or mixed-status selections are rejected.
 - No schema migration is required.
 
 ## Category manager ordering parity
