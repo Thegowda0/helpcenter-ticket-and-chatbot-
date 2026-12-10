@@ -301,7 +301,8 @@ describe("WordPress-backed customer order lookup", () => {
     expect(bridge).toContain("customer_ticket_attachment_policy");
     expect(bridge).toContain("hck_max_attachment_size");
     expect(bridge).toContain("hck_allowed_file_types");
-    expect(bridge).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(bridge).toContain("'docx'");
+    expect(bridge).toContain("'zip'");
     expect(bridge).toContain("hck_ticket_categories");
     expect(bridge).toContain("sanitize_title($label)");
     expect(bridge).toContain("'categories' => self::customer_ticket_categories()");
