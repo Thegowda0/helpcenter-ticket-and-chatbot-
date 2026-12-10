@@ -63,6 +63,7 @@ describe("support domain migration", () => {
       "0058_knowledge_article_autosaves",
       "0059_knowledge_faq_autosaves",
       "0060_contact_form_attachments",
+      "0061_curated_knowledge_popular_articles",
     ]);
     expect(support).toBeDefined();
   });
@@ -132,6 +133,17 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("reference_code TEXT NOT NULL UNIQUE");
     expect(migrationSql).toContain("idempotency_key TEXT NOT NULL UNIQUE");
     expect(migrationSql).toContain("status IN ('new','in_progress','resolved','spam')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds a separate curated Popular article ordering table", () => {
+    const migration = migrations.find(item => item.id === "0061_curated_knowledge_popular_articles");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_knowledge_popular_articles");
+    expect(migrationSql).toContain("article_id TEXT PRIMARY KEY");
+    expect(migrationSql).toContain("REFERENCES support_knowledge_articles(article_id)");
+    expect(migrationSql).toContain("sort_order INTEGER NOT NULL UNIQUE");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
