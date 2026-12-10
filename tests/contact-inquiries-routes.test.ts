@@ -39,6 +39,28 @@ describe("public Contact inquiry HTTP routes", () => {
     });
   });
 
+  it("issues a hashed, short-lived upload session without requiring a customer account", async () => {
+    const db = await setup();
+    const response = await handleRequest(new Request("https://support.test/v1/public/contact-inquiries/upload-session", {
+      method: "POST",
+      headers: { "CF-Connecting-IP": "192.0.2.20" },
+    }), { APP_ENV: "local", DB: db } as never);
+
+    expect(response.status).toBe(201);
+    const body = await response.json() as { data: { uploadToken: string; expiresAt: string } };
+    expect(body.data.uploadToken).toMatch(/^[a-f0-9]{64}$/);
+    expect(Date.parse(body.data.expiresAt)).toBeGreaterThan(Date.now());
+  });
+
+  it("requires an administrator session to download a Contact attachment", async () => {
+    const db = await setup();
+    const response = await handleRequest(
+      new Request("https://support.test/v1/admin/contact-inquiries/00000000-0000-4000-8000-000000000001/attachments/00000000-0000-4000-8000-000000000002"),
+      { APP_ENV: "local", DB: db } as never,
+    );
+    expect(response.status).toBe(401);
+  });
+
   it("rejects public submissions without an idempotency key", async () => {
     const db = await setup();
     const response = await handleRequest(new Request("https://support.test/v1/public/contact-inquiries", {
