@@ -1,0 +1,177 @@
+import { afterEach, describe, expect, it } from "vitest";
+import type { Env } from "../src/env";
+import { applyMigrations } from "../src/db/migrations";
+import { migrations } from "../src/db/registry";
+import { claimAiResponseJob } from "../src/support/ai-response-jobs";
+import { processClaimedAiResponseJob } from "../src/support/ai-response-worker";
+import { handlePublicAiRoute } from "../src/support/public-ai";
+import { SQLiteD1 } from "./sqlite-d1";
+
+describe("reference HelpCenter public AI conversations", () => {
+  let database: SQLiteD1 | undefined;
+
+  afterEach(() => database?.close());
+
+  async function setup() {
+    database = new SQLiteD1();
+    const db = database as unknown as D1Database;
+    await applyMigrations(db, migrations);
+    const env = { DB: db } as unknown as Env;
+    return { db, env };
+  }
+
+  async function call(env: Env, path: string, method: string, body?: unknown) {
+    const request = new Request("https://helpcenter.example" + path, {
+      method,
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const response = await handlePublicAiRoute(request, env, new URL(request.url));
+    if (!response) throw new Error("Public AI route did not handle the request.");
+    return { response, payload: await response.json() as { data?: Record<string, any> } };
+  }
+
+  it("creates and restores independent AI sessions for the same visitor", async () => {
+    const { db, env } = await setup();
+    const visitorKey = "aabbccdd-0011-4233-8455-667788990011";
+    const sessionId = "11112222-3333-4444-8555-666677778888";
+    const first = await call(env, "/v1/public/ai-conversations", "POST", { visitorKey, sessionId });
+    expect(first.response.status).toBe(201);
+    expect(first.payload.data?.created).toBe(true);
+    expect(first.payload.data?.status).toBe("active");
+
+    const restored = await call(env, "/v1/public/ai-conversations", "POST", { visitorKey, sessionId });
+    expect(restored.response.status).toBe(200);
+    expect(restored.payload.data?.conversationId).toBe(first.payload.data?.conversationId);
+    expect(restored.payload.data?.created).toBe(false);
+
+    const second = await call(env, "/v1/public/ai-conversations", "POST", {
+      visitorKey,
+      sessionId: "99992222-3333-4444-8555-666677778888",
+    });
+    expect(second.response.status).toBe(201);
+    expect(second.payload.data?.conversationId).not.toBe(first.payload.data?.conversationId);
+
+    const list = await call(
+      env,
+      "/v1/public/ai-conversations?visitorKey=" + encodeURIComponent(visitorKey),
+      "GET",
+    );
+    expect(list.payload.data?.items).toHaveLength(2);
+
+    const stored = await db.prepare(
+      "SELECT COUNT(*) AS total FROM support_conversations WHERE conversation_type='ai' AND principal_id IS NULL AND visitor_key_hash IS NOT NULL AND visitor_session_hash IS NOT NULL",
+    ).first<{ total: number }>();
+    expect(stored?.total).toBe(2);
+  });
+
+  it("saves visitor turns idempotently and runs them through the existing AI worker", async () => {
+    const { db, env } = await setup();
+    const visitorKey = "aabbccdd-0011-4233-8455-667788990022";
+    const sessionId = "22222222-3333-4444-8555-666677778888";
+    const opened = await call(env, "/v1/public/ai-conversations", "POST", { visitorKey, sessionId });
+    const conversationId = String(opened.payload.data?.conversationId);
+    const path = "/v1/public/ai-conversations/" + conversationId + "/messages";
+    const body = {
+      visitorKey,
+      sessionId,
+      content: "How do I track my order?",
+      clientMessageId: "public-ai-message-0001",
+    };
+
+    const sent = await call(env, path, "POST", body);
+    expect(sent.response.status).toBe(201);
+    expect(sent.payload.data?.conversationSequence).toBe(1);
+
+    const retried = await call(env, path, "POST", body);
+    expect(retried.response.status).toBe(200);
+    expect(retried.payload.data?.messageId).toBe(sent.payload.data?.messageId);
+    expect(retried.payload.data?.duplicate).toBe(true);
+
+    const jobs = await db.prepare(
+      "SELECT COUNT(*) AS total FROM support_ai_response_jobs WHERE conversation_id=? AND status='pending'",
+    ).bind(conversationId).first<{ total: number }>();
+    expect(jobs?.total).toBe(1);
+
+    const job = await claimAiResponseJob(db, { now: new Date(Date.now() + 2_000).toISOString() });
+    expect(job?.conversationId).toBe(conversationId);
+    expect(job).toBeTruthy();
+    const responseMessageId = await processClaimedAiResponseJob(db, job!, {
+      generate: async messages => {
+        expect(messages).toContainEqual({ role: "user", content: body.content });
+        return "Open your orders page and select the order to view its tracking details.";
+      },
+    }, new Date(Date.now() + 3_000).toISOString());
+
+    const assistant = await db.prepare(
+      "SELECT sender_type AS senderType,content FROM support_messages WHERE message_id=?",
+    ).bind(responseMessageId).first<{ senderType: string; content: string }>();
+    expect(assistant).toEqual({
+      senderType: "assistant",
+      content: "Open your orders page and select the order to view its tracking details.",
+    });
+
+    const history = await call(
+      env,
+      path + "?visitorKey=" + encodeURIComponent(visitorKey) +
+        "&sessionId=" + encodeURIComponent(sessionId) + "&after=0&limit=10",
+      "GET",
+    );
+    expect(history.payload.data?.messages).toHaveLength(2);
+    expect(history.payload.data?.messages?.[0]).toMatchObject({
+      senderType: "visitor",
+      content: body.content,
+      conversationSequence: 1,
+    });
+    expect(history.payload.data?.messages?.[1]).toMatchObject({
+      senderType: "assistant",
+      content: "Open your orders page and select the order to view its tracking details.",
+      conversationSequence: 2,
+    });
+  });
+
+  it("does not expose a conversation to another visitor or another session", async () => {
+    const { env } = await setup();
+    const visitorKey = "aabbccdd-0011-4233-8455-667788990033";
+    const sessionId = "33332222-3333-4444-8555-666677778888";
+    const opened = await call(env, "/v1/public/ai-conversations", "POST", { visitorKey, sessionId });
+    const conversationId = String(opened.payload.data?.conversationId);
+
+    await expect(call(
+      env,
+      "/v1/public/ai-conversations/" + conversationId + "/messages?visitorKey=" +
+        encodeURIComponent("aabbccdd-0011-4233-8455-667788990044") +
+        "&sessionId=" + encodeURIComponent(sessionId),
+      "GET",
+    )).rejects.toMatchObject({ status: 404, code: "ai_conversation_not_found" });
+
+    await expect(call(
+      env,
+      "/v1/public/ai-conversations/" + conversationId + "/messages?visitorKey=" +
+        encodeURIComponent(visitorKey) +
+        "&sessionId=" + encodeURIComponent("44442222-3333-4444-8555-666677778888"),
+      "GET",
+    )).rejects.toMatchObject({ status: 404, code: "ai_conversation_not_found" });
+  });
+
+  it("validates visitor IDs, message length and idempotency keys", async () => {
+    const { env } = await setup();
+    await expect(call(env, "/v1/public/ai-conversations", "POST", {
+      visitorKey: "short",
+      sessionId: "55552222-3333-4444-8555-666677778888",
+    })).rejects.toMatchObject({ status: 400, code: "ai_visitor_identity_invalid" });
+
+    const visitorKey = "aabbccdd-0011-4233-8455-667788990055";
+    const sessionId = "55552222-3333-4444-8555-666677778888";
+    const opened = await call(env, "/v1/public/ai-conversations", "POST", { visitorKey, sessionId });
+    const path = "/v1/public/ai-conversations/" + String(opened.payload.data?.conversationId) + "/messages";
+
+    await expect(call(env, path, "POST", {
+      visitorKey, sessionId, content: "x".repeat(1201), clientMessageId: "public-ai-message-0002",
+    })).rejects.toMatchObject({ status: 400, code: "message_content_too_long" });
+
+    await expect(call(env, path, "POST", {
+      visitorKey, sessionId, content: "Track my order", clientMessageId: "short",
+    })).rejects.toMatchObject({ status: 400, code: "client_message_id_required" });
+  });
+});
