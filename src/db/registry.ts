@@ -1118,6 +1118,12 @@ export const migrations: readonly Migration[] = [
       )`,
       "CREATE INDEX idx_support_ticket_orders_order_id ON support_ticket_orders (order_id, ticket_id)"
     ]
+  },
+  {
+    id: "0057_ticket_order_line_items",
+    statements: [
+      "ALTER TABLE support_ticket_orders ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(items_json))"
+    ]
   }
 
 ];
