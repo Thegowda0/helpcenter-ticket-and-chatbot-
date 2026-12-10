@@ -231,3 +231,26 @@
  .knowledge-pagination button{flex:1;justify-content:center}
  .knowledge-pagination span{flex-basis:100%;text-align:center;order:-1}
 }
+
+
+/* Article editor category picker: searchable nested checks and quick category creation. */
+.knowledge-article-category-field{min-width:0}
+.knowledge-article-category-tools{display:grid;gap:9px;min-width:0}
+.knowledge-article-category-quick-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.knowledge-article-category-quick-add input,
+.knowledge-article-category-tools>input{width:100%;min-width:0;min-height:37px;padding:8px 10px;border:1px solid #dce5f0;border-radius:8px;background:#fff;color:#2d4766;font:inherit;font-size:11px}
+.knowledge-article-category-quick-add button{min-height:37px;white-space:nowrap}
+.knowledge-article-category-message{margin:0;color:#7888a0;font-size:10px;line-height:1.5}
+.knowledge-article-category-options{display:grid;gap:2px;max-height:260px;overflow:auto;padding:7px;border:1px solid #dce5f0;border-radius:9px;background:#fff;overscroll-behavior:contain}
+.knowledge-article-category-option{display:flex;align-items:center;gap:8px;min-width:0;min-height:34px;padding:6px 9px;padding-inline-start:calc(9px + var(--knowledge-category-depth,0)*17px);border-radius:6px;color:#364c68;font-size:11px;font-weight:550;cursor:pointer}
+.knowledge-article-category-option:hover{background:#f3f7fd}
+.knowledge-article-category-option input{width:15px;height:15px;flex:0 0 auto;margin:0;accent-color:#3268b6}
+.knowledge-article-category-option i{flex:0 0 auto;color:#657b9c;font-size:12px}
+.knowledge-article-category-name{min-width:0;overflow-wrap:anywhere}
+.knowledge-article-category-hidden{flex:0 0 auto;margin-inline-start:auto;padding:2px 7px;border-radius:20px;background:#fff0ee;color:#b84e47;font-size:9px;font-weight:800}
+.knowledge-article-category-empty{margin:0;padding:15px;color:#8997aa;text-align:center;font-size:11px}
+@media(max-width:620px){
+ .knowledge-article-category-quick-add{grid-template-columns:1fr}
+ .knowledge-article-category-quick-add button{width:100%;justify-content:center}
+ .knowledge-article-category-options{max-height:220px}
+}

@@ -41,7 +41,19 @@
     <input id="knowledgeVersion" type="hidden">
     <label>Article title<input id="knowledgeTitle" type="text" minlength="3" maxlength="160" required placeholder="e.g. Refund and return policy"></label>
     <label>URL slug<input id="knowledgeSlug" type="text" maxlength="180" placeholder="Auto-generated from title"></label>
-    <label class="wide">Article categories<select id="knowledgeCategoryIds" multiple size="5" aria-describedby="knowledgeCategoryHelp"></select><small id="knowledgeCategoryHelp">Select one or more categories. Use the category manager below to create parent categories and subcategories.</small></label>
+    <label class="wide knowledge-article-category-field">Article categories
+      <div class="knowledge-article-category-tools">
+        <div class="knowledge-article-category-quick-add">
+          <input id="knowledgeQuickCategoryName" type="text" maxlength="100" autocomplete="off" placeholder="Add a new category…">
+          <button id="knowledgeQuickAddCategory" type="button" class="replay">Add category</button>
+        </div>
+        <p id="knowledgeQuickCategoryMessage" class="knowledge-article-category-message" role="status" aria-live="polite">New categories are created as published top-level categories and selected for this article.</p>
+        <input id="knowledgeCategoryPickerSearch" type="search" maxlength="100" autocomplete="off" placeholder="Search categories…" aria-label="Search article categories">
+        <div id="knowledgeArticleCategoryOptions" class="knowledge-article-category-options" role="group" aria-label="Article category assignments"><p class="muted">Loading categories…</p></div>
+      </div>
+      <select id="knowledgeCategoryIds" multiple size="5" aria-describedby="knowledgeCategoryHelp" hidden aria-hidden="true" tabindex="-1"></select>
+      <small id="knowledgeCategoryHelp">Select one or more categories. Parent and child categories are shown in a nested tree; hidden categories remain selectable but are marked Hidden.</small>
+    </label>
     <label>Legacy category label<input id="knowledgeCategory" type="text" maxlength="80" value="General" required></label>
     <label>Sort order<input id="knowledgeSortOrder" type="number" min="0" max="100000" step="1" value="0"></label>
     <label class="wide">Article tags<input id="knowledgeTags" type="text" maxlength="500" placeholder="refunds, delivery, account access"><small>Separate tags with commas. Tags improve article discovery and AI retrieval.</small></label>
