@@ -287,7 +287,26 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     ).bind(conversationId, guest.principalId).first<{liveChatId:string}>();
     if (!reference) return jsonResponse({ data: { liveChat: null } }, { headers: { "Cache-Control": "no-store" } });
     const liveChat = await getOwnedLiveChat(env.DB, reference.liveChatId, guest.principalId);
-    return jsonResponse({ data: { liveChat, maxWaitMessages: 3, waitMinutes: 5 } }, { headers: { "Cache-Control": "no-store" } });
+    const ticket = liveChat?.status === "expired" ? await env.DB.prepare(
+      "SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,status,guest_email AS guestEmail " +
+      "FROM support_tickets WHERE human_conversation_id=? AND guest_key_hash=? LIMIT 1",
+    ).bind(liveChat.conversationId,identity.visitorKeyHash).first<{
+      ticketId:string;ticketNumber:string;status:string;guestEmail:string;
+    }>() : null;
+    return jsonResponse({
+      data: {
+        liveChat,
+        ticket: ticket ? {
+          ticketId:ticket.ticketId,
+          ticketNumber:ticket.ticketNumber,
+          status:ticket.status,
+          accessVerificationRequired:true,
+          emailMasked:ticket.guestEmail.replace(/^(.).+(@.+)$/,"$1••••$2"),
+        } : null,
+        maxWaitMessages: 3,
+        waitMinutes: 5,
+      },
+    }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (liveMessagesMatch) {
