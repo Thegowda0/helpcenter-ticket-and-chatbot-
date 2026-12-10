@@ -56,8 +56,16 @@ describe("Knowledge Base category manager parity", () => {
     expect(html).toContain('id="knowledgeCategorySelectAll"');
     expect(html).toContain('id="knowledgeCategoryBulkArchive"');
     expect(html).toContain('id="knowledgeCategoryBulkRestore"');
+    expect(html).toContain('id="knowledgeCategoryBulkPublish"');
+    expect(html).toContain('id="knowledgeCategoryBulkHide"');
+    expect(html).toContain('id="knowledgeCategoryBulkDelete"');
+    expect(html).toContain('id="knowledgeCategoryEmptyTrash"');
     expect(js).toContain('data-category-select');
     expect(js).toContain('/v1/admin/knowledge/categories/bulk-actions');
+    expect(js).toContain('runKnowledgeCategoryBulkAction("publish")');
+    expect(js).toContain('runKnowledgeCategoryBulkAction("hide")');
+    expect(js).toContain('runKnowledgeCategoryBulkAction("permanent_delete")');
+    expect(js).toContain('runKnowledgeCategoryBulkAction("empty_trash")');
     expect(js).toContain('Restore as Hidden');
     expect(js).toContain('Delete permanently');
     expect(js).toContain('Type the category name to confirm');
