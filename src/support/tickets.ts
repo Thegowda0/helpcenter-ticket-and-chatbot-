@@ -1,6 +1,7 @@
 import { HttpError } from "../http/errors";
 import { routeWaitingSupportTicket } from "./ticket-routing";
 import { readTicketSlaDeadlineSnapshot } from "./ticket-sla-policy";
+import type { WordPressCustomerOrder } from "./wordpress-orders";
 
 export interface CreateSupportTicketInput {
   customerPrincipalId?: string | null;
@@ -8,6 +9,7 @@ export interface CreateSupportTicketInput {
   originAiConversationId?: string | null;
   subject: string;
   category?: string;
+  relatedOrders?: WordPressCustomerOrder[];
   initialConcern?: string;
   priority?: "low" | "normal" | "high" | "urgent";
   createdAt?: string;
@@ -44,6 +46,12 @@ export async function createSupportTicket(
   if (!subject || subject.length > 180 || initialConcern.length > 20000) {
     throw new HttpError(400, "invalid_ticket_content", "A ticket subject and valid initial concern are required.");
   }
+  const relatedOrders = input.relatedOrders ?? [];
+  if (!Array.isArray(relatedOrders) || relatedOrders.length > 30) throw new HttpError(400, "invalid_ticket_orders", "Select up to 30 related orders.");
+  const orderIds = relatedOrders.map(order => order.id);
+  if (orderIds.some(id => typeof id !== "string" || !/^[1-9][0-9]{0,17}$/.test(id)) || new Set(orderIds).size !== orderIds.length) {
+    throw new HttpError(400, "invalid_ticket_orders", "One or more related order selections are invalid.");
+  }
   if (!["low", "normal", "high", "urgent"].includes(priority)) {
     throw new HttpError(400, "invalid_ticket_priority", "The ticket priority is invalid.");
   }
@@ -60,7 +68,7 @@ export async function createSupportTicket(
     throw new HttpError(400, "ticket_customer_required", "A customer identity or guest access identity is required.");
   }
   if (!/^[A-Za-z0-9._:-]{16,128}$/.test(input.idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid Idempotency-Key header is required to create a ticket.");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, category, initialConcern, priority, originAiConversationId: input.originAiConversationId ?? null })));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify({ subject, category, initialConcern, priority, relatedOrderIds: orderIds, originAiConversationId: input.originAiConversationId ?? null })));
   const requestHash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
   const scope = "ticket_create:" + (input.customerPrincipalId ?? "guest:" + input.guestKeyHash);
   const ticketId = crypto.randomUUID();
@@ -141,6 +149,11 @@ export async function createSupportTicket(
           (conversation_id, principal_id, participant_role, joined_at, left_at)
          SELECT ?, ?, 'customer', ?, NULL WHERE changes()=1 AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)`,
       ).bind(humanConversationId, input.customerPrincipalId, createdAt, ticketId, humanConversationId)] : []),
+      ...relatedOrders.map(order => database.prepare(
+        `INSERT INTO support_ticket_orders
+          (ticket_id,order_id,order_number,order_status,order_date,order_total,currency,item_name,item_image,linked_at)
+         SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
+      ).bind(ticketId,order.id,order.number,order.status,order.date,order.total,order.currency,order.itemName,order.itemImage,createdAt,ticketId)),
       database.prepare(
         `INSERT INTO support_audit_events
           (audit_event_id, actor_principal_id, target_type, target_id, action, details_json, request_id, created_at)
