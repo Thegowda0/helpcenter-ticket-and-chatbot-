@@ -26,6 +26,7 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(html).toContain('/assets/knowledge-ai-widget.css');
     expect(html).toContain('/assets/knowledge-ai-widget.js');
     expect(html).toContain('data-prompt=');
+    expect(html).toContain('id="hc-ai-header-tools" class="hc-ai-header-history-row" hidden');
   });
 
   it("uses the public AI API, visitor/session ownership and idempotent sends", () => {
@@ -38,6 +39,8 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("fa-thumbs-up");
     expect(script).toContain("fa-thumbs-down");
     expect(script).toContain("slice(0,10)");
+    expect(script).toContain("count>=12");
+    expect(script).toContain("otherAi.length");
     expect(script).not.toContain("admin-ajax.php");
   });
 
