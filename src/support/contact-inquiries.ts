@@ -98,7 +98,7 @@ export async function createContactInquiry(
   const inquiryId = crypto.randomUUID();
   const datePart = now.slice(2, 10).replace(/-/g, "");
   const referenceCode = "HC-" + datePart + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
-  let inserted: D1Result;
+  let inserted: { success: boolean; meta: { changes: number } };
   try {
     inserted = await database.prepare(`INSERT INTO support_contact_inquiries
       (inquiry_id,reference_code,idempotency_key,request_hash,name,email,subject,message,status,version,created_at,updated_at)
