@@ -112,8 +112,8 @@ export async function createLiveChatRequest(
       (live_chat_id, conversation_id, customer_principal_id, origin_ai_conversation_id, status, requested_at, updated_at)
       SELECT ?, ?, ?, ?, 'waiting', ?, ? WHERE changes() = 1
         AND EXISTS (SELECT 1 FROM support_conversation_participants WHERE conversation_id = ? AND principal_id = ?)
-        AND (? IS NULL OR EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=? AND principal_id=? AND conversation_type='ai' AND status IN ('active','paused')))`)
-      .bind(liveChatId, conversationId, input.customerPrincipalId, input.originAiConversationId ?? null, createdAt, createdAt, conversationId, input.customerPrincipalId, input.originAiConversationId ?? null, input.originAiConversationId ?? null, input.customerPrincipalId),
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM support_conversations WHERE conversation_id=? AND (principal_id=? OR (principal_id IS NULL AND visitor_key_hash=? AND visitor_session_hash=?)) AND conversation_type='ai' AND status IN ('active','paused')))`)
+      .bind(liveChatId, conversationId, input.customerPrincipalId, input.originAiConversationId ?? null, createdAt, createdAt, conversationId, input.customerPrincipalId, input.originAiConversationId ?? null, input.originAiConversationId ?? null, input.customerPrincipalId, input.guestOwner?.visitorKeyHash ?? null, input.guestOwner?.visitorSessionHash ?? null),
     database.prepare(`INSERT INTO support_outbox
       (event_id, aggregate_type, aggregate_id, event_type, event_key, payload_json, status, attempts, available_at, created_at)
       SELECT ?, 'conversation', ?, 'live_chat.requested', ?, ?, 'pending', 0, ?, ?
