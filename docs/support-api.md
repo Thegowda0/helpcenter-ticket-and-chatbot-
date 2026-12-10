@@ -254,3 +254,15 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - Administrators manage tags with `POST /v1/admin/ticket-tags`, `PUT /v1/admin/ticket-tags/{tagId}` and `DELETE /v1/admin/ticket-tags/{tagId}`. Names are 2–60 characters; colors are six-digit hex values. Updates use `expectedVersion`; delete archives tags and preserves historical associations.
 - The assigned agent, supervisor or administrator reads tags with `GET /v1/tickets/{ticketId}/tags` and replaces the selected set with `PUT /v1/tickets/{ticketId}/tags` using `{ "tagIds": ["..."] }`. Up to 10 distinct active tags may be applied. Customers cannot manage tags. Closed, archived and converted tickets are immutable.
 - Tag changes are audited and emitted through the transactional outbox as `ticket.tags_changed`. Migration `0042_ticket_tags` is additive.
+
+## Public HelpCenter AI sessions
+
+The public Knowledge Base assistant uses the same durable AI-response worker and published Knowledge Base retrieval as authenticated customer AI chat.
+
+- POST /v1/public/ai-conversations accepts visitorKey and sessionId and creates or restores that browser session's AI conversation.
+- GET /v1/public/ai-conversations?visitorKey=... returns up to ten AI sessions for the visitor profile, newest first.
+- GET /v1/public/ai-conversations/{conversationId}/messages requires both visitorKey and sessionId, and supports after/limit sequence pagination.
+- POST /v1/public/ai-conversations/{conversationId}/messages requires visitorKey, sessionId, content and a clientMessageId (or Idempotency-Key). Retries with the same ID return the previously saved message instead of inserting another turn.
+- Both browser IDs must be high-entropy UUIDs. Only SHA-256 digests are stored. The session digest binds a single AI transcript to both the visitor profile and the selected conversation.
+- Public visitor messages are stored as sender_type=visitor, get their normal committed conversation sequence and outbox records, and enqueue the existing AI response job. The AI worker treats visitor turns as user prompts and retrieves only published Knowledge Base articles.
+- The public API never creates a customer principal, human ticket or live chat. Those handoff workflows are a separate parity step; this API is limited to the AI session and transcript lifecycle.
