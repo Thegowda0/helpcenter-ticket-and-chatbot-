@@ -26,6 +26,9 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(html).toContain('/assets/knowledge-ai-widget.css');
     expect(html).toContain('/assets/knowledge-ai-widget.js');
     expect(html).toContain('data-prompt=');
+    expect(html).toContain('id="hc-ai-human"');
+    expect(html).toContain('id="hc-ai-escalation-form"');
+    expect(html).toContain('id="hc-ai-ticket-verify-form"');
     expect(html).toContain('id="hc-ai-header-tools" class="hc-ai-header-history-row" hidden');
   });
 
@@ -38,6 +41,9 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("/feedback");
     expect(script).toContain("fa-thumbs-up");
     expect(script).toContain("fa-thumbs-down");
+    expect(script).toContain("/escalate");
+    expect(script).toContain("/guest-tickets/");
+    expect(script).toContain("restoreEscalationState");
     expect(script).toContain("slice(0,10)");
     expect(script).toContain("count>=12");
     expect(script).toContain("otherAi.length");
