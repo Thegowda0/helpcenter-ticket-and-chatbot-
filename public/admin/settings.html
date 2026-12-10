@@ -7,7 +7,7 @@
 <section id="settings" hidden>
 <div id="pageError" class="alert" role="alert" hidden></div><p id="permissionNotice" class="hint" role="status" hidden></p>
 <section id="settingsOverview" class="settings-overview">
-  <div class="settings-overview-heading"><div><p class="eyebrow">CONFIGURATION CENTER</p><h2>Workspace settings</h2><p>Choose one focused area. Each module opens on its own page with only the controls for that function.</p></div><span class="settings-overview-count">19 configuration areas</span></div>
+  <div class="settings-overview-heading"><div><p class="eyebrow">CONFIGURATION CENTER</p><h2>Workspace settings</h2><p>Choose one focused area. Each module opens on its own page with only the controls for that function.</p></div><span class="settings-overview-count">20 configuration areas</span></div>
   <div class="settings-overview-grid">
     <a class="settings-overview-card" href="/admin/settings.html?section=general"><span class="settings-overview-icon"><i class="fa-solid fa-building"></i></span><span><strong>Organization profile</strong><small>Workspace name, support contact and time zone</small></span><i class="fa-solid fa-arrow-right"></i></a>
     <a class="settings-overview-card" href="/admin/settings.html?section=sla"><span class="settings-overview-icon"><i class="fa-solid fa-stopwatch"></i></span><span><strong>SLA targets</strong><small>Response and resolution targets by priority</small></span><i class="fa-solid fa-arrow-right"></i></a>
@@ -16,6 +16,7 @@
     <a class="settings-overview-card" href="/admin/settings.html?section=retention"><span class="settings-overview-icon"><i class="fa-solid fa-box-archive"></i></span><span><strong>Ticket retention</strong><small>Retention periods and eligibility preview</small></span><i class="fa-solid fa-arrow-right"></i></a>
     <a class="settings-overview-card" href="/admin.html?module=realtime"><span class="settings-overview-icon"><i class="fa-solid fa-gauge-high"></i></span><span><strong>System overview</strong><small>Operational health and system metrics</small></span><i class="fa-solid fa-arrow-right"></i></a>
     <a class="settings-overview-card" href="/admin.html?module=knowledge"><span class="settings-overview-icon"><i class="fa-solid fa-book-open"></i></span><span><strong>Knowledge base</strong><small>Help-center content and articles</small></span><i class="fa-solid fa-arrow-right"></i></a>
+    <a class="settings-overview-card" href="/admin/settings.html?section=knowledge"><span class="settings-overview-icon"><i class="fa-solid fa-sliders"></i></span><span><strong>Knowledge Base display</strong><small>Article layout, FAQ placement and category pagination</small></span><i class="fa-solid fa-arrow-right"></i></a>
     <a class="settings-overview-card" href="/admin.html?module=delivery"><span class="settings-overview-icon"><i class="fa-solid fa-paper-plane"></i></span><span><strong>Message delivery</strong><small>Delivery queue and retry operations</small></span><i class="fa-solid fa-arrow-right"></i></a>
     <a class="settings-overview-card" href="/admin.html?module=notifications"><span class="settings-overview-icon"><i class="fa-solid fa-bell"></i></span><span><strong>Notifications</strong><small>Staff and customer notification delivery</small></span><i class="fa-solid fa-arrow-right"></i></a>
     <a class="settings-overview-card" href="/admin.html?module=attachments"><span class="settings-overview-icon"><i class="fa-solid fa-paperclip"></i></span><span><strong>Attachment security</strong><small>Scanning and attachment review</small></span><i class="fa-solid fa-arrow-right"></i></a>
@@ -38,6 +39,7 @@
   <a href="/admin/settings.html?section=hours" data-settings-nav="hours"><i class="fa-solid fa-calendar-days"></i> Business hours</a>
   <a href="/admin/settings.html?section=escalation" data-settings-nav="escalation"><i class="fa-solid fa-arrow-trend-up"></i> Escalation</a>
   <a href="/admin/settings.html?section=retention" data-settings-nav="retention"><i class="fa-solid fa-box-archive"></i> Retention</a>
+  <a href="/admin/settings.html?section=knowledge" data-settings-nav="knowledge"><i class="fa-solid fa-book-open"></i> Knowledge Base</a>
 </nav>
 <div id="settingsGrid" class="settings-grid">
 <section class="setting-card" data-settings-section="general"><div class="card-head"><div><span class="number">00</span><h2>Organization profile</h2><p>Set the support identity and contact details shown across your HelpCenter workspace.</p></div><span class="version" id="generalVersion">Loading…</span></div>
@@ -55,5 +57,25 @@
 <section class="setting-card retention-card" data-settings-section="retention"><div class="card-head"><div><span class="number">04</span><h2>Ticket retention</h2><p>Configure how long archived tickets remain eligible for retention review. Preservation holds always protect tickets from purge eligibility.</p></div><span class="version" id="retentionVersion">Loading…</span></div>
 <form id="retentionForm"><div class="fields"><label>Retention period (days)<input id="retentionDays" type="number" min="30" max="3650" step="1" required></label><div class="retention-note"><strong>Safety rule</strong><p>Changing this policy does not delete tickets. Purge eligibility is separate and excludes tickets with active preservation holds.</p></div></div><div class="actions"><span id="retentionStatus" role="status"></span><button class="primary" type="submit">Save retention policy</button></div></form>
 <div class="retention-preview"><div class="level-head"><strong>Eligibility preview</strong><button id="refreshRetentionPreview" class="secondary" type="button">Refresh preview</button></div><div id="retentionPreview" class="preview-result" aria-live="polite">Loading retention preview…</div></div></section>
+<section class="setting-card" data-settings-section="knowledge"><div class="card-head"><div><span class="number">05</span><h2>Knowledge Base display</h2><p>Control the public article layout, FAQ placement and the number of articles shown on each category page.</p></div><span class="version" id="kbDisplayVersion">Loading…</span></div>
+<form id="kbDisplayForm">
+  <div class="fields">
+    <label>Article FAQ placement<select id="kbDisplayFaqPosition"><option value="bottom">Below article content</option><option value="top">Above article content</option></select><small>Choose where article-specific FAQs appear on each article page.</small></label>
+    <label>Category articles per page<input id="kbDisplayCategoryArticlesPerPage" type="number" min="5" max="1000" step="1" required><small>Default: 12. Allowed range: 5–1000 articles.</small></label>
+  </div>
+  <fieldset><legend>Article and navigation elements</legend><div class="fields">
+    <label class="toggle"><input id="kbDisplayShowBreadcrumbs" type="checkbox"><span>Show breadcrumbs</span></label>
+    <label class="toggle"><input id="kbDisplayShowFaqs" type="checkbox"><span>Show FAQs</span></label>
+    <label class="toggle"><input id="kbDisplayShowRelated" type="checkbox"><span>Show related articles</span></label>
+    <label class="toggle"><input id="kbDisplayShowToc" type="checkbox"><span>Show table of contents</span></label>
+    <label class="toggle"><input id="kbDisplayShowHelpful" type="checkbox"><span>Show article helpfulness feedback</span></label>
+    <label class="toggle"><input id="kbDisplayShowReadingTime" type="checkbox"><span>Show reading time</span></label>
+    <label class="toggle"><input id="kbDisplayShowViewCount" type="checkbox"><span>Show article view count</span></label>
+    <label class="toggle"><input id="kbDisplayShowShare" type="checkbox"><span>Show article sharing controls</span></label>
+    <label class="toggle"><input id="kbDisplayShowPrint" type="checkbox"><span>Show print article control</span></label>
+  </div></fieldset>
+  <input id="kbDisplayExpectedVersion" type="hidden" value="0">
+  <div class="actions"><span id="kbDisplayStatus" role="status"></span><button class="primary" type="submit">Save Knowledge Base display</button></div>
+</form></section>
 </div></section>
 </main><script src="/assets/session-bootstrap.js" data-page="settings" defer></script><script src="/assets/shared/workspace-shell.js" defer></script></body></html>
