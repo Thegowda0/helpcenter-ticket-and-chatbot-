@@ -7,6 +7,7 @@
   <meta name="description" content="Browse HelpCenter support guides, answers and troubleshooting articles.">
   <title>Help articles · HelpCenter</title>
   <link rel="stylesheet" href="/assets/knowledge.css">
+  <link rel="stylesheet" href="/assets/knowledge-ai-widget.css">
   <link rel="stylesheet" href="/assets/shared/customer-shell.css">
   <link rel="stylesheet" href="/assets/shared/customer-experience.css">
 </head>
@@ -61,7 +62,56 @@
     <section id="kbEmpty" class="kb-empty" hidden><h2>No articles found</h2><p>Try another search or browse the available categories.</p><a href="/knowledge.html">Browse all help articles</a></section>
     <footer class="kb-footer"><a href="/">HelpCenter Support</a><span>Need more help? <a href="/#createTicketPanel">Contact our team</a></span></footer>
   </main>
+  <div id="hc-ai-root"
+       data-visitor-key="hc_ai_visitor_v202"
+       data-history-key="hc_ai_sessions_v202"
+       data-session-key="hc_ai_session_v202"
+       data-retention-hours="24"
+       data-poll-ms="2000">
+    <button id="hc-ai-launch" type="button" aria-label="Open Help Center assistant">
+      <span class="hc-ai-orb" aria-hidden="true"><i class="fa-solid fa-comments"></i></span>
+      <span>Ask us</span>
+    </button>
+    <section id="hc-ai-panel" aria-label="Help Center AI assistant" aria-modal="false" role="dialog" hidden>
+      <header class="hc-ai-header">
+        <div class="hc-ai-header-agent-row">
+          <div class="hc-ai-avatar" aria-hidden="true"><i class="fa-solid fa-comments"></i></div>
+          <div class="hc-ai-heading"><b>Help Center Assistant</b><small>Here to help you find answers</small></div>
+          <button id="hc-ai-close" type="button" aria-label="Close chat" title="Close chat"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="hc-ai-header-tools" class="hc-ai-header-history-row">
+          <button id="hc-ai-history-toggle" type="button" aria-expanded="false" aria-controls="hc-ai-history-wrap" aria-label="Show conversation history" title="Conversation history"><i class="fa-solid fa-clock-rotate-left"></i><span>History</span></button>
+          <button id="hc-ai-new" type="button" aria-label="Start a new AI conversation" title="New conversation"><i class="fa-solid fa-plus"></i><span>New</span></button>
+          <button id="hc-ai-mute-toggle" type="button" aria-label="Mute chat sound" title="Mute chat sound"><i class="fa-solid fa-volume-high"></i></button>
+        </div>
+      </header>
+      <div class="hc-ai-history-wrap" id="hc-ai-history-wrap" hidden>
+        <label for="hc-ai-history">Conversations</label>
+        <select id="hc-ai-history" aria-label="AI conversation history"><option value="">Select a conversation</option></select>
+      </div>
+      <div id="hc-ai-messages" aria-live="polite" aria-relevant="additions text">
+        <div id="hc-ai-welcome" class="hc-ai-welcome">
+          <div class="hc-ai-welcome-mark"><i class="fa-solid fa-comments"></i></div>
+          <h2>How can we help?</h2>
+          <p>Ask a question or choose a topic to get started.</p>
+          <div class="hc-ai-prompts">
+            <button type="button" data-prompt="How do I get started?">How do I get started? <span><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
+            <button type="button" data-prompt="Help me find an article about my issue.">Help me find an article about my issue. <span><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
+            <button type="button" data-prompt="I need help troubleshooting a problem.">I need help troubleshooting a problem. <span><i class="fa-solid fa-arrow-up-right-from-square"></i></span></button>
+          </div>
+        </div>
+      </div>
+      <div id="hc-ai-toast" class="hc-ai-toast" role="status" aria-live="polite"></div>
+      <form id="hc-ai-form">
+        <textarea id="hc-ai-input" maxlength="1200" rows="2" placeholder="Ask anything about our Help Center…" autocomplete="off" aria-label="Your question" required></textarea>
+        <button id="hc-ai-send" type="submit" aria-label="Send message"><i class="fa-solid fa-paper-plane"></i></button>
+      </form>
+      <footer>Answers are based on published HelpCenter articles. <a href="/contact.html">Contact support</a></footer>
+    </section>
+  </div>
+
   <script src="/assets/knowledge.js" defer></script>
+  <script src="/assets/knowledge-ai-widget.js" defer></script>
   <script src="/assets/shared/customer-shell.js" defer></script>
 </body>
 </html>
