@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import { handlePublicAiRoute } from "../src/support/public-ai";
+import type { Env } from "../src/env";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("public HelpCenter AI assistant", () => {
