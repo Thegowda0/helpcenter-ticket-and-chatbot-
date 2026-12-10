@@ -155,6 +155,8 @@
   }
   $("kbPopularList").innerHTML=popular.length?popular.map((item,index)=>homeArticleRow(item,index,true)).join(""):'';
   $("kbPopularSection").hidden=showAllCategories||!popular.length;
+  $("kbPopularViewAll").hidden=showAllCategories||!popular.length;
+  $("kbLatestViewAll").hidden=showAllCategories||!latest.length;
  }
  async function showCategoryPage(category,page=1){
   setPageChrome(false);
@@ -222,6 +224,53 @@
    renderFaqs([]);
   }
  }
+ async function showArchive(kind,page=1){
+  const isPopular=kind==="popular";
+  const title=isPopular?"Popular Articles":"Latest Updates";
+  const perPage=isPopular?20:10;
+  const currentPage=Number.isInteger(page)&&page>0?Math.min(page,1000):1;
+  setPageChrome(false);
+  setBreadcrumb([{label:title}]);
+  $("kbHome").hidden=true;
+  $("kbCategoryPage").hidden=true;
+  $("kbArticleLayout").hidden=true;
+  $("kbArticle").hidden=true;
+  $("kbListing").hidden=false;
+  $("kbEmpty").hidden=true;
+  $("kbFaqSection").hidden=true;
+  document.querySelector(".hc-cta-section").hidden=true;
+  $("kbListingEyebrow").textContent=isPopular?"POPULAR ARTICLES":"LATEST UPDATES";
+  $("kbListingTitle").textContent=title;
+  $("kbListingDescription").textContent=isPopular
+    ?"Articles selected as popular and frequently read."
+    :"Recently updated help articles.";
+  $("kbListingArticles").className="hc-popular-list";
+  $("kbListingArticles").innerHTML='<p class="kb-status">Loading articles…</p>';
+  $("kbSearchSuggestion").hidden=true;
+  $("kbArchivePagination").hidden=true;
+
+  const endpoint=isPopular?"/v1/public/knowledge/popular":"/v1/public/knowledge/latest";
+  const data=await api(endpoint+"?limit="+perPage+"&page="+currentPage);
+  const items=Array.isArray(data.items)?data.items:[];
+  const total=Number(data.total||0);
+  const pages=Math.ceil(total/perPage);
+  $("kbListingCount").textContent=total.toLocaleString()+" "+(total===1?"article":"articles");
+  $("kbListingArticles").innerHTML=items.length?items.map((item,index)=>{
+    const rank=String((currentPage-1)*perPage+index+1).padStart(2,"0");
+    const summary=esc(item.summary||"");
+    const meta=isPopular
+      ?'<div class="hc-popular-meta"><span><i class="fa-solid fa-eye" aria-hidden="true"></i> '+Number(item.views||0).toLocaleString()+' views</span><span><i class="fa-regular fa-clock" aria-hidden="true"></i> '+Number(item.readingTimeMinutes||1)+' min</span></div>'
+      :"";
+    return '<a href="/knowledge.html?article='+encodeURIComponent(item.slug)+'" class="hc-popular-item"><span class="hc-popular-num">'+rank+'</span><span class="hc-popular-body"><h4>'+esc(item.title)+'</h4>'+(summary?'<p>'+summary+'</p>':"")+meta+'</span><i class="fa-solid fa-chevron-right hc-popular-arrow" aria-hidden="true"></i></a>';
+  }).join(""):'<div class="kb-empty"><h2>No articles found</h2><p>Check back later for more help articles.</p></div>';
+
+  if(pages>1){
+    const previous=currentPage>1?'<a href="/knowledge.html?view='+kind+'&page='+(currentPage-1)+'" rel="prev">← Previous</a>':"";
+    const next=currentPage<pages?'<a href="/knowledge.html?view='+kind+'&page='+(currentPage+1)+'" rel="next">Next →</a>':"";
+    $("kbArchivePagination").innerHTML=previous+'<span>Page '+currentPage+' of '+pages+'</span>'+next;
+    $("kbArchivePagination").hidden=false;
+  }
+ }
  async function showListing(categorySlug,query,tagSlug){
   setPageChrome(false);
   const category=categorySlug?state.categories.find(item=>item.slug===categorySlug):null;
@@ -244,6 +293,8 @@
    suggestion.hidden=true;
   }
   $("kbListingCount").textContent=articles.length+" "+(articles.length===1?"article":"articles");
+  $("kbListingArticles").className="kb-article-list";
+  $("kbArchivePagination").hidden=true;
   $("kbListingArticles").innerHTML=articles.length?articles.map(articleCard).join(""):'<div class="kb-empty"><h2>No articles found</h2><p>Try a different search or browse another category.</p></div>';
   if(categorySlug||query)await showFaqs({category:categorySlug,q:query});else renderFaqs([]);
  }
@@ -634,15 +685,18 @@
  async function init(){
   const params=new URLSearchParams(location.search);
   const article=params.get("article"),category=params.get("category"),tag=params.get("tag"),query=(params.get("q")||"").slice(0,300);
-  const categoriesOnly=params.get("view")==="categories";
+  const view=params.get("view")||"";
+  const categoriesOnly=view==="categories";
+  const archiveOnly=view==="popular"||view==="latest";
   if(query){$("kbSearch").value=query;$("kbHeaderSearch").value=query;}
-  setPageChrome(!(article||category||query||tag||categoriesOnly));
+  setPageChrome(!(article||category||query||tag||categoriesOnly||archiveOnly));
   initHeroPlaceholderTypewriter();
   try{
    setStatus("Loading help articles…");
    await Promise.all([loadCategories(),loadWorkspaceBranding()]);
    setStatus("");
    if(article)await showArticle(article);
+   else if(archiveOnly)await showArchive(view,Math.max(1,Number(params.get("page")||"1")));
    else if(category&&!query&&!tag){
     const selectedCategory=state.categories.find(item=>item.slug===category);
     if(selectedCategory)await showCategoryPage(selectedCategory,Math.max(1,Number(params.get("paged")||"1")));
