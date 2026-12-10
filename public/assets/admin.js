@@ -796,6 +796,9 @@ async function refreshKnowledge(){
 
 
 let knowledgeServerAutosaveTimer = null;
+let knowledgeServerAutosaveInFlight = false;
+let knowledgeServerAutosaveQueued = false;
+let knowledgeServerAutosavePending = Promise.resolve();
 let knowledgeServerRecoveryPending = null;
 function knowledgeServerAutosaveUrl(articleId) {
  return "/v1/admin/knowledge/articles/"+encodeURIComponent(articleId||"new")+"/autosave";
@@ -804,19 +807,38 @@ function scheduleKnowledgeServerAutosave() {
  if(knowledgeServerAutosaveTimer)clearTimeout(knowledgeServerAutosaveTimer);
  knowledgeServerAutosaveTimer=setTimeout(async()=>{
   knowledgeServerAutosaveTimer=null;
+  if(knowledgeServerAutosaveInFlight){knowledgeServerAutosaveQueued=true;return;}
+  knowledgeServerAutosaveInFlight=true;
   const articleId=knowledgeRecoveryArticleId()||"new";
   const payload={baseVersion:Number($("knowledgeVersion").value||0),fields:{
    title:$("knowledgeTitle").value,slug:$("knowledgeSlug").value,
    summary:$("knowledgeSummary").value,bodyMarkdown:$("knowledgeBody").value
   }};
-  try{
-   const saved=await api(knowledgeServerAutosaveUrl(articleId),{method:"POST",body:JSON.stringify(payload)});
-   knowledgeServerRecoveryPending=saved;
-   const status=$("knowledgeAutosaveStatus");
-   if(status)status.textContent="Server recovery saved at "+new Date(saved.savedAt).toLocaleTimeString()+". Save the article to apply changes.";
-  }catch(error){
-   const status=$("knowledgeAutosaveStatus");
-   if(status)status.textContent=(error.message||"Server recovery failed.")+" Browser recovery remains available.";
+  knowledgeServerAutosavePending=(async()=>{
+   try{
+    const saved=await api(knowledgeServerAutosaveUrl(articleId),{method:"POST",body:JSON.stringify(payload)});
+    const sameEditor=articleId===(knowledgeRecoveryArticleId()||"new");
+    const status=$("knowledgeAutosaveStatus");
+    if(saved.draftUpdated){
+     if(sameEditor&&saved.baseVersion) $("knowledgeVersion").value=String(saved.baseVersion);
+     knowledgeServerRecoveryPending=null;
+     if(status)status.textContent="Draft autosaved at "+new Date(saved.savedAt).toLocaleTimeString()+". Changes are saved to this draft.";
+    }else{
+     knowledgeServerRecoveryPending=saved;
+     if(status)status.textContent="Server recovery saved at "+new Date(saved.savedAt).toLocaleTimeString()+". Save the article to apply changes.";
+    }
+   }catch(error){
+    const status=$("knowledgeAutosaveStatus");
+    if(status)status.textContent=(error.message||"Server recovery failed.")+" Browser recovery remains available.";
+   }
+  })();
+  try{await knowledgeServerAutosavePending;}
+  finally{
+   knowledgeServerAutosaveInFlight=false;
+   if(knowledgeServerAutosaveQueued){
+    knowledgeServerAutosaveQueued=false;
+    scheduleKnowledgeServerAutosave();
+   }
   }
  },900);
 }
@@ -1394,6 +1416,9 @@ refreshKnowledgeMarkdownPreviews();
 
 $("knowledgeForm").addEventListener("submit",async event=>{
  event.preventDefault();const button=$("knowledgeSave");button.disabled=true;
+ if(knowledgeServerAutosaveTimer){clearTimeout(knowledgeServerAutosaveTimer);knowledgeServerAutosaveTimer=null;}
+ knowledgeServerAutosaveQueued=false;
+ if(knowledgeServerAutosaveInFlight)await knowledgeServerAutosavePending;
  const id=$("knowledgeArticleId").value;
  const payload={
   title:$("knowledgeTitle").value,slug:$("knowledgeSlug").value,

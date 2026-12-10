@@ -424,6 +424,45 @@ describe("support knowledge base", () => {
       .rejects.toMatchObject({ status: 400, code: "knowledge_sort_order_invalid" });
   });
 
+  it("autosaves existing drafts directly without creating revisions and advances the editor version", async () => {
+    const { db, at } = await setup();
+    const draft = await createKnowledgeArticle(db, { ...article, status: "draft" }, "admin-1", at);
+    const revisionsBefore = await listKnowledgeArticleRevisions(db, draft.articleId);
+    const firstFields = {
+      title: "Refund policy working draft",
+      slug: "refund-policy-working-draft",
+      summary: "Autosaved draft summary",
+      bodyMarkdown: "This is a draft body that is saved automatically without publishing it.",
+    };
+
+    const first = await saveKnowledgeArticleAutosave(db, draft.articleId, draft.version, firstFields, "admin-1",
+      "2026-12-07T04:00:00.000Z");
+    expect(first).toMatchObject({
+      articleId: draft.articleId, baseVersion: draft.version + 1, fields: firstFields, draftUpdated: true,
+    });
+    expect(await getKnowledgeArticleById(db, draft.articleId)).toMatchObject({
+      title: firstFields.title, slug: firstFields.slug, summary: firstFields.summary,
+      bodyMarkdown: firstFields.bodyMarkdown, status: "draft", version: draft.version + 1,
+    });
+    expect(await getKnowledgeArticleAutosave(db, draft.articleId, "admin-1")).toBeNull();
+    expect(await listKnowledgeArticleRevisions(db, draft.articleId)).toHaveLength(revisionsBefore.length);
+
+    const secondFields = {
+      ...firstFields,
+      title: "Refund policy working draft updated",
+      bodyMarkdown: "This is the next draft body saved automatically with the newly returned version.",
+    };
+    const second = await saveKnowledgeArticleAutosave(db, draft.articleId, first.baseVersion, secondFields, "admin-1",
+      "2026-12-07T04:01:00.000Z");
+    expect(second.baseVersion).toBe(first.baseVersion + 1);
+    expect(await getKnowledgeArticleById(db, draft.articleId)).toMatchObject({
+      title: secondFields.title, bodyMarkdown: secondFields.bodyMarkdown, version: second.baseVersion,
+    });
+    expect(await listKnowledgeArticleRevisions(db, draft.articleId)).toHaveLength(revisionsBefore.length);
+    await expect(saveKnowledgeArticleAutosave(db, draft.articleId, draft.version, secondFields, "admin-1"))
+      .rejects.toMatchObject({ status: 409, code: "knowledge_article_version_conflict" });
+  });
+
   it("stores administrator-scoped server autosaves without changing the published article", async () => {
     const { db } = await setup();
     const published = await createKnowledgeArticle(db, { ...article, status: "published" }, "admin-1", "2026-12-07T01:00:00.000Z");

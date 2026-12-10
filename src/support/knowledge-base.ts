@@ -906,6 +906,8 @@ export interface KnowledgeArticleAutosave {
   baseVersion: number;
   fields: { title: string; slug: string; summary: string; bodyMarkdown: string };
   savedAt: string;
+  /** True when autosave updated an existing draft record instead of a private recovery copy. */
+  draftUpdated?: boolean;
 }
 function validateAutosaveFields(value: unknown): KnowledgeArticleAutosave["fields"] {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -943,6 +945,42 @@ export async function saveKnowledgeArticleAutosave(
     if (!current || current.status === "archived") throw new HttpError(404, "knowledge_article_not_found", "The article was not found.");
     if (baseVersion !== current.version) {
       throw new HttpError(409, "knowledge_article_version_conflict", "This article has a newer version. Reload it before continuing.");
+    }
+
+    // The reference editor autosaves existing drafts directly to the draft record.
+    // Keep the update narrow: editing the body must not replace categories, tags,
+    // publication metadata, or create a revision for every debounce cycle.
+    if (current.status === "draft") {
+      const title = fields.title.trim();
+      const summary = fields.summary.trim();
+      const bodyMarkdown = fields.bodyMarkdown;
+      const requestedSlug = fields.slug.trim() || title;
+      const slug = slugify(requestedSlug) || current.slug;
+      if (!SLUG.test(slug)) throw new HttpError(400, "knowledge_slug_invalid", "Use a URL-friendly slug containing letters, numbers and hyphens.");
+      if (await duplicateSlug(database, slug, articleId)) {
+        throw new HttpError(409, "knowledge_slug_conflict", "An article with this slug already exists. Choose a different slug.");
+      }
+      const changed = title !== current.title || slug !== current.slug || summary !== current.summary || bodyMarkdown !== current.bodyMarkdown;
+      let savedVersion = current.version;
+      if (changed) {
+        const result = await database.prepare(`UPDATE support_knowledge_articles SET
+          title=?,slug=?,summary=?,body_markdown=?,version=version+1,
+          updated_by_principal_id=?,updated_at=?
+          WHERE article_id=? AND version=? AND status='draft'`)
+          .bind(title, slug, summary, bodyMarkdown, principalId, now, articleId, current.version).run();
+        if (!result.success) throw new HttpError(503, "knowledge_autosave_failed", "The draft could not be autosaved.");
+        if (result.meta.changes !== 1) {
+          throw new HttpError(409, "knowledge_article_version_conflict", "This article changed while you were editing it. Reload the latest draft before continuing.");
+        }
+        savedVersion = current.version + 1;
+      }
+      // Any older per-user recovery copy is now stale because the shared draft
+      // itself is the source of truth for all administrators.
+      await database.prepare("DELETE FROM support_knowledge_article_autosaves WHERE article_key=?").bind(articleId).run();
+      return {
+        articleId, baseVersion: savedVersion,
+        fields: { title, slug, summary, bodyMarkdown }, savedAt: now, draftUpdated: true,
+      };
     }
   }
   const result = await database.prepare(`INSERT INTO support_knowledge_article_autosaves
