@@ -295,8 +295,9 @@ async function ticketDetail(
     const parsed: unknown = JSON.parse(ticket.relatedOrdersJson ?? "[]");
     if (Array.isArray(parsed)) {
       relatedOrders = parsed.flatMap((raw): TicketOrder[] => {
-        if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || typeof raw.number !== "string") return [];
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
         const row = raw as Record<string, unknown>;
+        if (typeof row.id !== "string" || typeof row.number !== "string") return [];
         const safeImage = (value: unknown): string | null => {
           if (typeof value !== "string" || value.length > 2048) return null;
           try {
