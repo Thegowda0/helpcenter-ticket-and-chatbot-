@@ -19,7 +19,9 @@ function toHex(bytes: Uint8Array): string {
 
 async function sha256(value: string | Uint8Array): Promise<string> {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
-  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", copy.buffer)));
 }
 
 function randomToken(): string {
