@@ -105,9 +105,12 @@
               </div>
             </div>
 
-            <p class="hc-contact-upload-note"><i class="fa-solid fa-paperclip" aria-hidden="true"></i>
-              Need to share a file? Start a <a href="/?view=live-support" target="_blank" rel="noopener noreferrer">Live Chat</a>; attachments are supported there.
-            </p>
+            <div class="hc-form-group hc-form-group-wide hc-contact-attachment-group">
+              <label for="hc-c-attachment">Attachment (optional)</label>
+              <input type="file" id="hc-c-attachment" name="attachment" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+              <small>Max 5 MB · JPG, PNG or PDF only. Files are security-checked before submission.</small>
+              <p id="contactAttachmentStatus" class="hc-contact-attachment-status" role="status" aria-live="polite"></p>
+            </div>
 
             <div class="hc-contact-honeypot" aria-hidden="true">
               <label for="contactWebsite">Leave this field empty</label>
