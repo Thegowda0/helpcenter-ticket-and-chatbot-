@@ -272,3 +272,5 @@ The public Knowledge Base assistant uses the same durable AI-response worker and
 - GET/POST /v1/public/guest-tickets/{ticketId}/messages requires successful email verification and the same browser visitor/session identity. Messages use the existing conversation sequence and outbox. The timeout ticket reuses the human conversation ID, preserving its messages and private handoff brief.
 - The five-minute conversion runs on the Worker's one-minute scheduled trigger. It converts only guest chats still waiting for an agent; accepted live chats remain live conversations. If Cloudflare Email Service is not configured, guest waiting chats are left in the queue rather than converted into tickets that cannot be securely accessed.
 - Cloudflare Email Service must be enabled for the sending domain, the SUPPORT_EMAIL binding must be present, and SUPPORT_EMAIL_FROM must be set to a verified sender address before guest timeout conversion is activated.
+
+Guest ticket OTP data is stored per ticket (not per browser identity), so separate tickets opened by one visitor/session have independent access codes and verification state.
