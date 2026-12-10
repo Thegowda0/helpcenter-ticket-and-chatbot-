@@ -35,7 +35,23 @@
       var existing=localStorage.getItem(visitorKeyName)||'';
       if(/^[a-f0-9-]{32,64}$/i.test(existing))return existing;
       var created=newId();localStorage.setItem(visitorKeyName,created);return created;
+    }catch(e){
+      try{
+        var escaped=visitorKeyName.replace(/[.*+?^$  {}()|[\]\\]/g,'\\  function getVisitor(){
+    try{
+      var existing=localStorage.getItem(visitorKeyName)||'';
+      if(/^[a-f0-9-]{32,64}$/i.test(existing))return existing;
+      var created=newId();localStorage.setItem(visitorKeyName,created);return created;
     }catch(e){return newId();}
+  }');
+        var match=document.cookie.match(new RegExp('(?:^|; )'+escaped+'=([^;]*)'));
+        var cookieId=match?decodeURIComponent(match[1]):'';
+        if(/^[a-f0-9-]{32,64}$/i.test(cookieId))return cookieId;
+        var fresh=newId();
+        document.cookie=visitorKeyName+'='+encodeURIComponent(fresh)+'; Max-Age=2592000; Path=/; SameSite=Lax; Secure';
+        return fresh;
+      }catch(cookieError){return newId();}
+    }
   }
   function getActiveSession(){
     try{
@@ -63,8 +79,9 @@
     if(!Array.isArray(sessions))return [];
     var now=Date.now();
     var valid=sessions.filter(function(id){
-      if(typeof id!=='string'||!/^[a-f0-9-]{32,64}$/i.test(id))return false;
-      return !times[id]||now-Number(times[id])<retentionMs;
+      if(typeof id!=='string'||!/^[a-f0-9-]{32,64}$/i.test(id)||!titles[id]||titles[id]==='New conversation')return false;
+      if(!times[id]){times[id]=now;return true;}
+      return now-Number(times[id])<retentionMs;
     }).slice(0,10);
     writeJson(historyKey,valid);
     Object.keys(titles).forEach(function(id){if(valid.indexOf(id)===-1){delete titles[id];delete times[id];}});
