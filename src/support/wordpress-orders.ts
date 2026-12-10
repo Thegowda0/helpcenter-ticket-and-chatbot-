@@ -106,6 +106,7 @@ const DEFAULT_TICKET_CATEGORIES: WordPressTicketCategory[] = [
   { value: "technical-issue", label: "Technical Issue" },
   { value: "return-refund", label: "Return / Refund" },
   { value: "other", label: "Other" },
+  { value: "helpcenter", label: "HelpCenter" },
 ];
 
 function normalizeTicketCategories(value: unknown): WordPressTicketCategory[] {
@@ -126,7 +127,12 @@ function normalizeTicketCategories(value: unknown): WordPressTicketCategory[] {
     seen.add(valueSlug);
     categories.push({ value: valueSlug, label });
   }
-  return categories.length ? categories : DEFAULT_TICKET_CATEGORIES;
+  if (!categories.length) return DEFAULT_TICKET_CATEGORIES;
+  if (!seen.has("helpcenter")) {
+    if (categories.length >= 50) categories.pop();
+    categories.push({ value: "helpcenter", label: "HelpCenter" });
+  }
+  return categories;
 }
 
 function normalizeOrder(value: unknown): WordPressCustomerOrder | null {
