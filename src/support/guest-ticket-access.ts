@@ -65,12 +65,14 @@ async function findGuestTicket(
   return database.prepare(
     "SELECT t.ticket_id AS ticketId,t.ticket_number AS ticketNumber,t.status," +
     "t.human_conversation_id AS humanConversationId,t.guest_name AS guestName,t.guest_email AS guestEmail," +
-    "g.principal_id AS principalId,g.email_verified_at AS emailVerifiedAt," +
-    "g.otp_hash AS otpHash,g.otp_expires_at AS otpExpiresAt,g.otp_sent_at AS otpSentAt," +
-    "g.otp_attempts AS otpAttempts,g.otp_send_count AS otpSendCount," +
-    "g.otp_window_started_at AS otpWindowStartedAt " +
+    "g.principal_id AS principalId,a.email_verified_at AS emailVerifiedAt," +
+    "a.otp_hash AS otpHash,a.otp_expires_at AS otpExpiresAt,a.otp_sent_at AS otpSentAt," +
+    "COALESCE(a.otp_attempts,0) AS otpAttempts,COALESCE(a.otp_send_count,0) AS otpSendCount," +
+    "a.otp_window_started_at AS otpWindowStartedAt " +
     "FROM support_tickets t JOIN support_guest_identities g " +
     "ON g.principal_id=t.customer_principal_id AND g.visitor_key_hash=t.guest_key_hash " +
+    "LEFT JOIN support_guest_ticket_access a ON a.ticket_id=t.ticket_id AND a.guest_principal_id=g.principal_id " +
+    "AND a.visitor_key_hash=g.visitor_key_hash AND a.visitor_session_hash=g.visitor_session_hash " +
     "WHERE t.ticket_id=? AND g.visitor_key_hash=? AND g.visitor_session_hash=? LIMIT 1",
   ).bind(ticketId, owner.visitorKeyHash, owner.visitorSessionHash).first<GuestTicketRow>();
 }
@@ -93,8 +95,18 @@ export async function sendGuestTicketOtp(
     throw new HttpError(503, "guest_ticket_email_not_configured", "Secure ticket email delivery is not configured yet. Please contact support.");
   }
 
-  const ticket = await findGuestTicket(database, ticketId, owner);
+  let ticket = await findGuestTicket(database, ticketId, owner);
   if (!ticket) throw new HttpError(404, "guest_ticket_not_found", "The support ticket was not found.");
+  const accessRow = await database.prepare(
+    "INSERT OR IGNORE INTO support_guest_ticket_access " +
+    "(ticket_id,guest_principal_id,visitor_key_hash,visitor_session_hash,guest_email,created_at,updated_at) " +
+    "SELECT t.ticket_id,g.principal_id,g.visitor_key_hash,g.visitor_session_hash,g.guest_email,?,? " +
+    "FROM support_tickets t JOIN support_guest_identities g ON g.principal_id=t.customer_principal_id " +
+    "AND g.visitor_key_hash=t.guest_key_hash WHERE t.ticket_id=? AND g.visitor_key_hash=? AND g.visitor_session_hash=?",
+  ).bind(now.toISOString(),now.toISOString(),ticketId,owner.visitorKeyHash,owner.visitorSessionHash).run();
+  if (!accessRow.success) throw new HttpError(503,"guest_ticket_access_unavailable","Secure ticket access could not be prepared.");
+  ticket = await findGuestTicket(database,ticketId,owner);
+  if (!ticket) throw new HttpError(404,"guest_ticket_not_found","The support ticket was not found.");
   if (ticket.emailVerifiedAt) {
     return {
       sent: false,
@@ -120,13 +132,13 @@ export async function sendGuestTicketOtp(
   const codeHash = await sha256(ticket.ticketId + ":" + owner.visitorSessionHash + ":" + code);
   const expiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
   const update = await database.prepare(
-    "UPDATE support_guest_identities SET otp_hash=?,otp_expires_at=?,otp_sent_at=?,otp_attempts=0," +
+    "UPDATE support_guest_ticket_access SET otp_hash=?,otp_expires_at=?,otp_sent_at=?,otp_attempts=0," +
     "otp_send_count=?,otp_window_started_at=?,updated_at=? " +
-    "WHERE visitor_key_hash=? AND visitor_session_hash=? AND email_verified_at IS NULL",
+    "WHERE ticket_id=? AND visitor_key_hash=? AND visitor_session_hash=? AND email_verified_at IS NULL",
   ).bind(
     codeHash, expiresAt, nowIso, sendCount + 1,
     withinWindow ? ticket.otpWindowStartedAt : nowIso, nowIso,
-    owner.visitorKeyHash, owner.visitorSessionHash,
+    ticketId, owner.visitorKeyHash, owner.visitorSessionHash,
   ).run();
   if (!update.success || (update.meta.changes ?? 0) !== 1) {
     throw new HttpError(409, "guest_ticket_otp_state_changed", "The ticket access request changed. Please try again.");
@@ -164,9 +176,9 @@ export async function sendGuestTicketOtp(
     });
   } catch {
     await database.prepare(
-      "UPDATE support_guest_identities SET otp_hash=NULL,otp_expires_at=NULL,otp_sent_at=NULL,updated_at=? " +
-      "WHERE visitor_key_hash=? AND visitor_session_hash=? AND otp_hash=?",
-    ).bind(nowIso, owner.visitorKeyHash, owner.visitorSessionHash, codeHash).run();
+      "UPDATE support_guest_ticket_access SET otp_hash=NULL,otp_expires_at=NULL,otp_sent_at=NULL,updated_at=? " +
+      "WHERE ticket_id=? AND visitor_key_hash=? AND visitor_session_hash=? AND otp_hash=?",
+    ).bind(nowIso, ticketId, owner.visitorKeyHash, owner.visitorSessionHash, codeHash).run();
     throw new HttpError(503, "guest_ticket_otp_delivery_failed", "The email code could not be sent. Please try again shortly.");
   }
 
@@ -209,19 +221,19 @@ export async function verifyGuestTicketOtp(
   const candidateHash = await sha256(ticket.ticketId + ":" + owner.visitorSessionHash + ":" + rawCode);
   if (!constantTimeEqual(candidateHash, ticket.otpHash)) {
     await database.prepare(
-      "UPDATE support_guest_identities SET otp_attempts=otp_attempts+1,updated_at=? " +
-      "WHERE visitor_key_hash=? AND visitor_session_hash=? AND otp_hash=? AND otp_attempts<5",
-    ).bind(now.toISOString(), owner.visitorKeyHash, owner.visitorSessionHash, ticket.otpHash).run();
+      "UPDATE support_guest_ticket_access SET otp_attempts=otp_attempts+1,updated_at=? " +
+      "WHERE ticket_id=? AND visitor_key_hash=? AND visitor_session_hash=? AND otp_hash=? AND otp_attempts<5",
+    ).bind(now.toISOString(), ticketId, owner.visitorKeyHash, owner.visitorSessionHash, ticket.otpHash).run();
     throw new HttpError(400, "guest_ticket_otp_invalid", "The email code is incorrect. Please check it and try again.");
   }
 
   const verifiedAt = now.toISOString();
   const update = await database.prepare(
-    "UPDATE support_guest_identities SET email_verified_at=?,otp_hash=NULL,otp_expires_at=NULL," +
-    "otp_attempts=0,updated_at=? WHERE visitor_key_hash=? AND visitor_session_hash=? " +
+    "UPDATE support_guest_ticket_access SET email_verified_at=?,otp_hash=NULL,otp_expires_at=NULL," +
+    "otp_attempts=0,updated_at=? WHERE ticket_id=? AND visitor_key_hash=? AND visitor_session_hash=? " +
     "AND otp_hash=? AND otp_expires_at>? AND otp_attempts<5 AND email_verified_at IS NULL",
   ).bind(
-    verifiedAt, verifiedAt, owner.visitorKeyHash, owner.visitorSessionHash,
+    verifiedAt, verifiedAt, ticketId, owner.visitorKeyHash, owner.visitorSessionHash,
     ticket.otpHash, verifiedAt,
   ).run();
   if (!update.success || (update.meta.changes ?? 0) !== 1) {
