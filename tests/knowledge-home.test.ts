@@ -21,7 +21,7 @@ describe("reference HelpCenter public knowledge home", () => {
     expect(page).toContain('id="kbCategoryGrid"');
     expect(page).toContain('id="kbPopularList"');
     expect(page).toContain('id="kbLatestList"');
-    expect(page).toContain('href="/customer/create-ticket.html"');
+    expect(page).toContain('href="/contact.html"');
   });
 
   it("renders root categories, article view rankings, latest updates and FAQs without changing article routes", () => {
@@ -107,7 +107,7 @@ describe("reference HelpCenter category detail", () => {
     expect(page).toContain('id="kbCategoryArticleList"');
     expect(page).toContain('id="kbCategoryPagination"');
     expect(page).toContain('id="kbCategoryEmpty"');
-    expect(page).toContain('href="/customer/create-ticket.html"');
+    expect(page).toContain('href="/contact.html"');
   });
 
   it("loads exact published category articles and renders source-like category cards and metadata", () => {
