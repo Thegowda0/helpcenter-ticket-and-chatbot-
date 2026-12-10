@@ -1088,6 +1088,14 @@ export const migrations: readonly Migration[] = [
       "ALTER TABLE support_guest_identities ADD COLUMN otp_send_count INTEGER NOT NULL DEFAULT 0 CHECK(otp_send_count BETWEEN 0 AND 10)",
       "ALTER TABLE support_guest_identities ADD COLUMN otp_window_started_at TEXT"
     ]
+  },
+  {
+    id: "0055_guest_ticket_access_per_ticket",
+    statements: [
+      "CREATE TABLE support_guest_ticket_access (ticket_id TEXT PRIMARY KEY NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE CASCADE,guest_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,visitor_key_hash TEXT NOT NULL CHECK(length(visitor_key_hash)=64),visitor_session_hash TEXT NOT NULL CHECK(length(visitor_session_hash)=64),guest_email TEXT NOT NULL CHECK(length(guest_email)<=254),email_verified_at TEXT,otp_hash TEXT,otp_expires_at TEXT,otp_sent_at TEXT,otp_attempts INTEGER NOT NULL DEFAULT 0 CHECK(otp_attempts BETWEEN 0 AND 5),otp_send_count INTEGER NOT NULL DEFAULT 0 CHECK(otp_send_count BETWEEN 0 AND 5),otp_window_started_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(ticket_id,visitor_session_hash))",
+      "CREATE INDEX idx_support_guest_ticket_access_owner ON support_guest_ticket_access (visitor_key_hash,visitor_session_hash,ticket_id)",
+      "CREATE INDEX idx_support_guest_ticket_access_email ON support_guest_ticket_access (guest_email,created_at DESC)"
+    ]
   }
 
 ];
