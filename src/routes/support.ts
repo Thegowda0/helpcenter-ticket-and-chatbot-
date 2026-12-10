@@ -1645,23 +1645,33 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["customer"]);
     const body = await readJson<{subject?:string;category?:string;initialConcern?:string;priority?:"low"|"normal"|"high"|"urgent";originAiConversationId?:string;relatedOrderIds?:unknown}>(request, 24_000);
     if (typeof body.subject !== "string" || typeof body.initialConcern !== "string") throw new HttpError(400, "ticket_fields_required", "A subject and initial concern are required.");
-    let relatedOrders: Awaited<ReturnType<typeof listWordPressCustomerOrders>>["items"] = [];
-    if (body.relatedOrderIds !== undefined) {
-      if (!Array.isArray(body.relatedOrderIds) || body.relatedOrderIds.length > 30 ||
-          body.relatedOrderIds.some(id => typeof id !== "string" || !/^[1-9][0-9]{0,17}$/.test(id)) ||
-          new Set(body.relatedOrderIds).size !== body.relatedOrderIds.length) {
-        throw new HttpError(400, "invalid_ticket_orders", "Select up to 30 valid related orders.");
-      }
-      if (body.relatedOrderIds.length) {
-        const available = await listWordPressCustomerOrders(database, env, context.principalId);
-        const byId = new Map(available.items.map(order => [order.id, order]));
-        relatedOrders = body.relatedOrderIds.map(id => byId.get(id as string)).filter((order): order is NonNullable<typeof order> => Boolean(order));
-        if (relatedOrders.length !== body.relatedOrderIds.length) {
-          throw new HttpError(400, "ticket_order_not_owned", "One or more selected orders are not available on your store account.");
-        }
-      }
+    const relatedOrderIds = body.relatedOrderIds === undefined ? [] : body.relatedOrderIds;
+    if (!Array.isArray(relatedOrderIds) || relatedOrderIds.length > 30 ||
+        relatedOrderIds.some(id => typeof id !== "string" || !/^[1-9][0-9]{0,17}$/.test(id)) ||
+        new Set(relatedOrderIds).size !== relatedOrderIds.length) {
+      throw new HttpError(400, "invalid_ticket_orders", "Select up to 30 valid related orders.");
     }
-    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, category: body.category, relatedOrders, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
+
+    // Category labels and order IDs are both re-resolved from the authenticated
+    // WordPress account on submit; neither submitted labels nor IDs are trusted.
+    const storeSupportData = await listWordPressCustomerOrders(database, env, context.principalId);
+    const requestedCategory = typeof body.category === "string" && body.category.trim()
+      ? body.category.trim()
+      : (storeSupportData.categories.find(category => category.value.includes("order")) ?? storeSupportData.categories[0])?.value;
+    const selectedCategory = storeSupportData.categories.find(category => category.value === requestedCategory);
+    if (!selectedCategory) {
+      throw new HttpError(400, "invalid_ticket_category", "Choose a category configured by your support team.");
+    }
+
+    const ordersById = new Map(storeSupportData.items.map(order => [order.id, order]));
+    const relatedOrders = relatedOrderIds
+      .map(id => ordersById.get(id as string))
+      .filter((order): order is NonNullable<typeof order> => Boolean(order));
+    if (relatedOrders.length !== relatedOrderIds.length) {
+      throw new HttpError(400, "ticket_order_not_owned", "One or more selected orders are not available on your store account.");
+    }
+
+    const created = await createSupportTicket(database, { customerPrincipalId: context.principalId, subject: body.subject, category: selectedCategory.label, relatedOrders, initialConcern: body.initialConcern, priority: body.priority, originAiConversationId: body.originAiConversationId, idempotencyKey: request.headers.get("idempotency-key") ?? "" });
     return jsonResponse({ data: created }, { status: created.created ? 201 : 200 });
   }
   if (ticketListMatch && request.method === "GET") return listTickets(database, context, url);
