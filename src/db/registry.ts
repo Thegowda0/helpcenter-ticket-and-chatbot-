@@ -1056,6 +1056,34 @@ export const migrations: readonly Migration[] = [
     statements: [
       "ALTER TABLE support_knowledge_categories ADD COLUMN icon_class TEXT NOT NULL DEFAULT 'fa-folder' CHECK (length(icon_class) BETWEEN 1 AND 120)"
     ]
+  },
+  {
+    id: "0052_contact_inquiries",
+    statements: [
+      `CREATE TABLE support_contact_inquiries (
+        inquiry_id TEXT PRIMARY KEY NOT NULL,
+        reference_code TEXT NOT NULL UNIQUE,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        request_hash TEXT NOT NULL CHECK (length(request_hash)=64),
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 2 AND 100),
+        email TEXT NOT NULL CHECK (length(email) BETWEEN 3 AND 254),
+        subject TEXT NOT NULL CHECK (length(subject) BETWEEN 3 AND 180),
+        message TEXT NOT NULL CHECK (length(message) BETWEEN 10 AND 12000),
+        status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','in_progress','resolved','spam')),
+        version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_contact_inquiries_status_created ON support_contact_inquiries (status, created_at DESC)",
+      "CREATE INDEX idx_support_contact_inquiries_email_created ON support_contact_inquiries (email, created_at DESC)"
+    ]
+  },
+  {
+    id: "0053_knowledge_faq_page_placement",
+    statements: [
+      "ALTER TABLE support_knowledge_faqs ADD COLUMN placement TEXT NOT NULL DEFAULT 'home' CHECK (placement IN ('home','contact'))",
+      "CREATE INDEX idx_support_knowledge_faq_placement_status_order ON support_knowledge_faqs (placement, status, sort_order, updated_at DESC)"
+    ]
   }
 
 ];
