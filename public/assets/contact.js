@@ -119,7 +119,7 @@
     const original = button.innerHTML;
     button.disabled = true;
     button.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Sending…';
-    $("contactFormStatus").hidden = true;
+    $("hcContactMsg").hidden = true;
     if (!idempotencyKey) idempotencyKey = crypto.randomUUID();
 
     const body = {
