@@ -170,6 +170,15 @@ export async function uploadContactAttachment(
   }
 
   const objectKey = "contact-attachments/" + attachmentId;
+  const inserted = await database.prepare(
+    "INSERT INTO support_contact_attachments " +
+    "(attachment_id,session_id,storage_provider,object_key,original_filename,content_type,byte_size,sha256_hex,scan_status,status,expires_at,created_at) " +
+    "VALUES (?,?,'r2',?,?,?,?,?,'clean','staged',?,?)",
+  ).bind(attachmentId, session.sessionId, objectKey, fileName, type.mime, bytes.byteLength,
+    digest, session.expiresAt, now.toISOString()).run();
+  if (!inserted.success || inserted.meta.changes !== 1) {
+    throw new HttpError(503, "contact_attachment_record_failed", "The scanned file could not be registered. Please retry.");
+  }
   try {
     await env.SUPPORT_ATTACHMENTS.put(objectKey, bytes, {
       httpMetadata: {
@@ -178,17 +187,12 @@ export async function uploadContactAttachment(
       },
       customMetadata: { attachmentId, sessionId: session.sessionId, scanStatus: "clean" },
     });
-    const inserted = await database.prepare(
-      "INSERT INTO support_contact_attachments " +
-      "(attachment_id,session_id,storage_provider,object_key,original_filename,content_type,byte_size,sha256_hex,scan_status,status,expires_at,created_at) " +
-      "VALUES (?,?,'r2',?,?,?,?,?,'clean','staged',?,?)",
-    ).bind(attachmentId, session.sessionId, objectKey, fileName, type.mime, bytes.byteLength,
-      digest, session.expiresAt, now.toISOString()).run();
-    if (!inserted.success || inserted.meta.changes !== 1) throw new Error("contact_attachment_record_failed");
   } catch {
-    await env.SUPPORT_ATTACHMENTS.delete(objectKey).catch(() => undefined);
+    await database.prepare(
+      "UPDATE support_contact_attachments SET status='orphaned' WHERE attachment_id=? AND status='staged'",
+    ).bind(attachmentId).run().catch(() => undefined);
     throw new HttpError(503, "contact_attachment_save_failed",
-      "The scanned file could not be saved. Please retry.");
+      "The scanned file could not be stored. Please retry.");
   }
 
   return {
