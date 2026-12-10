@@ -56,6 +56,7 @@ describe("support domain migration", () => {
       "0051_knowledge_category_icons",
       "0052_contact_inquiries",
       "0053_knowledge_faq_page_placement",
+      "0054_contact_channel_settings",
     ]);
     expect(support).toBeDefined();
   });
@@ -135,6 +136,17 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("ALTER TABLE support_knowledge_faqs ADD COLUMN placement");
     expect(migrationSql).toContain("DEFAULT 'home'");
     expect(migrationSql).toContain("IN ('home','contact')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds non-destructive Contact channel visibility and phone settings", () => {
+    const migration = migrations.find(item => item.id === "0054_contact_channel_settings");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ADD COLUMN support_phone");
+    expect(migrationSql).toContain("ADD COLUMN live_chat_url");
+    expect(migrationSql).toContain("tickets_enabled INTEGER NOT NULL DEFAULT 1");
+    expect(migrationSql).toContain("show_contact_faqs INTEGER NOT NULL DEFAULT 1");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
