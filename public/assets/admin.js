@@ -680,8 +680,7 @@ function initializeKnowledgePopularControls(){
   const target=event.target.closest("[data-popular-id]");
   if(!knowledgePopularDraggingId||!target||target.dataset.popularId===knowledgePopularDraggingId)return;
   event.preventDefault();
-  const dragging=selected.querySelector('[data-popular-id="'+CSS.escape(knowledgePopularDraggingId)+'"]');
-  if(dragging)target.classList.add("drag-target");
+  target.classList.add("drag-target");
  });
  selected.addEventListener("dragleave",event=>{
   const row=event.target.closest("[data-popular-id]");
