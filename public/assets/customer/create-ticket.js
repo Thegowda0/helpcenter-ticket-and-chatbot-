@@ -87,7 +87,7 @@
 
   function updateFieldGuidance(){
     const subject=$("customerTicketSubject"),concern=$("customerTicketConcern"),files=Array.from($("customerTicketFiles").files||[]);
-    $("customerTicketSubjectCount").textContent=subject.value.length+" / 180 characters";
+    $("customerTicketSubjectCount").textContent=subject.value.length+" / 200 characters";
     $("customerTicketConcernCount").textContent=concern.value.length.toLocaleString()+" / 12,000 characters";
     const summary=$("customerTicketFilesSummary");
     if(!files.length){summary.textContent=attachmentPolicy?"No files selected · maximum 5 files, "+attachmentPolicy.maxFileSizeMb+" MB each.":"Attachment settings are loading.";summary.classList.remove("has-files");return;}
@@ -110,7 +110,10 @@
     event.preventDefault();if(creating)return;
     const subject=$("customerTicketSubject").value.trim(),category=$("customerTicketCategory").value,initialConcern=$("customerTicketConcern").value.trim(),priority=$("customerTicketPriority").value;
     const files=Array.from($("customerTicketFiles").files||[]);
-    if(!subject||!initialConcern){setStatus("Enter a subject and describe your concern.",true);return;}
+    if(subject.length<5){setStatus("Enter a subject with at least 5 characters.",true);return;}
+    if(subject.length>200){setStatus("Subject must be 200 characters or fewer.",true);return;}
+    if(initialConcern.length<10){setStatus("Describe your concern in at least 10 characters.",true);return;}
+    if(initialConcern.length>12000){setStatus("Description must be 12,000 characters or fewer.",true);return;}
     if(!category){setStatus("Support categories have not loaded. Refresh the page and try again.",true);return;}
     try{validateFiles(files);}catch(error){setStatus(error.message,true);return;}
     const relatedOrderIds=Array.from(document.querySelectorAll("#customerTicketOrders input[name='relatedOrderIds']:checked")).map(input=>input.value);
