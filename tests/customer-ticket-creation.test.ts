@@ -49,5 +49,12 @@ describe("customer ticket creation",()=>{
   expect(styles).toContain(".customer-file-summary.has-files");
   expect(styles).toContain("@media(max-width:520px)");
  });
+ it("shows the saved category on the customer ticket detail page",()=>{
+  const detail=readFileSync(new URL("../public/customer/ticket.html",import.meta.url),"utf8");
+  const detailScript=readFileSync(new URL("../public/assets/customer/ticket.js",import.meta.url),"utf8");
+  expect(route).toContain("t.category");
+  expect(detail).toContain('id="category"');
+  expect(detailScript).toContain('ticket.category||"Other"');
+ });
  it("contains syntactically valid browser JavaScript",()=>{expect(()=>new Script(script)).not.toThrow();});
 });
