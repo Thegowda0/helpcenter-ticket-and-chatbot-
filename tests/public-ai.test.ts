@@ -5,6 +5,7 @@ import { migrations } from "../src/db/registry";
 import { claimAiResponseJob } from "../src/support/ai-response-jobs";
 import { processClaimedAiResponseJob } from "../src/support/ai-response-worker";
 import { handlePublicAiRoute } from "../src/support/public-ai";
+import { convertStaleGuestLiveChatsToTickets } from "../src/support/guest-live-chat-conversion";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("reference HelpCenter public AI conversations", () => {
@@ -252,8 +253,94 @@ describe("reference HelpCenter public AI conversations", () => {
       "GET",
     )).rejects.toMatchObject({ status: 404, code: "live_chat_not_found" });
 
-    const ticketCount = await db.prepare("SELECT COUNT(*) AS total FROM support_tickets").first<{total:number}>();
-    expect(ticketCount?.total).toBe(0);
+    const emailMessages: Array<{to:string;subject:string;text:string;html:string}> = [];
+    const emailEnv = {
+      ...env,
+      SUPPORT_EMAIL_FROM: "support@example.com",
+      SUPPORT_EMAIL: {
+        send: async (message: {to:string;subject:string;text:string;html:string}) => {
+          emailMessages.push(message);
+          return {messageId:"guest-otp-test-message"};
+        },
+      },
+    } as unknown as Env;
+    const converted = await convertStaleGuestLiveChatsToTickets(
+      emailEnv,
+      new Date(Date.now() + 5 * 60 * 1000 + 1_000),
+      40,
+    );
+    expect(converted).toMatchObject({scanned:1,converted:1,otpSent:1,failed:0});
+    expect(emailMessages).toHaveLength(1);
+    expect(emailMessages[0].to).toBe("guest.support@example.com");
+    expect(emailMessages[0].subject).toContain("HelpCenter ticket HC-");
+    const code = emailMessages[0].text.match(/\n(\d{6})\n/)?.[1];
+    expect(code).toMatch(/^\d{6}$/);
+
+    const ticket = await db.prepare(
+      "SELECT ticket_id AS ticketId,ticket_number AS ticketNumber,status,human_conversation_id AS humanConversationId,guest_email AS guestEmail FROM support_tickets LIMIT 1",
+    ).first<{ticketId:string;ticketNumber:string;status:string;humanConversationId:string;guestEmail:string}>();
+    expect(ticket).toMatchObject({
+      status: "queued",
+      humanConversationId: conversationId,
+      guestEmail: "guest.support@example.com",
+    });
+
+    const liveState = await db.prepare(
+      "SELECT status FROM support_live_chat_requests WHERE live_chat_id=?",
+    ).bind(liveChatId).first<{status:string}>();
+    expect(liveState?.status).toBe("expired");
+
+    const ticketPath = "/v1/public/guest-tickets/" + ticket!.ticketId;
+    await expect(call(
+      emailEnv,
+      ticketPath + "/messages?visitorKey=" + encodeURIComponent(visitorKey) + "&sessionId=" + encodeURIComponent(sessionId),
+      "GET",
+    )).rejects.toMatchObject({status:428,code:"guest_ticket_email_verification_required"});
+
+    const statusAfterTimeout = await call(
+      emailEnv,
+      "/v1/public/ai-conversations/" + aiConversationId + "/escalation?visitorKey=" +
+        encodeURIComponent(visitorKey) + "&sessionId=" + encodeURIComponent(sessionId),
+      "GET",
+    );
+    expect(statusAfterTimeout.payload.data?.ticket).toMatchObject({
+      ticketId: ticket!.ticketId,
+      ticketNumber: ticket!.ticketNumber,
+      emailVerified: false,
+      accessVerificationRequired: true,
+    });
+
+    const verified = await call(emailEnv,ticketPath + "/verify","POST",{visitorKey,sessionId,code});
+    expect(verified.payload.data).toMatchObject({
+      verified: true,
+      ticketId: ticket!.ticketId,
+      ticketNumber: ticket!.ticketNumber,
+    });
+
+    const ticketHistory = await call(
+      emailEnv,
+      ticketPath + "/messages?visitorKey=" + encodeURIComponent(visitorKey) + "&sessionId=" + encodeURIComponent(sessionId) + "&after=0&limit=20",
+      "GET",
+    );
+    expect(ticketHistory.payload.data?.ticket).toMatchObject({emailVerified:true,status:"queued"});
+    expect(ticketHistory.payload.data?.messages).toHaveLength(3);
+    expect(ticketHistory.payload.data?.messages?.[0]).toMatchObject({
+      senderType:"visitor",content:issue,conversationSequence:2,
+    });
+
+    const reply = await call(emailEnv,ticketPath + "/messages","POST",{
+      visitorKey,sessionId,content:"I have now verified my email and can provide any further details needed.",
+      clientMessageId:"guest-ticket-reply-0001",
+    });
+    expect(reply.response.status).toBe(201);
+    expect(reply.payload.data?.ticketId).toBe(ticket!.ticketId);
+
+    const ownerRows = await db.prepare(
+      "SELECT email_verified_at AS emailVerifiedAt,otp_hash AS otpHash,otp_attempts AS otpAttempts FROM support_guest_identities WHERE visitor_session_hash IS NOT NULL LIMIT 1",
+    ).first<{emailVerifiedAt:string|null;otpHash:string|null;otpAttempts:number}>();
+    expect(ownerRows?.emailVerifiedAt).toBeTruthy();
+    expect(ownerRows?.otpHash).toBeNull();
+
   });
 
   it("does not expose a conversation to another visitor or another session", async () => {
