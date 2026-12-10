@@ -134,11 +134,13 @@ export async function sendGuestTicketOtp(
   const update = await database.prepare(
     "UPDATE support_guest_ticket_access SET otp_hash=?,otp_expires_at=?,otp_sent_at=?,otp_attempts=0," +
     "otp_send_count=?,otp_window_started_at=?,updated_at=? " +
-    "WHERE ticket_id=? AND visitor_key_hash=? AND visitor_session_hash=? AND email_verified_at IS NULL",
+    "WHERE ticket_id=? AND visitor_key_hash=? AND visitor_session_hash=? AND email_verified_at IS NULL " +
+    "AND COALESCE(otp_send_count,0)=? AND otp_sent_at IS ?",
   ).bind(
     codeHash, expiresAt, nowIso, sendCount + 1,
     withinWindow ? ticket.otpWindowStartedAt : nowIso, nowIso,
     ticketId, owner.visitorKeyHash, owner.visitorSessionHash,
+    ticket.otpSendCount, ticket.otpSentAt,
   ).run();
   if (!update.success || (update.meta.changes ?? 0) !== 1) {
     throw new HttpError(409, "guest_ticket_otp_state_changed", "The ticket access request changed. Please try again.");
