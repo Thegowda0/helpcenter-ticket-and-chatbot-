@@ -70,7 +70,7 @@ function organizeSettingsOverview(){
   {key:"workspace",title:"Workspace identity",description:"Organization details and support contact information.",match:["section=general"]},
   {key:"service",title:"Support policies",description:"Service targets, working calendars and escalation rules.",match:["section=sla","section=hours","section=escalation","section=retention","module=sla","module=tickets"]},
   {key:"people",title:"People & workflows",description:"Manage staff access, agent availability and day-to-day support workflows.",match:["module=staff","module=presence","module=saved-replies","module=quality"]},
-  {key:"customer",title:"Customer experience",description:"Configure customer-facing content, communication and feedback.",match:["module=knowledge","module=notifications","module=satisfaction"]},
+  {key:"customer",title:"Customer experience",description:"Configure customer-facing content, communication and feedback.",match:["module=knowledge","section=knowledge","module=notifications","module=satisfaction"]},
   {key:"platform",title:"Platform security & reliability",description:"Monitor delivery, attachments, retention and system health.",match:["module=realtime","module=delivery","module=attachments","module=retention-history","module=reliability"]}
  ];
  const cards=Array.from(grid.querySelectorAll(":scope > .settings-overview-card"));
