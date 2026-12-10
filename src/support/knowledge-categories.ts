@@ -281,10 +281,11 @@ export async function bulkUpdateKnowledgeCategories(
   const ids = categoryIds as string[];
   if (new Set(ids).size !== ids.length) throw new HttpError(400, "knowledge_category_bulk_duplicate", "A category can only be selected once.");
   const placeholders = ids.map(() => "?").join(",");
-  const expectedStatus = action === "archive" ? "published" : "archived";
+  const expectedStatuses = action === "archive" ? ["published", "draft"] : ["archived"];
+  const statusPlaceholders = expectedStatuses.map(() => "?").join(",");
   const current = await database.prepare(`SELECT category_id AS categoryId,parent_category_id AS parentCategoryId
-    FROM support_knowledge_categories WHERE category_id IN (${placeholders}) AND status=?`)
-    .bind(...ids, expectedStatus).all<{ categoryId: string; parentCategoryId: string | null }>();
+    FROM support_knowledge_categories WHERE category_id IN (${placeholders}) AND status IN (${statusPlaceholders})`)
+    .bind(...ids, ...expectedStatuses).all<{ categoryId: string; parentCategoryId: string | null }>();
   if (!current.success) throw new HttpError(503, "knowledge_category_bulk_unavailable", "Selected categories could not be loaded.");
   if (current.results.length !== ids.length) throw new HttpError(409, "knowledge_category_bulk_stale", "One or more selected categories changed. Refresh and retry.");
   if (action === "archive") {
@@ -295,9 +296,10 @@ export async function bulkUpdateKnowledgeCategories(
     }
   }
   const status = action === "archive" ? "archived" : "draft";
+  const sourceCondition = action === "archive" ? "status IN ('draft','published')" : "status='archived'";
   const statements = ids.map(id => database.prepare(`UPDATE support_knowledge_categories
-    SET status=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE category_id=? AND status=?`)
-    .bind(status, actorPrincipalId, now, id, expectedStatus));
+    SET status=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE category_id=? AND ${sourceCondition}`)
+    .bind(status, actorPrincipalId, now, id));
   const results = await database.batch(statements);
   if (results.some(result => !result.success || result.meta.changes !== 1)) {
     throw new HttpError(409, "knowledge_category_bulk_conflict", "The selected categories changed while the bulk action was saving. Refresh and retry.");
