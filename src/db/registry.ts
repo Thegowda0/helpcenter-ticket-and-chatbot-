@@ -1061,8 +1061,7 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_ai_answer_feedback_conversation ON support_ai_answer_feedback (conversation_id,created_at DESC)",
       "CREATE INDEX idx_support_ai_answer_feedback_vote ON support_ai_answer_feedback (message_id,helpful)"
     ]
-  }
-,
+  },
   {
     id: "0052_guest_ai_ticket_contact",
     statements: [
