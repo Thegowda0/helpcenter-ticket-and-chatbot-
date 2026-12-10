@@ -1095,6 +1095,11 @@ export const migrations: readonly Migration[] = [
     ]
   },
   {
+    id: "0055_ticket_categories",
+    statements: [
+      "ALTER TABLE support_tickets ADD COLUMN category TEXT NOT NULL DEFAULT 'Pre-Sale Question' CHECK (length(category) BETWEEN 2 AND 80)"
+    ]
+  },
   {
     id: "0056_ticket_related_orders",
     statements: [
@@ -1112,11 +1117,6 @@ export const migrations: readonly Migration[] = [
         PRIMARY KEY (ticket_id, order_id)
       )`,
       "CREATE INDEX idx_support_ticket_orders_order_id ON support_ticket_orders (order_id, ticket_id)"
-    ]
-  },
-    id: "0055_ticket_categories",
-    statements: [
-      "ALTER TABLE support_tickets ADD COLUMN category TEXT NOT NULL DEFAULT 'Pre-Sale Question' CHECK (length(category) BETWEEN 2 AND 80)"
     ]
   }
 
