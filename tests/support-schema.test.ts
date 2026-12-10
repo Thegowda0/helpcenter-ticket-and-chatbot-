@@ -59,6 +59,7 @@ describe("support domain migration", () => {
       "0054_contact_channel_settings",
       "0055_ticket_categories",
       "0056_ticket_related_orders",
+      "0057_ticket_order_line_items",
     ]);
     expect(support).toBeDefined();
   });
@@ -138,6 +139,16 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("ALTER TABLE support_knowledge_faqs ADD COLUMN placement");
     expect(migrationSql).toContain("DEFAULT 'home'");
     expect(migrationSql).toContain("IN ('home','contact')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds bounded JSON order line items to existing ticket order snapshots without deleting links", () => {
+    const migration = migrations.find(item => item.id === "0057_ticket_order_line_items");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_ticket_orders ADD COLUMN items_json");
+    expect(migrationSql).toContain("DEFAULT '[]'");
+    expect(migrationSql).toContain("CHECK (json_valid(items_json))");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
