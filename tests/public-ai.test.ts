@@ -336,8 +336,8 @@ describe("reference HelpCenter public AI conversations", () => {
     expect(reply.payload.data?.ticketId).toBe(ticket!.ticketId);
 
     const ownerRows = await db.prepare(
-      "SELECT email_verified_at AS emailVerifiedAt,otp_hash AS otpHash,otp_attempts AS otpAttempts FROM support_guest_identities WHERE visitor_session_hash IS NOT NULL LIMIT 1",
-    ).first<{emailVerifiedAt:string|null;otpHash:string|null;otpAttempts:number}>();
+      "SELECT email_verified_at AS emailVerifiedAt,otp_hash AS otpHash,otp_attempts AS otpAttempts FROM support_guest_ticket_access WHERE ticket_id=?",
+    ).bind(ticket!.ticketId).first<{emailVerifiedAt:string|null;otpHash:string|null;otpAttempts:number}>();
     expect(ownerRows?.emailVerifiedAt).toBeTruthy();
     expect(ownerRows?.otpHash).toBeNull();
 
