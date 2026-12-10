@@ -1,6 +1,11 @@
 import type { Env } from "../env";
 import { HttpError } from "../http/errors";
 
+export interface WordPressTicketCategory {
+  value: string;
+  label: string;
+}
+
 export interface WordPressCustomerOrder {
   id: string;
   number: string;
@@ -60,6 +65,36 @@ function commerceEndpoint(env: Env): URL {
   return endpoint;
 }
 
+
+const DEFAULT_TICKET_CATEGORIES: WordPressTicketCategory[] = [
+  { value: "pre-sale-question", label: "Pre-Sale Question" },
+  { value: "order-related", label: "Order Related" },
+  { value: "technical-issue", label: "Technical Issue" },
+  { value: "return-refund", label: "Return / Refund" },
+  { value: "other", label: "Other" },
+];
+
+function normalizeTicketCategories(value: unknown): WordPressTicketCategory[] {
+  if (!Array.isArray(value)) return DEFAULT_TICKET_CATEGORIES;
+  const categories: WordPressTicketCategory[] = [];
+  const seen = new Set<string>();
+  for (const candidate of value.slice(0, 50)) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
+    const item = candidate as Record<string, unknown>;
+    if (
+      typeof item.value !== "string" ||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.value) ||
+      typeof item.label !== "string"
+    ) continue;
+    const valueSlug = item.value.slice(0, 80);
+    const label = item.label.trim().slice(0, 80);
+    if (label.length < 2 || seen.has(valueSlug)) continue;
+    seen.add(valueSlug);
+    categories.push({ value: valueSlug, label });
+  }
+  return categories.length ? categories : DEFAULT_TICKET_CATEGORIES;
+}
+
 function normalizeOrder(value: unknown): WordPressCustomerOrder | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const item = value as Record<string, unknown>;
@@ -107,7 +142,7 @@ export async function listWordPressCustomerOrders(
   database: D1Database,
   env: Env,
   customerPrincipalId: string,
-): Promise<{ items: WordPressCustomerOrder[] }> {
+): Promise<{ items: WordPressCustomerOrder[]; categories: WordPressTicketCategory[] }> {
   const identity = await database.prepare(
     `SELECT external_subject AS externalSubject
        FROM external_identities
@@ -153,7 +188,7 @@ export async function listWordPressCustomerOrders(
   if (contentLength > 128 * 1024) {
     throw new HttpError(502, "commerce_response_too_large", "The store returned an invalid order response.");
   }
-  const result = await response.json().catch(() => null) as { orders?: unknown } | null;
+  const result = await response.json().catch(() => null) as { orders?: unknown; categories?: unknown } | null;
   if (!response.ok || !result || !Array.isArray(result.orders)) {
     throw new HttpError(503, "commerce_service_unavailable", "Your store order history could not be loaded.");
   }
@@ -162,5 +197,5 @@ export async function listWordPressCustomerOrders(
     .slice(0, 30)
     .map(normalizeOrder)
     .filter((order): order is WordPressCustomerOrder => order !== null);
-  return { items };
+  return { items, categories: normalizeTicketCategories(result.categories) };
 }
