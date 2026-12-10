@@ -64,6 +64,7 @@ describe("support domain migration", () => {
       "0059_knowledge_faq_autosaves",
       "0060_contact_form_attachments",
       "0061_curated_knowledge_popular_articles",
+      "0062_knowledge_display_settings",
     ]);
     expect(support).toBeDefined();
   });
