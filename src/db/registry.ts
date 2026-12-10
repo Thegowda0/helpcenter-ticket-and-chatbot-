@@ -1069,5 +1069,14 @@ export const migrations: readonly Migration[] = [
       "ALTER TABLE support_tickets ADD COLUMN guest_email TEXT NOT NULL DEFAULT '' CHECK(length(guest_email)<=254)"
     ]
   }
+,
+  {
+    id: "0053_guest_live_chat_identities",
+    statements: [
+      "CREATE TABLE support_guest_identities (visitor_session_hash TEXT PRIMARY KEY NOT NULL CHECK(length(visitor_session_hash)=64),visitor_key_hash TEXT NOT NULL CHECK(length(visitor_key_hash)=64),principal_id TEXT NOT NULL UNIQUE REFERENCES support_principals(principal_id) ON DELETE RESTRICT,guest_name TEXT NOT NULL CHECK(length(guest_name) BETWEEN 2 AND 120),guest_email TEXT NOT NULL CHECK(length(guest_email) BETWEEN 3 AND 254),email_verified_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",
+      "CREATE INDEX idx_support_guest_identities_visitor ON support_guest_identities (visitor_key_hash,updated_at DESC)",
+      "CREATE INDEX idx_support_guest_identities_email ON support_guest_identities (guest_email,updated_at DESC)"
+    ]
+  }
 
 ];
