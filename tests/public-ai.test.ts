@@ -104,11 +104,16 @@ describe("public HelpCenter AI assistant", () => {
       "GET",
     );
     expect(history.response.status).toBe(200);
-    expect(history.payload.data?.messages).toHaveLength(1);
+    expect(history.payload.data?.messages).toHaveLength(2);
     expect(history.payload.data?.messages?.[0]).toMatchObject({
       senderType: "visitor",
       content: body.content,
       conversationSequence: 1,
+    });
+    expect(history.payload.data?.messages?.[1]).toMatchObject({
+      senderType: "assistant",
+      content: "I can help you track your order.",
+      conversationSequence: 2,
     });
   });
 
