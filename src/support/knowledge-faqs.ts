@@ -8,6 +8,7 @@ export interface KnowledgeFaqInput {
   answerMarkdown: string;
   categoryId?: string | null;
   articleId?: string | null;
+  placement?: "home" | "contact";
   status?: "draft" | "published";
   sortOrder?: number;
   expectedVersion?: number;
@@ -22,6 +23,7 @@ export interface KnowledgeFaq {
   categorySlug: string | null;
   articleId: string | null;
   articleTitle: string | null;
+  placement: "home" | "contact";
   status: "draft" | "published" | "archived";
   sortOrder: number;
   version: number;
@@ -40,6 +42,7 @@ export interface KnowledgeFaqRevision {
     answerMarkdown: string;
     categoryId: string | null;
     articleId: string | null;
+    placement: "home" | "contact";
     status: "draft" | "published" | "archived";
     sortOrder: number;
     version: number;
@@ -73,6 +76,13 @@ function validateInput(input: KnowledgeFaqInput, current?: KnowledgeFaq) {
   if (categoryId && articleId) {
     throw new HttpError(400, "knowledge_faq_context_conflict", "Choose either a category or an article for this FAQ.");
   }
+  const placement = input.placement ?? current?.placement ?? "home";
+  if (placement !== "home" && placement !== "contact") {
+    throw new HttpError(400, "knowledge_faq_placement_invalid", "Choose Help Center home or Contact page placement.");
+  }
+  if (placement === "contact" && (categoryId || articleId)) {
+    throw new HttpError(400, "knowledge_faq_context_conflict", "Contact page FAQs cannot also be assigned to an article or category.");
+  }
   const status = input.status ?? current?.status ?? "draft";
   if (status !== "draft" && status !== "published") {
     throw new HttpError(400, "knowledge_faq_status_invalid", "Choose draft or published status.");
@@ -81,12 +91,12 @@ function validateInput(input: KnowledgeFaqInput, current?: KnowledgeFaq) {
   if (!Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 100000) {
     throw new HttpError(400, "knowledge_faq_sort_invalid", "Sort order must be a whole number between 0 and 100000.");
   }
-  return { question, answerMarkdown, categoryId, articleId, status, sortOrder };
+  return { question, answerMarkdown, categoryId, articleId, placement, status, sortOrder };
 }
 
 const SELECT = `f.faq_id AS faqId,f.question,f.answer_markdown AS answerMarkdown,
   f.category_id AS categoryId,c.name AS categoryName,c.slug AS categorySlug,
-  f.article_id AS articleId,a.title AS articleTitle,
+  f.article_id AS articleId,a.title AS articleTitle,f.placement AS placement,
   f.status,f.sort_order AS sortOrder,f.version,
   f.created_at AS createdAt,f.updated_at AS updatedAt`;
 
@@ -120,7 +130,7 @@ function revisionInsert(
   return database.prepare(`INSERT INTO support_knowledge_faq_revisions
     (revision_id,faq_id,faq_version,snapshot_json,actor_principal_id,created_at)
     SELECT ?,faq_id,version,json_object(
-      'question',question,'answerMarkdown',answer_markdown,'categoryId',category_id,'articleId',article_id,
+      'question',question,'answerMarkdown',answer_markdown,'categoryId',category_id,'articleId',article_id,'placement',placement,
       'status',status,'sortOrder',sort_order,'version',version
     ),?,? FROM support_knowledge_faqs WHERE faq_id=? AND version=?`)
     .bind(crypto.randomUUID(), actorPrincipalId, now, faqId, expectedVersion);
@@ -135,7 +145,7 @@ async function readFaq(database: D1Database, faqId: string): Promise<KnowledgeFa
 
 export async function listKnowledgeFaqs(
   database: D1Database,
-  options: { status?: string; search?: string; categoryId?: string; articleId?: string; limit?: number } = {},
+  options: { status?: string; search?: string; categoryId?: string; articleId?: string; placement?: string; limit?: number } = {},
 ): Promise<{ items: KnowledgeFaq[]; total: number }> {
   const status = options.status ?? "all";
   if (status !== "all" && !STATUSES.includes(status as typeof STATUSES[number])) {
@@ -156,6 +166,10 @@ export async function listKnowledgeFaqs(
   if (categoryId && articleId) {
     throw new HttpError(400, "knowledge_faq_context_conflict", "Filter by either category or article, not both.");
   }
+  const placement = options.placement ?? "all";
+  if (placement !== "all" && placement !== "home" && placement !== "contact") {
+    throw new HttpError(400, "knowledge_faq_placement_invalid", "Choose a valid FAQ placement.");
+  }
   const limit = options.limit ?? 100;
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
     throw new HttpError(400, "knowledge_faq_limit_invalid", "FAQ page size must be between 1 and 200.");
@@ -166,16 +180,17 @@ export async function listKnowledgeFaqs(
     WHERE (?='all' OR f.status=?)
       AND (?='' OR f.category_id=?)
       AND (?='' OR f.article_id=?)
+      AND (?='all' OR f.placement=?)
       AND (?='' OR instr(lower(f.question),lower(?))>0 OR instr(lower(f.answer_markdown),lower(?))>0)
     ORDER BY f.sort_order ASC,f.updated_at DESC,f.faq_id ASC LIMIT ?`)
-    .bind(status, status, categoryId, categoryId, articleId, articleId, search, search, search, limit).all<FaqRow>();
+    .bind(status, status, categoryId, categoryId, articleId, articleId, placement, placement, search, search, search, limit).all<FaqRow>();
   if (!result.success) throw new HttpError(503, "knowledge_faq_list_unavailable", "FAQs could not be loaded.");
   return { items: result.results, total: result.results.length };
 }
 
 export async function listPublishedKnowledgeFaqs(
   database: D1Database,
-  options: { search?: string; categoryId?: string; articleId?: string; limit?: number } = {},
+  options: { search?: string; categoryId?: string; articleId?: string; placement?: "home" | "contact"; limit?: number } = {},
 ): Promise<{ items: KnowledgeFaq[]; total: number }> {
   const search = (options.search ?? "").trim();
   if (search.length > 200) {
@@ -192,15 +207,22 @@ export async function listPublishedKnowledgeFaqs(
   if (categoryId && articleId) {
     throw new HttpError(400, "knowledge_faq_context_conflict", "Choose FAQs for either a category or an article.");
   }
+  const placement = options.placement ?? "home";
+  if (placement !== "home" && placement !== "contact") {
+    throw new HttpError(400, "knowledge_faq_placement_invalid", "Choose a valid FAQ placement.");
+  }
+  if (placement === "contact" && (categoryId || articleId)) {
+    throw new HttpError(400, "knowledge_faq_context_conflict", "Contact FAQ placement cannot be combined with an article or category.");
+  }
   const limit = options.limit ?? 50;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new HttpError(400, "knowledge_faq_limit_invalid", "Public FAQ page size must be between 1 and 100.");
   }
   const scope = articleId
-    ? "f.article_id=? AND f.category_id IS NULL"
-    : categoryId ? "f.category_id=? AND f.article_id IS NULL"
-      : "f.category_id IS NULL AND f.article_id IS NULL";
-  const scopeValues = articleId ? [articleId] : categoryId ? [categoryId] : [];
+    ? "f.article_id=? AND f.category_id IS NULL AND f.placement='home'"
+    : categoryId ? "f.category_id=? AND f.article_id IS NULL AND f.placement='home'"
+      : "f.category_id IS NULL AND f.article_id IS NULL AND f.placement=?";
+  const scopeValues = articleId ? [articleId] : categoryId ? [categoryId] : [placement];
   const result = await database.prepare(`SELECT ${SELECT} FROM support_knowledge_faqs f
     LEFT JOIN support_knowledge_categories c ON c.category_id=f.category_id
     LEFT JOIN support_knowledge_articles a ON a.article_id=f.article_id
@@ -233,10 +255,10 @@ export async function createKnowledgeFaq(
   const faqId = crypto.randomUUID();
   const results = await database.batch([
     database.prepare(`INSERT INTO support_knowledge_faqs
-      (faq_id,question,answer_markdown,category_id,article_id,status,sort_order,version,
+      (faq_id,question,answer_markdown,category_id,article_id,placement,status,sort_order,version,
        created_by_principal_id,updated_by_principal_id,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,1,?,?,?,?)`)
-      .bind(faqId,value.question,value.answerMarkdown,value.categoryId,value.articleId,value.status,value.sortOrder,
+      VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?)`)
+      .bind(faqId,value.question,value.answerMarkdown,value.categoryId,value.articleId,value.placement,value.status,value.sortOrder,
         actorPrincipalId,actorPrincipalId,now,now),
     revisionInsert(database, faqId, actorPrincipalId, now, 1),
   ]);
@@ -269,12 +291,12 @@ export async function updateKnowledgeFaq(
     throw new HttpError(409, "knowledge_faq_version_conflict", "This FAQ was changed by another administrator. Reload it before saving.");
   }
   const changed = value.question !== current.question || value.answerMarkdown !== current.answerMarkdown ||
-    value.categoryId !== current.categoryId || value.articleId !== current.articleId || value.status !== current.status || value.sortOrder !== current.sortOrder;
+    value.categoryId !== current.categoryId || value.articleId !== current.articleId || value.placement !== current.placement || value.status !== current.status || value.sortOrder !== current.sortOrder;
   if (!changed) return current;
   const results = await database.batch([
-    database.prepare(`UPDATE support_knowledge_faqs SET question=?,answer_markdown=?,category_id=?,article_id=?,status=?,
+    database.prepare(`UPDATE support_knowledge_faqs SET question=?,answer_markdown=?,category_id=?,article_id=?,placement=?,status=?,
       sort_order=?,version=version+1,updated_by_principal_id=?,updated_at=? WHERE faq_id=? AND version=? AND status<>'archived'`)
-      .bind(value.question,value.answerMarkdown,value.categoryId,value.articleId,value.status,value.sortOrder,
+      .bind(value.question,value.answerMarkdown,value.categoryId,value.articleId,value.placement,value.status,value.sortOrder,
         actorPrincipalId,now,faqId,current.version),
     revisionInsert(database, faqId, actorPrincipalId, now, current.version + 1),
   ]);
