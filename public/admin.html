@@ -146,7 +146,8 @@
       </div>
       <div class="knowledge-actions"><button id="knowledgeCategorySave" type="submit" class="replay">Save category</button><button id="knowledgeCategoryReset" type="button" class="replay">Clear category form</button></div>
     </form>
-    <div class="table-wrap"><table><thead><tr><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="6" class="empty">Loading categories…</td></tr></tbody></table></div>
+    <p id="knowledgeCategorySortNote" class="knowledge-category-sort-note" role="status" aria-live="polite" hidden>Drag a top-level category to change its Help Center order. Subcategories move with their parent. Use the arrow controls for keyboard or touch reordering.</p>
+    <div class="table-wrap"><table><thead><tr><th class="knowledge-category-move-col">Move</th><th>Category</th><th>Slug</th><th>Status</th><th>Articles</th><th>Sort</th><th>Actions</th></tr></thead><tbody id="knowledgeCategoryRows"><tr><td colspan="7" class="empty">Loading categories…</td></tr></tbody></table></div>
   </section>
   <section class="knowledge-taxonomy knowledge-popular-manager" id="knowledgePopularPanel">
     <div class="panel-head">
