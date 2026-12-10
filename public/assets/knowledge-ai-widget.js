@@ -284,7 +284,7 @@
     if(form)form.hidden=false;
     if(humanBtn)humanBtn.hidden=false;
     if(aiReturnBtn)aiReturnBtn.hidden=true;
-    if(input){input.disabled=false;input.placeholder='Ask anything about our Help Center…';}
+    if(input){input.disabled=false;input.maxLength=1200;input.placeholder='Ask anything about our Help Center…';}
     if(send)send.disabled=false;
     setSupportStatus('');
     updateHeaderActions();
@@ -305,6 +305,7 @@
     updateHeaderActions();
   }
   function showEscalationForm(){
+    if(humanBtn)humanBtn.hidden=true;
     if(escalationWrap)escalationWrap.hidden=false;
     if(ticketVerifyWrap)ticketVerifyWrap.hidden=true;
     if(msgs)msgs.hidden=true;
@@ -396,7 +397,7 @@
       if(live.status==='expired'&&state.ticket){
         ticketId=state.ticket.ticketId;
         if(state.ticket.accessVerificationRequired){
-          showTicketVerification(state.ticket);
+          if(!(supportMode==='ticket'&&ticketVerifyWrap&&!ticketVerifyWrap.hidden))showTicketVerification(state.ticket);
         }else if(supportMode!=='ticket'){
           showHumanMode('ticket');
           setSupportStatus('Ticket '+state.ticket.ticketNumber+' · Email verified. You can continue replying here.');
@@ -446,6 +447,7 @@
       );
       liveChatId=result.liveChatId;
       if(!liveChatId)throw new Error('The support request could not be confirmed.');
+      rememberSession(sessionId,guestIssueInput.value.trim().replace(/\s+/g,' ').slice(0,55));
       ticketId='';
       showHumanMode('live');
       setSupportStatus(result.status==='accepted'
@@ -555,7 +557,8 @@
     stopPolling();
     pollTimer=window.setInterval(function(){
       if(conversationId&&!panel.hidden){
-        refreshMessages(lastSequence).catch(function(){});
+        var verifying=supportMode==='ticket'&&ticketVerifyWrap&&!ticketVerifyWrap.hidden;
+        if(!verifying)refreshMessages(lastSequence).catch(function(){});
         if(supportMode==='live'||supportMode==='ai')refreshEscalationStatus().catch(function(){});
       }
     },pollMs);
@@ -598,6 +601,7 @@
   }
   async function loadHistory(){
     if(opening)return;
+    showAiMode();
     opening=true;setStatus('Restoring conversation…');
     try{
       await ensureConversation();
@@ -687,10 +691,9 @@
   if(aiReturnBtn)aiReturnBtn.addEventListener('click',switchBackToAi);
   if(escalationForm)escalationForm.addEventListener('submit',submitEscalation);
   if(escalationCancel)escalationCancel.addEventListener('click',function(){
-    if(escalationWrap)escalationWrap.hidden=true;
+    showAiMode();
     if(msgs)msgs.hidden=false;
     if(form)form.hidden=false;
-    if(supportStatus)supportStatus.hidden=true;
     input.focus();
   });
   if(ticketVerifyForm)ticketVerifyForm.addEventListener('submit',verifyGuestTicket);
