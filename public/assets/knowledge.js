@@ -56,6 +56,27 @@
   $("kbBreadcrumbs").innerHTML='<a href="/knowledge.html">Help Center</a>'+parts.map((part,index)=>' <span>›</span> '+(part.href?'<a href="'+esc(part.href)+'">'+esc(part.label)+'</a>':'<span>'+esc(part.label)+'</span>')).join("");
  }
  function categoryById(id){return state.categories.find(item=>item.categoryId===id);}
+ function categoryAncestors(category){
+  const trail=[];
+  const seen=new Set();
+  let current=category;
+  while(current&&!seen.has(current.categoryId)){
+   seen.add(current.categoryId);
+   trail.unshift(current);
+   current=current.parentCategoryId?categoryById(current.parentCategoryId):null;
+  }
+  return trail;
+ }
+ function articleCategoryTrail(categories){
+  if(!categories.length)return [];
+  const primaryPath=categoryAncestors(categories[0]);
+  const result=primaryPath.slice();
+  const seen=new Set(result.map(item=>item.categoryId));
+  for(const category of categories.slice(1)){
+   if(!seen.has(category.categoryId)){result.push(category);seen.add(category.categoryId);}
+  }
+  return result;
+ }
  function articleCard(article){
   const names=(article.categoryIds||[]).map(id=>categoryById(id)?.name).filter(Boolean);
   const date=article.updatedAt?new Date(article.updatedAt).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"";
@@ -454,9 +475,10 @@
   recordKnowledgeAnalytics("/v1/public/knowledge/articles/"+encodeURIComponent(article.slug)+"/view",{});
   const cats=(article.categoryIds||[]).map(categoryById).filter(Boolean);
   const primary=cats[0]||null;
-  const crumbs=[];
-  if(primary)crumbs.push({label:primary.name,href:"/knowledge.html?category="+encodeURIComponent(primary.slug)});
-  if(cats[1])crumbs.push({label:cats[1].name,href:"/knowledge.html?category="+encodeURIComponent(cats[1].slug)});
+  const crumbs=articleCategoryTrail(cats).map(category=>({
+   label:category.name,
+   href:"/knowledge.html?category="+encodeURIComponent(category.slug)
+  }));
   crumbs.push({label:article.title});
   setBreadcrumb(crumbs);
   $("kbHome").hidden=true;$("kbListing").hidden=true;$("kbEmpty").hidden=true;
@@ -522,11 +544,28 @@
    schema.textContent=JSON.stringify({"@context":"https://schema.org","@type":article.schemaType,"headline":article.title,"description":description,"datePublished":article.publishedAt||undefined,"dateModified":article.updatedAt||undefined,"mainEntityOfPage":canonical.href});
    document.head.appendChild(schema);
   }
-  const relatedCategory=primary;
-  if(relatedCategory){
+  const relatedCategories=articleCategoryTrail(cats);
+  if(relatedCategories.length){
    try{
-    const related=await loadArticles({category:relatedCategory.slug});
-    const items=related.filter(item=>item.articleId!==article.articleId).slice(0,5);
+    const relatedGroups=await Promise.all(relatedCategories.map(category=>loadArticles({category:category.slug})));
+    const candidates=new Map();
+    for(const group of relatedGroups){
+     for(const item of group){
+      if(item.articleId!==article.articleId)candidates.set(item.articleId,item);
+     }
+    }
+    const currentIds=new Set(cats.map(category=>category.categoryId));
+    const ranked=Array.from(candidates.values()).map(item=>{
+     const ids=Array.isArray(item.categoryIds)?item.categoryIds:[];
+     const direct=ids.filter(id=>currentIds.has(id)).length;
+     const relatedPath=ids.reduce((score,id)=>{
+      const category=categoryById(id);
+      return score+(category&&currentIds.has(category.parentCategoryId)?1:0);
+     },0);
+     return {item,score:direct*3+relatedPath};
+    }).sort((a,b)=>b.score-a.score||
+     Date.parse(b.item.updatedAt||b.item.createdAt||0)-Date.parse(a.item.updatedAt||a.item.createdAt||0));
+    const items=ranked.slice(0,5).map(entry=>entry.item);
     $("kbRelatedList").innerHTML=items.map(renderSidebarArticle).join("");
     $("kbRelated").hidden=!items.length;
    }catch(error){
