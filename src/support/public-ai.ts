@@ -4,6 +4,8 @@ import { readJson } from "../http/body";
 import { jsonResponse } from "../http/json";
 import { appendSupportMessage } from "./messages";
 import { listSupportMessages } from "./operations";
+import { createLiveChatRequest } from "./live-chat-create";
+import { dispatchWaitingLiveChats } from "./live-chat-routing";
 
 const VISITOR_ID = /^[a-f0-9-]{32,64}$/i;
 const RESOURCE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -57,6 +59,100 @@ async function findOwnedConversation(
   ).bind(conversationId, visitorKeyHash, visitorSessionHash).first<PublicAiConversation>();
 }
 
+
+type PublicGuestIdentity = {
+  principalId: string;
+  visitorKeyHash: string;
+  visitorSessionHash: string;
+  guestName: string;
+  guestEmail: string;
+};
+
+async function ensureGuestIdentity(
+  database: D1Database,
+  identity: { visitorKeyHash: string; visitorSessionHash: string },
+  name: string,
+  email: string,
+  now: string,
+): Promise<PublicGuestIdentity> {
+  const guestName = name.trim().replace(/\s+/g, " ");
+  const guestEmail = email.trim().toLowerCase();
+  if (guestName.length < 2 || guestName.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail) || guestEmail.length > 254) {
+    throw new HttpError(400, "guest_contact_invalid", "Enter your name and a valid email address to connect with support.");
+  }
+
+  const existing = await database.prepare(
+    "SELECT visitor_key_hash AS visitorKeyHash,visitor_session_hash AS visitorSessionHash,principal_id AS principalId,guest_name AS guestName,guest_email AS guestEmail " +
+    "FROM support_guest_identities WHERE visitor_session_hash=? LIMIT 1",
+  ).bind(identity.visitorSessionHash).first<PublicGuestIdentity>();
+  if (existing) {
+    if (existing.visitorKeyHash !== identity.visitorKeyHash) {
+      throw new HttpError(409, "guest_identity_conflict", "This support session is already bound to another browser identity.");
+    }
+    if (existing.guestEmail.toLowerCase() !== guestEmail) {
+      throw new HttpError(409, "guest_contact_locked", "The email address for this support session cannot be changed after it is created.");
+    }
+    return existing;
+  }
+
+  // Deterministic non-authenticating principal IDs make concurrent requests
+  // converge on the same guest identity without storing the raw browser key.
+  const principalId = "guest_" + identity.visitorSessionHash.slice(0, 48);
+  const results = await database.batch([
+    database.prepare(
+      "INSERT OR IGNORE INTO support_principals (principal_id,principal_type,status,display_name,email_normalized,created_at,updated_at) " +
+      "VALUES (?,'customer','active',?,?,?,?)",
+    ).bind(principalId, guestName, guestEmail, now, now),
+    database.prepare(
+      "INSERT OR IGNORE INTO principal_roles (assignment_id,principal_id,role,granted_by_principal_id,granted_at,revoked_at) " +
+      "SELECT ?,?,'customer',NULL,?,NULL WHERE EXISTS (SELECT 1 FROM support_principals WHERE principal_id=? AND principal_type='customer' AND status='active')",
+    ).bind(crypto.randomUUID(), principalId, now, principalId),
+    database.prepare(
+      "INSERT OR IGNORE INTO support_guest_identities (visitor_session_hash,visitor_key_hash,principal_id,guest_name,guest_email,email_verified_at,created_at,updated_at) " +
+      "SELECT ?,?,?,?,?,NULL,?,? WHERE EXISTS (SELECT 1 FROM support_principals WHERE principal_id=? AND principal_type='customer' AND status='active')",
+    ).bind(identity.visitorSessionHash, identity.visitorKeyHash, principalId, guestName, guestEmail, now, now, principalId),
+  ]);
+  if (results.some(result => !result.success)) {
+    throw new HttpError(503, "guest_identity_create_failed", "Your guest support session could not be prepared.");
+  }
+  const created = await database.prepare(
+    "SELECT visitor_key_hash AS visitorKeyHash,visitor_session_hash AS visitorSessionHash,principal_id AS principalId,guest_name AS guestName,guest_email AS guestEmail " +
+    "FROM support_guest_identities WHERE visitor_session_hash=? LIMIT 1",
+  ).bind(identity.visitorSessionHash).first<PublicGuestIdentity>();
+  if (!created || created.visitorKeyHash !== identity.visitorKeyHash || created.principalId !== principalId) {
+    throw new HttpError(409, "guest_identity_conflict", "This support session is already bound to another browser identity.");
+  }
+  return created;
+}
+
+async function findGuestIdentity(
+  database: D1Database,
+  identity: { visitorKeyHash: string; visitorSessionHash: string },
+): Promise<PublicGuestIdentity | null> {
+  return database.prepare(
+    "SELECT visitor_key_hash AS visitorKeyHash,visitor_session_hash AS visitorSessionHash,principal_id AS principalId,guest_name AS guestName,guest_email AS guestEmail " +
+    "FROM support_guest_identities WHERE visitor_key_hash=? AND visitor_session_hash=? LIMIT 1",
+  ).bind(identity.visitorKeyHash, identity.visitorSessionHash).first<PublicGuestIdentity>();
+}
+
+async function getOwnedLiveChat(
+  database: D1Database,
+  liveChatId: string,
+  guestPrincipalId: string,
+) {
+  return database.prepare(
+    "SELECT r.live_chat_id AS liveChatId,r.conversation_id AS conversationId,r.status," +
+    "r.requested_at AS requestedAt,r.accepted_at AS acceptedAt,r.assigned_agent_principal_id AS assignedAgentPrincipalId," +
+    "p.display_name AS assignedAgentName " +
+    "FROM support_live_chat_requests r LEFT JOIN support_principals p ON p.principal_id=r.assigned_agent_principal_id " +
+    "WHERE r.live_chat_id=? AND r.customer_principal_id=? LIMIT 1",
+  ).bind(liveChatId, guestPrincipalId).first<{
+    liveChatId: string; conversationId: string; status: "waiting"|"accepted"|"ended"|"expired";
+    requestedAt: string; acceptedAt: string|null; assignedAgentPrincipalId: string|null; assignedAgentName: string|null;
+  }>();
+}
+
 /**
  * Guest sessions use the production AI worker, D1 message sequencing, outbox
  * and published-Knowledge retrieval. They never create principals or tickets.
@@ -65,7 +161,11 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
   const collection = url.pathname === "/v1/public/ai-conversations";
   const feedbackMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/messages\/([A-Za-z0-9._:-]{1,128})\/feedback$/.exec(url.pathname);
   const messagesMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
-  if (!collection && !messagesMatch && !feedbackMatch) return null;
+
+  const escalationMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/escalate$/.exec(url.pathname);
+  const escalationStatusMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/escalation$/.exec(url.pathname);
+  const liveMessagesMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  if (!collection && !messagesMatch && !feedbackMatch && !escalationMatch && !escalationStatusMatch && !liveMessagesMatch) return null;
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
 
   if (collection && request.method === "POST") {
@@ -113,6 +213,145 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     }>();
     if (!rows.success) throw new HttpError(503, "ai_conversation_history_unavailable", "Conversation history could not be loaded.");
     return jsonResponse({ data: { items: rows.results } }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (escalationMatch && request.method === "POST") {
+    const conversationId = escalationMatch[1];
+    const body = await readJson<{
+      visitorKey?: unknown; sessionId?: unknown; name?: unknown; email?: unknown;
+      issue?: unknown; idempotencyKey?: unknown;
+    }>(request, 12_000);
+    const identity = await visitorIdentity(body.visitorKey, body.sessionId);
+    const source = await findOwnedConversation(env.DB, conversationId, identity.visitorKeyHash, identity.visitorSessionHash);
+    if (!source || !["active","paused"].includes(source.status)) {
+      throw new HttpError(409, "ai_escalation_unavailable", "This AI conversation is no longer available for human support.");
+    }
+    const issue = typeof body.issue === "string" ? body.issue.trim() : "";
+    if (issue.length < 100) throw new HttpError(400, "ai_escalation_concern_too_short", "Please describe your concern in at least 100 characters.");
+    if (issue.length > 5_000) throw new HttpError(400, "ai_escalation_concern_too_long", "Your concern must be 5,000 characters or fewer.");
+    const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : request.headers.get("idempotency-key") ?? "";
+    if (!CLIENT_MESSAGE_ID.test(idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid support request ID is required. Please try again.");
+
+    const guest = await ensureGuestIdentity(
+      env.DB, identity,
+      typeof body.name === "string" ? body.name : "",
+      typeof body.email === "string" ? body.email : "",
+      new Date().toISOString(),
+    );
+    const chat = await createLiveChatRequest(env.DB, {
+      customerPrincipalId: guest.principalId,
+      subject: "HelpCenter human support",
+      idempotencyKey,
+      originAiConversationId: conversationId,
+      guestOwner: identity,
+    });
+    const firstMessageId = "guest_handoff_" + (await sha256(idempotencyKey)).slice(0, 32);
+    const saved = await appendSupportMessage(env.DB, {
+      conversationId: chat.conversationId,
+      senderPrincipalId: guest.principalId,
+      senderType: "visitor",
+      content: issue,
+      clientMessageId: firstMessageId,
+    });
+    try { await dispatchWaitingLiveChats(env.DB, new Date(), 20); } catch { /* scheduled dispatch recovers the waiting row */ }
+    const current = await getOwnedLiveChat(env.DB, chat.liveChatId, guest.principalId);
+    if (!current) throw new HttpError(503, "live_chat_confirmation_failed", "Your support request was saved but could not be confirmed.");
+    return jsonResponse({
+      data: {
+        ...current,
+        created: chat.created,
+        firstMessageId: saved.messageId,
+        firstMessageSequence: saved.conversationSequence,
+        maxWaitMessages: 3,
+        waitMinutes: 5,
+        agentAssigned: current.status === "accepted",
+        agentConnected: current.status === "accepted",
+      },
+    }, { status: chat.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (escalationStatusMatch && request.method === "GET") {
+    const conversationId = escalationStatusMatch[1];
+    const identity = await visitorIdentity(url.searchParams.get("visitorKey"), url.searchParams.get("sessionId"));
+    const source = await findOwnedConversation(env.DB, conversationId, identity.visitorKeyHash, identity.visitorSessionHash);
+    if (!source) throw new HttpError(404, "ai_conversation_not_found", "The assistant conversation was not found.");
+    const guest = await findGuestIdentity(env.DB, identity);
+    if (!guest) return jsonResponse({ data: { liveChat: null } }, { headers: { "Cache-Control": "no-store" } });
+    const reference = await env.DB.prepare(
+      "SELECT live_chat_id AS liveChatId FROM support_live_chat_requests WHERE origin_ai_conversation_id=? AND customer_principal_id=? LIMIT 1",
+    ).bind(conversationId, guest.principalId).first<{liveChatId:string}>();
+    if (!reference) return jsonResponse({ data: { liveChat: null } }, { headers: { "Cache-Control": "no-store" } });
+    const liveChat = await getOwnedLiveChat(env.DB, reference.liveChatId, guest.principalId);
+    return jsonResponse({ data: { liveChat, maxWaitMessages: 3, waitMinutes: 5 } }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (liveMessagesMatch) {
+    const liveChatId = liveMessagesMatch[1];
+    if (!RESOURCE_ID.test(liveChatId)) throw new HttpError(400, "invalid_live_chat_reference", "The live-chat reference is invalid.");
+    let body: {visitorKey?:unknown;sessionId?:unknown;content?:unknown;clientMessageId?:unknown}|null = null;
+    if (request.method === "POST") body = await readJson(request, 12_000);
+    const identity = await visitorIdentity(
+      request.method === "GET" ? url.searchParams.get("visitorKey") : body?.visitorKey,
+      request.method === "GET" ? url.searchParams.get("sessionId") : body?.sessionId,
+    );
+    const guest = await findGuestIdentity(env.DB, identity);
+    if (!guest) throw new HttpError(404, "live_chat_not_found", "The live conversation was not found.");
+    const chat = await getOwnedLiveChat(env.DB, liveChatId, guest.principalId);
+    if (!chat) throw new HttpError(404, "live_chat_not_found", "The live conversation was not found.");
+
+    if (request.method === "GET") {
+      const rawAfter = url.searchParams.get("after");
+      const rawBefore = url.searchParams.get("before");
+      const rawLimit = url.searchParams.get("limit");
+      if (rawAfter !== null && rawBefore !== null) throw new HttpError(400, "invalid_message_cursor", "Use either an after or before message cursor, not both.");
+      const afterSequence = rawAfter === null ? undefined : Number(rawAfter);
+      const beforeSequence = rawBefore === null ? undefined : Number(rawBefore);
+      const limit = rawLimit === null ? 50 : Number(rawLimit);
+      if ((afterSequence !== undefined && (!Number.isSafeInteger(afterSequence)||afterSequence<0)) ||
+          (beforeSequence !== undefined && (!Number.isSafeInteger(beforeSequence)||beforeSequence<1)) ||
+          !Number.isInteger(limit)||limit<1||limit>100) {
+        throw new HttpError(400, "invalid_message_cursor", "The live conversation cursor or page size is invalid.");
+      }
+      const page=await listSupportMessages(env.DB,{
+        conversationId:chat.conversationId,
+        ...(afterSequence===undefined?{}:{afterSequence}),
+        ...(beforeSequence===undefined?{}:{beforeSequence}),
+        limit,
+        includeInternal:false,
+      });
+      const cursor = await env.DB.prepare(
+        "INSERT INTO support_read_cursors (conversation_id,principal_id,last_read_sequence,updated_at) VALUES (?,?,?,?) " +
+        "ON CONFLICT(conversation_id,principal_id) DO UPDATE SET last_read_sequence=MAX(last_read_sequence,excluded.last_read_sequence),updated_at=excluded.updated_at",
+      ).bind(chat.conversationId, guest.principalId, page.lastCommittedSequence, new Date().toISOString()).run();
+      if (!cursor.success) throw new HttpError(503, "live_chat_read_state_unavailable", "Your conversation was loaded but its read position could not be saved.");
+      return jsonResponse({ data: { liveChat: chat, ...page } }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    if (request.method === "POST") {
+      const messageBody = body ?? {};
+      const text = typeof messageBody.content === "string" ? messageBody.content.trim() : "";
+      if (!text) throw new HttpError(400, "message_content_required", "A message cannot be empty.");
+      if (text.length > 5_000) throw new HttpError(400, "message_content_too_long", "Messages must be 5,000 characters or fewer.");
+      const clientMessageId = typeof messageBody.clientMessageId === "string" ? messageBody.clientMessageId : "";
+      if (!CLIENT_MESSAGE_ID.test(clientMessageId)) throw new HttpError(400, "client_message_id_required", "A valid message ID is required. Please retry your message.");
+      if (!["waiting","accepted"].includes(chat.status)) throw new HttpError(409, "live_chat_not_writable", "This support conversation is no longer accepting messages.");
+
+      if (chat.status === "waiting") {
+        const sent = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id=? AND sender_type='visitor' AND visibility='public' AND message_kind='message' AND deleted_at IS NULL",
+        ).bind(chat.conversationId).first<{total:number}>();
+        if (Number(sent?.total ?? 0) >= 3) throw new HttpError(409, "live_chat_pre_agent_limit", "You have sent the three messages allowed while waiting. An agent will reply when one connects.");
+      }
+      const saved = await appendSupportMessage(env.DB, {
+        conversationId: chat.conversationId,
+        senderPrincipalId: guest.principalId,
+        senderType: "visitor",
+        content: text,
+        clientMessageId,
+      });
+      return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
+    }
+    throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
   }
 
   if (feedbackMatch) {
