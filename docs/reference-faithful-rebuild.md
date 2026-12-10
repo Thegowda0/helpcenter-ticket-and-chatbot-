@@ -68,6 +68,14 @@ Reference implementation: `hck-ticket/hck-loader.php`, `hck-ticket/hck-rewrite.p
 - Public `/v1/public/knowledge/popular` supports pagination and applies curated-first/view-ranked-fallback ordering. `/v1/public/knowledge/latest` provides a separate updated-date archive. The public Knowledge home has “View all” links for both sections.
 - The original defaults are retained: six Popular cards on home, twenty per Popular archive page, and ten per Latest archive page. Visual comparison against the reference in a live browser is still required before declaring pixel parity.
 
+## Category manager ordering parity
+
+- The category manager's All view excludes archived categories; the separate Trash view retains them for recovery. Published and Hidden filters remain distinct.
+- Top-level categories can be reordered by drag-and-drop. Each parent and its complete subcategory block moves together, and the order is saved to the existing `sort_order` fields.
+- Up/down controls provide keyboard and touch alternatives to dragging. Reordering is available in the unfiltered All view so the administrator always submits the complete active top-level order.
+- The API validates that the submitted list is a unique, complete set of active top-level categories and applies the new order with a single guarded D1 update. Nested categories, archived entries, incomplete lists and stale submissions cannot be used to reorder the parent list.
+- No schema migration is required. Category sort order is consumed by the existing published-category listing and is therefore the same order used by public Help Center navigation.
+
 ## Article display settings and category pagination
 
 - The administrator settings page now exposes the reference article display switches: breadcrumbs, FAQs, related articles, table of contents, helpfulness feedback, reading time, view count, sharing and print.
