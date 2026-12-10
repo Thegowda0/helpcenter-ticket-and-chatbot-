@@ -124,6 +124,7 @@ async function openChat(id){
   $("empty").hidden=true;$("detail").hidden=false;$("composer").hidden=false;
   $("detailType").textContent="LIVE CUSTOMER CHAT";$("endChat").hidden=c.status!=="accepted";$("transferChat").hidden=c.status!=="accepted";
   $("customerInfoPanel").hidden=true;
+  $("relatedOrderPanel").hidden=true;
   $("factsHeading").textContent="Live chat details";
   $("subject").textContent="Live chat · "+(c.customerName||"Customer");
   $("meta").textContent="Requested "+date(c.requestedAt)+" · Accepted "+date(c.acceptedAt);
@@ -520,6 +521,26 @@ function renderCustomerInfo(customer){
     '<article><strong>'+esc(item.ticketNumber)+'</strong><span>'+esc(item.subject)+'</span><small>'+esc(label(item.status))+' · '+esc(date(item.createdAt))+'</small></article>'
   ).join(""):'<span class="customer-history-empty">No previous tickets.</span>';
 }
+function renderRelatedOrders(orders){
+  const panel=$("relatedOrderPanel"),list=$("relatedOrderList");
+  if(!panel||!list)return;
+  if(!Array.isArray(orders)||!orders.length){panel.hidden=true;list.innerHTML="";return;}
+  panel.hidden=false;
+  list.innerHTML=orders.map(order=>{
+    const orderDate=order.date?date(order.date):"Date unavailable";
+    const total=[order.currency,order.total].filter(Boolean).join(" ");
+    const status=label(order.status||"—");
+    const lines=Array.isArray(order.items)&&order.items.length?order.items:[
+      ...(order.itemName?[{name:order.itemName,quantity:1,image:order.itemImage||null}]:[])
+    ];
+    const lineMarkup=lines.map(item=>{
+      const image=item.image?'<img src="'+esc(item.image)+'" alt="" loading="lazy">':'<span class="related-order-item-placeholder"><i class="fa-solid fa-box" aria-hidden="true"></i></span>';
+      const quantity=Math.max(1,Math.min(999,Number(item.quantity)||1));
+      return '<li><span class="related-order-item-image">'+image+'</span><span class="related-order-item-name">'+esc(item.name)+'</span><small>× '+quantity+'</small></li>';
+    }).join("");
+    return '<article class="related-order-card"><div class="related-order-card-head"><div><strong>Order #'+esc(order.number)+'</strong><small>Store order ID '+esc(order.id)+'</small></div><span class="related-order-status">'+esc(status)+'</span></div><div class="related-order-meta"><span>'+esc(orderDate)+'</span><strong>'+esc(total||"Total unavailable")+'</strong></div>'+(lineMarkup?'<ul class="related-order-lines">'+lineMarkup+'</ul>':'<p class="related-order-no-lines">No line item details available.</p>')+'</article>';
+  }).join("");
+}
 async function open(id){
   const requestId=++state.detailRequestId;
   $("ticketTagsPanel").hidden=false;
@@ -548,6 +569,7 @@ async function open(id){
     $("priority").hidden=canEditPriority;$("prioritySelect").hidden=!canEditPriority;
     $("assignee").textContent=t.assignedAgentName||"Unassigned";
     renderCustomerInfo(t.customer);
+    renderRelatedOrders(t.relatedOrders||[]);
     renderSlaValue($("firstDue"),slaMetric(t.firstResponseDueAt,t.firstResponseAt,t.slaPausedAt));
     renderSlaValue($("resolveDue"),slaMetric(t.resolutionDueAt,t.resolvedAt,t.slaPausedAt));
     if(t.slaPausedAt){$("status").textContent=label(t.status)+" · SLA PAUSED";}
