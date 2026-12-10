@@ -878,6 +878,8 @@ const realtime = window.HCRealtime?.connect({
 window.addEventListener("pagehide", () => realtime?.close(), { once: true });
 const initialAgentParams=new URLSearchParams(location.search);
 const initialRequestedTicket=initialAgentParams.get("ticket"),initialRequestedChat=initialAgentParams.get("chat");
+const initialRequestedFromAdmin=initialAgentParams.get("source")==="admin-tickets"&&Boolean(initialRequestedTicket);
+$("adminReturnLink").hidden=!initialRequestedFromAdmin;
 if(initialRequestedChat||agentModuleView==="chats"){
  state.mode="chats";
  state.chatQueue=initialRequestedChat?(initialAgentParams.get("queue")==="waiting"?"waiting":"active"):(initialAgentParams.get("queue")==="active"?"active":"waiting");
