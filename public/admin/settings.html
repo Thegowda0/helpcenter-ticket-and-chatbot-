@@ -60,8 +60,8 @@
 <section class="setting-card" data-settings-section="knowledge"><div class="card-head"><div><span class="number">05</span><h2>Knowledge Base display</h2><p>Control the public article layout, FAQ placement and the number of articles shown on each category page.</p></div><span class="version" id="kbDisplayVersion">Loading…</span></div>
 <form id="kbDisplayForm">
   <div class="fields">
-    <label>FAQ placement<select id="kbDisplayFaqPosition"><option value="bottom">Below article content</option><option value="top">Above article content</option></select><small>Choose where category and article FAQs appear on their pages.</small></label>
-    <label>Category articles per page<input id="kbDisplayCategoryArticlesPerPage" type="number" min="5" max="1000" step="1" required><small>Default: 12. Allowed range: 5–1000 articles.</small></label>
+    <label>FAQ placement<select id="kbDisplayFaqPosition"><option value="bottom">Below article content</option><option value="top">Above article content</option></select><small>Category FAQs appear at the top or bottom. Article FAQs follow the reference template’s bottom-only display behavior.</small></label>
+    <label>Search results per page<input id="kbDisplaySearchResultsPerPage" type="number" min="5" max="1000" step="1" required><small>Default: 12. Effective search page size is capped at 100 results.</small></label>
   </div>
   <fieldset><legend>Article and navigation elements</legend><div class="fields">
     <label class="toggle"><input id="kbDisplayShowBreadcrumbs" type="checkbox"><span>Show breadcrumbs</span></label>
