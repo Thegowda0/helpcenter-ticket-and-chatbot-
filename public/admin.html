@@ -169,8 +169,28 @@
       <div class="table-wrap"><table><thead><tr><th>Version</th><th>Saved at</th><th>Saved by</th><th>Question</th><th>Status</th></tr></thead><tbody id="knowledgeFaqHistoryRows"><tr><td colspan="5" class="empty">Choose an FAQ to load its history.</td></tr></tbody></table></div>
     </section>
   </section>
-  <div class="retention-filters knowledge-filters"><label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label><label>Status<select id="knowledgeFilterStatus"><option value="all">All articles</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><label>Category<select id="knowledgeFilterCategory"><option value="">All categories</option></select></label><button id="knowledgeFilter" type="button" class="replay">Apply filters</button><button id="knowledgeRefresh" type="button" class="replay">Refresh</button></div>
-  <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="5" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
+  <nav class="knowledge-article-tabs" role="group" aria-label="Filter knowledge articles">
+    <button type="button" class="active" data-knowledge-article-status="all" aria-pressed="true">All <span id="knowledgeArticleCountAll">0</span></button>
+    <button type="button" data-knowledge-article-status="published" aria-pressed="false">Published <span id="knowledgeArticleCountPublished">0</span></button>
+    <button type="button" data-knowledge-article-status="draft" aria-pressed="false">Draft <span id="knowledgeArticleCountDraft">0</span></button>
+    <button type="button" data-knowledge-article-status="hidden" aria-pressed="false">Hidden <span id="knowledgeArticleCountHidden">0</span></button>
+    <button type="button" data-knowledge-article-status="archived" aria-pressed="false">Trash <span id="knowledgeArticleCountTrash">0</span></button>
+  </nav>
+  <div class="retention-filters knowledge-filters knowledge-article-toolbar">
+    <label>Search articles<input id="knowledgeSearch" type="search" maxlength="100" placeholder="Title, summary, content or category"></label>
+    <label>Category<select id="knowledgeFilterCategory"><option value="">All categories</option></select></label>
+    <label>Show<select id="knowledgePageSize"><option value="10">10</option><option value="20">20</option><option value="50">50</option><option value="100">100</option><option value="200">200</option><option value="500">500</option><option value="1000">1000</option></select></label>
+    <label>Sort by<select id="knowledgeSortBy"><option value="last_action">Last action</option><option value="title">Title</option><option value="category">Category</option><option value="status">Status</option><option value="views">Views</option><option value="order">Order</option></select></label>
+    <label>Order<select id="knowledgeSortDirection"><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>
+    <button id="knowledgeFilter" type="button" class="replay">Apply filters</button>
+    <button id="knowledgeRefresh" type="button" class="replay">Refresh</button>
+  </div>
+  <div class="table-wrap"><table><thead><tr><th>Article</th><th>Category</th><th>Status</th><th>Views</th><th>Last action</th><th>Actions</th></tr></thead><tbody id="knowledgeRows"><tr><td colspan="6" class="empty">Loading knowledge articles…</td></tr></tbody></table></div>
+  <div class="knowledge-pagination" aria-label="Article list pagination">
+    <button type="button" id="knowledgePreviousPage" class="replay" disabled>← Previous</button>
+    <span id="knowledgePageInfo" aria-live="polite">Page 1 of 1 · 0 articles</span>
+    <button type="button" id="knowledgeNextPage" class="replay" disabled>Next →</button>
+  </div>
   <p class="scan-footnote">Drafts and archived articles are excluded from AI retrieval. Archiving preserves the article record. Review policy accuracy before publishing.</p>
   <section class="knowledge-taxonomy" id="knowledgeFeedbackPanel">
     <div class="panel-head"><div><h3>Customer article feedback</h3><p>Anonymous helpfulness votes and optional comments from published Knowledge Base articles.</p></div><span id="knowledgeFeedbackCount">Loading feedback…</span></div>

@@ -739,28 +739,59 @@ function renderKnowledgeCategoryList(){
   return '<tr><td class="event"><i class="'+esc(iconClass)+'" aria-hidden="true" style="margin-right:9px;color:#4F46E5"></i>'+esc(indent+(category.depth?"↳ ":"")+category.name)+'</td><td>'+esc(category.slug)+'</td><td><span class="presence-pill '+statusClass+'">'+displayStatus+'</span></td><td>'+esc(category.articleCount)+'</td><td>'+esc(category.sortOrder)+'</td><td>'+action+'</td></tr>';
  }).join(""):'<tr><td colspan="6" class="empty">'+(search?"No categories match this search.":knowledgeCategoryView==="archived"?"Trash is empty.":"No categories are available in this view.")+'</td></tr>';
 }
+let knowledgeArticleStatus="all";
+let knowledgeArticlePage=1;
 async function refreshKnowledge(){
  const rows=$("knowledgeRows");
  try{
-  const query=new URLSearchParams({status:$("knowledgeFilterStatus").value,q:$("knowledgeSearch").value.trim(),limit:"100",categoryId:$("knowledgeFilterCategory").value});
+  const pageSize=Number($("knowledgePageSize").value||10);
+  const query=new URLSearchParams({
+   status:knowledgeArticleStatus,
+   q:$("knowledgeSearch").value.trim(),
+   limit:String(pageSize),
+   page:String(knowledgeArticlePage),
+   categoryId:$("knowledgeFilterCategory").value,
+   sortBy:$("knowledgeSortBy").value||"last_action",
+   sortDirection:$("knowledgeSortDirection").value||"desc"
+  });
   const data=await api("/v1/admin/knowledge/articles?"+query.toString());
   const items=Array.isArray(data.items)?data.items:[];
-  $("knowledgeCount").textContent=Number(data.total||0)+" articles";
+  const counts=data.counts||{};
+  const labels={all:"All",published:"Published",draft:"Draft",hidden:"Hidden",archived:"Trash"};
+  Object.entries(labels).forEach(([key,label])=>{
+   const target=$("knowledgeArticleCount"+label);
+   if(target)target.textContent=Number(counts[key]||0).toLocaleString();
+  });
+  document.querySelectorAll("[data-knowledge-article-status]").forEach(button=>{
+   const active=button.dataset.knowledgeArticleStatus===knowledgeArticleStatus;
+   button.classList.toggle("active",active);
+   button.setAttribute("aria-pressed",active?"true":"false");
+  });
+  knowledgeArticlePage=Number(data.page||knowledgeArticlePage);
+  const totalPages=Number(data.totalPages||1);
+  const total=Number(data.total||0);
+  $("knowledgeCount").textContent=total.toLocaleString()+" articles";
+  $("knowledgePageInfo").textContent="Page "+knowledgeArticlePage+" of "+totalPages+" · "+total.toLocaleString()+" articles";
+  $("knowledgePreviousPage").disabled=knowledgeArticlePage<=1;
+  $("knowledgeNextPage").disabled=knowledgeArticlePage>=totalPages;
   rows.innerHTML=items.length?items.map(item=>{
    const names=(item.categoryIds||[]).map(id=>knowledgeCategoriesCache.find(category=>category.categoryId===id)?.name).filter(Boolean);
    const categoryLabel=names.length?names.join(", "):item.category;
-   const statusLabel=item.status==="archived"?"trash":item.status;
+   const statusLabel=item.status==="archived"?"trash":item.isHidden?"hidden":item.status;
+   const statusClass=item.status==="archived"?"manual-off":item.isHidden||item.status==="draft"?"effective-off":"effective-on";
    const actions=item.status==="archived"
     ?'<button type="button" class="replay" data-knowledge-restore="'+esc(item.articleId)+'">Restore</button> '
     :'<button type="button" class="replay" data-knowledge-edit="'+esc(item.articleId)+'">Edit</button> <button type="button" class="replay" data-knowledge-archive="'+esc(item.articleId)+'">Move to trash</button> ';
-   return '<tr data-knowledge-id="'+esc(item.articleId)+'"><td class="event">'+esc(item.title)+'<br><small>'+esc(item.slug)+'</small></td><td>'+esc(categoryLabel)+'</td><td><span class="presence-pill '+(item.status==="published"?"effective-on":item.status==="draft"?"effective-off":"manual-off")+'">'+esc(statusLabel)+'</span></td><td>'+esc(date(item.updatedAt))+'</td><td>'+actions+'<button type="button" class="replay" data-knowledge-history="'+esc(item.articleId)+'">History</button></td></tr>';
-  }).join(""):'<tr><td colspan="5" class="empty">No knowledge articles match this filter.</td></tr>';
+   return '<tr data-knowledge-id="'+esc(item.articleId)+'"><td class="event">'+esc(item.title)+'<br><small>'+esc(item.slug)+'</small></td><td>'+esc(categoryLabel)+'</td><td><span class="presence-pill '+statusClass+'">'+esc(statusLabel)+'</span></td><td class="knowledge-views">'+Number(item.viewCount||0).toLocaleString()+'</td><td>'+esc(date(item.updatedAt))+'</td><td>'+actions+'<button type="button" class="replay" data-knowledge-history="'+esc(item.articleId)+'">History</button></td></tr>';
+  }).join(""):'<tr><td colspan="6" class="empty">'+(knowledgeArticleStatus==="archived"?"Trash is empty.":"No knowledge articles match this filter.")+'</td></tr>';
   window.__HC_KNOWLEDGE_CACHE__=items;
  }catch(error){
   $("knowledgeCount").textContent="Unavailable";
-  rows.innerHTML='<tr><td colspan="5" class="empty">'+esc(error.message)+'</td></tr>';
+  $("knowledgePageInfo").textContent="Article list unavailable";
+  rows.innerHTML='<tr><td colspan="6" class="empty">'+esc(error.message)+'</td></tr>';
  }
 }
+
 function resetKnowledgeForm(){
  $("knowledgeArticleId").value="";$("knowledgeVersion").value="";
  $("knowledgeTitle").value="";$("knowledgeSlug").value="";$("knowledgeSummary").value="";
@@ -1171,9 +1202,23 @@ $("knowledgeReset").addEventListener("click",resetKnowledgeForm);
 $("knowledgeHistory").addEventListener("click",()=>{
  const id=$("knowledgeArticleId").value;if(id)refreshKnowledgeHistory(id);
 });
-$("knowledgeFilter").addEventListener("click",refreshKnowledge);
+$("knowledgeFilter").addEventListener("click",()=>{knowledgeArticlePage=1;refreshKnowledge();});
 $("knowledgeRefresh").addEventListener("click",refreshKnowledge);
-$("knowledgeSearch").addEventListener("keydown",event=>{if(event.key==="Enter")refreshKnowledge();});
+$("knowledgeSearch").addEventListener("keydown",event=>{if(event.key==="Enter"){knowledgeArticlePage=1;refreshKnowledge();}});
+document.querySelector(".knowledge-article-tabs")?.addEventListener("click",event=>{
+ const button=event.target.closest("[data-knowledge-article-status]");
+ if(!button)return;
+ const status=button.dataset.knowledgeArticleStatus;
+ if(!["all","published","draft","hidden","archived"].includes(status))return;
+ knowledgeArticleStatus=status;
+ knowledgeArticlePage=1;
+ refreshKnowledge();
+});
+$("knowledgePageSize").addEventListener("change",()=>{knowledgeArticlePage=1;refreshKnowledge();});
+$("knowledgeSortBy").addEventListener("change",()=>{knowledgeArticlePage=1;refreshKnowledge();});
+$("knowledgeSortDirection").addEventListener("change",()=>{knowledgeArticlePage=1;refreshKnowledge();});
+$("knowledgePreviousPage").addEventListener("click",()=>{if(knowledgeArticlePage>1){knowledgeArticlePage--;refreshKnowledge();}});
+$("knowledgeNextPage").addEventListener("click",()=>{knowledgeArticlePage++;refreshKnowledge();});
 $("knowledgeRows").addEventListener("click",async event=>{
  const edit=event.target.closest("[data-knowledge-edit]");
  const archive=event.target.closest("[data-knowledge-archive]");

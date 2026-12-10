@@ -206,3 +206,28 @@
  .knowledge-category-tabs button{justify-content:space-between;min-width:0}
  .knowledge-category-search{min-width:0;flex-basis:auto;width:100%}
 }
+
+
+/* Source-aligned article list tabs, sorting and pagination. */
+.knowledge-article-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.knowledge-article-tabs button{display:inline-flex;align-items:center;gap:7px;min-height:35px;padding:6px 11px;border:1px solid #dce5f0;border-radius:8px;background:#fff;color:#60718d;font-size:10px;font-weight:750;cursor:pointer}
+.knowledge-article-tabs button.active,.knowledge-article-tabs button[aria-pressed=true]{border-color:#9db8e7;background:#eef4ff;color:#2458a5}
+.knowledge-article-tabs button span{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:#f1f4f9;color:#526780;font-size:9px;font-weight:800}
+.knowledge-article-tabs button.active span{background:#dce9ff;color:#2458a5}
+.knowledge-article-toolbar{grid-template-columns:minmax(180px,1.4fr) repeat(4,minmax(105px,.7fr)) auto auto}
+.knowledge-article-toolbar label{min-width:0}
+.knowledge-article-toolbar select{width:100%;min-width:0}
+.knowledge-views{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.knowledge-pagination{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;padding:15px 0;color:#61738d;font-size:11px}
+.knowledge-pagination button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:1050px){.knowledge-article-toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){
+ .knowledge-article-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .knowledge-article-tabs button{justify-content:space-between;min-width:0}
+ .knowledge-article-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .knowledge-article-toolbar label:first-child{grid-column:1/-1}
+ .knowledge-article-toolbar button{min-width:0;justify-content:center}
+ .knowledge-pagination{gap:8px}
+ .knowledge-pagination button{flex:1;justify-content:center}
+ .knowledge-pagination span{flex-basis:100%;text-align:center;order:-1}
+}
