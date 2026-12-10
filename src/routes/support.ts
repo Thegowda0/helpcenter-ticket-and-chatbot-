@@ -356,6 +356,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const messageMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const readMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const conversationAttachmentMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const conversationAttachmentPolicyMatch = /^\/v1\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachment-policy$/.exec(url.pathname);
   const attachmentDownloadMatch = /^\/v1\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const assignmentMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
   const ticketPriorityMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/priority$/.exec(url.pathname);
