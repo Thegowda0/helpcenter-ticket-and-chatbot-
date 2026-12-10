@@ -22,8 +22,9 @@
   let uploadedAttachment = null;
   let attachmentUploadPromise = null;
   let attachmentUploadError = null;
+  let attachmentSelectionId = 0;
 
-  async function uploadSelectedContactAttachment(file) {
+  async function uploadSelectedContactAttachment(file, selectionId) {
     const status = $("contactAttachmentStatus");
     if (file.size < 1 || file.size > 5 * 1024 * 1024) {
       throw new Error("Attachments must be between 1 byte and 5 MB.");
@@ -34,20 +35,25 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({}),
     });
-    uploadToken = session.uploadToken;
+    const token = session.uploadToken;
     const data = new FormData();
     data.append("file", file);
     status.textContent = "Checking and uploading file…";
-    uploadedAttachment = await api("/v1/public/contact-inquiries/attachments", {
+    const attachment = await api("/v1/public/contact-inquiries/attachments", {
       method: "POST",
-      headers: { "X-Contact-Upload-Token": uploadToken },
+      headers: { "X-Contact-Upload-Token": token },
       body: data,
     });
+    if (selectionId !== attachmentSelectionId) return null;
+    uploadToken = token;
+    uploadedAttachment = attachment;
     status.textContent = uploadedAttachment.fileName + " · security check passed";
     return uploadedAttachment;
   }
 
   $("hc-c-attachment").addEventListener("change", event => {
+    attachmentSelectionId++;
+    const selectionId = attachmentSelectionId;
     uploadedAttachment = null;
     uploadToken = null;
     attachmentUploadError = null;
@@ -59,9 +65,11 @@
       status.textContent = "";
       return;
     }
-    attachmentUploadPromise = uploadSelectedContactAttachment(file).catch(error => {
-      attachmentUploadError = error;
-      status.textContent = error.message || "The file could not be uploaded.";
+    attachmentUploadPromise = uploadSelectedContactAttachment(file, selectionId).catch(error => {
+      if (selectionId === attachmentSelectionId) {
+        attachmentUploadError = error;
+        status.textContent = error.message || "The file could not be uploaded.";
+      }
       return null;
     });
   });
@@ -213,7 +221,7 @@
       if (selectedFile && !uploadedAttachment) {
         if (attachmentUploadPromise) await attachmentUploadPromise;
         if (attachmentUploadError) throw attachmentUploadError;
-        if (!uploadedAttachment) await uploadSelectedContactAttachment(selectedFile);
+        if (!uploadedAttachment) await uploadSelectedContactAttachment(selectedFile, attachmentSelectionId);
       }
 
       const body = {
@@ -240,6 +248,7 @@
       }
       form.reset();
       idempotencyKey = null;
+      attachmentSelectionId++;
       uploadToken = null;
       uploadedAttachment = null;
       attachmentUploadPromise = null;
