@@ -116,3 +116,6 @@
  #hc-ai-root .hc-ai-flow-actions{justify-content:stretch!important}
  #hc-ai-root .hc-ai-flow-actions button{flex:1 1 120px!important}
 }
+
+#hc-ai-root .hc-ai-msg.agent{align-self:flex-start!important;border:1px solid #dce8f3!important;background:#eaf2fa!important;color:#29435e!important;border-bottom-left-radius:5px!important}
+#hc-ai-root .hc-ai-msg.agent .hc-ai-message-content{color:#29435e!important}
