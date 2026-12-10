@@ -159,7 +159,7 @@ export async function createSupportTicket(
       ...relatedOrders.map(order => database.prepare(
         `INSERT INTO support_ticket_orders
           (ticket_id,order_id,order_number,order_status,order_date,order_total,currency,item_name,item_image,items_json,linked_at)
-         SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
+         SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=?)`,
       ).bind(ticketId,order.id,order.number,order.status,order.date,order.total,order.currency,order.itemName,order.itemImage,JSON.stringify(order.items ?? []),createdAt,ticketId)),
       database.prepare(
         `INSERT INTO support_audit_events
