@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 const html = readFileSync(new URL("../public/admin.html", import.meta.url), "utf8");
 const js = readFileSync(new URL("../public/assets/admin.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../public/assets/knowledge-admin-refinement.css", import.meta.url), "utf8");
+const routes = readFileSync(new URL("../src/routes/support.ts", import.meta.url), "utf8");
+const categoryService = readFileSync(new URL("../src/support/knowledge-categories.ts", import.meta.url), "utf8");
 
 describe("Knowledge Base category manager parity", () => {
   it("provides the source category views and count badges", () => {
@@ -37,6 +39,14 @@ describe("Knowledge Base category manager parity", () => {
     expect(js).toContain('function knowledgeCategoryRootBlock(root)');
     expect(js).toContain('await api("/v1/admin/knowledge/categories/order"');
     expect(js).toContain('knowledgeCategoryView==="all"&&!search');
+    expect(js).toContain('category.status!=="archived"');
+    expect(js).toContain('data-category-root-id');
+    expect(js).toContain('await refreshKnowledgeCategories()');
+    expect(routes).toContain('adminKnowledgeCategoryOrder && request.method === "PUT"');
+    expect(routes).toContain('reorderKnowledgeCategories(database, body.categoryIds, context.principalId)');
+    expect(categoryService).toContain('knowledge_category_order_stale');
+    expect(categoryService).toContain('json_each(?)');
+    expect(categoryService).toContain('version=version+1,updated_by_principal_id=?,updated_at=?');
     expect(css).toContain(".knowledge-category-drag");
     expect(css).toContain(".knowledge-category-move-buttons");
     expect(css).toContain("#knowledgeCategoryRows tr.is-drop-target");
