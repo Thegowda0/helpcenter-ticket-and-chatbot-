@@ -896,7 +896,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
   if (adminKnowledgeArticleAutosaveMatch && request.method === "POST") {
     requireAnyRole(context as never, ["admin"]);
-    const body = await readJson<{ baseVersion?: number; fields?: unknown }>(request, 24 * 1024);
+    const body = await readJson<{ baseVersion?: number; fields?: unknown }>(request, 96 * 1024);
     const autosave = await saveKnowledgeArticleAutosave(database, adminKnowledgeArticleAutosaveMatch[1],
       Number(body.baseVersion ?? 0), body.fields, context.principalId);
     return jsonResponse({ data: autosave }, { headers: { "Cache-Control": "no-store" } });
