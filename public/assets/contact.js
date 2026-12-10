@@ -134,6 +134,10 @@
   });
 
   $("contactFormClose").addEventListener("click", hideContactForm);
+  $("contactForm").addEventListener("input", () => {
+    // A changed form is a new logical submission; unchanged retries keep their original key.
+    idempotencyKey = null;
+  });
 
   $("contactFaqList").addEventListener("click", event => {
     const button = event.target.closest(".hc-faq-q");
