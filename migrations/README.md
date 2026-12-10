@@ -177,3 +177,8 @@ Adds the public Contact Support inquiry ledger. Submissions use a unique idempot
 ### 0053_knowledge_faq_page_placement
 
 Adds an explicit Help Center home or Contact page placement to standalone FAQs. Existing FAQs default to Help Center home. Contact page FAQs cannot also be assigned to a category or article. Public reads return only published FAQs from the selected page placement. The migration is additive and preserves existing FAQ content and revision history.
+
+
+### 0054_contact_channel_settings
+
+Adds the workspace profile controls used by the reference Contact page: optional support phone, configurable Live Chat URL, ticket-card visibility and Contact FAQ visibility. Existing workspaces default to tickets enabled, Live Chat at the customer portal live-support view, and Contact FAQs enabled; the phone field defaults empty. The migration is additive and does not alter ticket, conversation or inquiry records.
