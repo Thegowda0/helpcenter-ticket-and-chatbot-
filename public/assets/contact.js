@@ -18,6 +18,53 @@
   };
 
   let idempotencyKey = null;
+  let uploadToken = null;
+  let uploadedAttachment = null;
+  let attachmentUploadPromise = null;
+  let attachmentUploadError = null;
+
+  async function uploadSelectedContactAttachment(file) {
+    const status = $("contactAttachmentStatus");
+    if (file.size < 1 || file.size > 5 * 1024 * 1024) {
+      throw new Error("Attachments must be between 1 byte and 5 MB.");
+    }
+    status.textContent = "Preparing secure upload…";
+    const session = await api("/v1/public/contact-inquiries/upload-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    uploadToken = session.uploadToken;
+    const data = new FormData();
+    data.append("file", file);
+    status.textContent = "Checking and uploading file…";
+    uploadedAttachment = await api("/v1/public/contact-inquiries/attachments", {
+      method: "POST",
+      headers: { "X-Contact-Upload-Token": uploadToken },
+      body: data,
+    });
+    status.textContent = uploadedAttachment.fileName + " · security check passed";
+    return uploadedAttachment;
+  }
+
+  $("hc-c-attachment").addEventListener("change", event => {
+    uploadedAttachment = null;
+    uploadToken = null;
+    attachmentUploadError = null;
+    attachmentUploadPromise = null;
+    idempotencyKey = null;
+    const file = event.currentTarget.files?.[0];
+    const status = $("contactAttachmentStatus");
+    if (!file) {
+      status.textContent = "";
+      return;
+    }
+    attachmentUploadPromise = uploadSelectedContactAttachment(file).catch(error => {
+      attachmentUploadError = error;
+      status.textContent = error.message || "The file could not be uploaded.";
+      return null;
+    });
+  });
 
   function showMessage(message, kind) {
     const output = $("hcContactMsg");
@@ -161,15 +208,23 @@
     $("hcContactMsg").hidden = true;
     if (!idempotencyKey) idempotencyKey = crypto.randomUUID();
 
-    const body = {
-      name: $("hc-c-name").value.trim(),
-      email: $("hc-c-email").value.trim(),
-      subject: $("hc-c-subject").value.trim(),
-      message: $("hc-c-message").value.trim(),
-      website: $("contactWebsite").value,
-    };
-
     try {
+      const selectedFile = $("hc-c-attachment").files?.[0];
+      if (selectedFile && !uploadedAttachment) {
+        if (attachmentUploadPromise) await attachmentUploadPromise;
+        if (attachmentUploadError) throw attachmentUploadError;
+        if (!uploadedAttachment) await uploadSelectedContactAttachment(selectedFile);
+      }
+
+      const body = {
+        name: $("hc-c-name").value.trim(),
+        email: $("hc-c-email").value.trim(),
+        subject: $("hc-c-subject").value.trim(),
+        message: $("hc-c-message").value.trim(),
+        website: $("contactWebsite").value,
+        ...(uploadedAttachment && uploadToken ? { attachmentId: uploadedAttachment.attachmentId, uploadToken } : {}),
+      };
+
       const result = await api("/v1/public/contact-inquiries", {
         method: "POST",
         headers: {
@@ -185,6 +240,11 @@
       }
       form.reset();
       idempotencyKey = null;
+      uploadToken = null;
+      uploadedAttachment = null;
+      attachmentUploadPromise = null;
+      attachmentUploadError = null;
+      $("contactAttachmentStatus").textContent = "";
     } catch (error) {
       showMessage(error.message || "Your message could not be saved. Please try again.", "error");
     } finally {
