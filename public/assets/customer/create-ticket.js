@@ -20,6 +20,21 @@
     for(const file of files){if(file.size<1||file.size>10*1024*1024)throw new Error("Each attachment must be between 1 byte and 10 MB.");if(!allowed.includes(file.type))throw new Error("Only PDF, JPG, PNG, GIF, WebP and TXT files are supported.");}
   }
 
+  function renderCustomerCategories(items){
+    const select=$("customerTicketCategory");
+    const valid=Array.isArray(items)?items.filter(item=>item&&typeof item.value==="string"&&typeof item.label==="string"):[];
+    if(!valid.length){
+      select.innerHTML='<option value="">No support categories available</option>';
+      select.disabled=true;
+      return false;
+    }
+    select.innerHTML=valid.map(item=>'<option value="'+esc(item.value)+'">'+esc(item.label)+'</option>').join("");
+    const preferred=valid.find(item=>item.value.includes("order"))||valid[0];
+    select.value=preferred.value;
+    select.disabled=false;
+    return true;
+  }
+
   function renderCustomerOrders(items){
     const container=$("customerTicketOrders"),status=$("customerTicketOrdersStatus");
     if(!Array.isArray(items)||!items.length){container.innerHTML='<p class="customer-order-empty">No recent store orders were found for this account.</p>';status.textContent="You can submit your request without linking an order.";return;}
@@ -36,10 +51,14 @@
     const container=$("customerTicketOrders"),status=$("customerTicketOrdersStatus");
     try{
       const result=await api("/v1/customer/orders");
+      renderCustomerCategories(result?.categories||[]);
       renderCustomerOrders(result?.items||[]);
     }catch(error){
-      container.innerHTML='<p class="customer-order-empty">Order linking is unavailable right now. You can still submit your support request.</p>';
-      status.textContent="Your request can be created without a related order.";
+      container.innerHTML='<p class="customer-order-empty">Order history is unavailable right now.</p>';
+      status.textContent="Your recent order list could not be loaded.";
+      const categorySelect=$("customerTicketCategory");
+      categorySelect.innerHTML='<option value="">Support categories could not be loaded. Refresh and try again.</option>';
+      categorySelect.disabled=true;
     }
   }
 
@@ -69,6 +88,7 @@
     const subject=$("customerTicketSubject").value.trim(),category=$("customerTicketCategory").value,initialConcern=$("customerTicketConcern").value.trim(),priority=$("customerTicketPriority").value;
     const files=Array.from($("customerTicketFiles").files||[]);
     if(!subject||!initialConcern){setStatus("Enter a subject and describe your concern.",true);return;}
+    if(!category){setStatus("Your support categories have not loaded. Refresh the page and try again.",true);return;}
     try{validateFiles(files);}catch(error){setStatus(error.message,true);return;}
     const relatedOrderIds=Array.from(document.querySelectorAll("#customerTicketOrders input[name='relatedOrderIds']:checked")).map(input=>input.value);
     const fingerprint=JSON.stringify({subject,category,initialConcern,priority,relatedOrderIds,files:files.map(f=>[f.name,f.size,f.type,f.lastModified])});
