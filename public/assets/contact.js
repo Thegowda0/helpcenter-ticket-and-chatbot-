@@ -20,7 +20,7 @@
   let idempotencyKey = null;
 
   function showMessage(message, kind) {
-    const output = $("contactFormStatus");
+    const output = $("hcContactMsg");
     output.textContent = message;
     output.className = "hc-contact-form-msg " + (kind || "");
     output.hidden = false;
@@ -30,7 +30,7 @@
     const section = $("contactFormSection");
     section.hidden = false;
     section.scrollIntoView({ behavior: "smooth", block: "start" });
-    window.setTimeout(() => $("contactName").focus({ preventScroll: true }), 300);
+    window.setTimeout(() => $("hc-c-name").focus({ preventScroll: true }), 300);
   }
 
   function hideContactForm() {
@@ -43,15 +43,27 @@
     const list = $("contactFaqList");
     list.replaceChildren();
     for (const faq of items) {
-      const details = document.createElement("details");
-      details.className = "hc-contact-faq-item";
-      const summary = document.createElement("summary");
-      summary.textContent = faq.question || "";
+      const item = document.createElement("div");
+      item.className = "hc-faq-item";
+      const question = document.createElement("button");
+      question.type = "button";
+      question.className = "hc-faq-q";
+      question.setAttribute("aria-expanded", "false");
+      const label = document.createElement("span");
+      label.textContent = faq.question || "";
+      const icon = document.createElement("i");
+      icon.className = "fa-solid fa-plus hc-faq-icon";
+      icon.setAttribute("aria-hidden", "true");
+      question.append(label, icon);
       const answer = document.createElement("div");
-      answer.className = "hc-contact-faq-answer";
-      answer.textContent = faq.answerMarkdown || "";
-      details.append(summary, answer);
-      list.append(details);
+      answer.className = "hc-faq-a";
+      answer.hidden = true;
+      const answerInner = document.createElement("div");
+      answerInner.className = "hc-faq-a-inner";
+      answerInner.textContent = faq.answerMarkdown || "";
+      answer.append(answerInner);
+      item.append(question, answer);
+      list.append(item);
     }
     section.hidden = items.length === 0;
   }
@@ -88,11 +100,22 @@
 
   $("contactFormClose").addEventListener("click", hideContactForm);
 
+  $("contactFaqList").addEventListener("click", event => {
+    const button = event.target.closest(".hc-faq-q");
+    if (!button) return;
+    const answer = button.nextElementSibling;
+    const opening = button.getAttribute("aria-expanded") !== "true";
+    button.setAttribute("aria-expanded", opening ? "true" : "false");
+    const icon = button.querySelector(".hc-faq-icon");
+    if (icon) icon.className = "fa-solid " + (opening ? "fa-minus" : "fa-plus") + " hc-faq-icon";
+    if (answer) answer.hidden = !opening;
+  });
+
   $("contactForm").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
-    const button = $("contactSubmit");
+    const button = $("hcContactSubmit");
     const original = button.innerHTML;
     button.disabled = true;
     button.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Sending…';
@@ -100,10 +123,10 @@
     if (!idempotencyKey) idempotencyKey = crypto.randomUUID();
 
     const body = {
-      name: $("contactName").value.trim(),
-      email: $("contactEmail").value.trim(),
-      subject: $("contactSubject").value.trim(),
-      message: $("contactMessage").value.trim(),
+      name: $("hc-c-name").value.trim(),
+      email: $("hc-c-email").value.trim(),
+      subject: $("hc-c-subject").value.trim(),
+      message: $("hc-c-message").value.trim(),
       website: $("contactWebsite").value,
     };
 
