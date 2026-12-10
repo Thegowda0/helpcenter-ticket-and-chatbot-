@@ -57,6 +57,12 @@ import { getWorkspaceSettings, updateWorkspaceSettings } from "../support/worksp
 import { createContactInquiry, listContactInquiries, updateContactInquiryStatus } from "../support/contact-inquiries";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
+const TICKET_SORT_OPTIONS = {
+  activity_desc: { column: "t.last_activity_at", direction: "DESC", cursorOperator: "<", cursorProperty: "lastActivityAt" },
+  activity_asc: { column: "t.last_activity_at", direction: "ASC", cursorOperator: ">", cursorProperty: "lastActivityAt" },
+  created_desc: { column: "t.created_at", direction: "DESC", cursorOperator: "<", cursorProperty: "createdAt" },
+  created_asc: { column: "t.created_at", direction: "ASC", cursorOperator: ">", cursorProperty: "createdAt" },
+} as const;
 type KnowledgeArticleRequestBody = {
   title?: string;
   slug?: string;
@@ -145,6 +151,11 @@ async function listTickets(
   if (status && !TICKET_STATUSES.includes(status as typeof TICKET_STATUSES[number])) {
     throw new HttpError(400, "invalid_ticket_status_filter", "The ticket status filter is invalid.");
   }
+  const rawSort = url.searchParams.get("sort") ?? "activity_desc";
+  if (!Object.prototype.hasOwnProperty.call(TICKET_SORT_OPTIONS, rawSort)) {
+    throw new HttpError(400, "invalid_ticket_sort", "The ticket sort order is invalid.");
+  }
+  const ticketSort = TICKET_SORT_OPTIONS[rawSort as keyof typeof TICKET_SORT_OPTIONS];
   const search = (url.searchParams.get("q") ?? "").trim();
   const tagSlug = (url.searchParams.get("tag") ?? "").trim().toLowerCase();
   if (tagSlug && !/^[a-z0-9-]{1,80}$/.test(tagSlug)) throw new HttpError(400, "invalid_ticket_tag_filter", "The ticket tag filter is invalid.");
@@ -201,8 +212,8 @@ async function listTickets(
           OR (? = 'closed_by_me' AND t.closed_by_principal_id = ? AND t.status IN ('closed', 'archived'))
           OR (? = 'archived' AND t.status = 'archived' AND ? = 1)
         )
-        AND (? IS NULL OR t.last_activity_at < ? OR (t.last_activity_at = ? AND t.ticket_id < ?))
-      ORDER BY t.last_activity_at DESC, t.ticket_id DESC
+        AND (? IS NULL OR ${ticketSort.column} ${ticketSort.cursorOperator} ? OR (${ticketSort.column} = ? AND t.ticket_id ${ticketSort.cursorOperator} ?))
+      ORDER BY ${ticketSort.column} ${ticketSort.direction}, t.ticket_id ${ticketSort.direction}
       LIMIT ?`,
   ).bind(
     customer ? context.principalId : null, customer ? context.principalId : null,
@@ -232,7 +243,7 @@ async function listTickets(
     data: {
       items,
       hasMore,
-      nextCursor: hasMore && last ? { before: last.lastActivityAt, beforeId: last.ticketId } : null,
+      nextCursor: hasMore && last ? { before: last[ticketSort.cursorProperty], beforeId: last.ticketId } : null,
     },
   });
 }

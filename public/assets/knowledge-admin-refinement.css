@@ -76,3 +76,9 @@
  .admin-ticket-bulk>label{min-width:0;flex-basis:auto}
  .admin-ticket-bulk .replay{width:100%;justify-content:center}
 }
+
+/* Ticket list sorting filter stays readable as the admin toolbar wraps. */
+.admin-ticket-filters label{min-width:0}
+.admin-ticket-filters select{max-width:100%}
+@media(max-width:1050px){.admin-ticket-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.admin-ticket-filters{grid-template-columns:1fr}}

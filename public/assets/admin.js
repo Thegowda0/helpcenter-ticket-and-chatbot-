@@ -1240,8 +1240,9 @@ async function refreshAdminTicketManager(append=false){
  $("adminTicketStatusMessage").textContent="Loading tickets…";
  try{
   const query=new URLSearchParams({limit:"50",queue:$("adminTicketQueue").value||"all"});
-  const search=$("adminTicketSearch").value.trim(),status=$("adminTicketStatus").value,tag=$("adminTicketTag").value;
+  const search=$("adminTicketSearch").value.trim(),status=$("adminTicketStatus").value,tag=$("adminTicketTag").value,sort=$("adminTicketSort").value||"activity_desc";
   if(search)query.set("q",search);
+  query.set("sort",sort);
   if(status)query.set("status",status);
   if(tag)query.set("tag",tag);
   if(append&&adminTicketCursor){query.set("before",adminTicketCursor.before);query.set("beforeId",adminTicketCursor.beforeId);}
@@ -1252,7 +1253,8 @@ async function refreshAdminTicketManager(append=false){
   $("adminTicketCount").textContent=(data.hasMore?adminTicketItems.length+"+":adminTicketItems.length)+" tickets";
   $("adminTicketPageInfo").textContent=adminTicketItems.length+" loaded";
   $("adminTicketMore").hidden=!adminTicketCursor;
-  $("adminTicketStatusMessage").textContent=adminTicketItems.length?"Showing tickets ordered by most recent activity.":"No tickets match these filters.";
+  const sortLabels={activity_desc:"recent activity, newest first",activity_asc:"recent activity, oldest first",created_desc:"creation date, newest first",created_asc:"creation date, oldest first"};
+  $("adminTicketStatusMessage").textContent=adminTicketItems.length?"Showing tickets sorted by "+(sortLabels[sort]||"recent activity")+".":"No tickets match these filters.";
   rows.innerHTML=adminTicketItems.length?adminTicketItems.map(ticket=>{
    const tags=(ticket.tags||[]).map(tag=>'<span class="ticket-tag-chip" style="--tag-color:'+esc(tag.color)+'">'+esc(tag.name)+'</span>').join(" ");
    const assignable=!["closed","archived","converted"].includes(ticket.status);
@@ -1310,6 +1312,7 @@ $("adminTicketMore")?.addEventListener("click",()=>refreshAdminTicketManager(tru
 $("adminTicketQueue")?.addEventListener("change",()=>refreshAdminTicketManager());
 $("adminTicketStatus")?.addEventListener("change",()=>refreshAdminTicketManager());
 $("adminTicketTag")?.addEventListener("change",()=>refreshAdminTicketManager());
+$("adminTicketSort")?.addEventListener("change",()=>refreshAdminTicketManager());
 $("adminTicketSearch")?.addEventListener("input",()=>{
  clearTimeout(adminTicketSearchTimer);
  adminTicketSearchTimer=setTimeout(()=>refreshAdminTicketManager(),250);
