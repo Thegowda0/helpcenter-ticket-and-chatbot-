@@ -1186,6 +1186,18 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_contact_attachments_session ON support_contact_attachments (session_id,status)",
       "CREATE INDEX idx_support_contact_attachments_inquiry ON support_contact_attachments (inquiry_id,status)"
     ]
+  },
+  {
+    id: "0061_curated_knowledge_popular_articles",
+    statements: [
+      `CREATE TABLE support_knowledge_popular_articles (
+        article_id TEXT PRIMARY KEY NOT NULL REFERENCES support_knowledge_articles(article_id) ON DELETE RESTRICT,
+        sort_order INTEGER NOT NULL UNIQUE CHECK (sort_order BETWEEN 1 AND 100),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_knowledge_popular_articles_order ON support_knowledge_popular_articles (sort_order,article_id)"
+    ]
   }
 
 ];
