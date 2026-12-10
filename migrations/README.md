@@ -187,3 +187,8 @@ Adds the workspace profile controls used by the reference Contact page: optional
 ### 0060_contact_form_attachments
 
 Adds short-lived, hashed guest upload sessions and a separate Contact attachment ledger. One optional JPG/JPEG, PNG or PDF file up to 5 MB is permitted per inquiry. The API checks file signatures and requires an explicit scanner verdict bound to the uploaded SHA-256 before storing the object in private R2. Only clean files can be linked to an inquiry; administrator downloads are served through an authenticated Worker route. Unsubmitted staged uploads expire after one hour and are removed by the scheduled cleanup. The migration does not reuse or alter authenticated chat attachment rows.
+
+
+### 0061_curated_knowledge_popular_articles
+
+Creates an explicit ordered selection of published Knowledge Base articles for the homepage Popular section. The public Popular feed returns curated entries first in administrator-selected order and fills remaining positions with published articles ranked by deduplicated views. Removing a curated entry does not change article publication status or exclude that article from automatic ranking. The Knowledge Base admin workspace provides published-article search, add/remove, drag ordering and save controls.
