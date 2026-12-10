@@ -57,6 +57,7 @@ describe("support domain migration", () => {
       "0052_guest_ai_ticket_contact",
       "0053_guest_live_chat_identities",
       "0054_guest_ticket_email_otp",
+      "0055_guest_ticket_access_per_ticket",
     ]);
     expect(support).toBeDefined();
   });
@@ -289,6 +290,22 @@ describe("guest ticket email OTP migration", () => {
     expect(sql).toContain("ADD COLUMN otp_expires_at TEXT");
     expect(sql).toContain("ADD COLUMN otp_attempts INTEGER NOT NULL DEFAULT 0");
     expect(sql).toContain("ADD COLUMN otp_send_count INTEGER NOT NULL DEFAULT 0");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+
+describe("per-ticket guest access migration", () => {
+  it("isolates OTP hashes and verification state to one guest ticket", () => {
+    const migration = migrations.find((item) => item.id === "0055_guest_ticket_access_per_ticket");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_guest_ticket_access");
+    expect(sql).toContain("ticket_id TEXT PRIMARY KEY");
+    expect(sql).toContain("visitor_session_hash TEXT NOT NULL");
+    expect(sql).toContain("otp_hash TEXT");
+    expect(sql).toContain("email_verified_at TEXT");
+    expect(sql).toContain("UNIQUE(ticket_id,visitor_session_hash)");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
