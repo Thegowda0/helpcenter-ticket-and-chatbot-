@@ -375,7 +375,7 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     let availableAgentCount: number | null = null;
     if (chat.assignedAgentPrincipalId) {
       const presence = await readAgentPresence(env.DB,chat.assignedAgentPrincipalId,now);
-      agentOnline = chat.status === "accepted" && presence.effectiveAvailable;
+      agentOnline = chat.status === "accepted" && isAgentPresenceLeaseFresh(presence.lastSeenAt,now);
     } else if (chat.status === "waiting") {
       const candidates = await env.DB.prepare(
         "SELECT p.principal_id AS principalId,ap.is_available AS isAvailable,ap.last_seen_at AS lastSeenAt," +
@@ -385,7 +385,7 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
         "FROM support_principals p LEFT JOIN support_agent_presence ap ON ap.principal_id=p.principal_id " +
         "WHERE p.status='active' AND p.principal_type IN ('agent','admin') " +
         "AND EXISTS (SELECT 1 FROM principal_roles pr WHERE pr.principal_id=p.principal_id " +
-        "AND pr.revoked_at IS NULL AND pr.role IN ('agent','supervisor','admin')) LIMIT 100",
+        "AND pr.revoked_at IS NULL AND pr.role IN ('agent','supervisor','admin'))",
       ).all<{
         principalId:string;isAvailable:number|null;lastSeenAt:string|null;cooldownUntil:string|null;
         forceLoggedOut:number|null;dailyAvailableFrom:string|null;dailyAvailableUntil:string|null;timezone:string;
