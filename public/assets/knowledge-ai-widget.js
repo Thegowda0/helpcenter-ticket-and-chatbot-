@@ -703,6 +703,113 @@
     muteToggle.innerHTML=muted?'<i class="fa-solid fa-volume-xmark"></i>':'<i class="fa-solid fa-volume-high"></i>';
     muteToggle.title=muted?'Unmute chat sound':'Mute chat sound';
   }
+  function playSupportSound(force){
+    if(muted&&!force)return;
+    try{
+      var AudioContextType=window.AudioContext||window.webkitAudioContext;
+      if(!AudioContextType)return;
+      var context=new AudioContextType(),oscillator=context.createOscillator(),gain=context.createGain();
+      oscillator.type='sine';oscillator.frequency.setValueAtTime(740,context.currentTime);
+      gain.gain.setValueAtTime(0.0001,context.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.12,context.currentTime+0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001,context.currentTime+0.22);
+      oscillator.connect(gain);gain.connect(context.destination);
+      oscillator.start();oscillator.stop(context.currentTime+0.23);
+      oscillator.onended=function(){context.close().catch(function(){});};
+    }catch(e){}
+  }
+  function decodeVapidKey(value){
+    var base64=String(value||'').replace(/-/g,'+').replace(/_/g,'/');
+    base64+='='.repeat((4-base64.length%4)%4);
+    var raw=window.atob(base64),output=new Uint8Array(raw.length);
+    for(var i=0;i<raw.length;i++)output[i]=raw.charCodeAt(i);
+    return output;
+  }
+  function setAlertStatus(message){
+    if(alertStatus)alertStatus.textContent=String(message||'');
+  }
+  async function enableGuestPush(){
+    if(!conversationId||!visitorId||!sessionId)throw new Error('Open your human-support conversation before enabling notifications.');
+    if(!('Notification'in window)||!('serviceWorker'in navigator)||!('PushManager'in window)){
+      throw new Error('This browser does not support background notifications.');
+    }
+    var permission=Notification.permission;
+    if(permission!=='granted')permission=await Notification.requestPermission();
+    if(permission!=='granted')throw new Error('Browser notification permission was not granted.');
+    var config=await api('/v1/public/push/config','GET');
+    if(!config.enabled||!config.publicKey)throw new Error('Background notifications are not configured on this HelpCenter yet.');
+    var registration=await navigator.serviceWorker.register('/hc-public-push/sw.js',{scope:'/hc-public-push/'});
+    await navigator.serviceWorker.ready;
+    var subscription=await registration.pushManager.getSubscription();
+    if(!subscription){
+      subscription=await registration.pushManager.subscribe({
+        userVisibleOnly:true,
+        applicationServerKey:decodeVapidKey(config.publicKey)
+      });
+    }
+    var json=subscription.toJSON();
+    await api('/v1/public/push/subscriptions','POST',{
+      visitorKey:visitorId,
+      sessionId:sessionId,
+      endpoint:subscription.endpoint,
+      keys:json.keys,
+      expirationTime:subscription.expirationTime
+    });
+    if(alertDisable)alertDisable.hidden=false;
+    if(alertEnable)alertEnable.hidden=true;
+    setAlertStatus('Notifications are enabled for this support conversation. You will be alerted when an agent replies or joins.');
+  }
+  async function disableGuestPush(){
+    if(!('serviceWorker'in navigator))return;
+    var registration=await navigator.serviceWorker.getRegistration('/hc-public-push/');
+    if(!registration)return;
+    var subscription=await registration.pushManager.getSubscription();
+    if(subscription){
+      try{
+        await api('/v1/public/push/subscriptions','DELETE',{
+          visitorKey:visitorId,sessionId:sessionId,endpoint:subscription.endpoint
+        });
+      }finally{
+        await subscription.unsubscribe().catch(function(){});
+      }
+    }
+    if(alertEnable)alertEnable.hidden=false;
+    if(alertDisable)alertDisable.hidden=true;
+    setAlertStatus('Background notifications are disabled.');
+  }
+  function syncAlertControls(){
+    if(!alertEnable||!alertDisable)return;
+    var permission=('Notification'in window)?Notification.permission:'default';
+    if(permission==='granted'&&('serviceWorker'in navigator)){
+      navigator.serviceWorker.getRegistration('/hc-public-push/').then(function(registration){
+        return registration?registration.pushManager.getSubscription():null;
+      }).then(function(subscription){
+        alertEnable.hidden=Boolean(subscription);
+        alertDisable.hidden=!subscription;
+        if(subscription)setAlertStatus('Notifications are enabled for this support conversation.');
+      }).catch(function(){});
+    }else{
+      alertEnable.hidden=false;alertDisable.hidden=true;
+    }
+  }
+  if(alertToggle)alertToggle.addEventListener('click',function(){
+    if(!supportMode||supportMode==='ai')return;
+    if(alertSettings)alertSettings.hidden=!alertSettings.hidden;
+    if(!alertSettings.hidden)syncAlertControls();
+  });
+  if(alertEnable)alertEnable.addEventListener('click',function(){
+    alertEnable.disabled=true;setAlertStatus('Requesting browser permission…');
+    enableGuestPush().catch(function(error){setAlertStatus(error.message||'Notifications could not be enabled.');})
+      .finally(function(){alertEnable.disabled=false;});
+  });
+  if(alertDisable)alertDisable.addEventListener('click',function(){
+    alertDisable.disabled=true;
+    disableGuestPush().catch(function(error){setAlertStatus(error.message||'Notifications could not be disabled.');})
+      .finally(function(){alertDisable.disabled=false;});
+  });
+  if(alertTest)alertTest.addEventListener('click',function(){
+    playSupportSound(true);setAlertStatus('Sound test played. Use the speaker control to mute or unmute chat sounds.');
+  });
   paintMute();
   launch.addEventListener('click',openAssistant);
   close.addEventListener('click',closeAssistant);
