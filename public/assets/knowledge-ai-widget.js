@@ -19,6 +19,8 @@
   var ticketVerifySubmit=$('hc-ai-ticket-verify-submit'),ticketResend=$('hc-ai-ticket-resend');
   var supportStatus=$('hc-ai-support-status');
   var livePresence=$('hc-ai-live-presence'),liveTypingNotice=$('hc-ai-live-typing');
+  var attachBtn=$('hc-ai-attach'),fileInput=$('hc-ai-file'),stagedFiles=$('hc-ai-staged-files');
+  var uploadProgress=$('hc-ai-upload-progress');
   var alertToggle=$('hc-ai-alert-settings-toggle'),alertSettings=$('hc-ai-alert-settings');
   var alertEnable=$('hc-ai-alert-enable'),alertDisable=$('hc-ai-alert-disable'),alertTest=$('hc-ai-alert-test'),alertStatus=$('hc-ai-alert-status');
   if(!panel||!launch||!form||!input||!send||!msgs)return;
@@ -34,6 +36,7 @@
   var supportMode='ai',liveChatId='',ticketId='',ticketEmailMasked='',supportStatusText='',hasHumanSupport=false;
   var pollTimer=null,polling=false,pollAgain=false,pendingClientId='',pendingContent='',muted=false;
   var visitorTypingTimer=null,visitorTypingActive=false,lastVisitorTypingSent=0;
+  var stagedAttachments=[],uploadingAttachments=false;
   var lastAssistantAt=0;
 
   function newId(){
@@ -113,6 +116,7 @@
     conversationId=map&&typeof map[id]==='string'?map[id]:'';
     lastSequence=0;pendingClientId='';pendingContent='';
     stopVisitorTyping();supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';hasHumanSupport=false;
+    stagedAttachments=[];renderStagedAttachments();
     try{sessionStorage.setItem(sessionKey,id);}catch(e){}
   }
   function rememberConversation(id){
@@ -354,6 +358,115 @@
   }
   function liveEndpoint(){
     return '/v1/public/live-chats/'+encodeURIComponent(liveChatId)+'/messages';
+  }
+  function aiAttachmentsEndpoint(){
+    return '/v1/public/ai-conversations/'+encodeURIComponent(conversationId)+'/attachments';
+  }
+  function liveAttachmentsEndpoint(){
+    return '/v1/public/live-chats/'+encodeURIComponent(liveChatId)+'/attachments';
+  }
+  function ticketAttachmentsEndpoint(){
+    return '/v1/public/guest-tickets/'+encodeURIComponent(ticketId)+'/attachments';
+  }
+  function stagedAttachmentsEndpoint(){
+    return supportMode==='ticket'?ticketAttachmentsEndpoint():supportMode==='live'?liveAttachmentsEndpoint():aiAttachmentsEndpoint();
+  }
+  function stagedAttachmentQuery(){
+    return '?visitorKey='+encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId);
+  }
+  function renderStagedAttachments(){
+    if(!stagedFiles)return;
+    if(!stagedAttachments.length&&!uploadingAttachments){stagedFiles.hidden=true;stagedFiles.replaceChildren();return;}
+    stagedFiles.hidden=false;
+    var heading=document.createElement('div');heading.className='hc-ai-staged-files-heading';
+    var caption=document.createElement('span');
+    caption.textContent=supportMode==='ai'?'Files ready to share with support':'Files ready to send with your next reply';
+    var count=document.createElement('small');count.textContent=stagedAttachments.length+'/5';
+    heading.append(caption,count);
+    var list=document.createElement('div');list.className='hc-ai-staged-files-list';
+    stagedAttachments.forEach(function(item){
+      var row=document.createElement('div');row.className='hc-ai-staged-file';
+      var fileName=document.createElement('span');fileName.className='hc-ai-staged-file-name';fileName.textContent=item.fileName||'Attachment';
+      var size=document.createElement('small');size.textContent=Math.max(1,Math.round(Number(item.byteSize||0)/1024))+' KB';
+      var remove=document.createElement('button');remove.type='button';remove.className='hc-ai-staged-file-remove';
+      remove.dataset.hcRemoveAttachment=String(item.attachmentId||'');remove.setAttribute('aria-label','Remove '+(item.fileName||'attachment'));
+      remove.innerHTML='<i class="fa-solid fa-xmark" aria-hidden="true"></i>';
+      row.append(fileName,size,remove);list.appendChild(row);
+    });
+    stagedFiles.replaceChildren(heading,list);
+    if(uploadingAttachments){
+      var uploading=document.createElement('small');uploading.className='hc-ai-uploading-label';
+      uploading.textContent='Uploading file…';stagedFiles.appendChild(uploading);
+    }
+  }
+  async function refreshStagedAttachments(){
+    if(!conversationId||!visitorId||!sessionId)return;
+    if(supportMode==='ticket'&&ticketVerifyWrap&&!ticketVerifyWrap.hidden)return;
+    try{
+      var result=await api(stagedAttachmentsEndpoint()+stagedAttachmentQuery(),'GET');
+      stagedAttachments=Array.isArray(result.items)?result.items:[];
+      renderStagedAttachments();
+    }catch(error){
+      if(error.status===404||error.status===409){stagedAttachments=[];renderStagedAttachments();}
+    }
+  }
+  function updateUploadProgress(done,total,name){
+    if(!uploadProgress)return;
+    uploadProgress.hidden=false;
+    var label=uploadProgress.querySelector('.hc-ai-upload-progress-head small');
+    var percent=uploadProgress.querySelector('.hc-ai-upload-progress-head b');
+    var track=uploadProgress.querySelector('.hc-ai-upload-track span');
+    if(label)label.textContent='Uploading '+(name||'attachment')+' ('+done+' of '+total+')';
+    if(percent)percent.textContent=Math.round(done/Math.max(1,total)*100)+'%';
+    if(track)track.style.width=(done/Math.max(1,total)*100)+'%';
+  }
+  async function stageGuestFiles(fileList){
+    var files=Array.prototype.slice.call(fileList||[]);
+    if(!files.length||uploadingAttachments)return;
+    if(stagedAttachments.length+files.length>5){showToast('You can attach up to five files per support conversation.');return;}
+    for(var i=0;i<files.length;i++){
+      var file=files[i];
+      if(file.size<1||file.size>10*1024*1024){showToast('Each file must be between 1 byte and 10 MB.');return;}
+      if(['application/pdf','image/jpeg','image/png','image/gif','image/webp','text/plain'].indexOf(file.type)===-1){showToast('Only PDF, JPG, PNG, GIF, WebP and TXT files are supported.');return;}
+    }
+    uploadingAttachments=true;if(attachBtn)attachBtn.disabled=true;renderStagedAttachments();
+    try{
+      if(supportMode==='ai')await ensureConversation();
+      var endpoint=stagedAttachmentsEndpoint();
+      for(var index=0;index<files.length;index++){
+        var fileToUpload=files[index],formData=new FormData();
+        formData.append('visitorKey',visitorId);formData.append('sessionId',sessionId);formData.append('file',fileToUpload);
+        updateUploadProgress(index,files.length,fileToUpload.name);
+        var response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',body:formData});
+        var payload=await response.json().catch(function(){return {};});
+        if(!response.ok)throw new Error(payload.message||'The attachment could not be uploaded.');
+        stagedAttachments.push(payload.data);
+        updateUploadProgress(index+1,files.length,fileToUpload.name);renderStagedAttachments();
+      }
+      showToast('Files uploaded. They will be scanned before anyone can download them.');
+    }catch(error){showToast(error.message||'The attachment could not be uploaded.');}
+    finally{
+      uploadingAttachments=false;if(attachBtn)attachBtn.disabled=false;
+      if(uploadProgress)uploadProgress.hidden=true;
+      if(fileInput)fileInput.value='';renderStagedAttachments();
+    }
+  }
+  async function removeStagedAttachment(attachmentId){
+    var item=stagedAttachments.find(function(value){return value.attachmentId===attachmentId;});
+    if(!item||uploadingAttachments)return;
+    try{
+      await api(stagedAttachmentsEndpoint(),'DELETE',{visitorKey:visitorId,sessionId:sessionId,attachmentId:attachmentId});
+      stagedAttachments=stagedAttachments.filter(function(value){return value.attachmentId!==attachmentId;});
+      renderStagedAttachments();
+    }catch(error){showToast(error.message||'The staged attachment could not be removed.');}
+  }
+  async function downloadGuestAttachment(attachmentId,fileName){
+    var path='/v1/public/attachments/'+encodeURIComponent(attachmentId)+stagedAttachmentQuery();
+    var response=await fetch(path,{credentials:'same-origin',cache:'no-store'});
+    if(!response.ok){var problem=await response.json().catch(function(){return {};});throw new Error(problem.message||'The attachment is still being checked or is unavailable.');}
+    var blobUrl=URL.createObjectURL(await response.blob()),link=document.createElement('a');
+    link.href=blobUrl;link.download=fileName||'attachment';document.body.append(link);link.click();link.remove();
+    window.setTimeout(function(){URL.revokeObjectURL(blobUrl);},1500);
   }
   function liveActivityEndpoint(){
     return '/v1/public/live-chats/'+encodeURIComponent(liveChatId)+'/activity';
