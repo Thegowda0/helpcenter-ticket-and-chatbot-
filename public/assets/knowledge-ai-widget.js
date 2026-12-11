@@ -233,7 +233,7 @@
     if(sequence)lastSequence=Math.max(lastSequence,sequence);
     updateHeaderActions();
     scrollBottom(false);
-    if(!isUser&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
+    if(isAssistant&&supportMode==='ai'&&document.hidden&&'Notification'in window&&Notification.permission==='granted'){
       try{new Notification('HelpCenter assistant',{body:String(message.content||'').replace(/\s+/g,' ').slice(0,120),tag:'hc-ai-'+String(conversationId)});}catch(e){}
     }
     if(!isUser)lastAssistantAt=Date.now();
@@ -561,9 +561,14 @@
       var path=supportMode==='ticket'?ticketEndpoint():supportMode==='live'?liveEndpoint():messagesPath();
       var query=messageQuery(after);
       var result=await api(path+query,'GET');
-      var gotAssistant=false;
-      (result.messages||[]).forEach(function(message){if(appendMessage(message))gotAssistant=true;});
-      return gotAssistant;
+      var gotAssistant=false,gotAgent=false;
+      (result.messages||[]).forEach(function(message){
+        var added=appendMessage(message);
+        if(added&&String(message.senderType||message.sender_type||'')==='assistant')gotAssistant=true;
+        if(added&&String(message.senderType||message.sender_type||'')==='agent')gotAgent=true;
+      });
+      if(gotAgent&&!document.hidden&&!panel.hidden)playSupportSound(false);
+      return gotAssistant||gotAgent;
     }finally{
       polling=false;
       if(pollAgain){pollAgain=false;refreshMessages(lastSequence).catch(function(){});}
@@ -739,7 +744,13 @@
     var config=await api('/v1/public/push/config','GET');
     if(!config.enabled||!config.publicKey)throw new Error('Background notifications are not configured on this HelpCenter yet.');
     var registration=await navigator.serviceWorker.register('/hc-public-push/sw.js',{scope:'/hc-public-push/'});
-    await navigator.serviceWorker.ready;
+    if(!registration.active){
+      var installing=registration.installing||registration.waiting;
+      if(installing)await new Promise(function(resolve){
+        if(installing.state==='activated'){resolve();return;}
+        installing.addEventListener('statechange',function(){if(installing.state==='activated'||installing.state==='redundant')resolve();});
+      });
+    }
     var subscription=await registration.pushManager.getSubscription();
     if(!subscription){
       subscription=await registration.pushManager.subscribe({
@@ -852,6 +863,8 @@
   document.addEventListener('keydown',function(event){if(event.key==='Escape'&&!panel.hidden)closeAssistant();});
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&!panel.hidden&&conversationId)refreshMessages(lastSequence).catch(function(){});});
   window.addEventListener('pagehide',stopPolling);
+  var pushOpenConversation=new URLSearchParams(window.location.search).get('hc-ai-open')||'';
+  if(pushOpenConversation&&conversationId===pushOpenConversation)openAssistant();
   if(window.visualViewport){
     var updateViewport=function(){
       var viewport=window.visualViewport;
