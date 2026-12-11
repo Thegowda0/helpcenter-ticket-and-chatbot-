@@ -374,7 +374,7 @@
         presenceText=available===1?'1 agent available':available+' agents available';
       }else if(activity.status==='accepted'){
         var name=String(activity.agentName||'Support agent').trim()||'Support agent';
-        presenceText=name+' · '+(activity.agentOnline?'Online':'Reconnecting');
+        presenceText=name+' · '+(activity.agentOnline?'Online':'Offline');
       }else{
         presenceText='';
       }
