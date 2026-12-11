@@ -48,7 +48,7 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("visitorKey:visitorId");
     expect(script).toContain("sessionId:sessionId");
     expect(script).toContain("clientMessageId:pendingClientId");
-    expect(script).toContain("pendingHumanSend.clientMessageId");
+    expect(script).toContain("clientMessageId:pending.clientMessageId");
     expect(script).toContain("setHumanSendRetryStatus");
     expect(script).toContain("Retry sending");
     expect(script).toContain("if(text.length<1&&stagedAttachments.length===0)return");
