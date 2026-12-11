@@ -18,14 +18,14 @@ function safeFilename(value:string,mime:string){
 }
 function hex(bytes:Uint8Array){return [...bytes].map(v=>v.toString(16).padStart(2,"0")).join("");}
 export interface UploadedSupportAttachment {attachmentId:string;fileName:string;contentType:string;byteSize:number;downloadUrl:string;}
-export async function uploadSupportAttachment(env:Env,input:{database:D1Database;conversationId:string;ticketId:string|null;principalId:string;file:File},now=new Date()):Promise<UploadedSupportAttachment>{
+export async function uploadSupportAttachment(env:Env,input:{database:D1Database;conversationId:string;ticketId:string|null;principalId:string|null;file:File},now=new Date()):Promise<UploadedSupportAttachment>{
  if(!env.SUPPORT_ATTACHMENTS)throw new HttpError(503,"attachment_storage_unavailable","Attachment storage is not configured.");
  const {file}=input;
  if(!file||file.size<1||file.size>SUPPORT_ATTACHMENT_MAX_BYTES)throw new HttpError(413,"attachment_size_invalid","Attachments must be between 1 byte and 10 MB.");
  const type=TYPES[file.type];if(!type)throw new HttpError(415,"attachment_type_unsupported","This file type is not supported. Upload a PDF, JPG, PNG, GIF, WebP or TXT file.");
  const bytes=new Uint8Array(await file.arrayBuffer());
  if(!type.signature(bytes))throw new HttpError(415,"attachment_content_mismatch","The file content does not match its declared file type.");
- const attachmentId=crypto.randomUUID(),objectKey="support-attachments/"+input.principalId+"/"+attachmentId;
+ const attachmentId=crypto.randomUUID(),objectKey="support-attachments/"+(input.principalId??"guest")+"/"+attachmentId;
  const fileName=safeFilename(file.name,type.mime),createdAt=now.toISOString(),expiresAt=new Date(now.getTime()+24*60*60*1000).toISOString();
  const digest=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)));
  const inserted=await input.database.prepare(`INSERT INTO support_attachments
@@ -33,7 +33,7 @@ export async function uploadSupportAttachment(env:Env,input:{database:D1Database
  VALUES (?,?,?,?,'r2',?,?,?,?,?,'pending','staged',?,?)`).bind(attachmentId,input.conversationId,input.ticketId,input.principalId,objectKey,fileName,type.mime,bytes.byteLength,digest,expiresAt,createdAt).run();
  if(!inserted.success||inserted.meta.changes!==1)throw new HttpError(503,"attachment_record_failed","The attachment could not be registered.");
  try{
-  await env.SUPPORT_ATTACHMENTS.put(objectKey,bytes,{httpMetadata:{contentType:type.mime,contentDisposition:'attachment; filename="' + fileName.replace(/["\\]/g,"_") + '"'},customMetadata:{attachmentId,uploadedBy:input.principalId}});
+  await env.SUPPORT_ATTACHMENTS.put(objectKey,bytes,{httpMetadata:{contentType:type.mime,contentDisposition:'attachment; filename="' + fileName.replace(/["\\]/g,"_") + '"'},customMetadata:{attachmentId,uploadedBy:input.principalId??"guest"}});
  }catch{
   await input.database.prepare("UPDATE support_attachments SET status='orphaned',scan_status='error' WHERE attachment_id=? AND status='staged'").bind(attachmentId).run();
   throw new HttpError(503,"attachment_upload_failed","The file could not be stored. Please retry.");
