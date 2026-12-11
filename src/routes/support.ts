@@ -14,6 +14,7 @@ import { handlePublicAiRoute } from "../support/public-ai";
 import { assignSupportTicket, listSupportMessages, markSupportConversationRead } from "../support/operations";
 import { transferSupportTicket } from "../support/ticket-transfer";
 import { listSupervisorAgentPresence, readAgentPresence, touchAgentPresence, updateAgentPresence } from "../support/agent-presence";
+import { readConversationTyping, setConversationTyping } from "../support/live-chat-typing";
 import { dispatchWaitingLiveChats, routeWaitingLiveChat } from "../support/live-chat-routing";
 import { dispatchWaitingSupportTickets } from "../support/ticket-routing";
 import { acceptLiveChat } from "../support/live-chat-accept";
@@ -400,6 +401,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const ticketClaimMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/claim$/.exec(url.pathname);
   const ticketAssignmentHistoryMatch = /^\/v1\/tickets\/([A-Za-z0-9._:-]{1,128})\/assignments$/.exec(url.pathname);
   const liveChatTransferHistoryMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/transfers$/.exec(url.pathname);
+  const liveChatActivityMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/activity$/.exec(url.pathname);
+  const liveChatTypingMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/typing$/.exec(url.pathname);
   const liveChatHandoffMatch = /^\/v1\/agent\/live-chats\/([A-Za-z0-9._:-]{1,128})\/handoff$/.exec(url.pathname);
   const liveChatActionMatch = /^\/v1\/live-chats\/([A-Za-z0-9._:-]{1,128})\/(accept|decline|end|transfer)$/.exec(url.pathname);
   const outboxReplayMatch = /^\/v1\/admin\/outbox\/([A-Za-z0-9._:-]{1,128})\/replay$/.exec(url.pathname);
@@ -440,7 +443,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -1238,6 +1241,48 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       ? await routeWaitingLiveChat(database, created.liveChatId)
       : { status: created.status, assignedAgentPrincipalId: created.assignedAgentPrincipalId };
     return jsonResponse({ data: { ...created, status: routed.status, assignedAgentPrincipalId: routed.assignedAgentPrincipalId } }, { status: created.created ? 201 : 200 });
+  }
+
+  if (liveChatActivityMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent","supervisor","admin"]);
+    const liveChatId = liveChatActivityMatch[1];
+    const chat = await database.prepare(
+      "SELECT conversation_id AS conversationId,status,assigned_agent_principal_id AS assignedAgentPrincipalId " +
+      "FROM support_live_chat_requests WHERE live_chat_id=? LIMIT 1",
+    ).bind(liveChatId).first<{conversationId:string;status:string;assignedAgentPrincipalId:string|null}>();
+    if (!chat) throw new HttpError(404,"live_chat_not_found","The live chat was not found.");
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+    if (!elevated && chat.assignedAgentPrincipalId !== context.principalId) {
+      throw new HttpError(403,"live_chat_activity_forbidden","Only the assigned agent or an elevated support user can view live-chat activity.");
+    }
+    const typing = await readConversationTyping(database,chat.conversationId);
+    return jsonResponse({data:{
+      status:chat.status,
+      customerTyping:typing.visitorTyping,
+      agentTyping:typing.agentTyping,
+    }},{headers:{"Cache-Control":"no-store"}});
+  }
+
+  if (liveChatTypingMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent","supervisor","admin"]);
+    const liveChatId = liveChatTypingMatch[1];
+    const body = await readJson<{isTyping?:unknown}>(request,2048);
+    if (typeof body.isTyping !== "boolean") throw new HttpError(400,"typing_state_required","Specify whether you are typing.");
+    const chat = await database.prepare(
+      "SELECT conversation_id AS conversationId,status,assigned_agent_principal_id AS assignedAgentPrincipalId " +
+      "FROM support_live_chat_requests WHERE live_chat_id=? LIMIT 1",
+    ).bind(liveChatId).first<{conversationId:string;status:string;assignedAgentPrincipalId:string|null}>();
+    if (!chat) throw new HttpError(404,"live_chat_not_found","The live chat was not found.");
+    if (chat.status !== "accepted" || chat.assignedAgentPrincipalId !== context.principalId) {
+      throw new HttpError(403,"live_chat_typing_forbidden","Only the assigned agent in an active live chat can publish typing status.");
+    }
+    const data = await setConversationTyping(database,{
+      conversationId:chat.conversationId,
+      principalId:context.principalId,
+      actorType:"agent",
+      isTyping:body.isTyping,
+    });
+    return jsonResponse({data},{headers:{"Cache-Control":"no-store"}});
   }
 
   if (liveChatAgentCollection && request.method === "GET") {
