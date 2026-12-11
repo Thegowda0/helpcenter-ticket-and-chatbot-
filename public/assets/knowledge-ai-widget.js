@@ -18,6 +18,7 @@
   var ticketCodeInput=$('hc-ai-ticket-code'),ticketVerifyDescription=$('hc-ai-ticket-verify-description');
   var ticketVerifySubmit=$('hc-ai-ticket-verify-submit'),ticketResend=$('hc-ai-ticket-resend');
   var supportStatus=$('hc-ai-support-status');
+  var livePresence=$('hc-ai-live-presence'),liveTypingNotice=$('hc-ai-live-typing');
   var alertToggle=$('hc-ai-alert-settings-toggle'),alertSettings=$('hc-ai-alert-settings');
   var alertEnable=$('hc-ai-alert-enable'),alertDisable=$('hc-ai-alert-disable'),alertTest=$('hc-ai-alert-test'),alertStatus=$('hc-ai-alert-status');
   if(!panel||!launch||!form||!input||!send||!msgs)return;
@@ -32,6 +33,7 @@
   var visitorId='',sessionId='',conversationId='',lastSequence=0,busy=false,opening=false;
   var supportMode='ai',liveChatId='',ticketId='',ticketEmailMasked='',supportStatusText='',hasHumanSupport=false;
   var pollTimer=null,polling=false,pollAgain=false,pendingClientId='',pendingContent='',muted=false;
+  var visitorTypingTimer=null,visitorTypingActive=false,lastVisitorTypingSent=0;
   var lastAssistantAt=0;
 
   function newId(){
@@ -110,7 +112,7 @@
     var map=readJson(conversationMapKey,{});
     conversationId=map&&typeof map[id]==='string'?map[id]:'';
     lastSequence=0;pendingClientId='';pendingContent='';
-    supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';hasHumanSupport=false;
+    stopVisitorTyping();supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';hasHumanSupport=false;
     try{sessionStorage.setItem(sessionKey,id);}catch(e){}
   }
   function rememberConversation(id){
@@ -285,7 +287,9 @@
     supportStatus.hidden=!message;
   }
   function showAiMode(){
-    supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';
+    stopVisitorTyping();supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';
+    if(livePresence)livePresence.hidden=true;
+    if(liveTypingNotice)liveTypingNotice.hidden=true;
     if(escalationWrap)escalationWrap.hidden=true;
     if(ticketVerifyWrap)ticketVerifyWrap.hidden=true;
     if(msgs)msgs.hidden=false;
@@ -301,6 +305,9 @@
   }
   function showHumanMode(mode){
     supportMode=mode;hasHumanSupport=true;
+    if(livePresence)livePresence.hidden=mode!=='live';
+    if(liveTypingNotice)liveTypingNotice.hidden=true;
+    if(mode==='live')refreshLiveActivity().catch(function(){});
     if(escalationWrap)escalationWrap.hidden=true;
     if(ticketVerifyWrap)ticketVerifyWrap.hidden=true;
     if(msgs)msgs.hidden=false;
@@ -325,7 +332,9 @@
     if(guestNameInput)guestNameInput.focus();
   }
   function showTicketVerification(ticket){
-    supportMode='ticket';
+    stopVisitorTyping();supportMode='ticket';
+    if(livePresence)livePresence.hidden=true;
+    if(liveTypingNotice)liveTypingNotice.hidden=true;
     ticketId=ticket.ticketId;
     ticketEmailMasked=ticket.emailMasked||ticket.guestEmailMasked||'your email address';
     if(msgs)msgs.hidden=true;
@@ -345,6 +354,61 @@
   }
   function liveEndpoint(){
     return '/v1/public/live-chats/'+encodeURIComponent(liveChatId)+'/messages';
+  }
+  function liveActivityEndpoint(){
+    return '/v1/public/live-chats/'+encodeURIComponent(liveChatId)+'/activity';
+  }
+  function liveTypingEndpoint(){
+    return '/v1/public/live-chats/'+encodeURIComponent(liveChatId)+'/typing';
+  }
+  async function refreshLiveActivity(){
+    if(supportMode!=='live'||!liveChatId||panel.hidden)return;
+    var currentChat=liveChatId;
+    var query='?visitorKey='+encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId);
+    var activity=await api(liveActivityEndpoint()+query,'GET');
+    if(supportMode!=='live'||liveChatId!==currentChat)return;
+    if(livePresence){
+      var presenceText='';
+      if(activity.status==='waiting'){
+        var available=Number(activity.availableAgentCount||0);
+        presenceText=available===1?'1 agent available':available+' agents available';
+      }else if(activity.status==='accepted'){
+        var name=String(activity.agentName||'Support agent').trim()||'Support agent';
+        presenceText=name+' · '+(activity.agentOnline?'Online':'Reconnecting');
+      }else{
+        presenceText='';
+      }
+      livePresence.textContent=presenceText;
+      livePresence.hidden=!presenceText;
+      livePresence.classList.toggle('is-online',activity.status==='accepted'&&activity.agentOnline===true);
+    }
+    if(liveTypingNotice){
+      liveTypingNotice.hidden=activity.agentTyping!==true;
+      liveTypingNotice.textContent=activity.agentTyping===true?'Support agent is typing…':'';
+    }
+  }
+  function publishVisitorTyping(isTyping){
+    if(supportMode!=='live'||!liveChatId)return Promise.resolve();
+    return api(liveTypingEndpoint(),'POST',{
+      visitorKey:visitorId,sessionId:sessionId,isTyping:Boolean(isTyping)
+    }).catch(function(){});
+  }
+  function stopVisitorTyping(){
+    if(visitorTypingTimer!==null){window.clearTimeout(visitorTypingTimer);visitorTypingTimer=null;}
+    if(visitorTypingActive){
+      visitorTypingActive=false;
+      publishVisitorTyping(false);
+    }
+  }
+  function scheduleVisitorTyping(){
+    if(supportMode!=='live'||!liveChatId||!String(input.value||'').trim())return;
+    var now=Date.now();
+    if(!visitorTypingActive||now-lastVisitorTypingSent>=1800){
+      visitorTypingActive=true;lastVisitorTypingSent=now;
+      publishVisitorTyping(true);
+    }
+    if(visitorTypingTimer!==null)window.clearTimeout(visitorTypingTimer);
+    visitorTypingTimer=window.setTimeout(stopVisitorTyping,2600);
   }
   function messageQuery(after){
     return '?visitorKey='+encodeURIComponent(visitorId)+'&sessionId='+encodeURIComponent(sessionId)+
@@ -514,7 +578,7 @@
   async function sendHumanMessage(value){
     var text=String(value||'').trim();
     if(text.length<1||busy)return;
-    busy=true;send.disabled=true;input.disabled=true;
+    stopVisitorTyping();busy=true;send.disabled=true;input.disabled=true;
     var id=newId().replace(/-/g,'');
     try{
       var path=supportMode==='ticket'?ticketEndpoint():liveEndpoint();
@@ -574,13 +638,14 @@
       if(pollAgain){pollAgain=false;refreshMessages(lastSequence).catch(function(){});}
     }
   }
-  function stopPolling(){if(pollTimer!==null)window.clearInterval(pollTimer);pollTimer=null;}
+  function stopPolling(){if(pollTimer!==null)window.clearInterval(pollTimer);pollTimer=null;if(visitorTypingTimer!==null){window.clearTimeout(visitorTypingTimer);visitorTypingTimer=null;}if(visitorTypingActive){visitorTypingActive=false;publishVisitorTyping(false);}}
   function startPolling(){
     stopPolling();
     pollTimer=window.setInterval(function(){
       if(conversationId&&!panel.hidden){
         var verifying=supportMode==='ticket'&&ticketVerifyWrap&&!ticketVerifyWrap.hidden;
         if(!verifying)refreshMessages(lastSequence).catch(function(){});
+        if(supportMode==='live')refreshLiveActivity().catch(function(){});
         if(supportMode==='live'||supportMode==='ai')refreshEscalationStatus().catch(function(){});
       }
     },pollMs);
@@ -648,7 +713,7 @@
     try{input.focus({preventScroll:true});}catch(e){input.focus();}
   }
   function closeAssistant(){
-    panel.hidden=true;launch.hidden=false;root.classList.remove('hc-ai-open');stopPolling();launch.focus();
+    stopVisitorTyping();panel.hidden=true;launch.hidden=false;root.classList.remove('hc-ai-open');stopPolling();launch.focus();
   }
   function newConversation(){
     if(busy||opening)return;
@@ -852,7 +917,8 @@
     muted=!muted;try{localStorage.setItem('hc_ai_muted_v202',muted?'1':'0');}catch(e){}paintMute();
   });
   form.addEventListener('submit',function(event){event.preventDefault();sendQuestion(input.value);});
-  input.addEventListener('input',function(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,140)+'px';});
+  input.addEventListener('input',function(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,140)+'px';if(supportMode==='live')scheduleVisitorTyping();});
+  input.addEventListener('blur',function(){stopVisitorTyping();});
   input.addEventListener('keydown',function(event){
     if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();form.requestSubmit();}
   });
@@ -862,7 +928,7 @@
   }
   document.addEventListener('keydown',function(event){if(event.key==='Escape'&&!panel.hidden)closeAssistant();});
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&!panel.hidden&&conversationId)refreshMessages(lastSequence).catch(function(){});});
-  window.addEventListener('pagehide',stopPolling);
+  window.addEventListener('pagehide',function(){stopVisitorTyping();stopPolling();});
   var pushOpenConversation=new URLSearchParams(window.location.search).get('hc-ai-open')||'';
   if(pushOpenConversation&&conversationId===pushOpenConversation)openAssistant();
   if(window.visualViewport){
