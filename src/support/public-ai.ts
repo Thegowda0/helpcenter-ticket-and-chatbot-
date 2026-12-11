@@ -159,6 +159,85 @@ async function getOwnedLiveChat(
   }>();
 }
 
+type ParsedGuestAttachmentRequest = {
+  identity: {visitorKeyHash:string;visitorSessionHash:string};
+  form: FormData | null;
+  attachmentId: string | null;
+};
+
+async function parseGuestAttachmentRequest(request: Request, url: URL): Promise<ParsedGuestAttachmentRequest> {
+  if (request.method === "GET") {
+    return {
+      identity: await visitorIdentity(url.searchParams.get("visitorKey"),url.searchParams.get("sessionId")),
+      form: null,
+      attachmentId: null,
+    };
+  }
+  if (request.method === "POST") {
+    const contentLength = Number(request.headers.get("content-length") ?? 0);
+    if (contentLength > 11 * 1024 * 1024) {
+      throw new HttpError(413,"attachment_size_invalid","Attachments must be 10 MB or smaller.");
+    }
+    let form: FormData;
+    try { form = await request.formData(); }
+    catch { throw new HttpError(400,"attachment_form_invalid","Choose a valid file to upload."); }
+    return {
+      identity: await visitorIdentity(form.get("visitorKey"),form.get("sessionId")),
+      form,
+      attachmentId: null,
+    };
+  }
+  if (request.method === "DELETE") {
+    const body = await readJson<{visitorKey?:unknown;sessionId?:unknown;attachmentId?:unknown}>(request,4096);
+    return {
+      identity: await visitorIdentity(body.visitorKey,body.sessionId),
+      form: null,
+      attachmentId: typeof body.attachmentId === "string" ? body.attachmentId : "",
+    };
+  }
+  throw new HttpError(405,"method_not_allowed","Use GET, POST or DELETE to manage staged attachments.");
+}
+
+async function handleGuestAttachmentCollection(
+  request: Request,
+  env: Env,
+  database: D1Database,
+  input: {
+    conversationId: string;
+    uploaderPrincipalId: string | null;
+    ticketId: string | null;
+    parsed: ParsedGuestAttachmentRequest;
+  },
+): Promise<Response> {
+  const now = new Date();
+  if (request.method === "GET") {
+    const items = await listGuestStagedAttachments(database,input.conversationId,input.uploaderPrincipalId,now);
+    return jsonResponse({data:{items}},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (request.method === "DELETE") {
+    const result = await deleteGuestStagedAttachment(env,database,{
+      conversationId:input.conversationId,
+      uploaderPrincipalId:input.uploaderPrincipalId,
+      attachmentId:input.parsed.attachmentId ?? "",
+    },now);
+    return jsonResponse({data:result},{headers:{"Cache-Control":"no-store"}});
+  }
+  const file = input.parsed.form?.get("file");
+  if (typeof File === "undefined" || !(file instanceof File)) {
+    throw new HttpError(400,"attachment_file_required","Choose a file to upload.");
+  }
+  const current = await listGuestStagedAttachments(database,input.conversationId,input.uploaderPrincipalId,now);
+  if (current.length >= 5) throw new HttpError(409,"attachment_limit_reached","You can stage up to five files in one support conversation.");
+  const uploaded = await uploadSupportAttachment(env,{
+    database,
+    conversationId:input.conversationId,
+    ticketId:input.ticketId,
+    principalId:input.uploaderPrincipalId,
+    file,
+  },now);
+  return jsonResponse({data:uploaded},{status:201,headers:{"Cache-Control":"no-store"}});
+}
+
 /**
  * Guest sessions use the production AI worker, D1 message sequencing, outbox
  * and published-Knowledge retrieval. They never create principals or tickets.
