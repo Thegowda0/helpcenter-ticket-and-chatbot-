@@ -46,7 +46,7 @@ describe("admin operational workspace overview", () => {
       expect(page).toContain('href="/admin.html?module='+id+'"');
     }
     expect(page).toContain('id="adminBackToOverview"');
-    expect(page).not.toContain('target="_blank"');
+    expect(page.match(/class="admin-module-card"[^>]*target="_blank"[^>]*rel="noopener"/g)).toHaveLength(15);
     expect(page).toContain('href="/admin.html?module=knowledge"');
     expect(script).toContain("function activateAdminModulePage(key)");
     expect(script).toContain('new URLSearchParams(location.search).get("module")');
