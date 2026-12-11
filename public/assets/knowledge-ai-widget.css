@@ -145,3 +145,30 @@
  #hc-ai-root .hc-ai-live-presence{padding:7px 12px}
  #hc-ai-root .hc-ai-live-typing{padding:4px 12px 7px}
 }
+
+#hc-ai-root #hc-ai-attach{display:grid!important;place-items:center!important;flex:0 0 40px!important;width:40px!important;height:44px!important;padding:0!important;border:1px solid #d8e2ec!important;border-radius:13px!important;background:#f6f9fc!important;color:#526f8e!important;font-size:15px!important;cursor:pointer!important}
+#hc-ai-root #hc-ai-attach:hover{border-color:#9fb6ce!important;background:#edf3f9!important}
+#hc-ai-root #hc-ai-attach:disabled{opacity:.5!important;cursor:wait!important}
+#hc-ai-root .hc-ai-staged-files{flex:0 0 auto!important;padding:8px 12px!important;border-top:1px solid #e8edf3!important;background:#f8fafc!important;color:#586d84!important;font-size:11px!important;line-height:1.4!important}
+#hc-ai-root .hc-ai-staged-files[hidden]{display:none!important}
+#hc-ai-root .hc-ai-staged-files-heading{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;margin:0 0 6px!important;font-weight:700!important}
+#hc-ai-root .hc-ai-staged-files-list{display:flex!important;flex-wrap:wrap!important;gap:6px!important}
+#hc-ai-root .hc-ai-staged-file{display:flex!important;align-items:center!important;gap:7px!important;max-width:100%!important;padding:6px 8px!important;border:1px solid #dce6ef!important;border-radius:8px!important;background:#fff!important;color:#455d78!important}
+#hc-ai-root .hc-ai-staged-file-name{max-width:min(42vw,220px)!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+#hc-ai-root .hc-ai-staged-file small{color:#8292a5!important;font-size:10px!important}
+#hc-ai-root .hc-ai-staged-file-remove{display:grid!important;place-items:center!important;width:22px!important;height:22px!important;padding:0!important;border:0!important;border-radius:6px!important;background:#f0f4f8!important;color:#60758b!important;cursor:pointer!important}
+#hc-ai-root .hc-ai-upload-progress{flex:1 1 100%!important;min-width:100%!important;padding:3px 2px 0!important}
+#hc-ai-root .hc-ai-upload-progress[hidden]{display:none!important}
+#hc-ai-root .hc-ai-upload-progress-head{display:flex!important;align-items:center!important;gap:7px!important;color:#617991!important;font-size:10px!important}
+#hc-ai-root .hc-ai-upload-progress-head small{flex:1 1 auto!important;color:inherit!important}
+#hc-ai-root .hc-ai-upload-progress-track{height:4px!important;margin-top:6px!important;overflow:hidden!important;border-radius:10px!important;background:#e6edf4!important}
+#hc-ai-root .hc-ai-upload-progress-track span{display:block!important;width:0!important;height:100%!important;border-radius:10px!important;background:#517da9!important;transition:width .15s ease!important}
+#hc-ai-root .hc-ai-msg .hc-ai-attachment-list{display:flex!important;flex-direction:column!important;gap:5px!important;margin-top:8px!important;padding-top:7px!important;border-top:1px solid #e4ebf2!important}
+#hc-ai-root .hc-ai-attachment-download{align-self:flex-start!important;max-width:100%!important;padding:6px 9px!important;border:1px solid #cfdce8!important;border-radius:7px!important;background:#fff!important;color:#315d87!important;font:600 11px Inter,Arial,sans-serif!important;overflow-wrap:anywhere!important;cursor:pointer!important}
+#hc-ai-root .hc-ai-attachment-download:disabled{color:#74869b!important;cursor:wait!important}
+#hc-ai-root .hc-ai-attachment-pending{color:#7a8ca0!important;font-size:10px!important}
+@media(max-width:700px){
+ #hc-ai-root #hc-ai-attach{flex-basis:38px!important;width:38px!important;height:42px!important}
+ #hc-ai-root .hc-ai-staged-files{padding:7px 10px!important}
+ #hc-ai-root .hc-ai-staged-file-name{max-width:48vw!important}
+}
