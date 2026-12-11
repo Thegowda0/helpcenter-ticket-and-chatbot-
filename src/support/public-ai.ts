@@ -445,8 +445,8 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     const conversationId = escalationMatch[1];
     const body = await readJson<{
       visitorKey?: unknown; sessionId?: unknown; name?: unknown; email?: unknown;
-      issue?: unknown; idempotencyKey?: unknown;
-    }>(request, 12_000);
+      issue?: unknown; idempotencyKey?: unknown; attachmentIds?: unknown;
+    }>(request, 16_000);
     const identity = await visitorIdentity(body.visitorKey, body.sessionId);
     const source = await findOwnedConversation(env.DB, conversationId, identity.visitorKeyHash, identity.visitorSessionHash);
     if (!source || !["active","paused"].includes(source.status)) {
@@ -457,6 +457,7 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     if (issue.length > 5_000) throw new HttpError(400, "ai_escalation_concern_too_long", "Your concern must be 5,000 characters or fewer.");
     const idempotencyKey = typeof body.idempotencyKey === "string" ? body.idempotencyKey : request.headers.get("idempotency-key") ?? "";
     if (!CLIENT_MESSAGE_ID.test(idempotencyKey)) throw new HttpError(400, "idempotency_key_required", "A valid support request ID is required. Please try again.");
+    const attachmentIds = parseGuestAttachmentIds(body.attachmentIds);
 
     const guest = await ensureGuestIdentity(
       env.DB, identity,
@@ -464,6 +465,20 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
       typeof body.email === "string" ? body.email : "",
       new Date().toISOString(),
     );
+    const firstMessageId = "guest_handoff_" + (await sha256(idempotencyKey)).slice(0, 32);
+    const existingChat = attachmentIds.length ? await env.DB.prepare(
+      "SELECT conversation_id AS conversationId FROM support_live_chat_requests " +
+      "WHERE origin_ai_conversation_id=? AND customer_principal_id=? LIMIT 1",
+    ).bind(conversationId,guest.principalId).first<{conversationId:string}>() : null;
+    if (attachmentIds.length) {
+      await validateGuestAiAttachmentTransfer(env.DB,{
+        attachmentIds,
+        sourceConversationId:conversationId,
+        targetConversationId:existingChat?.conversationId ?? "__new_guest_handoff__",
+        uploaderPrincipalId:guest.principalId,
+        firstMessageClientId:firstMessageId,
+      });
+    }
     const chat = await createLiveChatRequest(env.DB, {
       customerPrincipalId: guest.principalId,
       subject: "HelpCenter human support",
@@ -471,7 +486,6 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
       originAiConversationId: conversationId,
       guestOwner: identity,
     });
-    const firstMessageId = "guest_handoff_" + (await sha256(idempotencyKey)).slice(0, 32);
     const saved = await appendSupportMessage(env.DB, {
       conversationId: chat.conversationId,
       senderPrincipalId: guest.principalId,
@@ -479,6 +493,15 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
       content: issue,
       clientMessageId: firstMessageId,
     });
+    if (attachmentIds.length) {
+      await transferGuestAiAttachments(env.DB,{
+        attachmentIds,
+        sourceConversationId:conversationId,
+        targetConversationId:chat.conversationId,
+        uploaderPrincipalId:guest.principalId,
+        messageId:saved.messageId,
+      });
+    }
     try { await dispatchWaitingLiveChats(env.DB, new Date(), 20); } catch { /* scheduled dispatch recovers the waiting row */ }
     const current = await getOwnedLiveChat(env.DB, chat.liveChatId, guest.principalId);
     if (!current) throw new HttpError(503, "live_chat_confirmation_failed", "Your support request was saved but could not be confirmed.");
