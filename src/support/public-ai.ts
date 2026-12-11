@@ -10,6 +10,8 @@ import { requireVerifiedGuestTicket, sendGuestTicketOtp, verifyGuestTicketOtp } 
 import { upsertPushSubscription, revokePushSubscription } from "./web-push-subscriptions";
 import { isAgentPresenceLeaseFresh, isWithinAgentSchedule, readAgentPresence } from "./agent-presence";
 import { readConversationTyping, setConversationTyping } from "./live-chat-typing";
+import { uploadSupportAttachment, readSupportAttachment } from "./attachments";
+import { deleteGuestStagedAttachment, linkGuestMessageAttachments, listGuestStagedAttachments, parseGuestAttachmentIds, transferGuestAiAttachments, validateGuestAiAttachmentTransfer, validateGuestMessageAttachments } from "./guest-attachments";
 
 const VISITOR_ID = /^[a-f0-9-]{32,64}$/i;
 const RESOURCE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -171,12 +173,16 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
   const liveMessagesMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const liveActivityMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/activity$/.exec(url.pathname);
   const liveTypingMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/typing$/.exec(url.pathname);
+  const aiAttachmentsMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const liveAttachmentsMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const guestTicketAttachmentsMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const publicAttachmentDownloadMatch = /^\/v1\/public\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const guestTicketOtpMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/otp$/.exec(url.pathname);
   const guestTicketVerifyMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/verify$/.exec(url.pathname);
   const guestTicketMessagesMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const publicPushConfig = url.pathname === "/v1/public/push/config";
   const publicPushSubscriptions = url.pathname === "/v1/public/push/subscriptions";
-  if (!collection && !messagesMatch && !feedbackMatch && !escalationMatch && !escalationStatusMatch && !liveMessagesMatch && !liveActivityMatch && !liveTypingMatch &&
+  if (!collection && !messagesMatch && !feedbackMatch && !escalationMatch && !escalationStatusMatch && !liveMessagesMatch && !liveActivityMatch && !liveTypingMatch && !aiAttachmentsMatch && !liveAttachmentsMatch && !guestTicketAttachmentsMatch && !publicAttachmentDownloadMatch &&
       !guestTicketOtpMatch && !guestTicketVerifyMatch && !guestTicketMessagesMatch && !publicPushConfig && !publicPushSubscriptions) return null;
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
 
