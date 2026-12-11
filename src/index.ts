@@ -11,6 +11,7 @@ import { scanPendingSupportAttachments } from "./support/attachment-scanner";
 import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-worker";
 import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
 import { dispatchWaitingLiveChats } from "./support/live-chat-routing";
+import { convertStaleGuestLiveChatsToTickets } from "./support/guest-live-chat-conversion";
 
 function mayReleaseTicketCapacity(request: Request): boolean {
   if (request.method !== "POST") return false;
@@ -31,6 +32,10 @@ function mayCreateOutboxEvent(request: Request): boolean {
   return path === "/v1/live-chats" || path === "/v1/tickets" ||
     /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/escalate$/.test(path) ||
     /^\/v1\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
+    /^\/v1\/public\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
+    /^\/v1\/public\/ai-conversations\/[A-Za-z0-9._:-]{1,128}\/escalate$/.test(path) ||
+    /^\/v1\/public\/live-chats\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
+    /^\/v1\/public\/guest-tickets\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/conversations\/[A-Za-z0-9._:-]{1,128}\/messages$/.test(path) ||
     /^\/v1\/tickets\/[A-Za-z0-9._:-]{1,128}\/assignment$/.test(path) ||
     /^\/v1\/live-chats\/[A-Za-z0-9._:-]{1,128}\/(accept|decline|end|transfer)$/.test(path) ||
@@ -85,6 +90,14 @@ export default {
         }
       } catch (error) {
         console.error("support_ticket.scheduled_queue_dispatch_failed", error instanceof Error ? error.message : "unknown_error");
+      }
+      try {
+        const conversion = await convertStaleGuestLiveChatsToTickets(env, new Date(), 40);
+        if (conversion.converted || conversion.otpSent || conversion.failed) {
+          console.info("guest_live_chat.timeout_conversion", conversion);
+        }
+      } catch (error) {
+        console.error("guest_live_chat.timeout_conversion_failed", error instanceof Error ? error.message : "unknown_error");
       }
       try {
         if (env.DB) {

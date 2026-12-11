@@ -20,6 +20,9 @@ WEB_PUSH_SUBJECT = "mailto:iammohanr0@gmail.com"
 [ai]
 binding = "AI"
 
+[[send_email]]
+name = "SUPPORT_EMAIL"
+
 [triggers]
 crons = ["* * * * *"]
 
@@ -67,6 +70,9 @@ LIVE_CHAT_QUEUE_TIMEOUT_SECONDS = "900"
 
 [env.staging.triggers]
 crons = ["* * * * *"]
+
+[[env.staging.send_email]]
+name = "SUPPORT_EMAIL"
 
 [[env.staging.d1_databases]]
 binding = "DB"

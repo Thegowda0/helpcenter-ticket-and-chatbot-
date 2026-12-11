@@ -34,7 +34,7 @@ async function loadAiContext(database: D1Database, conversationId: string): Prom
         FROM support_messages
        WHERE conversation_id = ? AND visibility = 'public'
          AND message_kind = 'message'
-         AND sender_type IN ('customer', 'assistant')
+         AND sender_type IN ('customer', 'visitor', 'assistant')
        ORDER BY conversation_sequence DESC
        LIMIT 20
     ) ORDER BY conversation_sequence ASC

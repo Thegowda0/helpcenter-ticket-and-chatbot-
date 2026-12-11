@@ -1044,6 +1044,65 @@ export const migrations: readonly Migration[] = [
       )`
     ]
   },
-
+  {
+    id: "0050_reference_ai_widget_guest_sessions",
+    statements: [
+      "ALTER TABLE support_conversations ADD COLUMN visitor_session_hash TEXT",
+      "CREATE UNIQUE INDEX idx_support_ai_one_active_per_visitor_session ON support_conversations (visitor_session_hash) WHERE conversation_type='ai' AND status='active' AND visitor_session_hash IS NOT NULL",
+      "CREATE INDEX idx_support_ai_visitor_history ON support_conversations (visitor_key_hash, updated_at DESC) WHERE conversation_type='ai' AND principal_id IS NULL",
+      "DROP TRIGGER trg_support_ai_response_job_enqueue",
+      "CREATE TRIGGER trg_support_ai_response_job_enqueue AFTER INSERT ON support_messages WHEN NEW.sender_type IN ('customer','visitor') AND NEW.visibility='public' AND NEW.message_kind='message' AND EXISTS (SELECT 1 FROM support_conversations c WHERE c.conversation_id=NEW.conversation_id AND c.conversation_type='ai') BEGIN INSERT OR IGNORE INTO support_ai_response_jobs (job_id,conversation_id,trigger_message_id,status,attempts,available_at,created_at,updated_at) VALUES (lower(hex(randomblob(16))),NEW.conversation_id,NEW.message_id,'pending',0,NEW.created_at,NEW.created_at,NEW.created_at); END"
+    ]
+  },
+  {
+    id: "0051_public_ai_answer_feedback",
+    statements: [
+      "CREATE TABLE support_ai_answer_feedback (feedback_id TEXT PRIMARY KEY NOT NULL,conversation_id TEXT NOT NULL REFERENCES support_conversations(conversation_id) ON DELETE CASCADE,message_id TEXT NOT NULL REFERENCES support_messages(message_id) ON DELETE CASCADE,visitor_key_hash TEXT NOT NULL CHECK(length(visitor_key_hash)=64),helpful INTEGER NOT NULL CHECK(helpful IN (0,1)),comment TEXT NOT NULL DEFAULT '' CHECK(length(comment)<=1000),created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(message_id,visitor_key_hash))",
+      "CREATE INDEX idx_support_ai_answer_feedback_conversation ON support_ai_answer_feedback (conversation_id,created_at DESC)",
+      "CREATE INDEX idx_support_ai_answer_feedback_vote ON support_ai_answer_feedback (message_id,helpful)"
+    ]
+  },
+  {
+    id: "0052_guest_ai_ticket_contact",
+    statements: [
+      "ALTER TABLE support_tickets ADD COLUMN guest_name TEXT NOT NULL DEFAULT '' CHECK(length(guest_name)<=120)",
+      "ALTER TABLE support_tickets ADD COLUMN guest_email TEXT NOT NULL DEFAULT '' CHECK(length(guest_email)<=254)"
+    ]
+  }
+,
+  {
+    id: "0053_guest_live_chat_identities",
+    statements: [
+      "CREATE TABLE support_guest_identities (visitor_session_hash TEXT PRIMARY KEY NOT NULL CHECK(length(visitor_session_hash)=64),visitor_key_hash TEXT NOT NULL CHECK(length(visitor_key_hash)=64),principal_id TEXT NOT NULL UNIQUE REFERENCES support_principals(principal_id) ON DELETE RESTRICT,guest_name TEXT NOT NULL CHECK(length(guest_name) BETWEEN 2 AND 120),guest_email TEXT NOT NULL CHECK(length(guest_email) BETWEEN 3 AND 254),email_verified_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)",
+      "CREATE INDEX idx_support_guest_identities_visitor ON support_guest_identities (visitor_key_hash,updated_at DESC)",
+      "CREATE INDEX idx_support_guest_identities_email ON support_guest_identities (guest_email,updated_at DESC)"
+    ]
+  },
+  {
+    id: "0054_guest_ticket_email_otp",
+    statements: [
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_hash TEXT",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_expires_at TEXT",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_sent_at TEXT",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_attempts INTEGER NOT NULL DEFAULT 0 CHECK(otp_attempts BETWEEN 0 AND 5)",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_send_count INTEGER NOT NULL DEFAULT 0 CHECK(otp_send_count BETWEEN 0 AND 10)",
+      "ALTER TABLE support_guest_identities ADD COLUMN otp_window_started_at TEXT"
+    ]
+  },
+  {
+    id: "0055_guest_ticket_access_per_ticket",
+    statements: [
+      "CREATE TABLE support_guest_ticket_access (ticket_id TEXT PRIMARY KEY NOT NULL REFERENCES support_tickets(ticket_id) ON DELETE CASCADE,guest_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,visitor_key_hash TEXT NOT NULL CHECK(length(visitor_key_hash)=64),visitor_session_hash TEXT NOT NULL CHECK(length(visitor_session_hash)=64),guest_email TEXT NOT NULL CHECK(length(guest_email)<=254),email_verified_at TEXT,otp_hash TEXT,otp_expires_at TEXT,otp_sent_at TEXT,otp_attempts INTEGER NOT NULL DEFAULT 0 CHECK(otp_attempts BETWEEN 0 AND 5),otp_send_count INTEGER NOT NULL DEFAULT 0 CHECK(otp_send_count BETWEEN 0 AND 5),otp_window_started_at TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,UNIQUE(ticket_id,visitor_session_hash))",
+      "CREATE INDEX idx_support_guest_ticket_access_owner ON support_guest_ticket_access (visitor_key_hash,visitor_session_hash,ticket_id)",
+      "CREATE INDEX idx_support_guest_ticket_access_email ON support_guest_ticket_access (guest_email,created_at DESC)"
+    ]
+  },
+  {
+    id: "0056_live_chat_typing_presence",
+    statements: [
+      "CREATE TABLE support_conversation_typing (conversation_id TEXT NOT NULL REFERENCES support_conversations(conversation_id) ON DELETE CASCADE,principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,actor_type TEXT NOT NULL CHECK(actor_type IN ('visitor','agent')),is_typing INTEGER NOT NULL DEFAULT 0 CHECK(is_typing IN (0,1)),updated_at TEXT NOT NULL,expires_at TEXT NOT NULL,PRIMARY KEY(conversation_id,principal_id))",
+      "CREATE INDEX idx_support_conversation_typing_active ON support_conversation_typing (conversation_id,actor_type,is_typing,expires_at)"
+    ]
+  }
 
 ];

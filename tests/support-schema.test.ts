@@ -52,6 +52,13 @@ describe("support domain migration", () => {
       "0047_staff_password_auth",
       "0048_customer_sso_identity_link",
       "0049_workspace_profile_settings",
+      "0050_reference_ai_widget_guest_sessions",
+      "0051_public_ai_answer_feedback",
+      "0052_guest_ai_ticket_contact",
+      "0053_guest_live_chat_identities",
+      "0054_guest_ticket_email_otp",
+      "0055_guest_ticket_access_per_ticket",
+      "0056_live_chat_typing_presence",
     ]);
     expect(support).toBeDefined();
   });
@@ -212,6 +219,95 @@ describe("support domain migration", () => {
   it("enforces ticket status and priority vocabularies", () => {
     expect(sql).toContain("status IN ('queued', 'pending_email', 'active', 'waiting_agent', 'waiting_customer', 'closed', 'archived', 'converted')");
     expect(sql).toContain("priority IN ('low', 'normal', 'high', 'urgent')");
+  });
+});
+
+
+describe("reference AI widget guest-session migration", () => {
+  it("binds each public AI session to a visitor hash and queues visitor messages", () => {
+    const migration = migrations.find((item) => item.id === "0050_reference_ai_widget_guest_sessions");
+    const migrationSql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("ALTER TABLE support_conversations ADD COLUMN visitor_session_hash TEXT");
+    expect(migrationSql).toContain("idx_support_ai_one_active_per_visitor_session");
+    expect(migrationSql).toContain("idx_support_ai_visitor_history");
+    expect(migrationSql).toContain("DROP TRIGGER trg_support_ai_response_job_enqueue");
+    expect(migrationSql).toContain("NEW.sender_type IN ('customer','visitor')");
+    expect(migrationSql).toContain("support_ai_response_jobs");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
+  });
+});
+
+
+describe("public AI answer feedback migration", () => {
+  it("stores one visitor-scoped rating per saved assistant answer", () => {
+    const migration = migrations.find((item) => item.id === "0051_public_ai_answer_feedback");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_ai_answer_feedback");
+    expect(sql).toContain("message_id TEXT NOT NULL REFERENCES support_messages");
+    expect(sql).toContain("visitor_key_hash TEXT NOT NULL");
+    expect(sql).toContain("helpful INTEGER NOT NULL CHECK(helpful IN (0,1))");
+    expect(sql).toContain("UNIQUE(message_id,visitor_key_hash)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
+  });
+});
+
+
+describe("guest AI ticket contact migration", () => {
+  it("adds bounded guest contact fields without changing existing ticket records", () => {
+    const migration = migrations.find((item) => item.id === "0052_guest_ai_ticket_contact");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("ALTER TABLE support_tickets ADD COLUMN guest_name");
+    expect(sql).toContain("ALTER TABLE support_tickets ADD COLUMN guest_email");
+    expect(sql).toContain("DEFAULT ''");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_tickets/i);
+  });
+});
+
+
+describe("guest live chat identity migration", () => {
+  it("stores hashed browser/session ownership and a non-authenticating customer principal", () => {
+    const migration = migrations.find((item) => item.id === "0053_guest_live_chat_identities");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_guest_identities");
+    expect(sql).toContain("visitor_session_hash TEXT PRIMARY KEY");
+    expect(sql).toContain("visitor_key_hash TEXT NOT NULL");
+    expect(sql).toContain("principal_id TEXT NOT NULL UNIQUE REFERENCES support_principals");
+    expect(sql).toContain("email_verified_at TEXT");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+
+describe("guest ticket email OTP migration", () => {
+  it("adds bounded single-use code state to hashed guest identities", () => {
+    const migration = migrations.find((item) => item.id === "0054_guest_ticket_email_otp");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("ADD COLUMN otp_hash TEXT");
+    expect(sql).toContain("ADD COLUMN otp_expires_at TEXT");
+    expect(sql).toContain("ADD COLUMN otp_attempts INTEGER NOT NULL DEFAULT 0");
+    expect(sql).toContain("ADD COLUMN otp_send_count INTEGER NOT NULL DEFAULT 0");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+});
+
+
+describe("per-ticket guest access migration", () => {
+  it("isolates OTP hashes and verification state to one guest ticket", () => {
+    const migration = migrations.find((item) => item.id === "0055_guest_ticket_access_per_ticket");
+    const sql = migration?.statements.join("\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_guest_ticket_access");
+    expect(sql).toContain("ticket_id TEXT PRIMARY KEY");
+    expect(sql).toContain("visitor_session_hash TEXT NOT NULL");
+    expect(sql).toContain("otp_hash TEXT");
+    expect(sql).toContain("email_verified_at TEXT");
+    expect(sql).toContain("UNIQUE(ticket_id,visitor_session_hash)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 });
 

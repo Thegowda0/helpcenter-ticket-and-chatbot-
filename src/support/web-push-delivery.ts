@@ -1,6 +1,6 @@
 import type { Env } from "../env";
 interface Recipient { principal_id:string; }
-interface PushRow {event_id:string;subscription_id:string;principal_id:string;endpoint:string;p256dh:string;auth_secret:string;principal_type:string;event_type:string;payload_json:string;ticket_id:string|null;ticket_number:string|null;message_content:string|null;message_visibility:string|null;live_chat_id:string|null;attempts:number;}
+interface PushRow {event_id:string;subscription_id:string;principal_id:string;endpoint:string;p256dh:string;auth_secret:string;principal_type:string;is_guest:number;event_type:string;payload_json:string;ticket_id:string|null;ticket_number:string|null;message_content:string|null;message_visibility:string|null;live_chat_id:string|null;guest_ai_conversation_id:string|null;attempts:number;}
 const MAX_ATTEMPTS=10;
 class PushResponseError extends Error { constructor(readonly status:number){super("Push service HTTP "+status);} get retryable(){return this.status===408||this.status===425||this.status===429||this.status>=500;} }
 const enc=new TextEncoder();
@@ -50,7 +50,7 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
   row.event_type==="live_chat.expired"&&customer?"We could not connect you to an agent before the waiting limit.":"You have a new support update.";
  const liveChatId=row.live_chat_id||String((JSON.parse(row.payload_json||"{}") as Record<string,unknown>).live_chat_id||"");
  const waitingQuery=row.event_type==="live_chat.requested"?"&queue=waiting":"";
- const url=row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId)+(customer?"":waitingQuery):(customer?"/":"/agent.html");
+ const url=row.is_guest&&row.guest_ai_conversation_id?"/knowledge.html?hc-ai-open="+encodeURIComponent(row.guest_ai_conversation_id):row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId)+(customer?"":waitingQuery):(customer?"/":"/agent.html");
  const payload=await encrypt(row,JSON.stringify({title,body,tag:row.event_id,url,eventType:row.event_type,recipientPrincipalId:row.principal_id}));
  // Bound provider requests well inside the 2-minute delivery lease.
  const response=await fetcher(row.endpoint,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(15000),headers:{Authorization:await authorization(row.endpoint,env),"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"},body:payload});
@@ -105,7 +105,10 @@ export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?
    AND EXISTS (SELECT 1 FROM support_principals p WHERE p.principal_id=support_web_push_deliveries.principal_id AND p.status='active')
  )`).bind(leaseOwner,Date.parse(iso)).run();
  if(!orphaned.success)throw Error("Could not close deliveries with unavailable subscriptions");
- const rows=await env.DB.prepare(`SELECT d.event_id,d.subscription_id,d.principal_id,d.attempts,s.endpoint,s.p256dh,s.auth_secret,p.principal_type,o.event_type,o.payload_json,t.ticket_id,t.ticket_number,m.content AS message_content,m.visibility AS message_visibility,lc.live_chat_id AS live_chat_id
+ const rows=await env.DB.prepare(`SELECT d.event_id,d.subscription_id,d.principal_id,d.attempts,s.endpoint,s.p256dh,s.auth_secret,p.principal_type,
+ EXISTS(SELECT 1 FROM support_guest_identities gi WHERE gi.principal_id=d.principal_id) AS is_guest,
+ o.event_type,o.payload_json,t.ticket_id,t.ticket_number,m.content AS message_content,m.visibility AS message_visibility,
+ lc.live_chat_id AS live_chat_id,COALESCE(lc.origin_ai_conversation_id,t.origin_ai_conversation_id) AS guest_ai_conversation_id
  FROM support_web_push_deliveries d JOIN support_push_subscriptions s ON s.subscription_id=d.subscription_id AND s.principal_id=d.principal_id
  JOIN support_principals p ON p.principal_id=d.principal_id AND p.status='active' JOIN support_outbox o ON o.event_id=d.event_id
  LEFT JOIN support_tickets t ON (t.ticket_id=o.aggregate_id OR t.human_conversation_id=o.aggregate_id OR t.ticket_id=json_extract(o.payload_json,'$.ticket_id'))

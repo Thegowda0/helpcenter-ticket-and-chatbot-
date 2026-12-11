@@ -25,7 +25,7 @@ export async function expireStaleWaitingLiveChats(
   const timestamp = now.toISOString();
   const cutoff = new Date(now.getTime() - safeTimeout * 1000).toISOString();
   const rows = await database.prepare(
-    "SELECT live_chat_id AS liveChatId, conversation_id AS conversationId, customer_principal_id AS customerPrincipalId FROM support_live_chat_requests WHERE status='waiting' AND requested_at<=? ORDER BY requested_at ASC LIMIT 100",
+    "SELECT live_chat_id AS liveChatId, conversation_id AS conversationId, customer_principal_id AS customerPrincipalId FROM support_live_chat_requests WHERE status='waiting' AND requested_at<=? AND NOT EXISTS (SELECT 1 FROM support_guest_identities guest WHERE guest.principal_id=support_live_chat_requests.customer_principal_id) ORDER BY requested_at ASC LIMIT 100",
   ).bind(cutoff).all<{ liveChatId: string; conversationId: string; customerPrincipalId: string }>();
   if (!rows.success) throw new Error("Unable to inspect waiting live-chat requests");
 
@@ -36,7 +36,7 @@ export async function expireStaleWaitingLiveChats(
     const eventId = "live-chat-expired:" + row.liveChatId;
     const results = await database.batch([
       database.prepare(
-        "UPDATE support_live_chat_requests SET status='expired',ended_at=?,updated_at=? WHERE live_chat_id=? AND status='waiting' AND requested_at<=?",
+        "UPDATE support_live_chat_requests SET status='expired',ended_at=?,updated_at=? WHERE live_chat_id=? AND status='waiting' AND requested_at<=? AND NOT EXISTS (SELECT 1 FROM support_guest_identities guest WHERE guest.principal_id=support_live_chat_requests.customer_principal_id)",
       ).bind(timestamp, timestamp, row.liveChatId, cutoff),
       database.prepare(
         "UPDATE support_conversations SET status='closed',updated_at=? WHERE conversation_id=? AND status IN ('active','paused') AND EXISTS (SELECT 1 FROM support_live_chat_requests WHERE live_chat_id=? AND status='expired' AND ended_at=?)",

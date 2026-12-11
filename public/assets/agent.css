@@ -77,3 +77,6 @@
 .load-older-messages{display:block;margin:8px auto 12px;padding:7px 13px;border:1px solid #d5dfec;border-radius:18px;background:#f7faff;color:#34547e;font-size:11px;font-weight:700;cursor:pointer}
 .load-older-messages[hidden]{display:none}
 .load-older-messages:disabled{opacity:.65;cursor:wait}
+
+.live-chat-typing{margin:0;padding:0 18px 10px;color:#61758f;font-size:10px;font-style:italic;line-height:1.4}
+.live-chat-typing[hidden]{display:none!important}

@@ -254,3 +254,23 @@ A pending staff invitation blocks customer auto-provisioning for the same email 
 - Administrators manage tags with `POST /v1/admin/ticket-tags`, `PUT /v1/admin/ticket-tags/{tagId}` and `DELETE /v1/admin/ticket-tags/{tagId}`. Names are 2–60 characters; colors are six-digit hex values. Updates use `expectedVersion`; delete archives tags and preserves historical associations.
 - The assigned agent, supervisor or administrator reads tags with `GET /v1/tickets/{ticketId}/tags` and replaces the selected set with `PUT /v1/tickets/{ticketId}/tags` using `{ "tagIds": ["..."] }`. Up to 10 distinct active tags may be applied. Customers cannot manage tags. Closed, archived and converted tickets are immutable.
 - Tag changes are audited and emitted through the transactional outbox as `ticket.tags_changed`. Migration `0042_ticket_tags` is additive.
+
+## Public HelpCenter AI sessions
+
+The public Knowledge Base assistant uses the same durable AI-response worker and published Knowledge Base retrieval as authenticated customer AI chat.
+
+- POST /v1/public/ai-conversations accepts visitorKey and sessionId and creates or restores that browser session's AI conversation.
+- GET /v1/public/ai-conversations?visitorKey=... returns up to ten AI sessions for the visitor profile, newest first.
+- GET /v1/public/ai-conversations/{conversationId}/messages requires both visitorKey and sessionId, and supports after/limit sequence pagination.
+- POST /v1/public/ai-conversations/{conversationId}/messages requires visitorKey, sessionId, content and a clientMessageId (or Idempotency-Key). Retries with the same ID return the previously saved message instead of inserting another turn.
+- Both browser IDs must be high-entropy UUIDs. Only SHA-256 digests are stored. The session digest binds a single AI transcript to both the visitor profile and the selected conversation.
+- Public visitor messages are stored as sender_type=visitor, get their normal committed conversation sequence and outbox records, and enqueue the existing AI response job. The AI worker treats visitor turns as user prompts and retrieves only published Knowledge Base articles.
+- POST /v1/public/ai-conversations/{conversationId}/messages/{messageId}/feedback accepts visitorKey, sessionId, a boolean helpful vote and an optional comment up to 1,000 characters. Only a public assistant message in the owned conversation can receive a vote. A visitor can change their vote; the same feedback row is updated.
+- POST /v1/public/ai-conversations/{conversationId}/escalate creates a guest live-support request using the existing waiting/accepted agent queue. It requires a name, email, a detailed concern of 100–5,000 characters and an idempotency key. The first concern plus two additional messages are permitted before an agent accepts; accepted conversations are no longer subject to the pre-agent limit.
+- GET /v1/public/ai-conversations/{conversationId}/escalation restores the guest's live-chat state and reports a ticket created by the five-minute no-agent timeout.
+- POST /v1/public/guest-tickets/{ticketId}/otp sends a one-time code to the email address captured when the guest support request was created. POST /v1/public/guest-tickets/{ticketId}/verify validates the code. The code expires in ten minutes, is single-use, allows five verification attempts and is resend-limited to one request per minute and five per hour.
+- GET/POST /v1/public/guest-tickets/{ticketId}/messages requires successful email verification and the same browser visitor/session identity. Messages use the existing conversation sequence and outbox. The timeout ticket reuses the human conversation ID, preserving its messages and private handoff brief.
+- The five-minute conversion runs on the Worker's one-minute scheduled trigger. It converts only guest chats still waiting for an agent; accepted live chats remain live conversations. If Cloudflare Email Service is not configured, guest waiting chats are left in the queue rather than converted into tickets that cannot be securely accessed.
+- Cloudflare Email Service must be enabled for the sending domain, the SUPPORT_EMAIL binding must be present, and SUPPORT_EMAIL_FROM must be set to a verified sender address before guest timeout conversion is activated.
+
+Guest ticket OTP data is stored per ticket (not per browser identity), so separate tickets opened by one visitor/session have independent access codes and verification state.
