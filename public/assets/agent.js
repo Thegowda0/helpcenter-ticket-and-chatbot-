@@ -10,9 +10,37 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const label=v=>String(v||"—").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
 const date=v=>{if(!v)return "—";const d=new Date(v);return isNaN(d.getTime())?"—":d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});};
-let timer;
+let timer,agentTypingTimer=null,agentTypingActive=false,lastAgentTypingSent=0;
 function toast(s){$("toast").textContent=s;$("toast").classList.add("show");clearTimeout(timer);timer=setTimeout(()=>$("toast").classList.remove("show"),2500);}
 async function api(path,opts){if(sessionExpired)throw Error("Your support session has expired. Please sign in again.");opts=opts||{};const r=await fetch(path,Object.assign({},opts,{credentials:"same-origin",headers:Object.assign({"Content-Type":"application/json"},opts.headers||{})}));const b=await r.json().catch(()=>({}));if(r.status===401){window.dispatchEvent(new Event("hc:session-expired"));throw Error("Your support session has expired. Please sign in again.");}if(!r.ok)throw Error(b.message||b.error||("Request failed ("+r.status+")"));return b.data;}
+function publishAgentTyping(isTyping,liveChatId=state.selectedChat){
+ if(!liveChatId)return Promise.resolve();
+ return api("/v1/live-chats/"+encodeURIComponent(liveChatId)+"/typing",{method:"POST",body:JSON.stringify({isTyping:Boolean(isTyping)})}).catch(()=>{});
+}
+function stopAgentTyping(){
+ if(agentTypingTimer!==null){clearTimeout(agentTypingTimer);agentTypingTimer=null;}
+ if(agentTypingActive){agentTypingActive=false;publishAgentTyping(false);}
+}
+function scheduleAgentTyping(){
+ if(state.mode!=="chats"||!state.selectedChat||$("composer").hidden)return;
+ const now=Date.now();
+ if(!agentTypingActive||now-lastAgentTypingSent>=1800){
+  agentTypingActive=true;lastAgentTypingSent=now;
+  publishAgentTyping(true);
+ }
+ if(agentTypingTimer!==null)clearTimeout(agentTypingTimer);
+ agentTypingTimer=setTimeout(stopAgentTyping,2600);
+}
+async function refreshLiveChatActivity(){
+ const liveChatId=state.selectedChat,notice=$("liveChatTyping");
+ if(!notice)return;
+ if(state.mode!=="chats"||!liveChatId){notice.hidden=true;return;}
+ try{
+  const activity=await api("/v1/live-chats/"+encodeURIComponent(liveChatId)+"/activity");
+  if(state.mode!=="chats"||state.selectedChat!==liveChatId)return;
+  notice.hidden=activity.customerTyping!==true;
+ }catch{}
+}
 let notificationItems=[],notificationCursor=null,notificationLoading=false,notificationRefreshPending=false;
 async function loadNotifications(append=false){
  if(!hasSession||sessionExpired)return;
@@ -114,7 +142,7 @@ async function loadChats(){
   if(state.mode==="chats")drawChats();else renderWorkspaceOverview();
 }
 async function openChat(id){
-  const requestId=++state.chatDetailRequestId;
+  stopAgentTyping();const requestId=++state.chatDetailRequestId;
   $("ticketTagsPanel").hidden=true;
   $("claimTicket").hidden=true;$("assignTicket").hidden=true;$("transferTicket").hidden=true;$("closeTicket").hidden=true;$("archiveTicket").hidden=true;$("retentionHold").hidden=true;
   const c=state.chats.find(x=>x.liveChatId===id);
@@ -246,7 +274,7 @@ async function confirmChatTransfer(){
   confirm.disabled=true;confirm.textContent="Transferring…";
   try{
     await api("/v1/live-chats/"+encodeURIComponent(state.selectedChat)+"/transfer",{method:"POST",body:JSON.stringify({agentPrincipalId:target})});
-    closeTransferDialog();
+    closeTransferDialog();stopAgentTyping();
     state.selectedChat=null;state.conversationId=null;state.messageRequestId++;state.messages=[];
     $("detail").hidden=true;$("empty").hidden=false;
     $("empty").querySelector("h2").textContent="Chat transferred";
@@ -521,7 +549,7 @@ function renderCustomerInfo(customer){
   ).join(""):'<span class="customer-history-empty">No previous tickets.</span>';
 }
 async function open(id){
-  const requestId=++state.detailRequestId;
+  stopAgentTyping();const requestId=++state.detailRequestId;
   $("ticketTagsPanel").hidden=false;
   $("waitCustomer").hidden=true;
   $("claimTicket").hidden=true;
@@ -601,7 +629,7 @@ $("archiveTicket").addEventListener("click",async()=>{
   }catch(e){toast(e.message);}
   finally{$("archiveTicket").disabled=false;}
 });
-$("endChat").addEventListener("click",async()=>{if(!state.selectedChat)return;try{await api("/v1/live-chats/"+encodeURIComponent(state.selectedChat)+"/end",{method:"POST",body:"{}"});$("composer").hidden=true;$("endChat").hidden=true;$("status").textContent="Ended";toast("Live chat ended");await loadChats();}catch(e){toast(e.message);}});
+$("endChat").addEventListener("click",async()=>{if(!state.selectedChat)return;stopAgentTyping();try{await api("/v1/live-chats/"+encodeURIComponent(state.selectedChat)+"/end",{method:"POST",body:"{}"});$("composer").hidden=true;$("endChat").hidden=true;$("status").textContent="Ended";toast("Live chat ended");await loadChats();}catch(e){toast(e.message);}});
 $("archivedQueue").hidden=!(boot.roles||[]).some(r=>r==="supervisor"||r==="admin");
 document.querySelectorAll("[data-queue]").forEach(b=>b.addEventListener("click",()=>{
   state.mode="tickets";state.queue=b.dataset.queue;state.cursor=null;state.selected=null;state.ticket=null;
@@ -645,6 +673,7 @@ let pendingMessageAttempt=null;
 $("loadOlderMessages")?.addEventListener("click",loadOlderConversationMessages);
 $("composer").addEventListener("submit",async e=>{
   e.preventDefault();
+  stopAgentTyping();
   if(state.busy||!state.conversationId)return;
   const content=$("content").value.trim(),files=Array.from($("attachmentFiles").files);
   if(!content&&!files.length)return;
@@ -897,6 +926,10 @@ function refreshVisibleWorkspace(){
   loadNotifications().catch(()=>{});
 }
 setInterval(refreshVisibleWorkspace, 15000);
+setInterval(()=>{if(!document.hidden&&state.mode==="chats"&&state.selectedChat)refreshLiveChatActivity();},2000);
+$("content").addEventListener("input",scheduleAgentTyping);
+$("content").addEventListener("blur",stopAgentTyping);
+window.addEventListener("pagehide",stopAgentTyping);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshVisibleWorkspace();
 });
