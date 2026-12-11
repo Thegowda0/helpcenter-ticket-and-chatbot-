@@ -742,8 +742,8 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
   if (guestTicketMessagesMatch) {
     const ticketId = guestTicketMessagesMatch[1];
     if (!RESOURCE_ID.test(ticketId)) throw new HttpError(400, "invalid_ticket_reference", "The ticket reference is invalid.");
-    let body: {visitorKey?:unknown;sessionId?:unknown;content?:unknown;clientMessageId?:unknown}|null = null;
-    if (request.method === "POST") body = await readJson(request, 12_000);
+    let body: {visitorKey?:unknown;sessionId?:unknown;content?:unknown;clientMessageId?:unknown;attachmentIds?:unknown}|null = null;
+    if (request.method === "POST") body = await readJson(request, 16_000);
     const identity = await visitorIdentity(
       request.method === "GET" ? url.searchParams.get("visitorKey") : body?.visitorKey,
       request.method === "GET" ? url.searchParams.get("sessionId") : body?.sessionId,
@@ -786,12 +786,19 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     if (request.method === "POST") {
       const messageBody = body ?? {};
       const text = typeof messageBody.content === "string" ? messageBody.content.trim() : "";
-      if (!text) throw new HttpError(400,"message_content_required","A ticket reply cannot be empty.");
+      const attachmentIds = parseGuestAttachmentIds(messageBody.attachmentIds);
+      if (!text && attachmentIds.length === 0) throw new HttpError(400,"message_content_required","A ticket reply must contain text or an attachment.");
       if (text.length>5_000) throw new HttpError(400,"message_content_too_long","Ticket replies must be 5,000 characters or fewer.");
       const clientMessageId = typeof messageBody.clientMessageId === "string" ? messageBody.clientMessageId : "";
       if (!CLIENT_MESSAGE_ID.test(clientMessageId)) throw new HttpError(400,"client_message_id_required","A valid message ID is required. Please retry your reply.");
       if (["closed","archived","converted"].includes(ticket.status)) {
         throw new HttpError(409,"guest_ticket_not_writable","This ticket is closed and no longer accepts replies.");
+      }
+      if (attachmentIds.length) {
+        await validateGuestMessageAttachments(env.DB,{
+          attachmentIds,conversationId:ticket.humanConversationId,
+          uploaderPrincipalId:ticket.principalId,clientMessageId,
+        });
       }
       const rateWindow = new Date(Date.now()-60_000).toISOString();
       const recent = await env.DB.prepare(
@@ -806,6 +813,12 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
         content:text,
         clientMessageId,
       });
+      if (attachmentIds.length) {
+        await linkGuestMessageAttachments(env.DB,{
+          attachmentIds,conversationId:ticket.humanConversationId,
+          uploaderPrincipalId:ticket.principalId,messageId:saved.messageId,ticketId:ticket.ticketId,
+        });
+      }
       return jsonResponse({data:saved},{status:saved.duplicate?200:201,headers:{"Cache-Control":"no-store"}});
     }
     throw new HttpError(405,"method_not_allowed","This method is not supported for this endpoint.");
