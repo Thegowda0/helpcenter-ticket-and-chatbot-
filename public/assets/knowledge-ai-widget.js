@@ -369,6 +369,9 @@
     }
     if(send)send.disabled=false;
     updateHeaderActions();
+    if(pendingHumanSend){
+      setHumanSendRetryStatus('A previous reply may already have been saved. Retry it to confirm delivery.');
+    }
   }
   function showEscalationForm(){
     if(humanBtn)humanBtn.hidden=true;
