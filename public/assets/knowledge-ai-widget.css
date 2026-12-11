@@ -172,3 +172,18 @@
  #hc-ai-root .hc-ai-staged-files{padding:7px 10px!important}
  #hc-ai-root .hc-ai-staged-file-name{max-width:48vw!important}
 }
+
+
+/* Retry controls for replies whose commit could not be confirmed by the browser. */
+#hc-ai-root .hc-ai-support-status .hc-ai-retry-send{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  min-height:30px!important;margin-left:8px!important;padding:6px 10px!important;
+  border:1px solid #9db4cc!important;border-radius:8px!important;
+  background:#fff!important;color:#294b70!important;
+  font:650 11px/1.2 Inter,Arial,sans-serif!important;cursor:pointer!important;
+}
+#hc-ai-root .hc-ai-support-status .hc-ai-retry-send:hover{background:#f3f7fb!important;border-color:#6f91b2!important}
+#hc-ai-root .hc-ai-support-status .hc-ai-retry-send:focus-visible{outline:3px solid rgba(55,111,163,.35)!important;outline-offset:2px!important}
+@media(max-width:700px){
+  #hc-ai-root .hc-ai-support-status .hc-ai-retry-send{min-height:34px!important;margin:6px 0 0!important}
+}
