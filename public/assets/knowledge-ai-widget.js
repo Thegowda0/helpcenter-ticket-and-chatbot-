@@ -36,7 +36,7 @@
   var supportMode='ai',liveChatId='',ticketId='',ticketEmailMasked='',supportStatusText='',hasHumanSupport=false;
   var pollTimer=null,polling=false,pollAgain=false,pendingClientId='',pendingContent='',muted=false;
   var visitorTypingTimer=null,visitorTypingActive=false,lastVisitorTypingSent=0;
-  var stagedAttachments=[],uploadingAttachments=false;
+  var stagedAttachments=[],uploadingAttachments=false,pendingHumanSend=null;
   var lastAssistantAt=0;
 
   function newId(){
@@ -310,6 +310,25 @@
     if(!supportStatus)return;
     supportStatus.textContent=String(message||'');
     supportStatus.hidden=!message;
+  }
+  function setHumanSendRetryStatus(message){
+    if(!supportStatus)return;
+    supportStatus.replaceChildren();
+    var label=document.createElement('span');
+    label.textContent=String(message||'Your reply could not be confirmed.');
+    var retry=document.createElement('button');
+    retry.type='button';retry.className='hc-ai-retry-send';
+    retry.textContent='Retry sending';
+    retry.addEventListener('click',function(){
+      if(pendingHumanSend)sendHumanMessage(pendingHumanSend.content,true);
+    });
+    supportStatus.append(label,retry);
+    supportStatus.hidden=false;
+  }
+  function isRetryableHumanSendError(error){
+    return !error||!error.status||error.status>=500||
+      ['conversation_write_conflict','message_persistence_failed','message_confirmation_failed',
+       'attachment_link_failed','attachment_transfer_failed'].indexOf(error.code)>=0;
   }
   function showAiMode(){
     stopVisitorTyping();supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';
@@ -720,22 +739,42 @@
       busy=false;if(ticketResend)ticketResend.disabled=false;
     }
   }
-  async function sendHumanMessage(value){
+  async function sendHumanMessage(value,retry){
     var text=String(value||'').trim(),attachmentSnapshot=stagedAttachments.slice();
-    if((text.length<1&&attachmentSnapshot.length===0)||busy)return;
+    if(busy)return;
+    if(pendingHumanSend){
+      var selectedIds=attachmentSnapshot.map(function(item){return item.attachmentId;});
+      var pendingIds=pendingHumanSend.attachmentIds.slice();
+      var sameAttachments=selectedIds.length===pendingIds.length&&selectedIds.every(function(id,index){return id===pendingIds[index];});
+      if(!retry&&(text!==pendingHumanSend.content||!sameAttachments)){
+        setHumanSendRetryStatus('Your previous reply may already have been saved. Retry it before sending a different reply.');
+        return;
+      }
+      text=pendingHumanSend.content;
+      attachmentSnapshot=pendingHumanSend.attachments;
+    }else{
+      if(text.length<1&&attachmentSnapshot.length===0)return;
+      pendingHumanSend={
+        content:text,
+        clientMessageId:newId().replace(/-/g,''),
+        attachmentIds:attachmentSnapshot.map(function(item){return item.attachmentId;}),
+        attachments:attachmentSnapshot
+      };
+    }
+    var pending=pendingHumanSend;
     stopVisitorTyping();busy=true;send.disabled=true;input.disabled=true;
-    var id=newId().replace(/-/g,'');
+    if(retry)setSupportStatus('Retrying your reply…');
     try{
       var path=supportMode==='ticket'?ticketEndpoint():liveEndpoint();
       var saved=await api(path,'POST',{
-        visitorKey:visitorId,sessionId:sessionId,content:text,clientMessageId:id,
-        attachmentIds:attachmentSnapshot.map(function(item){return item.attachmentId;})
+        visitorKey:visitorId,sessionId:sessionId,content:pending.content,
+        clientMessageId:pending.clientMessageId,attachmentIds:pending.attachmentIds
       });
       if(saved.conversationSequence){
         appendMessage({
-          senderType:'visitor',content:text,messageId:saved.messageId,
+          senderType:'visitor',content:pending.content,messageId:saved.messageId,
           conversationSequence:saved.conversationSequence,
-          attachments:attachmentSnapshot.map(function(item){return {
+          attachments:pending.attachments.map(function(item){return {
             attachmentId:item.attachmentId,fileName:item.fileName,contentType:item.contentType,
             byteSize:item.byteSize,scanStatus:item.scanStatus||'pending'
           };})
@@ -743,12 +782,21 @@
       }else{
         await refreshMessages(lastSequence);
       }
-      stagedAttachments=[];renderStagedAttachments();
-      input.value='';input.style.height='auto';
+      pendingHumanSend=null;
+      stagedAttachments=stagedAttachments.filter(function(item){
+        return pending.attachmentIds.indexOf(item.attachmentId)===-1;
+      });
+      renderStagedAttachments();
+      if(input.value.trim()===pending.content){input.value='';input.style.height='auto';}
       if(supportMode==='live')await refreshEscalationStatus();
-      if(supportMode==='live')setSupportStatus('Your message was sent to the support team.');
+      setSupportStatus(supportMode==='live'?'Your message was sent to the support team.':'Your ticket reply was sent.');
     }catch(error){
-      setSupportStatus(error.message||'Your reply could not be sent.');
+      if(isRetryableHumanSendError(error)){
+        setHumanSendRetryStatus((error&&error.message)||'Your reply could not be confirmed. Please retry the same message.');
+      }else{
+        pendingHumanSend=null;
+        setSupportStatus((error&&error.message)||'Your reply could not be sent.');
+      }
     }finally{
       busy=false;send.disabled=false;input.disabled=false;input.focus();
     }
@@ -759,6 +807,7 @@
     if(!restored)showToast('No active human-support conversation was found.');
   }
   async function switchBackToAi(){
+    if(pendingHumanSend){showToast('Retry the pending support reply before returning to the AI assistant.');return;}
     stopPolling();
     showAiMode();
     msgs.replaceChildren();lastSequence=0;
@@ -873,6 +922,7 @@
   }
   function newConversation(){
     if(busy||opening)return;
+    if(pendingHumanSend){showToast('Retry the pending support reply before starting a new conversation.');return;}
     activeSession(newId());rememberSession(sessionId,'New conversation');
     showWelcome();refreshConversationPicker();input.value='';input.style.height='auto';lastSequence=0;
     if(!panel.hidden)loadHistory();
@@ -880,8 +930,12 @@
   }
   async function sendQuestion(value){
     var text=String(value||'').trim();
-    if(text.length<2||busy)return;
-    if(supportMode!=='ai'){await sendHumanMessage(text);return;}
+    if(busy)return;
+    if(supportMode!=='ai'){
+      if(text.length<1&&stagedAttachments.length===0)return;
+      await sendHumanMessage(text);return;
+    }
+    if(text.length<2)return;
     busy=true;send.disabled=true;input.disabled=true;
     if(pendingContent!==text||!pendingClientId){
       pendingContent=text;pendingClientId=newId().replace(/-/g,'');
@@ -1097,6 +1151,9 @@
   }
   document.addEventListener('keydown',function(event){if(event.key==='Escape'&&!panel.hidden)closeAssistant();});
   document.addEventListener('visibilitychange',function(){if(!document.hidden&&!panel.hidden&&conversationId)refreshMessages(lastSequence).catch(function(){});});
+  window.addEventListener('beforeunload',function(event){
+    if(pendingHumanSend){event.preventDefault();event.returnValue='';}
+  });
   window.addEventListener('pagehide',function(){stopVisitorTyping();stopPolling();});
   var pushOpenConversation=new URLSearchParams(window.location.search).get('hc-ai-open')||'';
   if(pushOpenConversation&&conversationId===pushOpenConversation)openAssistant();
