@@ -411,6 +411,15 @@ describe("reference HelpCenter public AI conversations", () => {
     expect(stopped.payload.data?.visitorTyping).toBe(false);
     expect(stopped.payload.data?.agentTyping).toBe(true);
 
+    await setConversationTyping(db as unknown as D1Database,{
+      conversationId,principalId:agentId,actorType:"agent",isTyping:true,
+    },new Date(Date.now()-10_000));
+    const expired = await call(env,
+      "/v1/public/live-chats/"+liveChatId+"/activity?visitorKey="+encodeURIComponent(visitorKey)+"&sessionId="+encodeURIComponent(sessionId),
+      "GET",
+    );
+    expect(expired.payload.data?.agentTyping).toBe(false);
+
     await expect(call(env,"/v1/public/live-chats/"+liveChatId+"/typing","POST",{
       visitorKey:"aabbccdd-0011-4233-8455-667788994401",sessionId,isTyping:true,
     })).rejects.toMatchObject({status:404,code:"live_chat_not_found"});
