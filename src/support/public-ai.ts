@@ -8,6 +8,8 @@ import { createLiveChatRequest } from "./live-chat-create";
 import { dispatchWaitingLiveChats } from "./live-chat-routing";
 import { requireVerifiedGuestTicket, sendGuestTicketOtp, verifyGuestTicketOtp } from "./guest-ticket-access";
 import { upsertPushSubscription, revokePushSubscription } from "./web-push-subscriptions";
+import { readAgentPresence } from "./agent-presence";
+import { readConversationTyping, setConversationTyping } from "./live-chat-typing";
 
 const VISITOR_ID = /^[a-f0-9-]{32,64}$/i;
 const RESOURCE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -167,12 +169,14 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
   const escalationMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/escalate$/.exec(url.pathname);
   const escalationStatusMatch = /^\/v1\/public\/ai-conversations\/([A-Za-z0-9._:-]{1,128})\/escalation$/.exec(url.pathname);
   const liveMessagesMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  const liveActivityMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/activity$/.exec(url.pathname);
+  const liveTypingMatch = /^\/v1\/public\/live-chats\/([A-Za-z0-9._:-]{1,128})\/typing$/.exec(url.pathname);
   const guestTicketOtpMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/otp$/.exec(url.pathname);
   const guestTicketVerifyMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/verify$/.exec(url.pathname);
   const guestTicketMessagesMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const publicPushConfig = url.pathname === "/v1/public/push/config";
   const publicPushSubscriptions = url.pathname === "/v1/public/push/subscriptions";
-  if (!collection && !messagesMatch && !feedbackMatch && !escalationMatch && !escalationStatusMatch && !liveMessagesMatch &&
+  if (!collection && !messagesMatch && !feedbackMatch && !escalationMatch && !escalationStatusMatch && !liveMessagesMatch && !liveActivityMatch && !liveTypingMatch &&
       !guestTicketOtpMatch && !guestTicketVerifyMatch && !guestTicketMessagesMatch && !publicPushConfig && !publicPushSubscriptions) return null;
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
 
@@ -353,6 +357,69 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
         waitMinutes: 5,
       },
     }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (liveActivityMatch) {
+    if (request.method !== "GET") throw new HttpError(405,"method_not_allowed","Use GET to read live-chat presence and typing status.");
+    const liveChatId = liveActivityMatch[1];
+    if (!RESOURCE_ID.test(liveChatId)) throw new HttpError(400,"invalid_live_chat_reference","The live-chat reference is invalid.");
+    const identity = await visitorIdentity(url.searchParams.get("visitorKey"),url.searchParams.get("sessionId"));
+    const guest = await findGuestIdentity(env.DB,identity);
+    if (!guest) throw new HttpError(404,"live_chat_not_found","The live conversation was not found.");
+    const chat = await getOwnedLiveChat(env.DB,liveChatId,guest.principalId);
+    if (!chat) throw new HttpError(404,"live_chat_not_found","The live conversation was not found.");
+    if (chat.status === "expired") throw new HttpError(409,"guest_ticket_email_verification_required","This waiting conversation has moved to a secure email-verified ticket.");
+    const now = new Date();
+    const typing = await readConversationTyping(env.DB,chat.conversationId,now);
+    let agentOnline = false;
+    let availableAgentCount: number | null = null;
+    if (chat.assignedAgentPrincipalId) {
+      const presence = await readAgentPresence(env.DB,chat.assignedAgentPrincipalId,now);
+      agentOnline = chat.status === "accepted" && presence.effectiveAvailable;
+    } else if (chat.status === "waiting") {
+      const candidates = await env.DB.prepare(
+        "SELECT p.principal_id AS principalId FROM support_principals p " +
+        "WHERE p.status='active' AND p.principal_type IN ('agent','admin') " +
+        "AND EXISTS (SELECT 1 FROM principal_roles pr WHERE pr.principal_id=p.principal_id " +
+        "AND pr.revoked_at IS NULL AND pr.role IN ('agent','supervisor','admin')) LIMIT 100",
+      ).all<{principalId:string}>();
+      if (!candidates.success) throw new HttpError(503,"agent_presence_list_unavailable","Agent availability could not be checked.");
+      let count = 0;
+      for (const candidate of candidates.results) {
+        const presence = await readAgentPresence(env.DB,candidate.principalId,now);
+        if (presence.effectiveAvailable) count++;
+      }
+      availableAgentCount = count;
+    }
+    return jsonResponse({data:{
+      status:chat.status,
+      agentName:chat.assignedAgentName,
+      agentOnline,
+      availableAgentCount,
+      visitorTyping:typing.visitorTyping,
+      agentTyping:typing.agentTyping,
+    }},{headers:{"Cache-Control":"no-store"}});
+  }
+
+  if (liveTypingMatch) {
+    if (request.method !== "POST") throw new HttpError(405,"method_not_allowed","Use POST to update visitor typing status.");
+    const liveChatId = liveTypingMatch[1];
+    if (!RESOURCE_ID.test(liveChatId)) throw new HttpError(400,"invalid_live_chat_reference","The live-chat reference is invalid.");
+    const body = await readJson<{visitorKey?:unknown;sessionId?:unknown;isTyping?:unknown}>(request,4096);
+    if (typeof body.isTyping !== "boolean") throw new HttpError(400,"typing_state_required","Specify whether you are typing.");
+    const identity = await visitorIdentity(body.visitorKey,body.sessionId);
+    const guest = await findGuestIdentity(env.DB,identity);
+    if (!guest) throw new HttpError(404,"live_chat_not_found","The live conversation was not found.");
+    const chat = await getOwnedLiveChat(env.DB,liveChatId,guest.principalId);
+    if (!chat) throw new HttpError(404,"live_chat_not_found","The live conversation was not found.");
+    if (!["waiting","accepted"].includes(chat.status)) throw new HttpError(409,"live_chat_not_writable","This support conversation is no longer active.");
+    const data = await setConversationTyping(env.DB,{
+      conversationId:chat.conversationId,
+      principalId:guest.principalId,
+      actorType:"visitor",
+      isTyping:body.isTyping,
+    });
+    return jsonResponse({data},{headers:{"Cache-Control":"no-store"}});
   }
 
   if (liveMessagesMatch) {
