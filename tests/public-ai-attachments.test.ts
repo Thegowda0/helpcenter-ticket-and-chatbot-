@@ -130,25 +130,44 @@ describe("guest AI attachment handoff", () => {
     // Simulate an HTTP response being lost after the server has committed a reply.
     // The browser must retry with the same client ID and receive the original row.
     const liveMessagePath = "/v1/public/live-chats/" + encodeURIComponent(liveChatId) + "/messages";
-    const retryBody = {
+    const firstRetryBody = {
       visitorKey,
       sessionId,
       content: "I checked with reception again and the parcel is still missing.",
       clientMessageId: "guest-reply-retry-000001",
     };
-    const firstReply = await call(env, liveMessagePath, "POST", retryBody);
+    const firstReply = await call(env, liveMessagePath, "POST", firstRetryBody);
     expect(firstReply.response.status).toBe(201);
-    const retriedReply = await call(env, liveMessagePath, "POST", retryBody);
+
+    const secondRetryBody = {
+      visitorKey,
+      sessionId,
+      content: "I have also checked with my neighbours and nobody received the parcel.",
+      clientMessageId: "guest-reply-retry-000002",
+    };
+    const secondReply = await call(env, liveMessagePath, "POST", secondRetryBody);
+    expect(secondReply.response.status).toBe(201);
+
+    // The first concern plus these two replies exhaust the waiting allowance.
+    // Retrying the second reply must still resolve to the original committed row.
+    const retriedReply = await call(env, liveMessagePath, "POST", secondRetryBody);
     expect(retriedReply.response.status).toBe(200);
     expect(retriedReply.payload?.data).toMatchObject({
-      messageId: firstReply.payload?.data?.messageId,
-      conversationSequence: firstReply.payload?.data?.conversationSequence,
+      messageId: secondReply.payload?.data?.messageId,
+      conversationSequence: secondReply.payload?.data?.conversationSequence,
       duplicate: true,
     });
     const retryRows = await db.prepare(
       "SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id=? AND client_message_id=?",
-    ).bind(liveConversationId, retryBody.clientMessageId).first<{ total: number }>();
+    ).bind(liveConversationId, secondRetryBody.clientMessageId).first<{ total: number }>();
     expect(retryRows?.total).toBe(1);
+
+    await expect(call(env, liveMessagePath, "POST", {
+      visitorKey,
+      sessionId,
+      content: "This is a fourth waiting message and must be blocked.",
+      clientMessageId: "guest-reply-retry-000003",
+    })).rejects.toMatchObject({status:409,code:"live_chat_pre_agent_limit"});
 
     const attachment = await db.prepare(
       "SELECT conversation_id AS conversationId,ticket_id AS ticketId,uploaded_by_principal_id AS uploaderPrincipalId," +
