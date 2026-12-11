@@ -48,6 +48,12 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("visitorKey:visitorId");
     expect(script).toContain("sessionId:sessionId");
     expect(script).toContain("clientMessageId:pendingClientId");
+    expect(script).toContain("pendingHumanSend.clientMessageId");
+    expect(script).toContain("setHumanSendRetryStatus");
+    expect(script).toContain("Retry sending");
+    expect(script).toContain("if(text.length<1&&stagedAttachments.length===0)return");
+    expect(script).toContain("if(pendingHumanSend){event.preventDefault();event.returnValue='';}");
+    expect(styles).toContain(".hc-ai-retry-send");
     expect(script).toContain("refreshMessages(lastSequence)");
     expect(script).toContain("/feedback");
     expect(script).toContain("fa-thumbs-up");
