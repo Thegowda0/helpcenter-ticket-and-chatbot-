@@ -127,6 +127,29 @@ describe("guest AI attachment handoff", () => {
     expect(liveConversationId).toBeTruthy();
     expect(firstMessageId).toBeTruthy();
 
+    // Simulate an HTTP response being lost after the server has committed a reply.
+    // The browser must retry with the same client ID and receive the original row.
+    const liveMessagePath = "/v1/public/live-chats/" + encodeURIComponent(liveChatId) + "/messages";
+    const retryBody = {
+      visitorKey,
+      sessionId,
+      content: "I checked with reception again and the parcel is still missing.",
+      clientMessageId: "guest-reply-retry-000001",
+    };
+    const firstReply = await call(env, liveMessagePath, "POST", retryBody);
+    expect(firstReply.response.status).toBe(201);
+    const retriedReply = await call(env, liveMessagePath, "POST", retryBody);
+    expect(retriedReply.response.status).toBe(200);
+    expect(retriedReply.payload?.data).toMatchObject({
+      messageId: firstReply.payload?.data?.messageId,
+      conversationSequence: firstReply.payload?.data?.conversationSequence,
+      duplicate: true,
+    });
+    const retryRows = await db.prepare(
+      "SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id=? AND client_message_id=?",
+    ).bind(liveConversationId, retryBody.clientMessageId).first<{ total: number }>();
+    expect(retryRows?.total).toBe(1);
+
     const attachment = await db.prepare(
       "SELECT conversation_id AS conversationId,ticket_id AS ticketId,uploaded_by_principal_id AS uploaderPrincipalId," +
         "message_id AS messageId,status,scan_status AS scanStatus FROM support_attachments WHERE attachment_id=?",
