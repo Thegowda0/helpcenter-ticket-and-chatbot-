@@ -7,6 +7,9 @@ const script = readFileSync(resolve(process.cwd(), "public/assets/knowledge-ai-w
 const styles = readFileSync(resolve(process.cwd(), "public/assets/knowledge-ai-widget.css"), "utf8");
 const publicPushWorker = readFileSync(resolve(process.cwd(), "public/hc-public-push/sw.js"), "utf8");
 const pushDelivery = readFileSync(resolve(process.cwd(), "src/support/web-push-delivery.ts"), "utf8");
+const agentHtml = readFileSync(resolve(process.cwd(), "public/agent.html"), "utf8");
+const agentScript = readFileSync(resolve(process.cwd(), "public/assets/agent.js"), "utf8");
+const agentStyles = readFileSync(resolve(process.cwd(), "public/assets/agent.css"), "utf8");
 
 describe("public Knowledge Base AI widget shell", () => {
   it("ships the assistant markup and its deferred assets on the Knowledge Base page", () => {
@@ -22,6 +25,8 @@ describe("public Knowledge Base AI widget shell", () => {
       "hc-ai-messages",
       "hc-ai-input",
       "hc-ai-send",
+      "hc-ai-live-presence",
+      "hc-ai-live-typing",
     ]) {
       expect(html).toContain('id="' + id + '"');
     }
@@ -55,6 +60,12 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("/v1/public/push/subscriptions");
     expect(script).toContain("pushManager.subscribe");
     expect(script).toContain("playSupportSound");
+    expect(script).toContain("/v1/public/live-chats/");
+    expect(script).toContain("refreshLiveActivity");
+    expect(script).toContain("scheduleVisitorTyping");
+    expect(script).toContain("Support agent is typing");
+    expect(styles).toContain(".hc-ai-live-presence");
+    expect(styles).toContain(".hc-ai-live-typing");
     expect(publicPushWorker).toContain('addEventListener("push"');
     expect(publicPushWorker).toContain('addEventListener("notificationclick"');
     expect(pushDelivery).toContain("row.is_guest&&row.guest_ai_conversation_id");
@@ -63,6 +74,16 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("count>=12");
     expect(script).toContain("otherAi.length");
     expect(script).not.toContain("admin-ajax.php");
+  });
+
+  it("shows customer typing in the agent workspace and sends the assigned agent typing lease", () => {
+    expect(agentHtml).toContain('id="liveChatTyping"');
+    expect(agentScript).toContain("/v1/live-chats/");
+    expect(agentScript).toContain("/typing");
+    expect(agentScript).toContain("/activity");
+    expect(agentScript).toContain("scheduleAgentTyping");
+    expect(agentScript).toContain("refreshLiveChatActivity");
+    expect(agentStyles).toContain(".live-chat-typing");
   });
 
   it("keeps the panel responsive and supports keyboard and reduced-motion users", () => {
