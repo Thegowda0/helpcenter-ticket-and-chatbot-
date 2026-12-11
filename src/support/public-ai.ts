@@ -142,6 +142,18 @@ async function findGuestIdentity(
   ).bind(identity.visitorKeyHash, identity.visitorSessionHash).first<PublicGuestIdentity>();
 }
 
+async function hasExistingGuestMessage(
+  database: D1Database,
+  conversationId: string,
+  clientMessageId: string,
+): Promise<boolean> {
+  const existing = await database.prepare(
+    "SELECT message_id FROM support_messages WHERE conversation_id=? AND client_message_id=? " +
+    "AND sender_type='visitor' AND visibility='public' LIMIT 1",
+  ).bind(conversationId,clientMessageId).first<{message_id:string}>();
+  return !!existing;
+}
+
 async function getOwnedLiveChat(
   database: D1Database,
   liveChatId: string,
@@ -701,7 +713,10 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
           uploaderPrincipalId:guest.principalId,clientMessageId,
         });
       }
-      if (chat.status === "waiting") {
+      // A retry of an already-committed message must still return its original
+      // row even after the waiting-message allowance has been exhausted.
+      const alreadySaved = await hasExistingGuestMessage(env.DB,chat.conversationId,clientMessageId);
+      if (chat.status === "waiting" && !alreadySaved) {
         const sent = await env.DB.prepare(
           "SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id=? AND sender_type='visitor' AND visibility='public' AND message_kind='message' AND deleted_at IS NULL",
         ).bind(chat.conversationId).first<{total:number}>();
@@ -807,11 +822,16 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
           uploaderPrincipalId:ticket.principalId,clientMessageId,
         });
       }
-      const rateWindow = new Date(Date.now()-60_000).toISOString();
-      const recent = await env.DB.prepare(
-        "SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id=? AND sender_type='visitor' AND created_at>=?",
-      ).bind(ticket.humanConversationId,rateWindow).first<{total:number}>();
-      if ((recent?.total??0)>=10) throw new HttpError(429,"guest_ticket_reply_rate_limited","Please wait a moment before sending another reply.");
+      // Do not rate-limit an idempotent retry: the same client message ID can
+      // only resolve to its original visitor message or be rejected as a conflict.
+      const alreadySaved = await hasExistingGuestMessage(env.DB,ticket.humanConversationId,clientMessageId);
+      if (!alreadySaved) {
+        const rateWindow = new Date(Date.now()-60_000).toISOString();
+        const recent = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id=? AND sender_type='visitor' AND created_at>=?",
+        ).bind(ticket.humanConversationId,rateWindow).first<{total:number}>();
+        if ((recent?.total??0)>=10) throw new HttpError(429,"guest_ticket_reply_rate_limited","Please wait a moment before sending another reply.");
+      }
       const saved = await appendSupportMessage(env.DB,{
         conversationId:ticket.humanConversationId,
         ticketId:ticket.ticketId,
