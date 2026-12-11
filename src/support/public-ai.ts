@@ -635,8 +635,8 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
   if (liveMessagesMatch) {
     const liveChatId = liveMessagesMatch[1];
     if (!RESOURCE_ID.test(liveChatId)) throw new HttpError(400, "invalid_live_chat_reference", "The live-chat reference is invalid.");
-    let body: {visitorKey?:unknown;sessionId?:unknown;content?:unknown;clientMessageId?:unknown}|null = null;
-    if (request.method === "POST") body = await readJson(request, 12_000);
+    let body: {visitorKey?:unknown;sessionId?:unknown;content?:unknown;clientMessageId?:unknown;attachmentIds?:unknown}|null = null;
+    if (request.method === "POST") body = await readJson(request, 16_000);
     const identity = await visitorIdentity(
       request.method === "GET" ? url.searchParams.get("visitorKey") : body?.visitorKey,
       request.method === "GET" ? url.searchParams.get("sessionId") : body?.sessionId,
@@ -681,12 +681,19 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     if (request.method === "POST") {
       const messageBody = body ?? {};
       const text = typeof messageBody.content === "string" ? messageBody.content.trim() : "";
-      if (!text) throw new HttpError(400, "message_content_required", "A message cannot be empty.");
+      const attachmentIds = parseGuestAttachmentIds(messageBody.attachmentIds);
+      if (!text && attachmentIds.length === 0) throw new HttpError(400, "message_content_required", "A message must contain text or an attachment.");
       if (text.length > 5_000) throw new HttpError(400, "message_content_too_long", "Messages must be 5,000 characters or fewer.");
       const clientMessageId = typeof messageBody.clientMessageId === "string" ? messageBody.clientMessageId : "";
       if (!CLIENT_MESSAGE_ID.test(clientMessageId)) throw new HttpError(400, "client_message_id_required", "A valid message ID is required. Please retry your message.");
       if (!["waiting","accepted"].includes(chat.status)) throw new HttpError(409, "live_chat_not_writable", "This support conversation is no longer accepting messages.");
 
+      if (attachmentIds.length) {
+        await validateGuestMessageAttachments(env.DB,{
+          attachmentIds,conversationId:chat.conversationId,
+          uploaderPrincipalId:guest.principalId,clientMessageId,
+        });
+      }
       if (chat.status === "waiting") {
         const sent = await env.DB.prepare(
           "SELECT COUNT(*) AS total FROM support_messages WHERE conversation_id=? AND sender_type='visitor' AND visibility='public' AND message_kind='message' AND deleted_at IS NULL",
@@ -700,6 +707,12 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
         content: text,
         clientMessageId,
       });
+      if (attachmentIds.length) {
+        await linkGuestMessageAttachments(env.DB,{
+          attachmentIds,conversationId:chat.conversationId,
+          uploaderPrincipalId:guest.principalId,messageId:saved.messageId,ticketId:null,
+        });
+      }
       return jsonResponse({ data: saved }, { status: saved.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
     }
     throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
