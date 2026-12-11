@@ -135,3 +135,13 @@
  #hc-ai-root .hc-ai-alert-settings>div{display:grid;grid-template-columns:1fr 1fr}
  #hc-ai-root .hc-ai-alert-settings button{width:100%}
 }
+
+#hc-ai-root .hc-ai-live-presence{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding:8px 14px;border-top:1px solid #e4ebf2;background:#f6f9fc;color:#536b86;font-size:11px;line-height:1.4}
+#hc-ai-root .hc-ai-live-presence::before{content:"";width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#9aa9ba;box-shadow:0 0 0 3px #e7edf3}
+#hc-ai-root .hc-ai-live-presence.is-online::before{background:#26976c;box-shadow:0 0 0 3px #dff2e9}
+#hc-ai-root .hc-ai-live-typing{flex:0 0 auto;padding:5px 14px 8px;background:#f6f9fc;color:#71839a;font-size:11px;line-height:1.35;font-style:italic}
+#hc-ai-root .hc-ai-live-typing[hidden],#hc-ai-root .hc-ai-live-presence[hidden]{display:none!important}
+@media(max-width:700px){
+ #hc-ai-root .hc-ai-live-presence{padding:7px 12px}
+ #hc-ai-root .hc-ai-live-typing{padding:4px 12px 7px}
+}
