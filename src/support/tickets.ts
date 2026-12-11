@@ -190,6 +190,10 @@ export async function createSupportTicket(
         database.prepare(
           "UPDATE support_live_chat_requests SET status='expired',ended_at=?,updated_at=? WHERE conversation_id=? AND status='waiting' AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)",
         ).bind(createdAt, createdAt, humanConversationId, ticketId, humanConversationId),
+        database.prepare(
+          "UPDATE support_attachments SET ticket_id=? WHERE conversation_id=? AND ticket_id IS NULL " +
+          "AND status IN ('staged','attached') AND EXISTS (SELECT 1 FROM support_tickets WHERE ticket_id=? AND human_conversation_id=?)",
+        ).bind(ticketId,humanConversationId,ticketId,humanConversationId),
       ] : []),
       ...(input.originAiConversationId ? [
         database.prepare("UPDATE support_conversations SET status = 'converted', updated_at = ? WHERE conversation_id = ? AND principal_id IS ? AND visitor_key_hash IS ? AND conversation_type = 'ai' AND status IN ('active', 'paused') AND EXISTS (SELECT 1 FROM support_tickets WHERE origin_ai_conversation_id = ? AND ticket_id = (SELECT resource_id FROM support_idempotency_keys WHERE scope = ? AND idempotency_key = ? AND request_hash = ?))")
