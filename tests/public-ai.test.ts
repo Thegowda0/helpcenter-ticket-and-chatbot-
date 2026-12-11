@@ -6,6 +6,8 @@ import { claimAiResponseJob } from "../src/support/ai-response-jobs";
 import { processClaimedAiResponseJob } from "../src/support/ai-response-worker";
 import { handlePublicAiRoute } from "../src/support/public-ai";
 import { convertStaleGuestLiveChatsToTickets } from "../src/support/guest-live-chat-conversion";
+import { updateAgentPresence } from "../src/support/agent-presence";
+import { setConversationTyping } from "../src/support/live-chat-typing";
 import { SQLiteD1 } from "./sqlite-d1";
 
 describe("reference HelpCenter public AI conversations", () => {
@@ -343,6 +345,76 @@ describe("reference HelpCenter public AI conversations", () => {
 
   });
 
+
+  it("reports effective agent presence and guest/agent typing for the owning live-chat session", async () => {
+    const { db, env } = await setup();
+    const visitorKey = "aabbccdd-0011-4233-8455-667788994400";
+    const sessionId = "44442222-3333-4444-8555-666677779900";
+    const opened = await call(env,"/v1/public/ai-conversations","POST",{visitorKey,sessionId});
+    const aiConversationId = String(opened.payload.data?.conversationId);
+    const issue = "I need an agent to review an issue with my account. I have already checked the HelpCenter instructions and the problem continues after following the recommended steps.";
+    const handoff = await call(env,"/v1/public/ai-conversations/"+aiConversationId+"/escalate","POST",{
+      visitorKey,sessionId,name:"Presence Test Guest",email:"presence.guest@example.com",
+      issue,idempotencyKey:"guest-live-presence-0001",
+    });
+    const liveChatId = String(handoff.payload.data?.liveChatId);
+    const conversationId = String(handoff.payload.data?.conversationId);
+
+    const waiting = await call(env,
+      "/v1/public/live-chats/"+liveChatId+"/activity?visitorKey="+encodeURIComponent(visitorKey)+"&sessionId="+encodeURIComponent(sessionId),
+      "GET",
+    );
+    expect(waiting.payload.data).toMatchObject({
+      status:"waiting",agentOnline:false,availableAgentCount:0,visitorTyping:false,agentTyping:false,
+    });
+
+    const visitorTyping = await call(env,"/v1/public/live-chats/"+liveChatId+"/typing","POST",{
+      visitorKey,sessionId,isTyping:true,
+    });
+    expect(visitorTyping.payload.data).toMatchObject({typing:true});
+    const waitingWhileTyping = await call(env,
+      "/v1/public/live-chats/"+liveChatId+"/activity?visitorKey="+encodeURIComponent(visitorKey)+"&sessionId="+encodeURIComponent(sessionId),
+      "GET",
+    );
+    expect(waitingWhileTyping.payload.data?.visitorTyping).toBe(true);
+
+    const agentId = "agent_presence_fixture_01";
+    const now = new Date().toISOString();
+    await db.prepare(
+      "INSERT INTO support_principals (principal_id,principal_type,status,display_name,email_normalized,created_at,updated_at) VALUES (?,'agent','active','Online Agent','presence.agent@example.com',?,?)",
+    ).bind(agentId,now,now).run();
+    await db.prepare(
+      "INSERT INTO principal_roles (assignment_id,principal_id,role,granted_by_principal_id,granted_at,revoked_at) VALUES (?,?, 'agent',NULL,?,NULL)",
+    ).bind("presence_role_assignment_0001",agentId,now).run();
+    await updateAgentPresence(db as unknown as D1Database,agentId,{isAvailable:true,timezone:"UTC"});
+    await db.prepare(
+      "UPDATE support_live_chat_requests SET status='accepted',assigned_agent_principal_id=?,accepted_at=?,updated_at=? WHERE live_chat_id=?",
+    ).bind(agentId,now,now,liveChatId).run();
+
+    await setConversationTyping(db as unknown as D1Database,{
+      conversationId,principalId:agentId,actorType:"agent",isTyping:true,
+    });
+    const accepted = await call(env,
+      "/v1/public/live-chats/"+liveChatId+"/activity?visitorKey="+encodeURIComponent(visitorKey)+"&sessionId="+encodeURIComponent(sessionId),
+      "GET",
+    );
+    expect(accepted.payload.data).toMatchObject({
+      status:"accepted",agentName:"Online Agent",agentOnline:true,availableAgentCount:null,
+      visitorTyping:true,agentTyping:true,
+    });
+
+    await call(env,"/v1/public/live-chats/"+liveChatId+"/typing","POST",{visitorKey,sessionId,isTyping:false});
+    const stopped = await call(env,
+      "/v1/public/live-chats/"+liveChatId+"/activity?visitorKey="+encodeURIComponent(visitorKey)+"&sessionId="+encodeURIComponent(sessionId),
+      "GET",
+    );
+    expect(stopped.payload.data?.visitorTyping).toBe(false);
+    expect(stopped.payload.data?.agentTyping).toBe(true);
+
+    await expect(call(env,"/v1/public/live-chats/"+liveChatId+"/typing","POST",{
+      visitorKey:"aabbccdd-0011-4233-8455-667788994401",sessionId,isTyping:true,
+    })).rejects.toMatchObject({status:404,code:"live_chat_not_found"});
+  });
 
   it("registers and revokes Web Push for the exact guest support session", async () => {
     const { db, env } = await setup();
