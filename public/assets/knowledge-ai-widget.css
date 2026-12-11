@@ -161,8 +161,8 @@
 #hc-ai-root .hc-ai-upload-progress[hidden]{display:none!important}
 #hc-ai-root .hc-ai-upload-progress-head{display:flex!important;align-items:center!important;gap:7px!important;color:#617991!important;font-size:10px!important}
 #hc-ai-root .hc-ai-upload-progress-head small{flex:1 1 auto!important;color:inherit!important}
-#hc-ai-root .hc-ai-upload-progress-track{height:4px!important;margin-top:6px!important;overflow:hidden!important;border-radius:10px!important;background:#e6edf4!important}
-#hc-ai-root .hc-ai-upload-progress-track span{display:block!important;width:0!important;height:100%!important;border-radius:10px!important;background:#517da9!important;transition:width .15s ease!important}
+#hc-ai-root .hc-ai-upload-track{height:4px!important;margin-top:6px!important;overflow:hidden!important;border-radius:10px!important;background:#e6edf4!important}
+#hc-ai-root .hc-ai-upload-track span{display:block!important;width:0!important;height:100%!important;border-radius:10px!important;background:#517da9!important;transition:width .15s ease!important}
 #hc-ai-root .hc-ai-msg .hc-ai-attachment-list{display:flex!important;flex-direction:column!important;gap:5px!important;margin-top:8px!important;padding-top:7px!important;border-top:1px solid #e4ebf2!important}
 #hc-ai-root .hc-ai-attachment-download{align-self:flex-start!important;max-width:100%!important;padding:6px 9px!important;border:1px solid #cfdce8!important;border-radius:7px!important;background:#fff!important;color:#315d87!important;font:600 11px Inter,Arial,sans-serif!important;overflow-wrap:anywhere!important;cursor:pointer!important}
 #hc-ai-root .hc-ai-attachment-download:disabled{color:#74869b!important;cursor:wait!important}
