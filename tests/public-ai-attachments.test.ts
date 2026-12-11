@@ -22,7 +22,10 @@ describe("guest AI attachment handoff", () => {
       }),
       get: vi.fn(async (key: string) => {
         const value = objects.get(key);
-        return value ? { body: new Response(value).body } : null;
+        if (!value) return null;
+        const copy = new Uint8Array(value.byteLength);
+        copy.set(value);
+        return { body: new Response(copy.buffer as ArrayBuffer).body };
       }),
       delete: vi.fn(async (key: string) => {
         objects.delete(key);
