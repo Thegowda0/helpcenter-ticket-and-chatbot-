@@ -1100,15 +1100,25 @@
   window.addEventListener('pagehide',function(){stopVisitorTyping();stopPolling();});
   var pushOpenConversation=new URLSearchParams(window.location.search).get('hc-ai-open')||'';
   if(pushOpenConversation&&conversationId===pushOpenConversation)openAssistant();
+  function updateViewport(){
+    var viewport=window.visualViewport;
+    var height=Math.round(viewport?viewport.height:window.innerHeight);
+    var top=Math.max(0,Math.round(viewport?viewport.offsetTop:0));
+    if(height>0){
+      root.style.setProperty('--hc-ai-vvh',height+'px');
+      root.style.setProperty('--hc-ai-vvtop',top+'px');
+      root.style.setProperty('--hc-ai-vvbottom',Math.max(0,Math.round(window.innerHeight-height-top))+'px');
+    }
+    var focused=document.activeElement&&document.activeElement.id==='hc-ai-input';
+    root.classList.toggle('hc-ai-keyboard-open',!!(focused&&viewport&&window.innerHeight-viewport.height>100));
+  }
+  updateViewport();
+  window.addEventListener('resize',updateViewport,{passive:true});
+  window.addEventListener('orientationchange',function(){window.setTimeout(updateViewport,120);});
   if(window.visualViewport){
-    var updateViewport=function(){
-      var viewport=window.visualViewport;
-      root.style.setProperty('--hc-ai-vvh',Math.round(viewport.height)+'px');
-    };
     window.visualViewport.addEventListener('resize',updateViewport,{passive:true});
     window.visualViewport.addEventListener('scroll',updateViewport,{passive:true});
-    input.addEventListener('focus',function(){window.setTimeout(updateViewport,100);});
-    input.addEventListener('blur',function(){window.setTimeout(updateViewport,100);});
-    updateViewport();
   }
+  input.addEventListener('focus',function(){window.setTimeout(updateViewport,100);});
+  input.addEventListener('blur',function(){window.setTimeout(updateViewport,100);});
 })();
