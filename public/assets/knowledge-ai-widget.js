@@ -18,6 +18,8 @@
   var ticketCodeInput=$('hc-ai-ticket-code'),ticketVerifyDescription=$('hc-ai-ticket-verify-description');
   var ticketVerifySubmit=$('hc-ai-ticket-verify-submit'),ticketResend=$('hc-ai-ticket-resend');
   var supportStatus=$('hc-ai-support-status');
+  var alertToggle=$('hc-ai-alert-settings-toggle'),alertSettings=$('hc-ai-alert-settings');
+  var alertEnable=$('hc-ai-alert-enable'),alertDisable=$('hc-ai-alert-disable'),alertTest=$('hc-ai-alert-test'),alertStatus=$('hc-ai-alert-status');
   if(!panel||!launch||!form||!input||!send||!msgs)return;
 
   var visitorKeyName=root.dataset.visitorKey||'hc_ai_visitor_v202';
@@ -64,6 +66,12 @@
   }
   function getActiveSession(){
     try{
+      var requested=new URLSearchParams(window.location.search).get('hc-ai-open')||'';
+      if(requested){
+        var map=readJson(conversationMapKey,{});
+        var match=Object.keys(map||{}).find(function(id){return map[id]===requested;});
+        if(match)return match;
+      }
       var active=sessionStorage.getItem(sessionKey)||'';
       if(/^[a-f0-9-]{32,64}$/i.test(active))return active;
     }catch(e){}
@@ -284,6 +292,8 @@
     if(form)form.hidden=false;
     if(humanBtn)humanBtn.hidden=false;
     if(aiReturnBtn)aiReturnBtn.hidden=true;
+    if(alertToggle){alertToggle.hidden=true;alertToggle.disabled=true;}
+    if(alertSettings)alertSettings.hidden=true;
     if(input){input.disabled=false;input.maxLength=1200;input.placeholder='Ask anything about our Help Center…';}
     if(send)send.disabled=false;
     setSupportStatus('');
@@ -297,6 +307,7 @@
     if(form)form.hidden=false;
     if(humanBtn)humanBtn.hidden=true;
     if(aiReturnBtn)aiReturnBtn.hidden=false;
+    if(alertToggle){alertToggle.hidden=false;alertToggle.disabled=false;}
     if(input){
       input.disabled=false;input.maxLength=5000;
       input.placeholder=mode==='ticket'?'Reply to your support ticket…':'Message the support team…';
@@ -324,6 +335,7 @@
     if(ticketVerifyDescription)ticketVerifyDescription.textContent='We sent a six-digit code to '+ticketEmailMasked+'. The code expires in 10 minutes.';
     if(humanBtn)humanBtn.hidden=true;
     if(aiReturnBtn)aiReturnBtn.hidden=false;
+    if(alertToggle){alertToggle.hidden=false;alertToggle.disabled=false;}
     if(ticketCodeInput){ticketCodeInput.value='';ticketCodeInput.focus();}
     setSupportStatus('Ticket '+(ticket.ticketNumber||'')+' is ready. Verify your email to continue the conversation.');
     updateHeaderActions();
