@@ -1120,6 +1120,11 @@
   if(historySelect)historySelect.addEventListener('change',function(){
     var selected=historySelect.value;
     if(!selected||selected===sessionId)return;
+    if(pendingHumanSend){
+      historySelect.value=sessionId;
+      showToast('Retry the pending support reply before switching conversations.');
+      return;
+    }
     stopPolling();activeSession(selected);showWelcome();
     if(!panel.hidden)loadHistory();
   });
