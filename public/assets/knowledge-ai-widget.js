@@ -10,7 +10,7 @@
   var historyToggle=$('hc-ai-history-toggle'),historyWrap=$('hc-ai-history-wrap'),historySelect=$('hc-ai-history');
   var muteToggle=$('hc-ai-mute-toggle'),form=$('hc-ai-form'),input=$('hc-ai-input'),send=$('hc-ai-send');
   var msgs=$('hc-ai-messages'),welcome=$('hc-ai-welcome'),toast=$('hc-ai-toast');
-  var humanBtn=$('hc-ai-human'),aiReturnBtn=$('hc-ai-ai-return');
+  var humanBtn=$('hc-ai-human'),aiReturnBtn=$('hc-ai-ai-return'),ticketReturnBtn=$('hc-ai-ticket-return');
   var escalationWrap=$('hc-ai-escalation'),escalationForm=$('hc-ai-escalation-form');
   var escalationCancel=$('hc-ai-escalation-cancel'),escalationSubmit=$('hc-ai-escalation-submit');
   var guestNameInput=$('hc-ai-guest-name'),guestEmailInput=$('hc-ai-guest-email'),guestIssueInput=$('hc-ai-guest-issue');
@@ -28,7 +28,7 @@
   var retentionMs=Math.max(1,parseInt(root.dataset.retentionHours||'24',10))*3600000;
   var pollMs=Math.max(1000,Math.min(10000,parseInt(root.dataset.pollMs||'2000',10)));
   var visitorId='',sessionId='',conversationId='',lastSequence=0,busy=false,opening=false;
-  var supportMode='ai',liveChatId='',ticketId='',ticketEmailMasked='',supportStatusText='';
+  var supportMode='ai',liveChatId='',ticketId='',ticketEmailMasked='',supportStatusText='',hasHumanSupport=false;
   var pollTimer=null,polling=false,pollAgain=false,pendingClientId='',pendingContent='',muted=false;
   var lastAssistantAt=0;
 
@@ -102,7 +102,7 @@
     var map=readJson(conversationMapKey,{});
     conversationId=map&&typeof map[id]==='string'?map[id]:'';
     lastSequence=0;pendingClientId='';pendingContent='';
-    supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';
+    supportMode='ai';liveChatId='';ticketId='';ticketEmailMasked='';hasHumanSupport=false;
     try{sessionStorage.setItem(sessionKey,id);}catch(e){}
   }
   function rememberConversation(id){
@@ -290,7 +290,7 @@
     updateHeaderActions();
   }
   function showHumanMode(mode){
-    supportMode=mode;
+    supportMode=mode;hasHumanSupport=true;
     if(escalationWrap)escalationWrap.hidden=true;
     if(ticketVerifyWrap)ticketVerifyWrap.hidden=true;
     if(msgs)msgs.hidden=false;
@@ -523,6 +523,11 @@
       busy=false;send.disabled=false;input.disabled=false;input.focus();
     }
   }
+  async function returnToHumanSupport(){
+    if(!conversationId)return;
+    var restored=await restoreEscalationState();
+    if(!restored)showToast('No active human-support conversation was found.');
+  }
   async function switchBackToAi(){
     stopPolling();
     showAiMode();
@@ -570,10 +575,12 @@
       if(historyWrap)historyWrap.hidden=true;
       if(newBtn)newBtn.hidden=true;
       if(aiReturnBtn)aiReturnBtn.hidden=false;
+      if(ticketReturnBtn)ticketReturnBtn.hidden=true;
       if(tools)tools.hidden=false;
       return;
     }
     if(aiReturnBtn)aiReturnBtn.hidden=true;
+    if(ticketReturnBtn)ticketReturnBtn.hidden=!hasHumanSupport;
     if(humanBtn)humanBtn.hidden=false;
     var ids=readSessions();
     var otherAi=ids.filter(function(id){return id!==sessionId;});
@@ -689,6 +696,7 @@
   close.addEventListener('click',closeAssistant);
   if(humanBtn)humanBtn.addEventListener('click',openHumanSupport);
   if(aiReturnBtn)aiReturnBtn.addEventListener('click',switchBackToAi);
+  if(ticketReturnBtn)ticketReturnBtn.addEventListener('click',returnToHumanSupport);
   if(escalationForm)escalationForm.addEventListener('submit',submitEscalation);
   if(escalationCancel)escalationCancel.addEventListener('click',function(){
     showAiMode();
