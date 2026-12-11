@@ -302,6 +302,98 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
 
+  if (publicAttachmentDownloadMatch) {
+    if (request.method !== "GET") throw new HttpError(405,"method_not_allowed","Use GET to download a support attachment.");
+    const attachmentId = publicAttachmentDownloadMatch[1];
+    const identity = await visitorIdentity(url.searchParams.get("visitorKey"),url.searchParams.get("sessionId"));
+    const attachment = await env.DB.prepare(
+      "SELECT a.conversation_id AS conversationId,a.ticket_id AS ticketId,a.status," +
+      "m.visibility AS visibility,c.conversation_type AS conversationType,c.principal_id AS ownerPrincipalId," +
+      "c.visitor_key_hash AS visitorKeyHash,c.visitor_session_hash AS visitorSessionHash " +
+      "FROM support_attachments a JOIN support_conversations c ON c.conversation_id=a.conversation_id " +
+      "LEFT JOIN support_messages m ON m.message_id=a.message_id WHERE a.attachment_id=? LIMIT 1",
+    ).bind(attachmentId).first<{
+      conversationId:string;ticketId:string|null;status:string;visibility:string|null;
+      conversationType:string;ownerPrincipalId:string|null;visitorKeyHash:string|null;visitorSessionHash:string|null;
+    }>();
+    if (!attachment || attachment.status !== "attached" || attachment.visibility !== "public") {
+      throw new HttpError(404,"attachment_not_found","The attachment was not found.");
+    }
+    if (attachment.conversationType === "ai") {
+      if (attachment.ownerPrincipalId !== null ||
+          attachment.visitorKeyHash !== identity.visitorKeyHash ||
+          attachment.visitorSessionHash !== identity.visitorSessionHash) {
+        throw new HttpError(404,"attachment_not_found","The attachment was not found.");
+      }
+    } else {
+      const guest = await findGuestIdentity(env.DB,identity);
+      if (!guest || attachment.ownerPrincipalId !== guest.principalId) {
+        throw new HttpError(404,"attachment_not_found","The attachment was not found.");
+      }
+      if (attachment.ticketId) {
+        await requireVerifiedGuestTicket(env.DB,attachment.ticketId,identity);
+      } else {
+        const live = await env.DB.prepare(
+          "SELECT 1 AS owned FROM support_live_chat_requests WHERE conversation_id=? AND customer_principal_id=? LIMIT 1",
+        ).bind(attachment.conversationId,guest.principalId).first<{owned:number}>();
+        if (!live) throw new HttpError(404,"attachment_not_found","The attachment was not found.");
+      }
+    }
+    return readSupportAttachment(env,env.DB,attachmentId);
+  }
+
+  if (aiAttachmentsMatch) {
+    const conversationId = aiAttachmentsMatch[1];
+    if (!RESOURCE_ID.test(conversationId)) throw new HttpError(400,"invalid_ai_conversation_reference","The assistant conversation reference is invalid.");
+    const parsed = await parseGuestAttachmentRequest(request,url);
+    const source = await findOwnedConversation(env.DB,conversationId,parsed.identity.visitorKeyHash,parsed.identity.visitorSessionHash);
+    if (!source) throw new HttpError(404,"ai_conversation_not_found","The assistant conversation was not found.");
+    if (!["active","paused"].includes(source.status)) {
+      throw new HttpError(409,"ai_attachment_staging_closed","Files can only be staged before this AI conversation is handed off.");
+    }
+    return handleGuestAttachmentCollection(request,env,env.DB,{
+      conversationId,
+      uploaderPrincipalId:null,
+      ticketId:null,
+      parsed,
+    });
+  }
+
+  if (liveAttachmentsMatch) {
+    const liveChatId = liveAttachmentsMatch[1];
+    if (!RESOURCE_ID.test(liveChatId)) throw new HttpError(400,"invalid_live_chat_reference","The live-chat reference is invalid.");
+    const parsed = await parseGuestAttachmentRequest(request,url);
+    const guest = await findGuestIdentity(env.DB,parsed.identity);
+    if (!guest) throw new HttpError(404,"live_chat_not_found","The live conversation was not found.");
+    const chat = await getOwnedLiveChat(env.DB,liveChatId,guest.principalId);
+    if (!chat) throw new HttpError(404,"live_chat_not_found","The live conversation was not found.");
+    if (!["waiting","accepted"].includes(chat.status)) {
+      throw new HttpError(409,"live_chat_not_writable","This support conversation is no longer accepting attachments.");
+    }
+    return handleGuestAttachmentCollection(request,env,env.DB,{
+      conversationId:chat.conversationId,
+      uploaderPrincipalId:guest.principalId,
+      ticketId:null,
+      parsed,
+    });
+  }
+
+  if (guestTicketAttachmentsMatch) {
+    const ticketId = guestTicketAttachmentsMatch[1];
+    if (!RESOURCE_ID.test(ticketId)) throw new HttpError(400,"invalid_ticket_reference","The ticket reference is invalid.");
+    const parsed = await parseGuestAttachmentRequest(request,url);
+    const ticket = await requireVerifiedGuestTicket(env.DB,ticketId,parsed.identity);
+    if (request.method !== "GET" && ["closed","archived","converted"].includes(ticket.status)) {
+      throw new HttpError(409,"guest_ticket_not_writable","This ticket is closed and no longer accepts attachments.");
+    }
+    return handleGuestAttachmentCollection(request,env,env.DB,{
+      conversationId:ticket.humanConversationId,
+      uploaderPrincipalId:ticket.principalId,
+      ticketId:ticket.ticketId,
+      parsed,
+    });
+  }
+
   if (collection && request.method === "POST") {
     const body = await readJson<{ visitorKey?: unknown; sessionId?: unknown; title?: unknown }>(request, 4096);
     const identity = await visitorIdentity(body.visitorKey, body.sessionId);
