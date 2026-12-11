@@ -386,8 +386,9 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
         "WHERE p.status='active' AND p.principal_type IN ('agent','admin') " +
         "AND EXISTS (SELECT 1 FROM principal_roles pr WHERE pr.principal_id=p.principal_id " +
         "AND pr.revoked_at IS NULL AND pr.role IN ('agent','supervisor','admin')) " +
+        "AND NOT EXISTS (SELECT 1 FROM support_live_chat_declines d WHERE d.live_chat_id=? AND d.agent_principal_id=p.principal_id) " +
         "AND (SELECT COUNT(*) FROM support_live_chat_requests active WHERE active.assigned_agent_principal_id=p.principal_id AND active.status='accepted') < 3",
-      ).all<{
+      ).bind(liveChatId).all<{
         principalId:string;isAvailable:number|null;lastSeenAt:string|null;cooldownUntil:string|null;
         forceLoggedOut:number|null;dailyAvailableFrom:string|null;dailyAvailableUntil:string|null;timezone:string;
       }>();
