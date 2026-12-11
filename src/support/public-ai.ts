@@ -449,7 +449,7 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
     }>(request, 16_000);
     const identity = await visitorIdentity(body.visitorKey, body.sessionId);
     const source = await findOwnedConversation(env.DB, conversationId, identity.visitorKeyHash, identity.visitorSessionHash);
-    if (!source || !["active","paused"].includes(source.status)) {
+    if (!source) {
       throw new HttpError(409, "ai_escalation_unavailable", "This AI conversation is no longer available for human support.");
     }
     const issue = typeof body.issue === "string" ? body.issue.trim() : "";
@@ -466,10 +466,17 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
       new Date().toISOString(),
     );
     const firstMessageId = "guest_handoff_" + (await sha256(idempotencyKey)).slice(0, 32);
-    const existingChat = attachmentIds.length ? await env.DB.prepare(
+    // The source AI conversation is marked converted as part of the handoff transaction.
+    // Allow a retry only when the same browser-owned source already has its handoff row.
+    // createLiveChatRequest still verifies the original idempotency key and message content.
+    const existingChat = await env.DB.prepare(
       "SELECT conversation_id AS conversationId FROM support_live_chat_requests " +
       "WHERE origin_ai_conversation_id=? AND customer_principal_id=? LIMIT 1",
-    ).bind(conversationId,guest.principalId).first<{conversationId:string}>() : null;
+    ).bind(conversationId,guest.principalId).first<{conversationId:string}>();
+    if (!["active","paused"].includes(source.status) &&
+        !(source.status === "converted" && existingChat)) {
+      throw new HttpError(409, "ai_escalation_unavailable", "This AI conversation is no longer available for human support.");
+    }
     if (attachmentIds.length) {
       await validateGuestAiAttachmentTransfer(env.DB,{
         attachmentIds,
