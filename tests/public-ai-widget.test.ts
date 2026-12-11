@@ -29,6 +29,7 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(html).toContain('id="hc-ai-human"');
     expect(html).toContain('id="hc-ai-escalation-form"');
     expect(html).toContain('id="hc-ai-ticket-verify-form"');
+    expect(html).toContain('id="hc-ai-ticket-return"');
     expect(html).toContain('id="hc-ai-header-tools" class="hc-ai-header-history-row" hidden');
   });
 
@@ -44,6 +45,8 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("/escalate");
     expect(script).toContain("/guest-tickets/");
     expect(script).toContain("restoreEscalationState");
+    expect(script).toContain("ticketReturnBtn.addEventListener('click',returnToHumanSupport)");
+    expect(script).toContain("async function returnToHumanSupport");
     expect(script).toContain("slice(0,10)");
     expect(script).toContain("count>=12");
     expect(script).toContain("otherAi.length");
