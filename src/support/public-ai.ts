@@ -8,7 +8,7 @@ import { createLiveChatRequest } from "./live-chat-create";
 import { dispatchWaitingLiveChats } from "./live-chat-routing";
 import { requireVerifiedGuestTicket, sendGuestTicketOtp, verifyGuestTicketOtp } from "./guest-ticket-access";
 import { upsertPushSubscription, revokePushSubscription } from "./web-push-subscriptions";
-import { readAgentPresence } from "./agent-presence";
+import { isAgentPresenceLeaseFresh, isWithinAgentSchedule, readAgentPresence } from "./agent-presence";
 import { readConversationTyping, setConversationTyping } from "./live-chat-typing";
 
 const VISITOR_ID = /^[a-f0-9-]{32,64}$/i;
@@ -378,18 +378,26 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
       agentOnline = chat.status === "accepted" && presence.effectiveAvailable;
     } else if (chat.status === "waiting") {
       const candidates = await env.DB.prepare(
-        "SELECT p.principal_id AS principalId FROM support_principals p " +
+        "SELECT p.principal_id AS principalId,ap.is_available AS isAvailable,ap.last_seen_at AS lastSeenAt," +
+        "ap.cooldown_until AS cooldownUntil,ap.force_logged_out AS forceLoggedOut," +
+        "ap.daily_available_from AS dailyAvailableFrom,ap.daily_available_until AS dailyAvailableUntil," +
+        "COALESCE(ap.timezone,'UTC') AS timezone " +
+        "FROM support_principals p LEFT JOIN support_agent_presence ap ON ap.principal_id=p.principal_id " +
         "WHERE p.status='active' AND p.principal_type IN ('agent','admin') " +
         "AND EXISTS (SELECT 1 FROM principal_roles pr WHERE pr.principal_id=p.principal_id " +
         "AND pr.revoked_at IS NULL AND pr.role IN ('agent','supervisor','admin')) LIMIT 100",
-      ).all<{principalId:string}>();
+      ).all<{
+        principalId:string;isAvailable:number|null;lastSeenAt:string|null;cooldownUntil:string|null;
+        forceLoggedOut:number|null;dailyAvailableFrom:string|null;dailyAvailableUntil:string|null;timezone:string;
+      }>();
       if (!candidates.success) throw new HttpError(503,"agent_presence_list_unavailable","Agent availability could not be checked.");
-      let count = 0;
-      for (const candidate of candidates.results) {
-        const presence = await readAgentPresence(env.DB,candidate.principalId,now);
-        if (presence.effectiveAvailable) count++;
-      }
-      availableAgentCount = count;
+      availableAgentCount = candidates.results.filter(agent =>
+        agent.isAvailable === 1 &&
+        agent.forceLoggedOut === 0 &&
+        !(agent.cooldownUntil && Date.parse(agent.cooldownUntil) > now.getTime()) &&
+        isAgentPresenceLeaseFresh(agent.lastSeenAt,now) &&
+        isWithinAgentSchedule(now,agent.dailyAvailableFrom,agent.dailyAvailableUntil,agent.timezone),
+      ).length;
     }
     return jsonResponse({data:{
       status:chat.status,
