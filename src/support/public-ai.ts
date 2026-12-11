@@ -7,6 +7,7 @@ import { listSupportMessages } from "./operations";
 import { createLiveChatRequest } from "./live-chat-create";
 import { dispatchWaitingLiveChats } from "./live-chat-routing";
 import { requireVerifiedGuestTicket, sendGuestTicketOtp, verifyGuestTicketOtp } from "./guest-ticket-access";
+import { upsertPushSubscription, revokePushSubscription } from "./web-push-subscriptions";
 
 const VISITOR_ID = /^[a-f0-9-]{32,64}$/i;
 const RESOURCE_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -169,9 +170,48 @@ export async function handlePublicAiRoute(request: Request, env: Env, url: URL):
   const guestTicketOtpMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/otp$/.exec(url.pathname);
   const guestTicketVerifyMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/verify$/.exec(url.pathname);
   const guestTicketMessagesMatch = /^\/v1\/public\/guest-tickets\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  const publicPushConfig = url.pathname === "/v1/public/push/config";
+  const publicPushSubscriptions = url.pathname === "/v1/public/push/subscriptions";
   if (!collection && !messagesMatch && !feedbackMatch && !escalationMatch && !escalationStatusMatch && !liveMessagesMatch &&
-      !guestTicketOtpMatch && !guestTicketVerifyMatch && !guestTicketMessagesMatch) return null;
+      !guestTicketOtpMatch && !guestTicketVerifyMatch && !guestTicketMessagesMatch && !publicPushConfig && !publicPushSubscriptions) return null;
   if (!env.DB) throw new HttpError(503, "database_not_configured", "The support database is not configured.");
+
+  if (publicPushConfig && request.method === "GET") {
+    return jsonResponse({
+      data: {
+        enabled: Boolean(env.WEB_PUSH_VAPID_PUBLIC_KEY && env.WEB_PUSH_VAPID_PRIVATE_KEY && env.WEB_PUSH_SUBJECT),
+        publicKey: env.WEB_PUSH_VAPID_PUBLIC_KEY ?? null,
+      },
+    }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (publicPushSubscriptions) {
+    if (request.method !== "POST" && request.method !== "DELETE") {
+      throw new HttpError(405, "method_not_allowed", "Use POST or DELETE to manage browser notifications.");
+    }
+    const body = await readJson<{
+      visitorKey?: unknown; sessionId?: unknown; endpoint?: unknown;
+      keys?: { p256dh?: unknown; auth?: unknown }; expirationTime?: unknown;
+    }>(request, 8192);
+    const identity = await visitorIdentity(body.visitorKey, body.sessionId);
+    const guest = await findGuestIdentity(env.DB, identity);
+    if (!guest) throw new HttpError(404, "guest_identity_not_found", "Connect with support before enabling guest conversation notifications.");
+    if (request.method === "POST") {
+      const data = await upsertPushSubscription(env.DB, guest.principalId, {
+        endpoint: body.endpoint,
+        p256dh: body.keys?.p256dh,
+        auth: body.keys?.auth,
+        expirationTime: body.expirationTime,
+        userAgent: request.headers.get("user-agent"),
+      });
+      return jsonResponse({ data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    }
+    if (typeof body.endpoint !== "string" || !body.endpoint) {
+      throw new HttpError(400, "push_endpoint_required", "A browser push endpoint is required.");
+    }
+    const data = await revokePushSubscription(env.DB, guest.principalId, body.endpoint);
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
 
   if (collection && request.method === "POST") {
     const body = await readJson<{ visitorKey?: unknown; sessionId?: unknown; title?: unknown }>(request, 4096);
