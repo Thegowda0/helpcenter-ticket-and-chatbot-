@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 const html = readFileSync(resolve(process.cwd(), "public/knowledge.html"), "utf8");
 const script = readFileSync(resolve(process.cwd(), "public/assets/knowledge-ai-widget.js"), "utf8");
 const styles = readFileSync(resolve(process.cwd(), "public/assets/knowledge-ai-widget.css"), "utf8");
+const publicPushWorker = readFileSync(resolve(process.cwd(), "public/hc-public-push/sw.js"), "utf8");
+const pushDelivery = readFileSync(resolve(process.cwd(), "src/support/web-push-delivery.ts"), "utf8");
 
 describe("public Knowledge Base AI widget shell", () => {
   it("ships the assistant markup and its deferred assets on the Knowledge Base page", () => {
@@ -30,6 +32,9 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(html).toContain('id="hc-ai-escalation-form"');
     expect(html).toContain('id="hc-ai-ticket-verify-form"');
     expect(html).toContain('id="hc-ai-ticket-return"');
+    expect(html).toContain('id="hc-ai-alert-settings-toggle"');
+    expect(html).toContain('id="hc-ai-alert-enable"');
+    expect(html).toContain('id="hc-ai-alert-disable"');
     expect(html).toContain('id="hc-ai-header-tools" class="hc-ai-header-history-row" hidden');
   });
 
@@ -47,6 +52,13 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(script).toContain("restoreEscalationState");
     expect(script).toContain("ticketReturnBtn.addEventListener('click',returnToHumanSupport)");
     expect(script).toContain("async function returnToHumanSupport");
+    expect(script).toContain("/v1/public/push/subscriptions");
+    expect(script).toContain("pushManager.subscribe");
+    expect(script).toContain("playSupportSound");
+    expect(publicPushWorker).toContain('addEventListener("push"');
+    expect(publicPushWorker).toContain('addEventListener("notificationclick"');
+    expect(pushDelivery).toContain("row.is_guest&&row.guest_ai_conversation_id");
+    expect(pushDelivery).toContain("/knowledge.html?hc-ai-open=");
     expect(script).toContain("slice(0,10)");
     expect(script).toContain("count>=12");
     expect(script).toContain("otherAi.length");
@@ -58,5 +70,6 @@ describe("public Knowledge Base AI widget shell", () => {
     expect(styles).toContain("prefers-reduced-motion:reduce");
     expect(styles).toContain(":focus-visible");
     expect(styles).toContain("env(safe-area-inset-bottom)");
+    expect(styles).toContain(".hc-ai-alert-settings");
   });
 });
