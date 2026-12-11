@@ -1096,6 +1096,13 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_guest_ticket_access_owner ON support_guest_ticket_access (visitor_key_hash,visitor_session_hash,ticket_id)",
       "CREATE INDEX idx_support_guest_ticket_access_email ON support_guest_ticket_access (guest_email,created_at DESC)"
     ]
+  },
+  {
+    id: "0056_live_chat_typing_presence",
+    statements: [
+      "CREATE TABLE support_conversation_typing (conversation_id TEXT NOT NULL REFERENCES support_conversations(conversation_id) ON DELETE CASCADE,principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,actor_type TEXT NOT NULL CHECK(actor_type IN ('visitor','agent')),is_typing INTEGER NOT NULL DEFAULT 0 CHECK(is_typing IN (0,1)),updated_at TEXT NOT NULL,expires_at TEXT NOT NULL,PRIMARY KEY(conversation_id,principal_id))",
+      "CREATE INDEX idx_support_conversation_typing_active ON support_conversation_typing (conversation_id,actor_type,is_typing,expires_at)"
+    ]
   }
 
 ];
