@@ -104,7 +104,7 @@ describe("agent and customer workspace overviews", () => {
 
   it("organizes settings into a category overview and focused policy pages", () => {
     expect(settingsPage).toContain("settings-overview-grid");
-    expect(settingsPage).not.toContain('target="_blank"');
+    expect(settingsPage.match(/class="settings-overview-card"[^>]*target="_blank"[^>]*rel="noopener"/g)).toHaveLength(20);
     expect(settingsPage).toContain('href="/admin.html?module=knowledge"');
     expect(settingsPage).toContain('data-settings-section="sla"');
     expect(settingsPage).toContain('data-settings-section="hours"');
@@ -116,8 +116,8 @@ describe("agent and customer workspace overviews", () => {
     expect(settingsRefinementStyles).toContain("@media(max-width:650px)");
   });
 
-  it("keeps admin modules in the current tab and gives Knowledge Base separate work areas", () => {
-    expect(adminPage).not.toContain('target="_blank"');
+  it("opens focused admin modules in separate tabs and gives Knowledge Base separate work areas", () => {
+    expect(adminPage.match(/class="admin-module-card"[^>]*target="_blank"[^>]*rel="noopener"/g)).toHaveLength(15);
     expect(adminScript).toContain('initializeKnowledgeAdminNavigation()');
     expect(adminScript).toContain('await openKnowledgeAdminSection("home")');
     expect(adminScript).toContain('data-kb-admin-open');
