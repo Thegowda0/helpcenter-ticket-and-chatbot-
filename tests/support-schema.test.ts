@@ -58,6 +58,7 @@ describe("support domain migration", () => {
       "0053_guest_live_chat_identities",
       "0054_guest_ticket_email_otp",
       "0055_guest_ticket_access_per_ticket",
+      "0056_live_chat_typing_presence",
     ]);
     expect(support).toBeDefined();
   });
