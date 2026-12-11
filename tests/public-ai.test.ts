@@ -330,12 +330,38 @@ describe("reference HelpCenter public AI conversations", () => {
       senderType:"visitor",content:issue,conversationSequence:2,
     });
 
-    const reply = await call(emailEnv,ticketPath + "/messages","POST",{
+    const replyBody = {
       visitorKey,sessionId,content:"I have now verified my email and can provide any further details needed.",
       clientMessageId:"guest-ticket-reply-0001",
-    });
+    };
+    const reply = await call(emailEnv,ticketPath + "/messages","POST",replyBody);
     expect(reply.response.status).toBe(201);
     expect(reply.payload.data?.ticketId).toBe(ticket!.ticketId);
+    const retriedReply = await call(emailEnv,ticketPath + "/messages","POST",replyBody);
+    expect(retriedReply.response.status).toBe(200);
+    expect(retriedReply.payload.data).toMatchObject({
+      messageId:reply.payload.data?.messageId,
+      duplicate:true,
+    });
+
+    // Three visitor messages already exist in the original waiting chat.
+    // Add six replies to reach the ten-per-minute ticket rate limit, then
+    // ensure a retry of the last committed reply is still idempotent.
+    let lastTicketReply:{visitorKey:string;sessionId:string;content:string;clientMessageId:string}|null=null;
+    for(let index=2;index<=7;index++){
+      lastTicketReply={
+        visitorKey,sessionId,
+        content:"Additional verified ticket detail number "+index+".",
+        clientMessageId:"guest-ticket-reply-"+String(index).padStart(4,"0"),
+      };
+      const sent=await call(emailEnv,ticketPath + "/messages","POST",lastTicketReply);
+      expect(sent.response.status).toBe(201);
+    }
+    const repeatedLastTicketReply = await call(emailEnv,ticketPath + "/messages","POST",lastTicketReply);
+    expect(repeatedLastTicketReply.response.status).toBe(200);
+    expect(repeatedLastTicketReply.payload.data).toMatchObject({
+      duplicate:true,
+    });
 
     const ownerRows = await db.prepare(
       "SELECT email_verified_at AS emailVerifiedAt,otp_hash AS otpHash,otp_attempts AS otpAttempts FROM support_guest_ticket_access WHERE ticket_id=?",
