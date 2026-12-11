@@ -646,6 +646,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context } = await auth(request, env);
+  if (liveChatActivityMatch && request.method !== "GET") throw new HttpError(405,"method_not_allowed","Use GET to read live-chat activity.");
+  if (liveChatTypingMatch && request.method !== "POST") throw new HttpError(405,"method_not_allowed","Use POST to update agent typing status.");
   if (workspaceProfileSettingsRoute && request.method === "GET") {
     requireAnyRole(context as never, ["supervisor", "admin"]);
     return jsonResponse({ data: await getWorkspaceSettings(database) }, { headers: { "Cache-Control": "no-store" } });
