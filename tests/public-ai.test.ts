@@ -343,6 +343,46 @@ describe("reference HelpCenter public AI conversations", () => {
 
   });
 
+
+  it("registers and revokes Web Push for the exact guest support session", async () => {
+    const { db, env } = await setup();
+    const visitorKey = "aabbccdd-0011-4233-8455-667788993300";
+    const sessionId = "33332222-3333-4444-8555-666677779900";
+    const opened = await call(env, "/v1/public/ai-conversations", "POST", { visitorKey, sessionId });
+    const conversationId = String(opened.payload.data?.conversationId);
+    const issue = "I need a support agent to review a problem with my account. I have already checked the HelpCenter article and the issue is still happening.";
+    const handoff = await call(env, "/v1/public/ai-conversations/" + conversationId + "/escalate", "POST", {
+      visitorKey, sessionId, name: "Guest Customer", email: "guest.push@example.com",
+      issue, idempotencyKey: "guest-push-handoff-0001",
+    });
+    expect(handoff.response.status).toBe(201);
+
+    const endpoint = "https://fcm.googleapis.com/fcm/send/guest-push-test-endpoint";
+    const registered = await call(env, "/v1/public/push/subscriptions", "POST", {
+      visitorKey, sessionId, endpoint,
+      keys: { p256dh: "A".repeat(87), auth: "A".repeat(22) },
+    });
+    expect(registered.response.status).toBe(201);
+    expect(registered.payload.data).toMatchObject({ registered: true });
+
+    const saved = await db.prepare(
+      "SELECT s.principal_id AS principalId,g.visitor_session_hash AS visitorSessionHash,s.revoked_at AS revokedAt " +
+      "FROM support_push_subscriptions s JOIN support_guest_identities g ON g.principal_id=s.principal_id WHERE s.endpoint=? LIMIT 1",
+    ).bind(endpoint).first<{ principalId: string; visitorSessionHash: string; revokedAt: string | null }>();
+    expect(saved?.principalId).toMatch(/^guest_/);
+    expect(saved?.revokedAt).toBeNull();
+
+    await expect(call(env, "/v1/public/push/subscriptions", "POST", {
+      visitorKey: "aabbccdd-0011-4233-8455-667788993301", sessionId, endpoint,
+      keys: { p256dh: "A".repeat(87), auth: "A".repeat(22) },
+    })).rejects.toMatchObject({ status: 404, code: "guest_identity_not_found" });
+
+    const revoked = await call(env, "/v1/public/push/subscriptions", "DELETE", {
+      visitorKey, sessionId, endpoint,
+    });
+    expect(revoked.payload.data).toMatchObject({ revoked: true });
+  });
+
   it("does not expose a conversation to another visitor or another session", async () => {
     const { env } = await setup();
     const visitorKey = "aabbccdd-0011-4233-8455-667788990033";
