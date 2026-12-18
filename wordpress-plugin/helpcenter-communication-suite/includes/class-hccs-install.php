@@ -18,6 +18,7 @@ final class HCCS_Install {
                 'provisioning_enabled' => '0',
             ), '', false);
         }
+        self::grant_capabilities();
         if (!get_role('hccs_email_admin')) {
             add_role('hccs_email_admin', __('Email Administrator', 'helpcenter-communication-suite'), array(
                 'read' => true,
@@ -25,6 +26,15 @@ final class HCCS_Install {
                 'hccs_view_all_email' => true,
                 'hccs_manage_teams' => true,
             ));
+        }
+    }
+
+    private static function grant_capabilities(): void {
+        $administrator = get_role('administrator');
+        if ($administrator) {
+            $administrator->add_cap('hccs_manage_email');
+            $administrator->add_cap('hccs_view_all_email');
+            $administrator->add_cap('hccs_manage_teams');
         }
     }
 
