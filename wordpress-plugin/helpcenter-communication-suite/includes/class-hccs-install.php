@@ -1,0 +1,155 @@
+<?php
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+final class HCCS_Install {
+    public const SCHEMA_VERSION = '1';
+
+    public static function activate(): void {
+        self::install_schema();
+        update_option('hccs_schema_version', self::SCHEMA_VERSION, false);
+        update_option('hccs_plugin_version', HCCS_VERSION, false);
+        if (!get_option('hccs_settings')) {
+            add_option('hccs_settings', array(
+                'api_base_url' => '',
+                'inbound_mode' => 'cloudflare_worker',
+                'outbound_mode' => 'smtp2go',
+                'provisioning_enabled' => '0',
+            ), '', false);
+        }
+        if (!get_role('hccs_email_admin')) {
+            add_role('hccs_email_admin', __('Email Administrator', 'helpcenter-communication-suite'), array(
+                'read' => true,
+                'hccs_manage_email' => true,
+                'hccs_view_all_email' => true,
+                'hccs_manage_teams' => true,
+            ));
+        }
+    }
+
+    public static function maybe_upgrade(): void {
+        if (get_option('hccs_schema_version') !== self::SCHEMA_VERSION) {
+            self::install_schema();
+            update_option('hccs_schema_version', self::SCHEMA_VERSION, false);
+        }
+    }
+
+    private static function install_schema(): void {
+        global $wpdb;
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $charset = $wpdb->get_charset_collate();
+        $p = $wpdb->prefix . 'hccs_';
+
+        $sql = array();
+        $sql[] = "CREATE TABLE {$p}inboxes (
+            inbox_id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            email_address varchar(254) NOT NULL,
+            display_name varchar(120) NOT NULL DEFAULT '',
+            receiving_enabled tinyint(1) NOT NULL DEFAULT 1,
+            sending_enabled tinyint(1) NOT NULL DEFAULT 1,
+            reply_policy varchar(20) NOT NULL DEFAULT 'allowed',
+            routing_mode varchar(24) NOT NULL DEFAULT 'team',
+            status varchar(20) NOT NULL DEFAULT 'active',
+            created_at datetime NOT NULL,
+            updated_at datetime NOT NULL,
+            PRIMARY KEY  (inbox_id),
+            UNIQUE KEY email_address (email_address),
+            KEY status (status)
+        ) {$charset};";
+        $sql[] = "CREATE TABLE {$p}teams (
+            team_id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            team_name varchar(100) NOT NULL,
+            team_slug varchar(100) NOT NULL,
+            status varchar(20) NOT NULL DEFAULT 'active',
+            created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL,
+            updated_at datetime NOT NULL,
+            PRIMARY KEY  (team_id),
+            UNIQUE KEY team_slug (team_slug)
+        ) {$charset};";
+        $sql[] = "CREATE TABLE {$p}team_agents (
+            team_id bigint(20) unsigned NOT NULL,
+            user_id bigint(20) unsigned NOT NULL,
+            is_manager tinyint(1) NOT NULL DEFAULT 0,
+            is_eligible tinyint(1) NOT NULL DEFAULT 1,
+            max_open_threads int(10) unsigned NOT NULL DEFAULT 0,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (team_id,user_id),
+            KEY user_id (user_id)
+        ) {$charset};";
+        $sql[] = "CREATE TABLE {$p}inbox_routes (
+            route_id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            inbox_id bigint(20) unsigned NOT NULL,
+            route_mode varchar(24) NOT NULL DEFAULT 'team',
+            team_id bigint(20) unsigned NULL,
+            pool_key varchar(100) NULL,
+            assignment_strategy varchar(24) NOT NULL DEFAULT 'round_robin',
+            is_default tinyint(1) NOT NULL DEFAULT 1,
+            priority int(10) unsigned NOT NULL DEFAULT 100,
+            status varchar(20) NOT NULL DEFAULT 'active',
+            created_at datetime NOT NULL,
+            updated_at datetime NOT NULL,
+            PRIMARY KEY  (route_id),
+            KEY inbox_status (inbox_id,status),
+            KEY pool_key (pool_key)
+        ) {$charset};";
+        $sql[] = "CREATE TABLE {$p}threads (
+            thread_id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            provider_thread_key varchar(191) NULL,
+            customer_email varchar(254) NOT NULL,
+            customer_name varchar(191) NOT NULL DEFAULT '',
+            subject varchar(998) NOT NULL DEFAULT '',
+            inbox_id bigint(20) unsigned NOT NULL,
+            assigned_user_id bigint(20) unsigned NULL,
+            assigned_team_id bigint(20) unsigned NULL,
+            status varchar(24) NOT NULL DEFAULT 'open',
+            reply_policy varchar(20) NOT NULL DEFAULT 'allowed',
+            last_message_at datetime NULL,
+            created_at datetime NOT NULL,
+            updated_at datetime NOT NULL,
+            PRIMARY KEY  (thread_id),
+            UNIQUE KEY provider_thread_key (provider_thread_key),
+            KEY assigned_user_status (assigned_user_id,status),
+            KEY inbox_status (inbox_id,status),
+            KEY customer_email (customer_email)
+        ) {$charset};";
+        $sql[] = "CREATE TABLE {$p}messages (
+            message_id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            thread_id bigint(20) unsigned NOT NULL,
+            provider_message_id varchar(255) NULL,
+            in_reply_to varchar(255) NULL,
+            sender_email varchar(254) NOT NULL,
+            recipient_email varchar(254) NOT NULL,
+            subject varchar(998) NOT NULL DEFAULT '',
+            text_body longtext NULL,
+            html_body longtext NULL,
+            direction varchar(12) NOT NULL,
+            visibility varchar(12) NOT NULL DEFAULT 'customer',
+            delivery_status varchar(24) NOT NULL DEFAULT 'received',
+            actor_user_id bigint(20) unsigned NULL,
+            raw_object_key varchar(512) NULL,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (message_id),
+            UNIQUE KEY provider_message_id (provider_message_id),
+            KEY thread_created (thread_id,created_at),
+            KEY actor_user_id (actor_user_id)
+        ) {$charset};";
+        $sql[] = "CREATE TABLE {$p}audit (
+            audit_id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            actor_user_id bigint(20) unsigned NULL,
+            event_type varchar(80) NOT NULL,
+            object_type varchar(40) NOT NULL,
+            object_id bigint(20) unsigned NOT NULL,
+            details_json longtext NULL,
+            created_at datetime NOT NULL,
+            PRIMARY KEY  (audit_id),
+            KEY object_lookup (object_type,object_id),
+            KEY actor_created (actor_user_id,created_at)
+        ) {$charset};";
+
+        foreach ($sql as $statement) {
+            dbDelta($statement);
+        }
+    }
+}
