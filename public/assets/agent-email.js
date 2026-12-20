@@ -7,7 +7,7 @@
     threads: [], selectedThreadId: null, selected: null,
     elevated: (boot.roles || []).some(role => role === "supervisor" || role === "admin"),
     isAdmin: (boot.roles || []).includes("admin"),
-    listBusy: false, detailBusy: false, sending: false, searchTimer: null,
+    listBusy: false, detailBusy: false, sending: false, searchTimer: null, refreshQueued: false, pendingReply: null,
     refreshTimer: null,
   };
   const byId = new Map();
@@ -127,6 +127,8 @@
   }
   function renderMailboxDetail(detail) {
     const thread = detail.thread;
+    const sameThread = state.selected?.thread?.threadId === thread.threadId;
+    const draft = sameThread ? $("mailReplyContent").value : "";
     state.selected = detail;
     $("mailThreadSubject").textContent = thread.subject || "(no subject)";
     $("mailRequester").textContent = (thread.requesterName ? thread.requesterName + " · " : "") + thread.requesterEmail;
@@ -165,18 +167,19 @@
     $("mailClaim").textContent = "Assign to me";
     $("mailAssignWrap").hidden = !state.elevated || thread.status !== "open";
     $("mailReplyForm").hidden = thread.status !== "open";
-    $("mailReplyContent").value = "";
+    $("mailReplyContent").value = draft;
     $("mailReplyStatus").textContent = "Replies are sent from " + (currentMailbox()?.emailAddress || "the shared mailbox") + ".";
-    if (state.elevated && thread.status === "open") loadAssignmentOptions(assigned).catch(() => {});
+    if (state.elevated && thread.status === "open") loadAssignmentOptions(assigned, thread.threadId).catch(() => {});
     else $("mailAssignWrap").hidden = true;
   }
   function formatBytes(value) {
     const size = Number(value) || 0;
     return size < 1024 ? size + " B" : size < 1024*1024 ? Math.round(size/1024) + " KB" : (size/1024/1024).toFixed(1) + " MB";
   }
-  async function loadAssignmentOptions(selectedId) {
+  async function loadAssignmentOptions(selectedId, threadId) {
     const select = $("mailAssignee");
     const data = await api("/v1/admin/agents/presence");
+    if (threadId && state.selectedThreadId !== threadId) return;
     select.replaceChildren();
     const unassigned = element("option","","Unassigned");
     unassigned.value = "";
@@ -198,7 +201,7 @@
     await loadThreads();
   }
   async function loadThreads(options) {
-    if (state.listBusy) return;
+    if (state.listBusy) { state.refreshQueued = true; return; }
     state.listBusy = true;
     $("mailRefresh").disabled = true;
     $("mailList").setAttribute("aria-busy","true");
@@ -236,6 +239,7 @@
       state.listBusy = false;
       $("mailRefresh").disabled = false;
       $("mailList").removeAttribute("aria-busy");
+      if (state.refreshQueued) { state.refreshQueued = false; queueMicrotask(() => loadThreads({keepDetail:true}).catch(() => {})); }
     }
   }
   async function openThread(threadId) {
@@ -319,13 +323,18 @@
     $("mailReplyStatus").textContent = "Sending…";
     const threadId = state.selectedThreadId;
     try {
+      if (!state.pendingReply || state.pendingReply.threadId !== threadId || state.pendingReply.content !== content) {
+        state.pendingReply = {threadId,content,clientMessageId:crypto.randomUUID()};
+      }
+      const attempt = state.pendingReply;
       const result = await api("/v1/agent/emails/" + encodeURIComponent(threadId) + "/reply",{
         method:"POST",
-        headers:{"Idempotency-Key":crypto.randomUUID()},
-        body:JSON.stringify({content,clientMessageId:crypto.randomUUID()}),
+        headers:{"Idempotency-Key":attempt.clientMessageId},
+        body:JSON.stringify({content,clientMessageId:attempt.clientMessageId}),
       });
       if (state.selectedThreadId !== threadId) return;
       $("mailReplyContent").value = "";
+      state.pendingReply = null;
       $("mailReplyStatus").textContent = result.status === "sent" ? "Reply accepted by SMTP2GO." : "Reply saved.";
       await refreshSelectedThread();
       await loadThreads({keepDetail:true});
