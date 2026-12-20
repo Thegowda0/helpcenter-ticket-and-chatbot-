@@ -3,7 +3,7 @@ import { HttpError } from "../http/errors";
 const STAFF_EVENTS = [
  "message.created","ticket.created","ticket.assigned","ticket.priority_changed","ticket.closed","ticket.reopened","ticket.archived",
  "live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired",
- "ticket.sla_escalated","ticket.sla_escalation_level",
+ "ticket.sla_escalated","ticket.sla_escalation_level","team.message.created",
 ] as const;
 
 function eventCopy(eventType:string){
@@ -23,6 +23,7 @@ function eventCopy(eventType:string){
   "live_chat.expired":{title:"Live-chat request expired",body:"A waiting live-chat request has expired."},
   "ticket.sla_escalated":{title:"SLA escalation",body:"A support ticket requires escalation attention."},
   "ticket.sla_escalation_level":{title:"SLA escalation update",body:"A support ticket has reached an escalation threshold."},
+  "team.message.created":{title:"New Team message",body:"A colleague sent a message in an internal Team conversation."},
  };
  return copy[eventType]??{title:"HelpCenter update",body:"A support update needs your attention."};
 }
@@ -38,7 +39,8 @@ export async function listStaffNotifications(database:D1Database,principalId:str
  const placeholders=STAFF_EVENTS.map(()=>"?").join(",");
  const rows=await database.prepare(`SELECT o.event_id AS eventId,o.event_type AS eventType,o.created_at AS createdAt,
   t.ticket_id AS ticketId,t.ticket_number AS ticketNumber,lc.live_chat_id AS liveChatId,
-  CASE WHEN r.event_id IS NULL THEN 0 ELSE 1 END AS isRead
+  CASE WHEN r.event_id IS NULL THEN 0 ELSE 1 END AS isRead,
+  CASE WHEN o.event_type='team.message.created' THEN json_extract(o.payload_json,'$.team_conversation_id') ELSE NULL END AS teamConversationId
   FROM support_outbox_deliveries d JOIN support_outbox o ON o.event_id=d.event_id
   LEFT JOIN support_tickets t ON t.ticket_id=COALESCE(CASE WHEN o.aggregate_type='ticket' THEN o.aggregate_id END,json_extract(o.payload_json,'$.ticket_id'),(SELECT linked.ticket_id FROM support_tickets linked WHERE linked.human_conversation_id=o.aggregate_id ORDER BY linked.created_at ASC,linked.ticket_id ASC LIMIT 1))
   LEFT JOIN support_live_chat_requests lc ON lc.conversation_id=COALESCE(t.human_conversation_id,json_extract(o.payload_json,'$.conversation_id'),CASE WHEN o.aggregate_type='conversation' THEN o.aggregate_id END)
@@ -56,8 +58,8 @@ export async function listStaffNotifications(database:D1Database,principalId:str
  const nextCursor=rows.results.length>bounded&&last?encodeURIComponent(String(last.createdAt))+"~"+encodeURIComponent(String(last.eventId)):null;
  const items=pageRows.map(row=>{
   const copy=eventCopy(String(row.eventType));
-  const target=row.ticketId?"/agent.html?ticket="+encodeURIComponent(String(row.ticketId)):row.liveChatId?"/agent.html?chat="+encodeURIComponent(String(row.liveChatId))+((row.eventType==="live_chat.requested"||row.eventType==="live_chat.declined")?"&queue=waiting":""):"/agent.html";
-  return {eventId:row.eventId,eventType:row.eventType,ticketId:row.ticketId??null,ticketNumber:row.ticketNumber??null,liveChatId:row.liveChatId??null,createdAt:row.createdAt,isRead:Number(row.isRead)===1,title:copy.title,body:copy.body,url:target};
+  const target=row.teamConversationId?"/agent/team.html?conversation="+encodeURIComponent(String(row.teamConversationId)):row.ticketId?"/agent.html?ticket="+encodeURIComponent(String(row.ticketId)):row.liveChatId?"/agent.html?chat="+encodeURIComponent(String(row.liveChatId))+((row.eventType==="live_chat.requested"||row.eventType==="live_chat.declined")?"&queue=waiting":""):"/agent.html";
+  return {eventId:row.eventId,eventType:row.eventType,ticketId:row.ticketId??null,ticketNumber:row.ticketNumber??null,liveChatId:row.liveChatId??null,teamConversationId:row.teamConversationId??null,createdAt:row.createdAt,isRead:Number(row.isRead)===1,title:copy.title,body:copy.body,url:target};
  });
  return {items,unreadCount:Number(unread.unreadCount)||0,nextCursor};
 }

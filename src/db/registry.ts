@@ -1103,6 +1103,297 @@ export const migrations: readonly Migration[] = [
       "CREATE TABLE support_conversation_typing (conversation_id TEXT NOT NULL REFERENCES support_conversations(conversation_id) ON DELETE CASCADE,principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,actor_type TEXT NOT NULL CHECK(actor_type IN ('visitor','agent')),is_typing INTEGER NOT NULL DEFAULT 0 CHECK(is_typing IN (0,1)),updated_at TEXT NOT NULL,expires_at TEXT NOT NULL,PRIMARY KEY(conversation_id,principal_id))",
       "CREATE INDEX idx_support_conversation_typing_active ON support_conversation_typing (conversation_id,actor_type,is_typing,expires_at)"
     ]
+  },
+  {
+    id: "0057_shared_email_inbox",
+    statements: [
+      `CREATE TABLE support_email_mailboxes (
+        mailbox_id TEXT PRIMARY KEY NOT NULL,
+        email_address TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        display_name TEXT NOT NULL CHECK(length(display_name) BETWEEN 1 AND 120),
+        assignment_mode TEXT NOT NULL DEFAULT 'automatic' CHECK(assignment_mode IN ('automatic','manual')),
+        is_active INTEGER NOT NULL DEFAULT 1 CHECK(is_active IN (0,1)),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE support_email_threads (
+        thread_id TEXT PRIMARY KEY NOT NULL,
+        mailbox_id TEXT NOT NULL REFERENCES support_email_mailboxes(mailbox_id) ON DELETE RESTRICT,
+        requester_email TEXT NOT NULL,
+        requester_name TEXT,
+        subject TEXT NOT NULL,
+        normalized_subject TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','closed','archived')),
+        assigned_agent_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        assigned_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        message_count INTEGER NOT NULL DEFAULT 0 CHECK(message_count >= 0),
+        last_message_at TEXT NOT NULL,
+        last_message_preview TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE support_email_messages (
+        message_id TEXT PRIMARY KEY NOT NULL,
+        thread_id TEXT NOT NULL REFERENCES support_email_threads(thread_id) ON DELETE RESTRICT,
+        mailbox_id TEXT NOT NULL REFERENCES support_email_mailboxes(mailbox_id) ON DELETE RESTRICT,
+        direction TEXT NOT NULL CHECK(direction IN ('inbound','outbound')),
+        internet_message_id TEXT,
+        client_message_id TEXT,
+        in_reply_to TEXT,
+        references_json TEXT NOT NULL DEFAULT '[]',
+        sender_email TEXT NOT NULL,
+        sender_name TEXT,
+        to_json TEXT NOT NULL DEFAULT '[]',
+        cc_json TEXT NOT NULL DEFAULT '[]',
+        subject TEXT NOT NULL,
+        text_body TEXT NOT NULL DEFAULT '',
+        html_body TEXT NOT NULL DEFAULT '',
+        send_status TEXT NOT NULL DEFAULT 'received' CHECK(send_status IN ('received','queued','sent','failed')),
+        provider_message_id TEXT,
+        created_at TEXT NOT NULL,
+        UNIQUE(mailbox_id,internet_message_id),
+        UNIQUE(mailbox_id,client_message_id)
+      )`,
+      `CREATE TABLE support_email_attachments (
+        attachment_id TEXT PRIMARY KEY NOT NULL,
+        message_id TEXT NOT NULL REFERENCES support_email_messages(message_id) ON DELETE RESTRICT,
+        object_key TEXT NOT NULL UNIQUE,
+        file_name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        byte_size INTEGER NOT NULL CHECK(byte_size BETWEEN 1 AND 10485760),
+        sha256_hex TEXT NOT NULL CHECK(length(sha256_hex)=64),
+        scan_status TEXT NOT NULL DEFAULT 'pending' CHECK(scan_status IN ('pending','clean','rejected','error')),
+        scan_attempts INTEGER NOT NULL DEFAULT 0 CHECK(scan_attempts >= 0),
+        scan_next_attempt_at TEXT,
+        scan_lease_token TEXT,
+        scan_lease_expires_at TEXT,
+        scan_last_error TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE support_email_thread_reads (
+        thread_id TEXT NOT NULL REFERENCES support_email_threads(thread_id) ON DELETE CASCADE,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        last_read_at TEXT NOT NULL,
+        PRIMARY KEY(thread_id,principal_id)
+      )`,
+      `CREATE TABLE support_email_assignment_events (
+        event_id TEXT PRIMARY KEY NOT NULL,
+        thread_id TEXT NOT NULL REFERENCES support_email_threads(thread_id) ON DELETE RESTRICT,
+        actor_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        previous_agent_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        assigned_agent_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        assignment_type TEXT NOT NULL CHECK(assignment_type IN ('automatic','manual','claim','unassign')),
+        created_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_email_threads_mailbox_activity ON support_email_threads(mailbox_id,status,last_message_at DESC,thread_id DESC)",
+      "CREATE INDEX idx_support_email_threads_assignee_activity ON support_email_threads(assigned_agent_principal_id,status,last_message_at DESC,thread_id DESC)",
+      "CREATE INDEX idx_support_email_messages_thread ON support_email_messages(thread_id,created_at,message_id)",
+      "CREATE INDEX idx_support_email_messages_internet_id ON support_email_messages(mailbox_id,internet_message_id)",
+      "CREATE INDEX idx_support_email_attachments_message ON support_email_attachments(message_id)",
+      "CREATE INDEX idx_support_email_attachment_scan ON support_email_attachments(scan_status,scan_next_attempt_at,scan_lease_expires_at,created_at)",
+      "CREATE INDEX idx_support_email_assignments_thread ON support_email_assignment_events(thread_id,created_at DESC)"
+    ]
+  },
+  {
+    id: "0058_internal_team_messaging",
+    statements: [
+      `CREATE TABLE support_team_conversations (
+        conversation_id TEXT PRIMARY KEY NOT NULL,
+        conversation_type TEXT NOT NULL CHECK(conversation_type IN ('direct','group')),
+        name TEXT,
+        direct_key TEXT,
+        status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','archived')),
+        created_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        last_message_sequence INTEGER NOT NULL DEFAULT 0 CHECK(last_message_sequence >= 0),
+        message_count INTEGER NOT NULL DEFAULT 0 CHECK(message_count >= 0),
+        last_message_at TEXT NOT NULL,
+        last_message_preview TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        CHECK(
+          (conversation_type='direct' AND name IS NULL AND direct_key IS NOT NULL)
+          OR
+          (conversation_type='group' AND name IS NOT NULL AND length(name) BETWEEN 1 AND 100 AND direct_key IS NULL)
+        )
+      )`,
+      "CREATE UNIQUE INDEX idx_support_team_direct_key ON support_team_conversations(direct_key) WHERE direct_key IS NOT NULL",
+      "CREATE INDEX idx_support_team_conversations_activity ON support_team_conversations(status,last_message_at DESC,conversation_id DESC)",
+      `CREATE TABLE support_team_members (
+        conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE RESTRICT,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        member_role TEXT NOT NULL DEFAULT 'member' CHECK(member_role IN ('owner','moderator','member')),
+        added_by_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        joined_at TEXT NOT NULL,
+        left_at TEXT,
+        last_read_sequence INTEGER NOT NULL DEFAULT 0 CHECK(last_read_sequence >= 0),
+        PRIMARY KEY(conversation_id,principal_id)
+      )`,
+      "CREATE UNIQUE INDEX idx_support_team_active_owner_unique ON support_team_members(conversation_id) WHERE member_role='owner' AND left_at IS NULL",
+      "CREATE INDEX idx_support_team_members_principal ON support_team_members(principal_id,left_at,conversation_id)",
+      "CREATE INDEX idx_support_team_members_conversation ON support_team_members(conversation_id,left_at,joined_at)",
+      `CREATE TABLE support_team_messages (
+        message_id TEXT PRIMARY KEY NOT NULL,
+        conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE RESTRICT,
+        sequence INTEGER NOT NULL CHECK(sequence > 0),
+        sender_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        client_message_id TEXT NOT NULL,
+        body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 8000),
+        reply_to_message_id TEXT REFERENCES support_team_messages(message_id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL,
+        edited_at TEXT,
+        deleted_at TEXT,
+        UNIQUE(conversation_id,sequence),
+        UNIQUE(conversation_id,sender_principal_id,client_message_id)
+      )`,
+      "CREATE INDEX idx_support_team_messages_conversation ON support_team_messages(conversation_id,sequence DESC)",
+      "CREATE INDEX idx_support_team_messages_sender ON support_team_messages(sender_principal_id,created_at DESC)",
+      `CREATE TABLE support_team_mentions (
+        message_id TEXT NOT NULL REFERENCES support_team_messages(message_id) ON DELETE CASCADE,
+        conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE CASCADE,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(message_id,principal_id)
+      )`,
+      "CREATE INDEX idx_support_team_mentions_principal ON support_team_mentions(principal_id,created_at DESC)",
+      `CREATE TABLE support_team_member_events (
+        event_id TEXT PRIMARY KEY NOT NULL,
+        conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE RESTRICT,
+        actor_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        target_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        event_type TEXT NOT NULL CHECK(event_type IN ('added','removed','left','role_changed')),
+        created_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_team_member_events_conversation ON support_team_member_events(conversation_id,created_at DESC)"
+    ]
+  },
+  {
+    id: "0059_team_message_reactions",
+    statements: [
+      `CREATE TABLE support_team_reactions (
+        message_id TEXT NOT NULL REFERENCES support_team_messages(message_id) ON DELETE CASCADE,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        emoji TEXT NOT NULL CHECK(emoji IN ('👍','❤️','😂','👀','🎉','✅','🙏')),
+        created_at TEXT NOT NULL,
+        PRIMARY KEY(message_id,principal_id,emoji)
+      )`,
+      "CREATE INDEX idx_support_team_reactions_message ON support_team_reactions(message_id,emoji)"
+    ]
+  },
+  {
+    id: "0060_team_file_attachments",
+    statements: [
+      `CREATE TABLE support_team_attachments (
+        attachment_id TEXT PRIMARY KEY NOT NULL,
+        conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE RESTRICT,
+        message_id TEXT REFERENCES support_team_messages(message_id) ON DELETE RESTRICT,
+        uploaded_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        object_key TEXT NOT NULL UNIQUE,
+        file_name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        byte_size INTEGER NOT NULL CHECK(byte_size BETWEEN 1 AND 10485760),
+        sha256_hex TEXT NOT NULL CHECK(length(sha256_hex)=64),
+        scan_status TEXT NOT NULL DEFAULT 'pending' CHECK(scan_status IN ('pending','clean','rejected','error')),
+        scan_attempts INTEGER NOT NULL DEFAULT 0 CHECK(scan_attempts >= 0),
+        scan_next_attempt_at TEXT,
+        scan_lease_token TEXT,
+        scan_lease_expires_at TEXT,
+        scan_last_error TEXT,
+        status TEXT NOT NULL DEFAULT 'staged' CHECK(status IN ('staged','attached','deleted','orphaned')),
+        expires_at TEXT,
+        created_at TEXT NOT NULL,
+        attached_at TEXT,
+        deleted_at TEXT
+      )`,
+      "CREATE INDEX idx_support_team_attachments_message ON support_team_attachments(message_id,created_at)",
+      "CREATE INDEX idx_support_team_attachments_scan ON support_team_attachments(scan_status,scan_next_attempt_at,scan_lease_expires_at,created_at)",
+      "CREATE INDEX idx_support_team_attachments_cleanup ON support_team_attachments(status,expires_at,created_at)",
+      `CREATE TABLE support_team_attachment_scan_events (
+        event_id TEXT PRIMARY KEY NOT NULL,
+        attachment_id TEXT NOT NULL REFERENCES support_team_attachments(attachment_id) ON DELETE RESTRICT,
+        attempt_number INTEGER NOT NULL CHECK(attempt_number > 0),
+        outcome TEXT NOT NULL CHECK(outcome IN ('clean','rejected','failed')),
+        error_code TEXT,
+        scanner_sha256 TEXT,
+        created_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_team_attachment_scan_events_attachment ON support_team_attachment_scan_events(attachment_id,created_at DESC)"
+    ]
+  },
+  {
+    id: "0061_team_message_search_index",
+    statements: [
+      "CREATE INDEX idx_support_team_messages_created ON support_team_messages(created_at DESC,message_id DESC)"
+    ]
+  },
+  {
+    id: "0062_team_pins_and_saved_conversations",
+    statements: [
+      `CREATE TABLE support_team_message_pins (
+        conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE RESTRICT,
+        message_id TEXT NOT NULL REFERENCES support_team_messages(message_id) ON DELETE RESTRICT,
+        pinned_by_principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        pinned_at TEXT NOT NULL,
+        PRIMARY KEY(conversation_id,message_id)
+      )`,
+      "CREATE INDEX idx_support_team_message_pins_conversation ON support_team_message_pins(conversation_id,pinned_at DESC,message_id)",
+      `CREATE TABLE support_team_saved_conversations (
+        conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE RESTRICT,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        saved_at TEXT NOT NULL,
+        PRIMARY KEY(conversation_id,principal_id)
+      )`,
+      "CREATE INDEX idx_support_team_saved_conversations_principal ON support_team_saved_conversations(principal_id,saved_at DESC,conversation_id)"
+    ]
+  },
+  {
+    id: "0063_team_presence_and_typing",
+    statements: [
+      `CREATE TABLE support_team_presence (
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        client_id TEXT NOT NULL,
+        conversation_id TEXT REFERENCES support_team_conversations(conversation_id) ON DELETE SET NULL,
+        last_seen_at TEXT NOT NULL,
+        typing_until_at TEXT,
+        PRIMARY KEY(principal_id,client_id),
+        CHECK (length(client_id) BETWEEN 8 AND 128),
+        CHECK (typing_until_at IS NULL OR conversation_id IS NOT NULL)
+      )`,
+      "CREATE INDEX idx_support_team_presence_principal_seen ON support_team_presence(principal_id,last_seen_at DESC)",
+      "CREATE INDEX idx_support_team_presence_conversation_typing ON support_team_presence(conversation_id,principal_id,typing_until_at)"
+    ]
+  },
+  {
+    id: "0064_team_notification_preferences",
+    statements: [
+      `CREATE TABLE support_team_notification_preferences (
+        conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE RESTRICT,
+        principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
+        muted_until_at TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(conversation_id,principal_id)
+      )`,
+      "CREATE INDEX idx_support_team_notification_preferences_principal ON support_team_notification_preferences(principal_id,muted_until_at,conversation_id)"
+    ]
+  },
+  {
+    id: "0065_team_notification_settings",
+    statements: [
+      `CREATE TABLE support_team_notification_settings (
+        principal_id TEXT PRIMARY KEY NOT NULL REFERENCES support_principals(principal_id) ON DELETE CASCADE,
+        notify_mode TEXT NOT NULL DEFAULT 'all' CHECK (notify_mode IN ('all','mentions','off')),
+        desktop_alerts_enabled INTEGER NOT NULL DEFAULT 1 CHECK (desktop_alerts_enabled IN (0,1)),
+        sound_alerts_enabled INTEGER NOT NULL DEFAULT 1 CHECK (sound_alerts_enabled IN (0,1)),
+        updated_at TEXT NOT NULL
+      )`,
+      "CREATE INDEX idx_support_team_notification_settings_mode ON support_team_notification_settings(notify_mode,desktop_alerts_enabled,principal_id)"
+    ]
+  },
+  {
+    id: "0066_email_outbound_compose_sender_tracking",
+    statements: [
+      "ALTER TABLE support_email_messages ADD COLUMN sender_principal_id TEXT REFERENCES support_principals(principal_id) ON DELETE SET NULL",
+      "CREATE INDEX idx_support_email_messages_sender_sent ON support_email_messages(sender_principal_id,send_status,created_at DESC,thread_id)"
+    ]
   }
-
 ];

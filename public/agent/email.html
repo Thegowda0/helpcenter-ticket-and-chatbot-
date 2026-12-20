@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171717">
+<title>Agent Mail · HelpCenter</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,Roboto,Arial,sans-serif;background:#171717;color:#e7e7e7;--line:#383838;--muted:#aaa;--panel:#202020;--hover:#303030;--accent:#c2e7ff}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{overflow:hidden;background:#171717;font-size:14px}button,input{font:inherit}a{color:inherit;text-decoration:none}
+.mail-topbar{height:64px;display:flex;align-items:center;gap:20px;padding:0 22px;background:#171717;border-bottom:1px solid #292929}
+.brand{display:flex;align-items:center;gap:11px;min-width:240px;font-size:19px;letter-spacing:-.3px}.brand-mark{width:31px;height:31px;display:grid;place-items:center;border-radius:9px;background:#e9f1ff;color:#24559b;font-size:17px;font-weight:800}.brand small{font-size:10px;color:#999;letter-spacing:1px;margin-left:5px}
+.search-wrap{height:44px;max-width:660px;flex:1;display:flex;align-items:center;gap:12px;padding:0 16px;border-radius:24px;background:#303030;color:#bdbdbd}.search-wrap input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#f4f4f4}.search-wrap input::placeholder{color:#aaa}.top-actions{display:flex;align-items:center;gap:10px;margin-left:auto}.presence{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid #414141;border-radius:24px;color:#e2e2e2;font-size:12px;white-space:nowrap}.presence i{width:8px;height:8px;border-radius:50%;background:#41b883}.round-action{width:38px;height:38px;border:0;border-radius:50%;background:transparent;color:#ccc;font-size:17px;cursor:pointer}.profile{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#534b46;border:2px solid #74706d;color:white;font-size:12px;font-weight:800}
+.mail-layout{height:calc(100dvh - 64px);min-height:0;display:grid;grid-template-columns:64px 236px minmax(0,1fr)}
+.app-rail{display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 7px;background:#202020;border-right:1px solid #333}.rail-link{width:48px;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:15px;color:#c7c7c7;font-size:10px}.rail-link span:first-child{font-size:18px}.rail-link.active{background:#3a3a3a;color:white}.rail-link:hover{background:#303030}
+.mail-sidebar{overflow:auto;padding:12px 12px 24px;background:#202020;border-right:1px solid #383838}.compose{width:156px;height:48px;display:flex;align-items:center;justify-content:center;gap:11px;margin:0 0 20px;border:0;border-radius:16px;background:#c2e7ff;color:#123448;font-size:13px;font-weight:700;cursor:pointer}.compose:disabled{opacity:.45;cursor:not-allowed}.mail-nav{display:grid;gap:4px}.mail-nav a{min-height:36px;display:flex;align-items:center;gap:14px;padding:0 13px;border-radius:20px;color:#ddd;font-size:13px}.mail-nav a:hover{background:#303030}.mail-nav a.active{background:#414141;color:#fff;font-weight:700}.mail-nav .ico{width:18px;text-align:center;color:#c7c7c7;font-size:15px}.nav-heading{display:flex;align-items:center;justify-content:space-between;margin:26px 10px 9px;color:#bbb;font-size:12px;font-weight:700}.mail-label{padding-left:45px!important;color:#bcbcbc!important}
+.mail-main{min-width:0;min-height:0;padding:10px 12px 12px;background:#171717}.mail-surface{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-radius:18px;background:#202020}
+.mail-toolbar{height:54px;flex:0 0 54px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid #333;color:#c2c2c2}.mail-compose-toolbar{display:none;width:auto;min-width:0;padding:0 10px;border-radius:17px;background:#303030;font-size:11px}.toolbar-button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#ccc;cursor:pointer}.toolbar-button:hover{background:#383838}.toolbar-spacer{flex:1}.result-count{font-size:11px;color:#b5b5b5}
+.transport-note{display:flex;align-items:center;gap:10px;margin:14px 18px 8px;padding:10px 13px;border:1px solid #514b38;border-radius:10px;background:#2c291f;color:#e5d8aa;font-size:12px;line-height:1.45}.transport-note strong{color:#f1e6ba}
+.list-head{display:grid;grid-template-columns:30px 28px minmax(130px,190px) minmax(0,1fr) 72px;align-items:center;gap:7px;padding:12px 18px 8px;color:#a9a9a9;font-size:11px}.mail-empty{flex:1;display:grid;place-items:center;text-align:center;padding:28px;color:#bcbcbc}.mail-empty-inner{max-width:420px}.mail-empty-icon{width:60px;height:60px;display:grid;place-items:center;margin:0 auto 16px;border-radius:50%;background:#303030;color:#c2e7ff;font-size:25px}.mail-empty h1{margin:0 0 8px;color:#eee;font-size:18px;font-weight:500}.mail-empty p{margin:0;color:#aaa;line-height:1.65;font-size:13px}.mail-footer{padding:12px 18px;border-top:1px solid #333;color:#888;font-size:11px}
+@media(max-width:920px){.brand{min-width:190px}.mail-layout{grid-template-columns:58px 194px minmax(0,1fr)}.mail-topbar{gap:12px;padding:0 14px}.list-head{grid-template-columns:26px 24px minmax(100px,145px) minmax(0,1fr) 58px}}
+@media(max-width:680px){.mail-compose-toolbar{display:inline-flex;align-items:center;gap:6px;width:auto}.mail-compose-toolbar[disabled]{opacity:.45}body{overflow:hidden}.mail-topbar{height:58px;padding:0 10px;gap:8px}.brand{min-width:auto;font-size:0}.brand small{display:none}.search-wrap{height:40px;padding:0 11px}.top-actions{gap:2px}.presence{padding:7px 9px;font-size:0}.presence i{margin:0}.profile{width:30px;height:30px}.mail-layout{height:calc(100dvh - 58px);grid-template-columns:52px minmax(0,1fr)}.mail-sidebar{display:none}.app-rail{padding:14px 3px}.rail-link{width:44px;min-height:50px}.mail-main{padding:7px}.mail-surface{border-radius:13px}.mail-toolbar{padding:0 9px}.transport-note{margin:9px 10px 5px;font-size:11px}.list-head{grid-template-columns:24px 22px minmax(0,1fr) 54px;padding:12px 10px}.list-head .sender-label{display:none}.mail-empty{padding:18px}.mail-empty h1{font-size:16px}}
+@media(max-width:380px){.round-action{display:none}.mail-main{padding:4px}.mail-toolbar{gap:3px}.result-count{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+
+.mailbox-picker{display:grid;gap:6px;margin:4px 5px 16px}.mailbox-picker label{font-size:10px;color:#aaa;font-weight:700}.mailbox-picker select{width:100%;min-width:0;height:36px;border:1px solid #464646;border-radius:8px;background:#292929;color:#eee;padding:0 9px;font-size:12px}
+.mail-nav button{min-height:36px;display:flex;align-items:center;gap:14px;padding:0 13px;border:0;border-radius:20px;background:transparent;color:#ddd;text-align:left;font-size:13px;cursor:pointer}.mail-nav button:hover{background:#303030}.mail-nav button.active{background:#414141;color:#fff;font-weight:700}.mail-nav button[hidden]{display:none!important}
+.nav-heading button{border:0;background:transparent;color:#c2e7ff;font-size:18px;cursor:pointer}.mailbox-list{display:grid;gap:3px}.mailbox-list button{min-height:32px;display:flex;align-items:center;gap:9px;border:0;border-radius:8px;background:transparent;color:#c8c8c8;text-align:left;padding:0 11px;font-size:11px;cursor:pointer}.mailbox-list button.active,.mailbox-list button:hover{background:#303030;color:#fff}.mailbox-list .mailbox-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#8fb4cf}.mailbox-empty{padding:7px 10px;color:#999;font-size:11px;line-height:1.45}.mailbox-setup-hint{margin:16px 7px;padding:10px;border:1px solid #4b4a40;border-radius:8px;color:#d2c9a9;font-size:10px;line-height:1.5}
+.mail-list-view{min-height:0;flex:1;display:flex;flex-direction:column}.mail-list{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain}.list-head{grid-template-columns:minmax(120px,190px) minmax(0,1fr) 72px}.mail-row{width:100%;min-height:52px;display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 72px;align-items:center;gap:8px;padding:0 18px;border:0;border-bottom:1px solid #333;background:#202020;color:#ddd;text-align:left;cursor:pointer}.mail-row:hover{background:#2d2d2d;box-shadow:inset 3px 0 #8bbfe4}.mail-row.unread{background:#292929;color:#fff;font-weight:700}.mail-row.unread .mail-row-sender,.mail-row.unread .mail-row-subject{font-weight:750}.mail-row-sender,.mail-row-subject{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mail-row-sender{font-size:12px}.mail-row-subject{font-size:12px}.mail-row-preview{color:#aaa;font-weight:400}.mail-row-date{color:#aaa;font-size:10px;text-align:right;white-space:nowrap}.mail-row-count{display:inline-flex;min-width:18px;align-items:center;justify-content:center;margin-left:6px;padding:2px 5px;border-radius:12px;background:#343434;color:#bbb;font-size:9px}
+.mail-detail-view{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden}.mail-detail-toolbar{height:48px;flex:0 0 48px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid #333}.mail-thread-heading{padding:18px 26px 14px;border-bottom:1px solid #333}.mail-thread-heading h1{margin:0 0 12px;font-size:20px;font-weight:500;color:#f1f1f1;overflow-wrap:anywhere}.mail-thread-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#aaa;font-size:11px}.mail-action{min-height:32px;padding:0 11px;border:1px solid #4a4a4a;border-radius:7px;background:#303030;color:#e3e3e3;font-size:11px;cursor:pointer}.mail-assign-wrap{display:flex;align-items:center;gap:7px;color:#aaa;font-size:10px}.mail-assign-wrap select{max-width:190px;min-height:32px;border:1px solid #4a4a4a;border-radius:7px;background:#292929;color:#eee;padding:0 7px;font-size:11px}
+.mail-messages{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:18px 26px;display:flex;flex-direction:column;gap:14px}.mail-message{max-width:920px;width:100%;padding:14px 16px;border:1px solid #3a3a3a;border-radius:11px;background:#272727}.mail-message.outbound{margin-left:auto;background:#25303a;border-color:#3c5368}.mail-message-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:#d9d9d9;font-size:11px}.mail-message-head time{color:#999;font-size:10px}.mail-message-body{color:#ededed;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.mail-attachments{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.mail-attachments a{color:#a9d5f6;font-size:11px;text-decoration:underline}.mail-reply-form{display:grid;gap:9px;padding:14px 18px;border-top:1px solid #383838;background:#242424}.mail-reply-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#eee;font-size:12px}.mail-reply-heading span{color:#999;font-size:10px}.mail-reply-form textarea{width:100%;min-height:84px;resize:vertical;padding:11px 12px;border:1px solid #4a4a4a;border-radius:8px;background:#1b1b1b;color:#eee;font-size:12px;line-height:1.55}.mail-reply-form textarea:focus{outline:2px solid #6c9bc2;outline-offset:1px}.mail-reply-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#999;font-size:10px}.mail-reply-actions button,.mailbox-dialog-actions button{min-height:37px;padding:0 16px;border:0;border-radius:8px;background:#c2e7ff;color:#123448;font-size:12px;font-weight:750;cursor:pointer}.mail-reply-actions button:disabled,.mailbox-dialog-actions button:disabled{opacity:.5;cursor:wait}
+.mailbox-dialog{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#0009}.mailbox-form{width:min(100%,470px);display:grid;gap:14px;padding:22px;border:1px solid #454545;border-radius:15px;background:#242424;box-shadow:0 24px 70px #0008}.mailbox-dialog-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:15px}.mailbox-dialog-heading small{color:#a8cfe9;font-size:9px;letter-spacing:.12em;font-weight:800}.mailbox-dialog-heading h2{margin:6px 0;color:#eee;font-size:18px}.mailbox-dialog-heading p{margin:0;color:#aaa;font-size:11px;line-height:1.5}.mailbox-dialog-heading>button{width:30px;height:30px;border:0;border-radius:50%;background:#373737;color:#ddd;font-size:20px;cursor:pointer}.mailbox-form>label{display:grid;gap:6px;color:#ccc;font-size:11px}.mailbox-form input,.mailbox-form select{width:100%;height:38px;padding:0 10px;border:1px solid #4a4a4a;border-radius:7px;background:#191919;color:#eee;font-size:12px}.mailbox-routing-note{margin:0;padding:10px;border:1px solid #514b38;border-radius:8px;background:#302d23;color:#d4c69e;font-size:10px;line-height:1.5}.mailbox-dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}.mailbox-dialog-actions span{color:#aaa;font-size:10px}
+@media(max-width:680px){.mailbox-picker{margin-bottom:12px}.mail-list-view .list-head{grid-template-columns:minmax(0,1fr) 62px}.mail-list-view .list-head .sender-label{display:none}.mail-row{grid-template-columns:minmax(0,1fr) 62px;padding:0 11px;gap:7px}.mail-row-sender{display:none}.mail-row-date{font-size:9px}.mail-thread-heading{padding:15px}.mail-thread-heading h1{font-size:17px}.mail-messages{padding:12px}.mail-reply-form{padding:11px}.mail-reply-actions{align-items:stretch;flex-direction:column}.mail-reply-actions button{width:100%}.mail-assign-wrap{display:grid;gap:3px}.mail-detail-toolbar{padding:0 9px}.mailbox-form{padding:16px}}
+@media(max-width:400px){.mail-thread-meta{gap:6px}.mail-thread-heading{padding:12px}.mail-message{padding:11px}.mail-reply-heading{align-items:flex-start;flex-direction:column}}
+
+.mail-compose-form{width:min(100%,620px);max-height:min(90dvh,760px);overflow:auto;gap:13px}.mail-compose-form .mail-compose-from{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid #454545;border-radius:8px;background:#1c1c1c;color:#d2d2d2;font-size:11px}.mail-compose-form .mail-compose-from strong{color:#999;font-weight:600}.mail-compose-form>label{display:grid;gap:6px;color:#ccc;font-size:11px}.mail-compose-form input,.mail-compose-form textarea{width:100%;padding:10px;border:1px solid #4a4a4a;border-radius:7px;background:#191919;color:#eee;font-size:12px}.mail-compose-form textarea{min-height:210px;resize:vertical;line-height:1.6}.mail-compose-form input:focus,.mail-compose-form textarea:focus{outline:2px solid #6c9bc2;outline-offset:1px}.mail-compose-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.mail-compose-actions span{color:#aaa;font-size:10px;line-height:1.4}.mail-compose-actions button{min-height:38px;padding:0 17px;border:0;border-radius:8px;background:#c2e7ff;color:#123448;font-size:12px;font-weight:750;cursor:pointer}.mail-compose-actions button:disabled{opacity:.5;cursor:wait}.mail-compose-secondary{min-height:35px;padding:0 13px;border:1px solid #4a4a4a;border-radius:8px;background:#303030;color:#ddd;font-size:11px;cursor:pointer}
+@media(max-width:680px){.mail-compose-form{padding:15px}.mail-compose-form textarea{min-height:170px}.mail-compose-actions{align-items:stretch;flex-direction:column-reverse}.mail-compose-actions button,.mail-compose-secondary{width:100%}}
+
+</style>
+</head>
+<body>
+<header id="workspaceHeader" class="mail-topbar" hidden>
+  <a class="brand" href="/agent/email.html" aria-label="HelpCenter Mail"><span class="brand-mark">H</span><span>HelpCenter <small>MAIL</small></span></a>
+  <label class="search-wrap" aria-label="Search mail"><span aria-hidden="true">⌕</span><input id="mailSearch" type="search" placeholder="Search mail"><span aria-hidden="true">☷</span></label>
+  <div class="top-actions"><span class="presence" title="Agent presence"><i></i> Agent</span><button class="round-action" type="button" title="Help" disabled>?</button><button class="round-action" type="button" title="Settings" disabled>⚙</button><span id="agentProfile" class="profile" aria-label="Signed-in agent">A</span></div>
+</header>
+<div id="workspace" class="mail-layout" hidden>
+  <nav class="app-rail" aria-label="HelpCenter workspaces">
+    <a class="rail-link active" href="/agent/email.html" aria-current="page"><span>✉</span><span>Mail</span></a>
+    <a class="rail-link" href="/agent/team.html"><span>▣</span><span>Team</span></a>
+    <a class="rail-link" href="/agent.html"><span>▤</span><span>Support</span></a>
+  </nav>
+  <aside class="mail-sidebar" aria-label="Mail folders">
+    <button id="mailCompose" class="compose" type="button" disabled title="New outbound email composition is a separate next step"><span>✎</span> Compose</button>
+    <div class="mailbox-picker">
+      <label for="mailMailbox">Shared mailbox</label>
+      <select id="mailMailbox"><option value="">Loading mailboxes…</option></select>
+    </div>
+    <nav class="mail-nav" id="mailFolders" aria-label="Email folders">
+      <button class="active" type="button" data-folder="inbox"><span class="ico">▣</span>Inbox</button>
+      <button type="button" data-folder="assigned"><span class="ico">◉</span>Assigned</button>
+      <button id="mailUnassignedFolder" type="button" data-folder="unassigned" hidden><span class="ico">○</span>Unassigned</button>
+      <button type="button" data-folder="closed"><span class="ico">▱</span>Closed</button>
+      <button type="button" data-folder="sent"><span class="ico">↗</span>Sent</button>
+    </nav>
+    <div class="nav-heading"><span>Mailboxes</span><button id="mailManageMailboxes" type="button" hidden aria-label="Manage mailboxes">＋</button></div>
+    <div id="mailMailboxList" class="mailbox-list"><span class="mailbox-empty">Mailboxes are loading.</span></div>
+    <div id="mailboxSetupHint" class="mailbox-setup-hint" hidden>Ask an administrator to add a shared address and configure its Cloudflare Email Routing rule.</div>
+  </aside>
+  <main class="mail-main">
+    <section class="mail-surface" aria-label="Customer email inbox">
+      <div class="mail-toolbar">
+        <button class="toolbar-button" type="button" aria-label="Refresh inbox" id="mailRefresh">↻</button>
+        <button class="toolbar-button mail-compose-toolbar" type="button" id="mailComposeTop" disabled>✎ Compose</button>
+        <span class="toolbar-spacer"></span>
+        <span class="result-count" id="mailCount">Loading mailbox…</span>
+      </div>
+      <div id="mailNotice" class="transport-note" role="status" hidden></div>
+      <section id="mailListView" class="mail-list-view" aria-label="Email conversation list">
+        <div class="list-head" aria-hidden="true"><span class="sender-label">SENDER</span><span>SUBJECT / MESSAGE</span><span>DATE</span></div>
+        <div id="mailList" class="mail-list" aria-live="polite"></div>
+        <div id="mailEmpty" class="mail-empty" hidden><div class="mail-empty-inner"><div class="mail-empty-icon">✉</div><h1>No conversations here</h1><p>New customer emails routed to this mailbox will appear here.</p></div></div>
+      </section>
+      <section id="mailDetailView" class="mail-detail-view" aria-label="Email conversation" hidden>
+        <div class="mail-detail-toolbar">
+          <button id="mailBack" class="toolbar-button" type="button" aria-label="Back to inbox">←</button>
+          <span class="toolbar-spacer"></span>
+          <button id="mailClaim" class="mail-action" type="button" hidden>Assign to me</button>
+          <label id="mailAssignWrap" class="mail-assign-wrap" hidden><span>Assigned to</span><select id="mailAssignee"><option value="">Unassigned</option></select></label>
+          <button id="mailCloseThread" class="mail-action" type="button" hidden>Close</button>
+        </div>
+        <header class="mail-thread-heading">
+          <h1 id="mailThreadSubject">—</h1>
+          <div class="mail-thread-meta"><span id="mailRequester">—</span><span id="mailMailboxAddress">—</span><span id="mailThreadStatus"></span></div>
+        </header>
+        <div id="mailMessages" class="mail-messages"></div>
+        <form id="mailReplyForm" class="mail-reply-form">
+          <div class="mail-reply-heading"><strong>Reply</strong><span id="mailReplyStatus">Replies are sent from the shared mailbox.</span></div>
+          <textarea id="mailReplyContent" rows="4" maxlength="12000" placeholder="Write your reply…" required></textarea>
+          <div class="mail-reply-actions"><span>Keep replies professional and include only customer-facing information.</span><button id="mailSendReply" type="submit">Send reply</button></div>
+        </form>
+      </section>
+      <div class="mail-footer">HelpCenter Mail · Customer email workspace</div>
+    </section>
+  </main>
+</div>
+<div id="mailboxDialog" class="mailbox-dialog" hidden>
+  <form id="mailboxForm" class="mailbox-form">
+    <div class="mailbox-dialog-heading"><div><small>ADMINISTRATION</small><h2>Add shared mailbox</h2><p>Register the address that customer messages should arrive at.</p></div><button id="mailboxDialogClose" type="button" aria-label="Close">×</button></div>
+    <label>Mailbox display name<input id="mailboxDisplayName" required maxlength="120" placeholder="Customer Support"></label>
+    <label>Email address<input id="mailboxEmailAddress" type="email" required maxlength="254" placeholder="support@yourdomain.com"></label>
+    <label>Assignment mode<select id="mailboxAssignmentMode"><option value="automatic">Automatic assignment by current email workload</option><option value="manual">Manual assignment by a supervisor</option></select></label>
+    <p class="mailbox-routing-note">After saving, create a Cloudflare Email Routing rule for this address and send it to the HelpCenter Worker. Adding it here alone does not change DNS or route incoming mail.</p>
+    <div class="mailbox-dialog-actions"><span id="mailboxFormStatus" role="status"></span><button id="mailboxFormSubmit" type="submit">Save mailbox</button></div>
+  </form>
+</div>
+<div id="mailComposeDialog" class="mailbox-dialog" hidden>
+  <form id="mailComposeForm" class="mailbox-form mail-compose-form" aria-labelledby="mailComposeTitle">
+    <div class="mailbox-dialog-heading"><div><small>NEW MESSAGE</small><h2 id="mailComposeTitle">Compose email</h2><p>Send a new customer email from a configured shared mailbox.</p></div><button id="mailComposeClose" type="button" aria-label="Close compose">×</button></div>
+    <div class="mail-compose-from"><strong>From</strong><span id="mailComposeFrom">Shared mailbox</span></div>
+    <label>To<input id="mailComposeTo" type="text" required maxlength="4000" autocomplete="email" placeholder="customer@example.com, another@example.com"></label>
+    <label>Cc<input id="mailComposeCc" type="text" maxlength="4000" placeholder="Optional · separate addresses with commas"></label>
+    <label>Subject<input id="mailComposeSubject" type="text" required maxlength="500" placeholder="Email subject"></label>
+    <label>Message<textarea id="mailComposeContent" rows="9" maxlength="12000" required placeholder="Write your email…"></textarea></label>
+    <div class="mail-compose-actions"><span id="mailComposeStatus" role="status">Recipients may be separated by commas or semicolons. Attachments are not supported in this step.</span><button id="mailComposeSend" type="submit">Send email</button></div>
+    <button id="mailComposeCancel" class="mail-compose-secondary" type="button">Cancel</button>
+  </form>
+</div>
+<section id="auth" hidden class="transport-note" style="margin:18px"><strong>Staff sign-in required.</strong><p>Sign in with your HelpCenter staff account to continue.</p><a href="https://hckimg.site/support-agent/">Staff sign in</a></section>
+<script src="/assets/session-bootstrap.js" data-page="agent-email" defer></script>
+
+</body></html>

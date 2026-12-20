@@ -184,3 +184,48 @@ Adds one-time-code hash, expiration, attempt count, resend timestamp and hourly 
 ### 0055_guest_ticket_access_per_ticket
 
 Stores OTP state separately for each guest ticket. A browser session can hold more than one ticket; generating or verifying a code for one ticket does not overwrite another ticket's verification state.
+
+
+### 0057_shared_email_inbox
+
+Adds shared email mailbox configuration, customer email threads, inbound/outbound message records, per-agent read state, assignment history and attachment metadata. Attachments are stored in the private support R2 bucket and remain quarantined until the configured private malware scanner returns a digest-matched clean verdict. The migration does not convert email into support tickets or expose internal staff conversations. Apply to staging before enabling Cloudflare Email Routing rules for the configured shared addresses.
+
+
+### 0058_internal_team_messaging
+
+Adds the private internal Team collaboration model: unique one-to-one direct conversations, named group spaces, explicit group membership and roles, ordered message sequences, per-member unread cursors, @mention targets and membership audit events. Team data is stored in its own `support_team_*` tables and is never written into customer email or support-chat transcripts. Message creation and its metadata-only outbox event are committed together. The outbox payload carries conversation/message/sender identifiers only; message bodies remain in the Team message table and are available only through member-authorized APIs.
+
+### 0059_team_message_reactions
+
+Adds a separate reaction ledger for internal Team messages. Each active conversation member can add one instance of each supported emoji to a message, remove only their own reaction, and see aggregate counts with their own reaction state. Reactions are not added to customer tickets, live chats or email threads.
+
+### 0060_team_file_attachments
+
+Adds Team-only file attachment metadata and scan history. Uploads are staged in the private support R2 bucket, limited to approved PDF/image/text formats and 10 MB each, and linked to a Team message only by an active conversation member who uploaded the file. The existing private attachment scanner must return a digest-matched clean verdict before downloads are enabled. Pending/rejected files remain quarantined; scheduled cleanup removes expired staged files and files orphaned by message deletion.
+
+### 0061_team_message_search_index
+
+Adds a descending chronological index on Team message timestamps and identifiers to support paginated history search. The search implementation still applies active-membership filtering and excludes deleted messages; the index does not change existing message records.
+
+### 0062_team_pins_and_saved_conversations
+
+Adds a shared Team message pin ledger (up to ten per conversation) and a personal saved-conversation ledger keyed by staff principal. Pins are exposed only to active conversation members and are removed when their message is deleted. Saved conversations remain private to each staff member and appear only in that person's Saved filter.
+
+### 0063_team_presence_and_typing
+
+Adds session-scoped Team presence and ephemeral typing state. Each browser tab can renew its own presence lease, associate with one active Team conversation, and publish a short typing lease. Conversation detail responses expose active/typing flags only for current members. Online state expires after 45 seconds without a heartbeat; typing expires after 15 seconds.
+
+
+### 0064_team_notification_preferences
+
+Adds a private per-staff, per-conversation mute preference. An agent can mute for one hour, eight hours, one day, seven days or until manually unmuted. The preference is applied when Team message recipients are resolved for realtime and web-push fan-out; messages, history, unread counts and mention counts remain available to active members.
+
+
+### 0065_team_notification_settings
+
+Adds one per-staff notification preference row for Team messages. The alert mode is `all`, `mentions` or `off`; browser desktop alerts and sound are independent boolean settings. Alert mode is applied to Team realtime recipient fan-out, while the desktop setting controls Team Web Push enqueueing only. Customer Support and Mail alerts are unaffected.
+
+
+### 0066_email_outbound_compose_sender_tracking
+
+Adds a nullable sender-principal reference to outbound shared-mailbox messages and indexes successful sends by sender so each agent can see their own Sent folder. Legacy outbound messages remain unattributed because their actual sender cannot be reliably reconstructed; the migration does not infer a sender from thread assignment. Inbound messages remain without a staff sender principal.

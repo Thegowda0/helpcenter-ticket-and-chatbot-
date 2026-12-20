@@ -1,4 +1,5 @@
 import type { Env } from "./env";
+import PostalMime from "postal-mime";
 import { handleRequest } from "./app";
 import { flushSupportOutbox } from "./support/outbox-publisher";
 import { drainAiResponseJobs } from "./support/ai-response-worker";
@@ -12,6 +13,8 @@ import { enqueueSupportWork, processSupportQueueBatch } from "./support/queue-wo
 import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
 import { dispatchWaitingLiveChats } from "./support/live-chat-routing";
 import { convertStaleGuestLiveChatsToTickets } from "./support/guest-live-chat-conversion";
+import { ingestInboundEmail, scanPendingEmailAttachments } from "./support/email-inbox";
+import { purgeExpiredStagedTeamAttachments, scanPendingTeamAttachments } from "./support/team-attachments";
 
 function mayReleaseTicketCapacity(request: Request): boolean {
   if (request.method !== "POST") return false;
@@ -145,10 +148,78 @@ export default {
       }).catch((error) => {
         console.error("support_attachments.scan_failed", error instanceof Error ? error.message : "unknown_error");
       });
+      await scanPendingEmailAttachments(env, 10).then((result) => {
+        if (result.examined || result.failed) console.info("support_email.attachment_scan_batch", result);
+      }).catch((error) => {
+        console.error("support_email.attachment_scan_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await scanPendingTeamAttachments(env, 10).then((result) => {
+        if (result.examined || result.failed) console.info("support_team.attachment_scan_batch", result);
+      }).catch((error) => {
+        console.error("support_team.attachment_scan_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await purgeExpiredStagedTeamAttachments(env, new Date(), 100).catch((error) => {
+        console.error("support_team.attachment_cleanup_failed", error instanceof Error ? error.message : "unknown_error");
+      });
       await purgeExpiredStagedAttachments(env, new Date(), 100).catch((error) => {
         console.error("support_attachments.cleanup_failed", error instanceof Error ? error.message : "unknown_error");
       });
     })());
+  },
+  async email(message, env): Promise<void> {
+    if (!env.DB) {
+      message.setReject("The support mailbox is temporarily unavailable. Please retry later.");
+      return;
+    }
+    if (message.rawSize > 25 * 1024 * 1024) {
+      message.setReject("This email is larger than the support mailbox limit.");
+      return;
+    }
+    try {
+      const parsed = await PostalMime.parse(message.raw);
+      const email = parsed as unknown as {
+        from?: { name?: string; address?: string };
+        subject?: string;
+        text?: string;
+        html?: string;
+        messageId?: string;
+        to?: Array<{ address?: string }>;
+        cc?: Array<{ address?: string }>;
+        attachments?: Array<{ filename?: string; mimeType?: string; content: Uint8Array | ArrayBuffer }>;
+      };
+      const header = (name: string) => message.headers.get(name) ?? "";
+      const referencesHeader = header("references");
+      const references = referencesHeader.match(/<[^>]+>/g) ?? [];
+      const attachments = (email.attachments ?? []).map(attachment => ({
+        fileName: attachment.filename ?? "email-attachment",
+        contentType: attachment.mimeType ?? "application/octet-stream",
+        content: attachment.content instanceof Uint8Array
+          ? attachment.content
+          : new Uint8Array(attachment.content),
+      }));
+      const result = await ingestInboundEmail(env, {
+        // The SMTP envelope sender and recipient are authoritative for routing
+        // and sender identity; MIME From/To headers are display metadata only.
+        envelopeFrom: message.from,
+        envelopeTo: message.to,
+        messageId: header("message-id") || email.messageId || null,
+        inReplyTo: header("in-reply-to") || null,
+        references,
+        senderName: email.from?.name ?? null,
+        subject: email.subject ?? header("subject"),
+        text: email.text ?? "",
+        html: email.html ?? "",
+        to: (email.to ?? []).map(item => item.address ?? "").filter(Boolean),
+        cc: (email.cc ?? []).map(item => item.address ?? "").filter(Boolean),
+        attachments,
+      });
+      if (!result.matched) {
+        message.setReject("This recipient is not configured as an active HelpCenter mailbox.");
+      }
+    } catch (error) {
+      console.error("support_email.inbound_failed", error instanceof Error ? error.message : "unknown_error");
+      message.setReject("The support mailbox could not store this email. Please retry later.");
+    }
   },
   queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
     return processSupportQueueBatch(batch, env);

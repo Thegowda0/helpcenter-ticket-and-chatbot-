@@ -21,6 +21,10 @@ export interface Env {
   SUPPORT_JOBS?: Queue;
   /** Cloudflare Email Service binding used for guest ticket access codes. */
   SUPPORT_EMAIL?: SupportEmailBinding;
+  /** SMTP2GO API key; keep in a Worker secret, never in source control. */
+  SMTP2GO_API_KEY?: string;
+  /** Optional SMTP2GO region base URL; defaults to the global v3 endpoint. */
+  SMTP2GO_API_BASE_URL?: string;
   /** Verified sender address onboarded with Cloudflare Email Service. */
   SUPPORT_EMAIL_FROM?: string;
   /** Private R2 bucket used for support attachments; never expose objects publicly. */

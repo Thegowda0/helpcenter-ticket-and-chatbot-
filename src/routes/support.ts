@@ -55,6 +55,20 @@ import { recordKnowledgeArticleView, recordKnowledgeSearchActivity, getKnowledge
 import { getIntegrationReadiness } from "../support/integration-readiness";
 import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowledgeSearchSynonym, deleteKnowledgeSearchSynonym } from "../support/knowledge-search-synonyms";
 import { getWorkspaceSettings, updateWorkspaceSettings } from "../support/workspace-settings";
+import { readTeamAttachment, uploadTeamAttachment } from "../support/team-attachments";
+import {
+  addTeamMember, addTeamMessageReaction, createTeamDirectConversation, createTeamGroup,
+  deleteTeamMessage, editTeamMessage, getTeamConversation, getTeamMessageThread, listTeamConversations, listTeamStaff,
+  markTeamConversationRead, pinTeamMessage, removeTeamMember, removeTeamMessageReaction,
+  searchTeamMessages, sendTeamMessage, setTeamConversationMuted, setTeamConversationSaved,
+  getTeamNotificationSettings, updateTeamNotificationSettings, unpinTeamMessage,
+  transferTeamOwnership, updateTeamPresence,
+} from "../support/team-messaging";
+import {
+  assignAgentEmailThread, createEmailMailbox, getAgentEmailThread, listAgentEmailMailboxes,
+  sendAgentNewEmail, sendAgentEmailReply,
+  listAgentEmailThreads, markAgentEmailThreadRead, readAgentEmailAttachment,
+} from "../support/email-inbox";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 type KnowledgeArticleRequestBody = {
@@ -422,6 +436,36 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
   const integrationReadiness = url.pathname === "/v1/admin/system/integrations";
+  const teamConversations = url.pathname === "/v1/agent/team/conversations";
+  const teamDirect = url.pathname === "/v1/agent/team/direct";
+  const teamGroups = url.pathname === "/v1/agent/team/groups";
+  const teamStaff = url.pathname === "/v1/agent/team/staff";
+  const teamPresence = url.pathname === "/v1/agent/team/presence";
+  const teamNotificationSettings = url.pathname === "/v1/agent/team/notification-settings";
+  const teamMessageSearch = url.pathname === "/v1/agent/team/search";
+  const teamConversationMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const teamSavedConversationMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/saved$/.exec(url.pathname);
+  const teamNotificationPreferenceMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/notifications$/.exec(url.pathname);
+  const teamMessageMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  const teamReadMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
+  const teamMembersMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/members$/.exec(url.pathname);
+  const teamMemberMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/members\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const teamOwnerMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/owner$/.exec(url.pathname);
+  const teamSingleMessageMatch = /^\/v1\/agent\/team\/messages\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const teamMessagePinMatch = /^\/v1\/agent\/team\/messages\/([A-Za-z0-9._:-]{1,128})\/pin$/.exec(url.pathname);
+  const teamMessageThreadMatch = /^\/v1\/agent\/team\/messages\/([A-Za-z0-9._:-]{1,128})\/thread$/.exec(url.pathname);
+  const teamMessageReactionsMatch = /^\/v1\/agent\/team\/messages\/([A-Za-z0-9._:-]{1,128})\/reactions$/.exec(url.pathname);
+  const teamAttachmentCollectionMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const teamAttachmentDownloadMatch = /^\/v1\/agent\/team\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const agentEmailMailboxes = url.pathname === "/v1/agent/email-mailboxes";
+  const adminEmailMailboxes = url.pathname === "/v1/admin/email-mailboxes";
+  const agentEmailThreads = url.pathname === "/v1/agent/emails";
+  const agentEmailCompose = url.pathname === "/v1/agent/emails/compose";
+  const agentEmailThreadMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const agentEmailThreadReadMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
+  const agentEmailThreadAssignmentMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
+  const agentEmailReplyMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/reply$/.exec(url.pathname);
+  const agentEmailAttachmentMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
   const publicKnowledgeFaqs = url.pathname === "/v1/public/knowledge/faqs";
   const publicKnowledgeArticles = url.pathname === "/v1/public/knowledge/articles";
@@ -443,7 +487,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !teamConversations && !teamDirect && !teamGroups && !teamStaff && !teamPresence && !teamNotificationSettings && !teamMessageSearch && !teamConversationMatch && !teamSavedConversationMatch && !teamNotificationPreferenceMatch && !teamMessageMatch && !teamReadMatch && !teamMembersMatch && !teamMemberMatch && !teamOwnerMatch && !teamSingleMessageMatch && !teamMessagePinMatch && !teamMessageThreadMatch && !teamMessageReactionsMatch && !teamAttachmentCollectionMatch && !teamAttachmentDownloadMatch && !agentEmailMailboxes && !adminEmailMailboxes && !agentEmailThreads && !agentEmailCompose && !agentEmailThreadMatch && !agentEmailThreadReadMatch && !agentEmailThreadAssignmentMatch && !agentEmailAttachmentMatch && !agentEmailReplyMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -646,6 +690,21 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context } = await auth(request, env);
+  if ((teamConversations || teamStaff || teamConversationMatch) && request.method !== "GET") {
+    throw new HttpError(405, "method_not_allowed", "Use GET to read internal Team conversations.");
+  }
+  if (teamPresence && request.method !== "POST") {
+    throw new HttpError(405,"method_not_allowed","Use POST to update Team presence.");
+  }
+  if ((teamDirect || teamGroups || teamMessageMatch || teamReadMatch || teamMembersMatch) && request.method !== "POST") {
+    throw new HttpError(405, "method_not_allowed", "Use POST for this internal Team operation.");
+  }
+  if (teamOwnerMatch && request.method !== "POST") {
+    throw new HttpError(405, "method_not_allowed", "Use POST to transfer group ownership.");
+  }
+  if (teamMemberMatch && request.method !== "DELETE") {
+    throw new HttpError(405, "method_not_allowed", "Use DELETE to remove a member from this Team space.");
+  }
   if (liveChatActivityMatch && request.method !== "GET") throw new HttpError(405,"method_not_allowed","Use GET to read live-chat activity.");
   if (liveChatTypingMatch && request.method !== "POST") throw new HttpError(405,"method_not_allowed","Use POST to update agent typing status.");
   if (workspaceProfileSettingsRoute && request.method === "GET") {
@@ -658,6 +717,325 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const settings = await updateWorkspaceSettings(database, { ...body, actorPrincipalId: context.principalId });
     return jsonResponse({ data: settings }, { headers: { "Cache-Control": "no-store" } });
   }
+  if (teamMessageSearch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await searchTeamMessages(database, {
+      principalId: context.principalId,
+      query: url.searchParams.get("q") ?? "",
+      conversationId: url.searchParams.get("conversation") ?? "",
+      senderPrincipalId: url.searchParams.get("sender") ?? "",
+      from: url.searchParams.get("from") ?? "",
+      to: url.searchParams.get("to") ?? "",
+      attachmentsOnly: ["1", "true"].includes(url.searchParams.get("attachmentsOnly") ?? ""),
+      before: url.searchParams.get("before") ?? "",
+      beforeMessageId: url.searchParams.get("beforeMessageId") ?? "",
+      limit: Number(url.searchParams.get("limit") ?? 25),
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamConversations && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await listTeamConversations(database, {
+      principalId: context.principalId,
+      type: url.searchParams.get("type") ?? "all",
+      search: url.searchParams.get("q") ?? "",
+      limit: Number(url.searchParams.get("limit") ?? 50),
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamPresence && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{
+      clientId?: unknown; active?: unknown; conversationId?: unknown; isTyping?: unknown;
+    }>(request,4096);
+    const data = await updateTeamPresence(database,{
+      principalId:context.principalId,clientId:body.clientId,active:body.active,
+      conversationId:body.conversationId,isTyping:body.isTyping,
+    });
+    return jsonResponse({data},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (teamStaff && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    return jsonResponse({ data: await listTeamStaff(database, url.searchParams.get("q") ?? "") }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamDirect && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ targetPrincipalId?: unknown }>(request, 4096);
+    const data = await createTeamDirectConversation(database, { actorPrincipalId: context.principalId, targetPrincipalId: body.targetPrincipalId });
+    return jsonResponse({ data }, { status: data.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamGroups && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ name?: unknown; memberPrincipalIds?: unknown }>(request, 16 * 1024);
+    const data = await createTeamGroup(database, {
+      actorPrincipalId: context.principalId, name: body.name, memberPrincipalIds: body.memberPrincipalIds,
+    });
+    return jsonResponse({ data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamConversationMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const aroundRaw = url.searchParams.get("aroundSequence");
+    const aroundSequence = aroundRaw === null ? 0 : Number(aroundRaw);
+    const data = await getTeamConversation(
+      database, teamConversationMatch[1], context.principalId,
+      Number(url.searchParams.get("limit") ?? 50), aroundSequence,
+    );
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamSavedConversationMatch) {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method !== "POST" && request.method !== "DELETE") {
+      throw new HttpError(405, "method_not_allowed", "Use POST to save or DELETE to remove a saved conversation.");
+    }
+    const data = await setTeamConversationSaved(database, {
+      conversationId: teamSavedConversationMatch[1], principalId: context.principalId,
+      saved: request.method === "POST",
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamNotificationSettings) {
+    requireAnyRole(context as never, ["agent","supervisor","admin"]);
+    if (request.method === "GET") {
+      const data = await getTeamNotificationSettings(database,context.principalId);
+      return jsonResponse({data},{headers:{"Cache-Control":"no-store"}});
+    }
+    if (request.method !== "PUT") {
+      throw new HttpError(405,"method_not_allowed","Use GET or PUT for Team notification settings.");
+    }
+    const body = await readJson<{
+      notifyMode?:unknown;desktopAlertsEnabled?:unknown;soundAlertsEnabled?:unknown;
+    }>(request,4096);
+    const data = await updateTeamNotificationSettings(database,{
+      principalId:context.principalId,
+      notifyMode:body.notifyMode,
+      desktopAlertsEnabled:body.desktopAlertsEnabled,
+      soundAlertsEnabled:body.soundAlertsEnabled,
+    });
+    return jsonResponse({data},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (teamNotificationPreferenceMatch) {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method !== "POST" && request.method !== "DELETE") {
+      throw new HttpError(405,"method_not_allowed","Use POST to mute or DELETE to unmute Team notifications.");
+    }
+    const body = request.method === "POST"
+      ? await readJson<{durationMinutes?:unknown}>(request,4096)
+      : {};
+    const data = await setTeamConversationMuted(database,{
+      conversationId:teamNotificationPreferenceMatch[1],
+      principalId:context.principalId,
+      muted:request.method === "POST",
+      durationMinutes:body.durationMinutes,
+    });
+    return jsonResponse({data},{headers:{"Cache-Control":"no-store"}});
+  }
+  if (teamMessageThreadMatch) {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method !== "GET") throw new HttpError(405,"method_not_allowed","Use GET to read a Team message thread.");
+    const data = await getTeamMessageThread(
+      database,teamMessageThreadMatch[1],context.principalId,
+      Number(url.searchParams.get("limit") ?? 30),
+      Number(url.searchParams.get("beforeSequence") ?? 0),
+    );
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamMessagePinMatch) {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method !== "POST" && request.method !== "DELETE") {
+      throw new HttpError(405, "method_not_allowed", "Use POST to pin or DELETE to unpin a Team message.");
+    }
+    const input = { messageId: teamMessagePinMatch[1], principalId: context.principalId };
+    const data = request.method === "POST"
+      ? await pinTeamMessage(database,input)
+      : await unpinTeamMessage(database,input);
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamMessageMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{
+      body?: unknown; clientMessageId?: unknown; mentionPrincipalIds?: unknown; replyToMessageId?: unknown;
+      attachmentIds?: unknown;
+    }>(request, 16 * 1024);
+    const data = await sendTeamMessage(database, {
+      conversationId: teamMessageMatch[1], senderPrincipalId: context.principalId,
+      body: body.body, clientMessageId: body.clientMessageId ?? request.headers.get("idempotency-key"),
+      mentionPrincipalIds: body.mentionPrincipalIds, replyToMessageId: body.replyToMessageId,
+      attachmentIds: body.attachmentIds,
+    });
+    return jsonResponse({ data }, { status: data.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamAttachmentCollectionMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const contentLength = Number(request.headers.get("content-length") ?? 0);
+    if (contentLength > 11 * 1024 * 1024) {
+      throw new HttpError(413, "team_attachment_size_invalid", "Team files must be 10 MB or smaller.");
+    }
+    let form: FormData;
+    try { form = await request.formData(); }
+    catch { throw new HttpError(400, "team_attachment_form_invalid", "Choose a valid file to upload."); }
+    const file = form.get("file");
+    if (typeof File === "undefined" || !(file instanceof File)) {
+      throw new HttpError(400, "team_attachment_file_required", "Choose a file to upload.");
+    }
+    const data = await uploadTeamAttachment(env, {
+      database, conversationId: teamAttachmentCollectionMatch[1], principalId: context.principalId, file,
+    });
+    return jsonResponse({ data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamAttachmentDownloadMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    return readTeamAttachment(env, database, teamAttachmentDownloadMatch[1], context.principalId);
+  }
+  if (teamSingleMessageMatch) {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method === "PATCH") {
+      const body = await readJson<{ body?: unknown }>(request, 12 * 1024);
+      const data = await editTeamMessage(database, {
+        messageId: teamSingleMessageMatch[1], actorPrincipalId: context.principalId, body: body.body,
+      });
+      return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+    }
+    if (request.method === "DELETE") {
+      const data = await deleteTeamMessage(database, {
+        messageId: teamSingleMessageMatch[1], actorPrincipalId: context.principalId,
+      });
+      return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+    }
+    throw new HttpError(405, "method_not_allowed", "Use PATCH to edit or DELETE to remove a Team message.");
+  }
+  if (teamMessageReactionsMatch) {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method === "POST" || request.method === "DELETE") {
+      const body = await readJson<{ emoji?: unknown }>(request, 1024);
+      const input = { messageId: teamMessageReactionsMatch[1], principalId: context.principalId, emoji: body.emoji };
+      const data = request.method === "POST"
+        ? await addTeamMessageReaction(database, input)
+        : await removeTeamMessageReaction(database, input);
+      return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+    }
+    throw new HttpError(405, "method_not_allowed", "Use POST to add or DELETE to remove a Team message reaction.");
+  }
+  if (teamReadMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await markTeamConversationRead(database, teamReadMatch[1], context.principalId);
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamMembersMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ principalId?: unknown }>(request, 4096);
+    const data = await addTeamMember(database, {
+      conversationId: teamMembersMatch[1], actorPrincipalId: context.principalId,
+      targetPrincipalId: body.principalId,
+      elevated: context.roles.some(role => role === "supervisor" || role === "admin"),
+    });
+    return jsonResponse({ data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamOwnerMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ principalId?: unknown }>(request, 4096);
+    const data = await transferTeamOwnership(database, {
+      conversationId: teamOwnerMatch[1], actorPrincipalId: context.principalId,
+      targetPrincipalId: body.principalId,
+      elevated: context.roles.some(role => role === "supervisor" || role === "admin"),
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamMemberMatch && request.method === "DELETE") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await removeTeamMember(database, {
+      conversationId: teamMemberMatch[1], actorPrincipalId: context.principalId,
+      targetPrincipalId: teamMemberMatch[2],
+      elevated: context.roles.some(role => role === "supervisor" || role === "admin"),
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (agentEmailMailboxes && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    return jsonResponse({ data: { items: await listAgentEmailMailboxes(database) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminEmailMailboxes && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    return jsonResponse({ data: { items: await listAgentEmailMailboxes(database) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminEmailMailboxes && request.method === "POST") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ emailAddress?: unknown; displayName?: unknown; assignmentMode?: unknown }>(request, 4096);
+    const mailbox = await createEmailMailbox(database, { ...body, actorPrincipalId: context.principalId });
+    return jsonResponse({ data: mailbox }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailThreads && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await listAgentEmailThreads(database, {
+      principalId: context.principalId,
+      elevated: context.roles.some(role => role === "supervisor" || role === "admin"),
+      mailboxId: url.searchParams.get("mailboxId") ?? undefined,
+      folder: url.searchParams.get("folder") ?? "inbox",
+      search: url.searchParams.get("q") ?? "",
+      limit: Number(url.searchParams.get("limit") ?? 30),
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailCompose && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{
+      mailboxId?: unknown; to?: unknown; cc?: unknown; subject?: unknown;
+      content?: unknown; clientMessageId?: unknown;
+    }>(request, 16 * 1024);
+    const data = await sendAgentNewEmail(env,database,{
+      mailboxId:body.mailboxId,principalId:context.principalId,
+      to:body.to,cc:body.cc,subject:body.subject,content:body.content,
+      clientMessageId:body.clientMessageId ?? request.headers.get("idempotency-key"),
+    });
+    return jsonResponse({data},{status:data.duplicate?200:201,headers:{"Cache-Control":"no-store"}});
+  }
+
+  if (agentEmailThreadMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await getAgentEmailThread(database, agentEmailThreadMatch[1], context.principalId,
+      context.roles.some(role => role === "supervisor" || role === "admin"));
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailThreadReadMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await markAgentEmailThreadRead(database, agentEmailThreadReadMatch[1], context.principalId,
+      context.roles.some(role => role === "supervisor" || role === "admin"));
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailThreadAssignmentMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ agentPrincipalId?: unknown }>(request, 4096);
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+    if (body.agentPrincipalId !== null && typeof body.agentPrincipalId !== "string") {
+      throw new HttpError(400, "email_assignment_target_required", "Choose a support agent, or null to return the email to the unassigned queue.");
+    }
+    const data = await assignAgentEmailThread(database, {
+      threadId: agentEmailThreadAssignmentMatch[1],
+      actorPrincipalId: context.principalId,
+      targetAgentPrincipalId: body.agentPrincipalId as string | null,
+      elevated,
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailReplyMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ content?: unknown; clientMessageId?: unknown }>(request, 16 * 1024);
+    const data = await sendAgentEmailReply(env, database, {
+      threadId: agentEmailReplyMatch[1],
+      principalId: context.principalId,
+      elevated: context.roles.some(role => role === "supervisor" || role === "admin"),
+      content: body.content,
+      clientMessageId: body.clientMessageId ?? request.headers.get("idempotency-key"),
+    });
+    return jsonResponse({ data }, { status: data.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (agentEmailAttachmentMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    return readAgentEmailAttachment(env, database, agentEmailAttachmentMatch[1], agentEmailAttachmentMatch[2],
+      context.principalId, context.roles.some(role => role === "supervisor" || role === "admin"));
+  }
+
   if (integrationReadiness && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);
     return jsonResponse({ data: getIntegrationReadiness(env) }, { headers: { "Cache-Control": "no-store" } });

@@ -59,8 +59,117 @@ describe("support domain migration", () => {
       "0054_guest_ticket_email_otp",
       "0055_guest_ticket_access_per_ticket",
       "0056_live_chat_typing_presence",
+      "0057_shared_email_inbox",
+      "0058_internal_team_messaging",
+      "0059_team_message_reactions",
+      "0060_team_file_attachments",
+      "0061_team_message_search_index",
+      "0062_team_pins_and_saved_conversations",
+      "0063_team_presence_and_typing",
+      "0064_team_notification_preferences",
+      "0065_team_notification_settings",
+      "0066_email_outbound_compose_sender_tracking",
     ]);
     expect(support).toBeDefined();
+  });
+
+  it("adds private Team conversation, membership, message and mention tables", () => {
+    const migration = migrations.find(item => item.id === "0058_internal_team_messaging");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    for (const table of [
+      "support_team_conversations",
+      "support_team_members",
+      "support_team_messages",
+      "support_team_mentions",
+      "support_team_member_events",
+    ]) expect(migrationSql).toContain("CREATE TABLE " + table);
+    expect(migrationSql).toContain("UNIQUE(conversation_id,sender_principal_id,client_message_id)");
+    expect(migrationSql).toContain("member_role IN ('owner','moderator','member')");
+    expect(migrationSql).toContain("idx_support_team_active_owner_unique");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds member-scoped Team message reactions with a fixed emoji allow-list", () => {
+    const migration = migrations.find(item => item.id === "0059_team_message_reactions");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_team_reactions");
+    expect(sql).toContain("PRIMARY KEY(message_id,principal_id,emoji)");
+    expect(sql).toContain("idx_support_team_reactions_message");
+    expect(sql).toContain("emoji IN ('👍','❤️','😂','👀','🎉','✅','🙏')");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds private Team file metadata, scanner leases and scan history", () => {
+    const migration = migrations.find(item => item.id === "0060_team_file_attachments");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    for (const table of ["support_team_attachments","support_team_attachment_scan_events"]) {
+      expect(migrationSql).toContain("CREATE TABLE " + table);
+    }
+    expect(migrationSql).toContain("REFERENCES support_team_conversations");
+    expect(migrationSql).toContain("REFERENCES support_team_messages");
+    expect(migrationSql).toContain("sha256_hex TEXT NOT NULL CHECK(length(sha256_hex)=64)");
+    expect(migrationSql).toContain("scan_status IN ('pending','clean','rejected','error')");
+    expect(migrationSql).toContain("scan_lease_token");
+    expect(migrationSql).toContain("idx_support_team_attachments_cleanup");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds the chronological Team message search index without modifying message records", () => {
+    const migration = migrations.find(item => item.id === "0061_team_message_search_index");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("idx_support_team_messages_created");
+    expect(sql).toContain("ON support_team_messages(created_at DESC,message_id DESC)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_team_messages/i);
+  });
+
+  it("adds member-scoped Team pins and per-staff saved conversation records", () => {
+    const migration = migrations.find(item => item.id === "0062_team_pins_and_saved_conversations");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_team_message_pins");
+    expect(sql).toContain("PRIMARY KEY(conversation_id,message_id)");
+    expect(sql).toContain("CREATE TABLE support_team_saved_conversations");
+    expect(sql).toContain("PRIMARY KEY(conversation_id,principal_id)");
+    expect(sql).toContain("idx_support_team_saved_conversations_principal");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds private, member-specific Team notification mute preferences", () => {
+    const migration = migrations.find(item => item.id === "0064_team_notification_preferences");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_team_notification_preferences");
+    expect(migrationSql).toContain("PRIMARY KEY(conversation_id,principal_id)");
+    expect(migrationSql).toContain("muted_until_at TEXT");
+    expect(migrationSql).toContain("idx_support_team_notification_preferences_principal");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_team_messages/i);
+  });
+
+  it("adds per-staff Team alert mode and channel preferences", () => {
+    const migration = migrations.find(item => item.id === "0065_team_notification_settings");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_team_notification_settings");
+    expect(migrationSql).toContain("notify_mode TEXT NOT NULL DEFAULT 'all'");
+    expect(migrationSql).toContain("notify_mode IN ('all','mentions','off')");
+    expect(migrationSql).toContain("desktop_alerts_enabled INTEGER NOT NULL DEFAULT 1");
+    expect(migrationSql).toContain("sound_alerts_enabled INTEGER NOT NULL DEFAULT 1");
+    expect(migrationSql).toContain("principal_id TEXT PRIMARY KEY NOT NULL");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds outbound email sender tracking and a Sent-folder index", () => {
+    const migration=migrations.find(item=>item.id==="0066_email_outbound_compose_sender_tracking");
+    const sql=migration?.statements.join("\\n")??"";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("ALTER TABLE support_email_messages ADD COLUMN sender_principal_id TEXT REFERENCES support_principals");
+    expect(sql).not.toMatch(/UPDATE support_email_messages/i);
+    expect(sql).toContain("idx_support_email_messages_sender_sent");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {

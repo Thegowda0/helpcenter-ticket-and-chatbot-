@@ -35,22 +35,27 @@ async function authorization(endpoint:string,env:Env){
  return "vapid t="+unsigned+"."+b64(sig)+", k="+env.WEB_PUSH_VAPID_PUBLIC_KEY;
 }
 async function send(env:Env,row:PushRow,fetcher:typeof fetch){
+ const teamMessage=row.event_type==="team.message.created";
+ const teamPayload=JSON.parse(row.payload_json||"{}") as Record<string,unknown>;
+ const teamConversationId=typeof teamPayload.team_conversation_id==="string"?teamPayload.team_conversation_id:"";
+ const teamMessageId=typeof teamPayload.message_id==="string"?teamPayload.message_id:"";
  const message=row.event_type==="message.created",customer=row.principal_type==="customer";
- const title=message?(customer?(row.live_chat_id?"New message in your live chat":"New reply from support"):"New customer message"):
+ const title=teamMessage?"New HelpCenter Team message":message?(customer?(row.live_chat_id?"New message in your live chat":"New reply from support"):"New customer message"):
   row.event_type==="live_chat.accepted"&&customer?"A support agent has connected":
   row.event_type==="live_chat.transferred"&&customer?"Your live chat was transferred":
   row.event_type==="live_chat.ended"&&customer?"Your live chat has ended":
   row.event_type==="live_chat.expired"&&customer?"Your live chat request expired":"HelpCenter support update";
- const body=message?"You have a new message in your support conversation.":
+ const body=teamMessage?"A colleague posted in one of your Team conversations.":message?"You have a new message in your support conversation.":
   row.event_type==="ticket.assigned"?"A support ticket has been assigned to you.":
   row.event_type==="live_chat.requested"?"A customer is waiting for live support.":
   row.event_type==="live_chat.transferred"?(customer?"Another support agent is now handling your chat.":"A live chat has been transferred to you."):
   row.event_type==="live_chat.accepted"&&customer?"A support agent has joined your live chat.":
   row.event_type==="live_chat.ended"&&customer?"Your live support conversation has ended.":
   row.event_type==="live_chat.expired"&&customer?"We could not connect you to an agent before the waiting limit.":"You have a new support update.";
- const liveChatId=row.live_chat_id||String((JSON.parse(row.payload_json||"{}") as Record<string,unknown>).live_chat_id||"");
+ const liveChatId=row.live_chat_id||String(teamPayload.live_chat_id||"");
  const waitingQuery=row.event_type==="live_chat.requested"?"&queue=waiting":"";
- const url=row.is_guest&&row.guest_ai_conversation_id?"/knowledge.html?hc-ai-open="+encodeURIComponent(row.guest_ai_conversation_id):row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId)+(customer?"":waitingQuery):(customer?"/":"/agent.html");
+ const teamUrl=teamConversationId?"/agent/team.html?conversation="+encodeURIComponent(teamConversationId)+(teamMessageId?"&messageId="+encodeURIComponent(teamMessageId):""):"";
+ const url=teamUrl||(row.is_guest&&row.guest_ai_conversation_id?"/knowledge.html?hc-ai-open="+encodeURIComponent(row.guest_ai_conversation_id):row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId)+(customer?"":waitingQuery):(customer?"/":"/agent.html"));
  const payload=await encrypt(row,JSON.stringify({title,body,tag:row.event_id,url,eventType:row.event_type,recipientPrincipalId:row.principal_id}));
  // Bound provider requests well inside the 2-minute delivery lease.
  const response=await fetcher(row.endpoint,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(15000),headers:{Authorization:await authorization(row.endpoint,env),"Content-Encoding":"aes128gcm","Content-Type":"application/octet-stream","TTL":"86400","Urgency":"high"},body:payload});
@@ -60,7 +65,7 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
 }
 export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,recipients:Recipient[],now:string){
  const ids=[...new Set(recipients.map(r=>r.principal_id))];if(!ids.length)return;
- const eventTypes=["message.created","ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired","ticket.sla_escalated","ticket.sla_escalation_level"];
+ const eventTypes=["message.created","team.message.created","ticket.created","ticket.assigned","ticket.closed","ticket.reopened","ticket.archived","live_chat.requested","live_chat.accepted","live_chat.transferred","live_chat.ended","live_chat.declined","live_chat.expired","ticket.sla_escalated","ticket.sla_escalation_level"];
  const result=await db.prepare(`INSERT OR IGNORE INTO support_web_push_deliveries(event_id,subscription_id,principal_id,status,attempts,available_at)
  SELECT ?,subscription_id,principal_id,'pending',0,? FROM support_push_subscriptions
  WHERE revoked_at IS NULL AND (expiration_time IS NULL OR expiration_time>?) AND principal_id IN (${ids.map(()=>"?").join(",")})
@@ -82,8 +87,13 @@ export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,reci
    WHERE o.event_id=? AND o.event_type='message.created' AND m.visibility<>'public'
      AND support_push_subscriptions.principal_id IN (SELECT customer_principal.principal_id FROM support_principals AS customer_principal WHERE customer_principal.principal_type='customer')
  )
+ AND (
+   (SELECT event_type FROM support_outbox WHERE event_id=?)<>'team.message.created'
+   OR COALESCE((SELECT settings.desktop_alerts_enabled FROM support_team_notification_settings settings
+     WHERE settings.principal_id=support_push_subscriptions.principal_id),1)=1
+ )
  AND (SELECT event_type FROM support_outbox WHERE event_id=?) IN (${eventTypes.map(()=>'?').join(',')})`)
- .bind(eventId,now,Date.parse(now),...ids,eventId,eventId,eventId,eventId,eventId,eventId,...eventTypes).run();
+ .bind(eventId,now,Date.parse(now),...ids,eventId,eventId,eventId,eventId,eventId,eventId,eventId,...eventTypes).run();
  if(!result.success)throw Error("Could not enqueue Web Push deliveries");
 }
 export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){

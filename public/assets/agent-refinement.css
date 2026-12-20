@@ -153,3 +153,20 @@ body.app-staff .notification-controls>[data-push-settings]>label{color:#647894;f
 body.app-staff .notification-controls [data-push-status][data-state="active"]{color:#28744f;font-weight:750}
 body.app-staff .notification-controls [data-push-status][data-state="blocked"],body.app-staff .notification-controls [data-push-status][data-state="error"]{color:#a4433d;font-weight:700}
 body.app-staff .notification-controls [data-push-status][data-state="disabled"],body.app-staff .notification-controls [data-push-status][data-state="waiting"]{color:#7a6a43}
+
+
+/* Keep workspace navigation reachable on phones instead of hiding it. */
+@media(max-width:620px){
+ body.app-staff header.app-header nav{
+  display:flex;
+  order:3;
+  width:100%;
+  margin:0;
+  gap:5px;
+  overflow-x:auto;
+  justify-content:flex-start;
+  scrollbar-width:none;
+ }
+ body.app-staff header.app-header nav::-webkit-scrollbar{display:none}
+ body.app-staff header.app-header nav a{flex:0 0 auto;min-height:32px;padding:0 8px;font-size:10px}
+}
