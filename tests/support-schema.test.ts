@@ -63,6 +63,7 @@ describe("support domain migration", () => {
       "0058_internal_team_messaging",
       "0059_team_message_reactions",
       "0060_team_file_attachments",
+      "0061_team_message_search_index",
     ]);
     expect(support).toBeDefined();
   });
@@ -109,6 +110,15 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("scan_lease_token");
     expect(migrationSql).toContain("idx_support_team_attachments_cleanup");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds the chronological Team message search index without modifying message records", () => {
+    const migration = migrations.find(item => item.id === "0061_team_message_search_index");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("idx_support_team_messages_created");
+    expect(sql).toContain("ON support_team_messages(created_at DESC,message_id DESC)");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_team_messages/i);
   });
 
   it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {
