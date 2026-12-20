@@ -8,7 +8,7 @@
     elevated: (boot.roles || []).some(role => role === "supervisor" || role === "admin"),
     filter: "all", search: "", conversations: [], selectedId: "",
     detail: null, staff: [], mentionIds: new Set(), replyToMessageId: null,
-    pendingSend: null, busy: false, detailBusy: false, searchTimer: null,
+    pendingSend: null, pendingAttachments: [], busy: false, detailBusy: false, searchTimer: null,
     refreshTimer: null, createType: "direct",
   };
   const text = value => String(value == null ? "" : value);
@@ -36,7 +36,7 @@
     const opts = options || {};
     const response = await fetch(path,{
       ...opts,credentials:"same-origin",cache:"no-store",
-      headers:{Accept:"application/json",...(opts.body?{"Content-Type":"application/json"}:{}),...(opts.headers||{})},
+      headers:{Accept:"application/json",...(opts.body && !(typeof FormData!=="undefined" && opts.body instanceof FormData)?{"Content-Type":"application/json"}:{}),...(opts.headers||{})},
     });
     const payload = await response.json().catch(() => ({}));
     if (response.status === 401) {
@@ -187,12 +187,48 @@
         reactions.append(reaction);
       }
       content.append(reactions);
+      if (message.attachments?.length) {
+        const files = node("div","team-message-attachments");
+        for (const attachment of message.attachments) {
+          if (attachment.available && attachment.downloadUrl) {
+            const link = node("a","team-message-attachment","↧ "+attachment.fileName);
+            link.href = attachment.downloadUrl;
+            link.setAttribute("download",attachment.fileName);
+            link.title = attachment.fileName + " · " + Math.round(attachment.byteSize/1024) + " KB";
+            files.append(link);
+          } else {
+            const label = node("div","team-message-attachment team-attachment-waiting",
+              attachment.fileName + (attachment.scanStatus === "rejected" ? " · Blocked by security scan" : " · Security scan pending"));
+            files.append(label);
+          }
+        }
+        content.append(files);
+      }
       card.append(avatar,content);
       list.append(card);
     }
     if (keepPosition && !wasNearBottom) list.scrollTop = oldTop;
     else list.scrollTop = list.scrollHeight;
     renderMentionPicker();
+  }
+  function renderPendingFiles() {
+    const container = $("teamPendingFiles");
+    container.replaceChildren();
+    container.hidden = state.pendingAttachments.length === 0;
+    for (const attachment of state.pendingAttachments) {
+      const chip = node("div","team-pending-file");
+      chip.append(node("span","",attachment.fileName),node("small","","Uploaded · scan pending"));
+      const remove = node("button","","×");
+      remove.type = "button";
+      remove.setAttribute("aria-label","Remove "+attachment.fileName+" from this message");
+      remove.addEventListener("click",() => {
+        state.pendingAttachments = state.pendingAttachments.filter(item => item.attachmentId !== attachment.attachmentId);
+        state.pendingSend = null;
+        renderPendingFiles();
+      });
+      chip.append(remove);
+      container.append(chip);
+    }
   }
   function renderDetail() {
     if (!state.detail) return;
@@ -369,13 +405,59 @@
       $("teamCreateStatus").textContent = error.message || "The conversation could not be created.";
     } finally { button.disabled = false; }
   }
+  async function uploadSelectedFiles(event) {
+    const input = $("teamFileInput");
+    const selected = Array.from(input.files || []);
+    input.value = "";
+    if (!selected.length) return;
+    const allowed = new Set(["image/jpeg","image/png","image/gif","image/webp","application/pdf","text/plain"]);
+    if (state.pendingAttachments.length + selected.length > 5) {
+      notice("A Team message can include up to five files.","error");
+      return;
+    }
+    for (const file of selected) {
+      if (!allowed.has(file.type)) {
+        notice("Unsupported file type: "+file.name+". Upload a PDF, image or TXT file.","error");
+        return;
+      }
+      if (!file.size || file.size > 10*1024*1024) {
+        notice("Each Team file must be 10 MB or smaller: "+file.name,"error");
+        return;
+      }
+    }
+    $("teamAttachButton").disabled = true;
+    try {
+      for (const file of selected) {
+        const form = new FormData();
+        form.append("file",file,file.name);
+        const uploaded = await api("/v1/agent/team/conversations/"+encodeURIComponent(state.selectedId)+"/attachments",{
+          method:"POST",body:form,
+        });
+        state.pendingAttachments.push(uploaded);
+        renderPendingFiles();
+      }
+      notice(selected.length+" file"+(selected.length===1?"":"s")+" uploaded to secure quarantine. They will be available after the security scan.");
+    } catch(error) {
+      notice(error.message || "One of the files could not be uploaded.","error");
+    } finally {
+      $("teamAttachButton").disabled = false;
+    }
+  }
+
   async function sendMessage(event) {
     event.preventDefault();
     if (!state.selectedId || state.busy) return;
     const body = $("teamMessageInput").value.trim();
     if (!body) return;
-    if (!state.pendingSend || state.pendingSend.body !== body || state.pendingSend.conversationId !== state.selectedId) {
-      state.pendingSend = {body,conversationId:state.selectedId,clientMessageId:crypto.randomUUID()};
+    const attachmentIds = state.pendingAttachments.map(item => item.attachmentId);
+    const attachmentKey = attachmentIds.join(",");
+    if (!state.pendingSend || state.pendingSend.body !== body ||
+        state.pendingSend.conversationId !== state.selectedId ||
+        state.pendingSend.attachmentKey !== attachmentKey) {
+      state.pendingSend = {
+        body,conversationId:state.selectedId,clientMessageId:crypto.randomUUID(),
+        attachmentIds,attachmentKey,
+      };
     }
     const attempt = state.pendingSend;
     state.busy = true;
@@ -387,23 +469,27 @@
           body:attempt.body,clientMessageId:attempt.clientMessageId,
           mentionPrincipalIds:[...state.mentionIds],
           replyToMessageId:state.replyToMessageId,
+          attachmentIds:attempt.attachmentIds,
         }),
       });
       $("teamMessageInput").value = "";
       state.pendingSend = null;
+      state.pendingAttachments = [];
       state.mentionIds.clear();
       state.replyToMessageId = null;
       $("teamReplyBanner").hidden = true;
       $("teamMentionPicker").hidden = true;
+      renderPendingFiles();
       await refreshCurrentConversation();
       notice(result.duplicate ? "Your message was already sent." : "");
     } catch(error) {
-      notice(error.message || "The message could not be sent. Your draft is still here.","error");
+      notice(error.message || "The message could not be sent. Your draft and uploaded files are still here.","error");
     } finally {
       state.busy = false;
       $("teamSendButton").disabled = false;
     }
   }
+
   async function openMembersDialog() {
     if (!state.detail) return;
     $("teamMembersTitle").textContent = "People · " + state.detail.members.length;
@@ -531,6 +617,8 @@
     $("teamMembersDialog").addEventListener("click",event=>{if(event.target===$("teamMembersDialog"))closeMembersDialog();});
     $("teamAddMemberForm").addEventListener("submit",addMember);
     $("teamComposer").addEventListener("submit",sendMessage);
+    $("teamAttachButton").addEventListener("click",()=>$("teamFileInput").click());
+    $("teamFileInput").addEventListener("change",uploadSelectedFiles);
     $("teamMentionButton").addEventListener("click",()=>{
       const show = $("teamMentionPicker").hidden;
       renderMentionPicker();
