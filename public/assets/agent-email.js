@@ -7,8 +7,8 @@
     threads: [], selectedThreadId: null, selected: null,
     elevated: (boot.roles || []).some(role => role === "supervisor" || role === "admin"),
     isAdmin: (boot.roles || []).includes("admin"),
-    listBusy: false, detailBusy: false, sending: false, searchTimer: null, refreshQueued: false, pendingReply: null,
-    refreshTimer: null,
+    listBusy: false, detailBusy: false, sending: false, searchTimer: null, refreshQueued: false,
+    pendingReply: null, pendingCompose: null, sendingCompose: false, refreshTimer: null,
   };
   const byId = new Map();
   const text = value => String(value == null ? "" : value);
@@ -71,6 +71,7 @@
       select.disabled = true;
       $("mailMailboxList").replaceChildren(element("span","mailbox-empty","No shared mailbox configured."));
       $("mailboxSetupHint").hidden = !state.isAdmin;
+      $("mailCompose").disabled = true;
       $("mailList").replaceChildren();
       $("mailEmpty").hidden = false;
       $("mailCount").textContent = "No mailboxes";
@@ -80,6 +81,7 @@
       return;
     }
     select.disabled = false;
+    $("mailCompose").disabled = false;
     $("mailboxSetupHint").hidden = true;
     const sidebar = $("mailMailboxList");
     sidebar.replaceChildren();
@@ -113,7 +115,8 @@
       const row = element("button", "mail-row" + (thread.unread ? " unread" : ""));
       row.type = "button";
       row.dataset.threadId = thread.threadId;
-      const sender = element("span","mail-row-sender",thread.requesterName || thread.requesterEmail);
+      const sender = element("span","mail-row-sender",
+        state.folder === "sent" ? "To: " + thread.requesterEmail : (thread.requesterName || thread.requesterEmail));
       const subject = element("span","mail-row-subject");
       subject.append(element("span","",thread.subject || "(no subject)"));
       subject.append(element("span","mail-row-preview"," — " + (thread.lastMessagePreview || "")));
@@ -348,6 +351,67 @@
       $("mailSendReply").disabled = false;
     }
   }
+
+  function splitRecipientInput(value) {
+    return String(value || "").split(/[;,\\n]+/).map(address=>address.trim()).filter(Boolean);
+  }
+  function openCompose() {
+    if (!state.mailboxId || state.sendingCompose) return;
+    const mailbox=currentMailbox();
+    $("mailComposeFrom").textContent=(mailbox?.displayName||"Shared mailbox")+" <"+(mailbox?.emailAddress||"")+">";
+    $("mailComposeStatus").textContent="";
+    $("mailComposeDialog").hidden=false;
+    $("mailComposeTo").focus();
+  }
+  function closeCompose() {
+    if (!state.sendingCompose) $("mailComposeDialog").hidden=true;
+  }
+  async function sendCompose(event) {
+    event.preventDefault();
+    if (!state.mailboxId || state.sendingCompose) return;
+    const to=splitRecipientInput($("mailComposeTo").value);
+    const cc=splitRecipientInput($("mailComposeCc").value);
+    const subject=$("mailComposeSubject").value.trim();
+    const content=$("mailComposeContent").value.trim();
+    if (!to.length || !subject || !content) {
+      $("mailComposeStatus").textContent="Add at least one recipient, a subject and a message.";
+      return;
+    }
+    const payload={mailboxId:state.mailboxId,to,cc,subject,content};
+    const signature=JSON.stringify(payload);
+    if (!state.pendingCompose || state.pendingCompose.signature!==signature) {
+      state.pendingCompose={...payload,signature,clientMessageId:crypto.randomUUID()};
+    }
+    const attempt=state.pendingCompose;
+    state.sendingCompose=true;
+    $("mailComposeSend").disabled=true;
+    $("mailComposeStatus").textContent="Sending from "+(currentMailbox()?.emailAddress||"shared mailbox")+"…";
+    try {
+      const result=await api("/v1/agent/emails/compose",{
+        method:"POST",headers:{"Idempotency-Key":attempt.clientMessageId},
+        body:JSON.stringify({
+          mailboxId:attempt.mailboxId,to:attempt.to,cc:attempt.cc,subject:attempt.subject,
+          content:attempt.content,clientMessageId:attempt.clientMessageId,
+        }),
+      });
+      state.pendingCompose=null;
+      $("mailComposeForm").reset();
+      $("mailComposeDialog").hidden=true;
+      state.folder="sent";
+      renderFolders();
+      backToList();
+      await loadThreads();
+      notice("Email accepted by SMTP2GO.");
+      if (result.threadId) await openThread(result.threadId);
+    } catch(error) {
+      $("mailComposeStatus").textContent=error.message||"The email could not be sent.";
+      notice(error.message||"The email could not be sent.","error");
+    } finally {
+      state.sendingCompose=false;
+      $("mailComposeSend").disabled=false;
+    }
+  }
+
   async function createMailbox(event) {
     event.preventDefault();
     if (!state.isAdmin) return;
@@ -431,6 +495,13 @@
     $("mailClaim").addEventListener("click",claimThread);
     $("mailAssignee").addEventListener("change",changeAssignment);
     $("mailReplyForm").addEventListener("submit",sendReply);
+    $("mailCompose").addEventListener("click",openCompose);
+    $("mailComposeForm").addEventListener("submit",sendCompose);
+    $("mailComposeClose").addEventListener("click",closeCompose);
+    $("mailComposeCancel").addEventListener("click",closeCompose);
+    $("mailComposeDialog").addEventListener("click",event=>{
+      if(event.target===$("mailComposeDialog"))closeCompose();
+    });
     $("mailManageMailboxes").addEventListener("click",openMailboxDialog);
     $("mailboxDialogClose").addEventListener("click",closeMailboxDialog);
     $("mailboxDialog").addEventListener("click",event => {
@@ -438,6 +509,7 @@
     });
     $("mailboxForm").addEventListener("submit",createMailbox);
     document.addEventListener("keydown",event => {
+      if (event.key === "Escape" && !$("mailComposeDialog").hidden) closeCompose();
       if (event.key === "Escape" && !$("mailboxDialog").hidden) closeMailboxDialog();
     });
     loadMailboxes().catch(error => notice(error.message || "Could not load shared mailboxes.","error"));

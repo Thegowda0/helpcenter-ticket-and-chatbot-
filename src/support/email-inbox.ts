@@ -290,10 +290,12 @@ export async function listAgentEmailThreads(database: D1Database, input: {
 }) {
   const limit = Math.max(1, Math.min(50, Math.floor(input.limit ?? 30)));
   const search = (input.search ?? "").trim().slice(0, 120);
-  if (!["inbox", "assigned", "unassigned", "closed"].includes(input.folder)) {
-    throw new HttpError(400, "email_folder_invalid", "Choose Inbox, Assigned, Unassigned or Closed.");
+  if (!["inbox", "assigned", "unassigned", "closed", "sent"].includes(input.folder)) {
+    throw new HttpError(400, "email_folder_invalid", "Choose Inbox, Assigned, Unassigned, Closed or Sent.");
   }
-  if (!input.elevated && input.folder === "unassigned") throw new HttpError(403, "email_unassigned_forbidden", "Only supervisors and administrators can view the unassigned email queue.");
+  if (!input.elevated && input.folder === "unassigned") {
+    throw new HttpError(403, "email_unassigned_forbidden", "Only supervisors and administrators can view the unassigned email queue.");
+  }
   const rows = await database.prepare(
     `SELECT t.thread_id AS threadId,t.mailbox_id AS mailboxId,b.display_name AS mailboxName,
             b.email_address AS mailboxAddress,t.requester_email AS requesterEmail,
@@ -310,25 +312,37 @@ export async function listAgentEmailThreads(database: D1Database, input: {
         AND (?='' OR t.subject LIKE '%'||?||'%' OR t.requester_email LIKE '%'||?||'%' OR t.requester_name LIKE '%'||?||'%')
         AND (
           (?='closed' AND t.status='closed')
-          OR (?<>'closed' AND t.status='open')
+          OR (?='sent' AND t.status<>'archived')
+          OR (? NOT IN ('closed','sent') AND t.status='open')
         )
         AND (
           ?=1 OR t.assigned_agent_principal_id=?
+          OR (?='sent' AND EXISTS (
+            SELECT 1 FROM support_email_messages own
+             WHERE own.thread_id=t.thread_id AND own.sender_principal_id=? AND own.send_status='sent'
+          ))
         )
         AND (
-          ?='inbox'
+          (?='inbox' AND EXISTS (
+            SELECT 1 FROM support_email_messages inbound
+             WHERE inbound.thread_id=t.thread_id AND inbound.direction='inbound'
+          ))
           OR (?='assigned' AND t.assigned_agent_principal_id IS NOT NULL)
           OR (?='unassigned' AND t.assigned_agent_principal_id IS NULL)
           OR (?='closed' AND t.status='closed')
+          OR (?='sent' AND EXISTS (
+            SELECT 1 FROM support_email_messages own
+             WHERE own.thread_id=t.thread_id AND own.sender_principal_id=? AND own.send_status='sent'
+          ))
         )
       ORDER BY unread DESC,t.last_message_at DESC,t.thread_id DESC
       LIMIT ?`,
   ).bind(
     input.principalId, input.mailboxId ?? "", input.mailboxId ?? "",
     search, search, search, search,
-    input.folder, input.folder,
-    input.elevated ? 1 : 0, input.principalId,
-    input.folder, input.folder, input.folder, input.folder,
+    input.folder, input.folder, input.folder,
+    input.elevated ? 1 : 0, input.principalId, input.folder, input.principalId,
+    input.folder, input.folder, input.folder, input.folder, input.folder, input.principalId,
     limit,
   ).all<{
     threadId: string; mailboxId: string; mailboxName: string; mailboxAddress: string;
@@ -342,13 +356,18 @@ export async function listAgentEmailThreads(database: D1Database, input: {
 
 async function assertEmailThreadAccess(database: D1Database, threadId: string, principalId: string, elevated: boolean) {
   const thread = await database.prepare(
-    "SELECT thread_id AS threadId,mailbox_id AS mailboxId,requester_email AS requesterEmail,requester_name AS requesterName,subject,status,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_email_threads WHERE thread_id=? LIMIT 1",
-  ).bind(threadId).first<{
+    `SELECT t.thread_id AS threadId,t.mailbox_id AS mailboxId,t.requester_email AS requesterEmail,
+            t.requester_name AS requesterName,t.subject,t.status,
+            t.assigned_agent_principal_id AS assignedAgentPrincipalId,
+            EXISTS (SELECT 1 FROM support_email_messages own
+              WHERE own.thread_id=t.thread_id AND own.sender_principal_id=? AND own.send_status='sent') AS sentByMe
+       FROM support_email_threads t WHERE t.thread_id=? LIMIT 1`,
+  ).bind(principalId,threadId).first<{
     threadId: string; mailboxId: string; requesterEmail: string; requesterName: string | null;
-    subject: string; status: string; assignedAgentPrincipalId: string | null;
+    subject: string; status: string; assignedAgentPrincipalId: string | null; sentByMe: number;
   }>();
   if (!thread) throw new HttpError(404, "email_thread_not_found", "The email conversation was not found.");
-  if (!elevated && thread.assignedAgentPrincipalId !== principalId) {
+  if (!elevated && thread.assignedAgentPrincipalId !== principalId && thread.sentByMe !== 1) {
     throw new HttpError(403, "email_thread_forbidden", "This email conversation is not assigned to your account.");
   }
   return thread;
@@ -358,12 +377,13 @@ export async function getAgentEmailThread(database: D1Database, threadId: string
   const thread = await assertEmailThreadAccess(database, threadId, principalId, elevated);
   const messages = await database.prepare(
     `SELECT message_id AS messageId,direction,internet_message_id AS internetMessageId,
-            sender_email AS senderEmail,sender_name AS senderName,to_json AS toJson,cc_json AS ccJson,
+            sender_email AS senderEmail,sender_name AS senderName,sender_principal_id AS senderPrincipalId,
+            to_json AS toJson,cc_json AS ccJson,
             subject,text_body AS textBody,send_status AS sendStatus,created_at AS createdAt
        FROM support_email_messages WHERE thread_id=? ORDER BY created_at ASC,message_id ASC`,
   ).bind(threadId).all<{
     messageId: string; direction: string; internetMessageId: string | null; senderEmail: string;
-    senderName: string | null; toJson: string; ccJson: string; subject: string;
+    senderName: string | null; senderPrincipalId: string | null; toJson: string; ccJson: string; subject: string;
     textBody: string; sendStatus: string; createdAt: string;
   }>();
   if (!messages.success) throw new HttpError(503, "email_messages_unavailable", "Email messages could not be loaded.");
@@ -600,11 +620,11 @@ export async function sendAgentEmailReply(env: Env, database: D1Database, input:
     database.prepare(
       `INSERT INTO support_email_messages
         (message_id,thread_id,mailbox_id,direction,internet_message_id,client_message_id,in_reply_to,
-         references_json,sender_email,sender_name,to_json,cc_json,subject,text_body,html_body,send_status,created_at)
-       VALUES (?,?,?,'outbound',?,?,?,?,?,?,?,?,?,?,?,'queued',?)`,
+         references_json,sender_email,sender_name,sender_principal_id,to_json,cc_json,subject,text_body,html_body,send_status,created_at)
+       VALUES (?,?,?,'outbound',?,?,?,?,?,?,?,?,?,?,?,?,'queued',?)`,
     ).bind(messageId, input.threadId, thread.mailboxId, internetMessageId, clientMessageId,
       previous?.internetMessageId ?? null, JSON.stringify(refs), mailbox.emailAddress, mailbox.displayName,
-      JSON.stringify([thread.requesterEmail]), "[]", subject, content, htmlBody, at),
+      input.principalId, JSON.stringify([thread.requesterEmail]), "[]", subject, content, htmlBody, at),
     database.prepare(
       "UPDATE support_email_threads SET message_count=message_count+1,last_message_at=?,last_message_preview=?,updated_at=? WHERE thread_id=?",
     ).bind(at, preview(content), at, input.threadId),
@@ -662,5 +682,139 @@ export async function sendAgentEmailReply(env: Env, database: D1Database, input:
     ).bind(messageId).run().catch(() => undefined);
     throw new HttpError(502, "email_reply_delivery_failed",
       "The reply was saved but SMTP2GO could not confirm delivery. Check the conversation before retrying to avoid duplicates.");
+  }
+}
+
+
+function normalizeOutboundRecipients(value: unknown, field: string, required: boolean): string[] {
+  if (!Array.isArray(value)) throw new HttpError(400, "email_recipients_invalid", `Enter ${field} addresses as a list.`);
+  if (value.length > 50) throw new HttpError(400, "email_recipients_exceeded", "A message can have at most 50 recipients across To and Cc.");
+  const recipients: string[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    if (typeof item !== "string") throw new HttpError(400, "email_recipient_invalid", "Every recipient must be a valid email address.");
+    const address = normalizeEmailAddress(item);
+    if (!EMAIL_RE.test(address) || address.length > 254) {
+      throw new HttpError(400, "email_recipient_invalid", "Check the " + field + " address: " + address.slice(0, 80));
+    }
+    if (seen.has(address)) throw new HttpError(400, "email_recipient_duplicate", "A recipient address cannot appear more than once.");
+    seen.add(address);
+    recipients.push(address);
+  }
+  if (required && recipients.length === 0) throw new HttpError(400, "email_to_required", "Add at least one To recipient.");
+  return recipients;
+}
+
+export async function sendAgentNewEmail(env: Env, database: D1Database, input: {
+  mailboxId?: unknown; principalId: string; to?: unknown; cc?: unknown; subject?: unknown;
+  content?: unknown; clientMessageId?: unknown;
+}, fetcher: typeof fetch = fetch, now = new Date()) {
+  if (!env.SMTP2GO_API_KEY) {
+    throw new HttpError(503, "smtp2go_not_configured", "Outbound customer email is not configured. Ask an administrator to connect SMTP2GO.");
+  }
+  const mailboxId = typeof input.mailboxId === "string" ? input.mailboxId.trim() : "";
+  if (!mailboxId || mailboxId.length > 128) throw new HttpError(400, "email_mailbox_required", "Choose a shared mailbox to send from.");
+  const to = normalizeOutboundRecipients(input.to,"To",true);
+  const cc = normalizeOutboundRecipients(input.cc ?? [],"Cc",false);
+  if (to.some(address=>cc.includes(address))) {
+    throw new HttpError(400,"email_recipient_duplicate","An address cannot appear in both To and Cc.");
+  }
+  const rawSubject = typeof input.subject === "string" ? cleanText(input.subject.trim(),500).replace(/[\r\n]+/g," ").trim() : "";
+  if (!rawSubject) throw new HttpError(400,"email_subject_required","Enter an email subject.");
+  if (rawSubject.length > 500) throw new HttpError(400,"email_subject_invalid","The subject must be 500 characters or fewer.");
+  const content = typeof input.content === "string" ? cleanText(input.content.trim(),12_000) : "";
+  if (!content) throw new HttpError(400,"email_compose_empty","Write a message before sending.");
+  const clientMessageId = typeof input.clientMessageId === "string" ? input.clientMessageId.trim() : "";
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(clientMessageId)) {
+    throw new HttpError(400,"email_compose_idempotency_required","A unique compose message ID is required.");
+  }
+  const mailbox = await database.prepare(
+    "SELECT email_address AS emailAddress,display_name AS displayName FROM support_email_mailboxes WHERE mailbox_id=? AND is_active=1 LIMIT 1",
+  ).bind(mailboxId).first<{emailAddress:string;displayName:string}>();
+  if (!mailbox) throw new HttpError(409,"email_mailbox_inactive","This shared mailbox is no longer active.");
+  const existing = await database.prepare(
+    "SELECT message_id AS messageId,thread_id AS threadId,send_status AS sendStatus,provider_message_id AS providerMessageId FROM support_email_messages WHERE mailbox_id=? AND client_message_id=? LIMIT 1",
+  ).bind(mailboxId,clientMessageId).first<{messageId:string;threadId:string;sendStatus:string;providerMessageId:string|null}>();
+  if (existing) {
+    if (existing.sendStatus === "sent") return {threadId:existing.threadId,messageId:existing.messageId,status:"sent",providerMessageId:existing.providerMessageId,duplicate:true};
+    throw new HttpError(409,"email_compose_attempt_exists","This send attempt is already recorded. Check Sent or Assigned before creating another email.");
+  }
+  const threadId = crypto.randomUUID();
+  const messageId = crypto.randomUUID();
+  const internetMessageId = "<"+messageId+"@"+mailbox.emailAddress.split("@")[1]+">";
+  const at = now.toISOString();
+  const htmlBody = "<div style=\"font-family:Arial,sans-serif;white-space:normal;line-height:1.55\">"+
+    escapeHtml(content).replace(/\n/g,"<br>")+"</div>";
+  try {
+    const inserted = await database.batch([
+      database.prepare(
+        `INSERT INTO support_email_threads
+          (thread_id,mailbox_id,requester_email,requester_name,subject,normalized_subject,status,
+           assigned_agent_principal_id,assigned_by_principal_id,message_count,last_message_at,
+           last_message_preview,created_at,updated_at)
+         VALUES (?,?,?,NULL,?,?,'open',?,?,1,?,?,?,?)`,
+      ).bind(threadId,mailboxId,to[0],rawSubject,normalizedSubject(rawSubject),input.principalId,input.principalId,
+        at,preview(content),at,at),
+      database.prepare(
+        `INSERT INTO support_email_assignment_events
+          (event_id,thread_id,actor_principal_id,previous_agent_principal_id,assigned_agent_principal_id,assignment_type,created_at)
+         VALUES (?,?,?,NULL,?,'claim',?)`,
+      ).bind(crypto.randomUUID(),threadId,input.principalId,input.principalId,at),
+      database.prepare(
+        `INSERT INTO support_email_messages
+          (message_id,thread_id,mailbox_id,direction,internet_message_id,client_message_id,in_reply_to,
+           references_json,sender_email,sender_name,sender_principal_id,to_json,cc_json,subject,text_body,
+           html_body,send_status,created_at)
+         VALUES (?,?,?,'outbound',?,?,NULL,'[]',?,?,?,?,?,?,?,?,'queued',?)`,
+      ).bind(messageId,threadId,mailboxId,internetMessageId,clientMessageId,mailbox.emailAddress,
+        mailbox.displayName,input.principalId,JSON.stringify(to),JSON.stringify(cc),rawSubject,content,htmlBody,at),
+      database.prepare(
+        "INSERT INTO support_email_thread_reads (thread_id,principal_id,last_read_at) VALUES (?,?,?)",
+      ).bind(threadId,input.principalId,at),
+    ]);
+    if (inserted.some(result=>!result.success)) throw new Error("email_compose_persist_failed");
+  } catch(error) {
+    const raced = await database.prepare(
+      "SELECT message_id AS messageId,thread_id AS threadId,send_status AS sendStatus,provider_message_id AS providerMessageId FROM support_email_messages WHERE mailbox_id=? AND client_message_id=? LIMIT 1",
+    ).bind(mailboxId,clientMessageId).first<{messageId:string;threadId:string;sendStatus:string;providerMessageId:string|null}>();
+    if (raced?.sendStatus === "sent") return {threadId:raced.threadId,messageId:raced.messageId,status:"sent",providerMessageId:raced.providerMessageId,duplicate:true};
+    if (raced) throw new HttpError(409,"email_compose_attempt_exists","This send attempt is already recorded. Check Sent or Assigned before creating another email.");
+    throw new HttpError(503,"email_compose_persist_failed","The new email could not be saved before sending.");
+  }
+  const customHeaders = [
+    {header:"Message-ID",value:internetMessageId},
+    {header:"X-HelpCenter-Thread-ID",value:threadId},
+  ];
+  let providerMessageId:string|null = null;
+  try {
+    const response = await fetcher(smtp2goBaseUrl(env)+"/email/send",{
+      method:"POST",
+      headers:{"Content-Type":"application/json",Accept:"application/json","X-Smtp2go-Api-Key":env.SMTP2GO_API_KEY},
+      body:JSON.stringify({
+        sender:mailbox.displayName+" <"+mailbox.emailAddress+">",to,...(cc.length?{cc}:{}),
+        subject:rawSubject,text_body:content,html_body:htmlBody,custom_headers:customHeaders,fastaccept:true,
+      }),
+      signal:AbortSignal.timeout(20_000),
+    });
+    const payload = await response.json().catch(()=>({})) as {
+      request_id?:string;data?:{succeeded?:number;failed?:number;failures?:unknown[];email_id?:string;error?:string};error?:string;
+    };
+    const succeeded=Number(payload.data?.succeeded??0);
+    const failed=Number(payload.data?.failed??(payload.data?.failures?.length??0));
+    if (!response.ok || succeeded<1 || failed>0) {
+      throw new Error((payload.data?.error||payload.error||"SMTP2GO did not accept the new email.").slice(0,300));
+    }
+    providerMessageId=payload.data?.email_id??payload.request_id??null;
+    const saved=await database.prepare(
+      "UPDATE support_email_messages SET send_status='sent',provider_message_id=? WHERE message_id=? AND send_status='queued'",
+    ).bind(providerMessageId,messageId).run();
+    if (!saved.success || saved.meta.changes!==1) throw new Error("email_compose_delivery_state_persist_failed");
+    return {threadId,messageId,internetMessageId,status:"sent",providerMessageId,duplicate:false};
+  } catch(error) {
+    await database.prepare(
+      "UPDATE support_email_messages SET send_status='failed' WHERE message_id=? AND send_status='queued'",
+    ).bind(messageId).run().catch(()=>undefined);
+    throw new HttpError(502,"email_compose_delivery_failed",
+      "The email was saved but SMTP2GO could not confirm it was sent. Check Assigned before creating another email.");
   }
 }
