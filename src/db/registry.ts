@@ -1167,6 +1167,8 @@ export const migrations: readonly Migration[] = [
         scan_status TEXT NOT NULL DEFAULT 'pending' CHECK(scan_status IN ('pending','clean','rejected','error')),
         scan_attempts INTEGER NOT NULL DEFAULT 0 CHECK(scan_attempts >= 0),
         scan_next_attempt_at TEXT,
+        scan_lease_token TEXT,
+        scan_lease_expires_at TEXT,
         scan_last_error TEXT,
         created_at TEXT NOT NULL
       )`,
@@ -1190,6 +1192,7 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_email_messages_thread ON support_email_messages(thread_id,created_at,message_id)",
       "CREATE INDEX idx_support_email_messages_internet_id ON support_email_messages(mailbox_id,internet_message_id)",
       "CREATE INDEX idx_support_email_attachments_message ON support_email_attachments(message_id)",
+      "CREATE INDEX idx_support_email_attachment_scan ON support_email_attachments(scan_status,scan_next_attempt_at,scan_lease_expires_at,created_at)",
       "CREATE INDEX idx_support_email_assignments_thread ON support_email_assignment_events(thread_id,created_at DESC)"
     ]
   },
