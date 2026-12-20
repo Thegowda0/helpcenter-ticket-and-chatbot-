@@ -24,6 +24,8 @@
 @media(max-width:680px){.team-layout{grid-template-columns:52px minmax(0,1fr)}.team-sidebar{position:fixed;z-index:20;top:58px;bottom:0;left:52px;width:min(82vw,290px);display:block;transform:translateX(-120%);transition:transform .18s ease;box-shadow:8px 0 24px #182c461a}.team-sidebar.open{transform:translateX(0)}.chat-heading{min-height:58px;padding:0 11px}.team-heading-left h1{max-width:52vw;font-size:15px}.chat-controls{gap:6px}.team-message-list{padding:13px 11px}.team-composer{padding:9px}.team-compose-actions span{font-size:9px}.team-dialog-card{padding:16px}.team-notice{margin:8px 9px 0}.team-back{display:grid;place-items:center}.team-back[hidden]{display:none}}
 @media(prefers-reduced-motion:reduce){.team-sidebar{transition:none}.team-message-actions{transition:none}}
 
+.team-sidebar-toggle{display:none;width:32px;height:32px;border:0;border-radius:8px;background:#eef2f6;color:#526377;font-size:15px;cursor:pointer}
+@media(max-width:680px){.team-sidebar-toggle{display:grid;place-items:center}.team-sidebar-toggle[hidden]{display:none}}
 </style>
 </head>
 <body>
@@ -51,7 +53,7 @@
   <main class="chat-main">
     <section class="chat-surface" aria-label="Internal team conversations">
       <header class="chat-heading">
-        <div class="team-heading-left"><button id="teamBackToList" class="team-back" type="button" hidden aria-label="Back to conversations">←</button><div><h1 id="teamHeading">Team conversations</h1><small id="teamSubheading">Internal communication between HelpCenter staff</small></div></div>
+        <div class="team-heading-left"><button id="teamSidebarToggle" class="team-sidebar-toggle" type="button" aria-label="Open workspace navigation">☰</button><button id="teamBackToList" class="team-back" type="button" hidden aria-label="Back to conversations">←</button><div><h1 id="teamHeading">Team conversations</h1><small id="teamSubheading">Internal communication between HelpCenter staff</small></div></div>
         <div class="chat-controls"><span id="teamUnreadCount">Unread 0</span><button id="teamMembersButton" class="team-people-button" type="button" hidden>People</button></div>
       </header>
       <div id="teamNotice" class="team-notice" role="status" hidden></div>
