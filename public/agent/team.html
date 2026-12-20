@@ -49,6 +49,8 @@
 @media(max-width:680px){.team-search-action{padding:8px 10px;font-size:11px}.team-search-fields{grid-template-columns:1fr}.team-search-query{grid-column:auto}.team-search-card{width:calc(100vw - 18px);padding:16px}.team-search-result-meta{font-size:10px}}
 .team-conversation-row{display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;gap:2px}.team-conversation-row .team-conversation-item{min-width:0}.team-save-conversation{width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:#8792a0;font-size:15px;cursor:pointer}.team-save-conversation:hover,.team-save-conversation.active{background:#f0f4f9;color:#b17b22}.team-pinned-panel{flex-shrink:0;padding:9px 22px;border-bottom:1px solid #e5eaf0;background:#fbfcfe}.team-pinned-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;color:#4b5c70;font-size:11px}.team-pinned-heading small{color:#97a0aa;font-size:10px}.team-pinned-list{display:flex;gap:7px;overflow-x:auto;padding:1px 0 4px}.team-pinned-item{flex:0 0 auto;max-width:min(360px,70vw);padding:7px 10px;border:1px solid #e0e6ed;border-radius:9px;background:#fff;color:#45576d;text-align:left;cursor:pointer}.team-pinned-item:hover{border-color:#a7bdd5;background:#f4f8fc}.team-pinned-item strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.team-pinned-item span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px;color:#778493;font-size:10px}.team-message-pin{font-weight:650}.team-message-pin.active{color:#9b6c1d}
 @media(max-width:680px){.team-pinned-panel{padding:8px 11px}.team-pinned-item{max-width:75vw}.team-pinned-list{gap:6px}.chat-controls{font-size:10px}}
+
+.team-reply-context{display:flex;align-items:flex-start;gap:7px;width:max-content;max-width:100%;margin:0 0 7px;padding:6px 9px;border-left:3px solid #8da8c4;border-radius:5px;background:#f4f7fa;color:#65768a;text-align:left;cursor:pointer}.team-reply-context strong{font-size:10px;white-space:nowrap}.team-reply-context span{max-width:min(480px,55vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.team-reply-count{margin:6px 0 0;padding:4px 8px;border:1px solid #dce5ed;border-radius:14px;background:#f7f9fc;color:#456788;font-size:10px;cursor:pointer}.team-reply-count:hover{background:#eef4f9}.team-thread-card{width:min(720px,calc(100vw - 28px));max-height:88dvh}.team-thread-parent{padding:13px;border:1px solid #dae3ec;border-left:3px solid #668caf;border-radius:10px;background:#f6f9fc}.team-thread-parent strong,.team-thread-reply strong{display:block;color:#35485d;font-size:12px}.team-thread-parent time,.team-thread-reply time{color:#8a96a4;font-size:10px}.team-thread-parent p,.team-thread-reply p{margin:7px 0 0;color:#3c4651;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}.team-thread-replies{display:grid;gap:10px;max-height:40vh;overflow:auto;padding:2px 1px}.team-thread-reply{padding:10px 12px;border:1px solid #e4e9ef;border-radius:9px;background:#fff}.team-thread-reply-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.team-thread-reply-files{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.team-thread-reply-files a,.team-thread-reply-files span{padding:4px 7px;border-radius:7px;background:#f1f5f8;color:#52677d;font-size:10px}.team-thread-empty{padding:18px;color:#8994a0;font-size:12px;text-align:center}.team-thread-tools{display:flex;align-items:center;justify-content:space-between;gap:10px}.team-thread-tools small{color:#86919e;font-size:10px}
 </style>
 </head>
 <body>
@@ -105,6 +107,15 @@
       <div class="chat-footer">HelpCenter Team · Internal communication</div>
     </section>
   </main>
+</div>
+<div id="teamThreadDialog" class="team-dialog" hidden>
+  <section class="team-dialog-card team-thread-card" role="dialog" aria-modal="true" aria-labelledby="teamThreadTitle">
+    <header class="team-dialog-head"><div><small>MESSAGE THREAD</small><h2 id="teamThreadTitle">Replies</h2><p id="teamThreadDescription">Conversation replies</p></div><button id="teamThreadClose" type="button" aria-label="Close thread">×</button></header>
+    <div id="teamThreadParent" class="team-thread-parent"></div>
+    <div class="team-thread-tools"><button id="teamThreadMore" class="team-people-button" type="button" hidden>Load earlier replies</button><small id="teamThreadCount"></small></div>
+    <div id="teamThreadReplies" class="team-thread-replies" aria-live="polite"></div>
+    <div class="team-dialog-actions"><span id="teamThreadStatus" role="status"></span><button id="teamThreadReply" class="team-primary" type="button">Reply to message</button></div>
+  </section>
 </div>
 <div id="teamMessageSearchDialog" class="team-dialog" hidden>
   <form id="teamMessageSearchForm" class="team-dialog-card team-search-card" role="dialog" aria-modal="true" aria-labelledby="teamMessageSearchTitle">
