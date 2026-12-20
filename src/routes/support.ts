@@ -774,8 +774,9 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     });
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
-  if (teamMessageThreadMatch && request.method === "GET") {
+  if (teamMessageThreadMatch) {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    if (request.method !== "GET") throw new HttpError(405,"method_not_allowed","Use GET to read a Team message thread.");
     const data = await getTeamMessageThread(
       database,teamMessageThreadMatch[1],context.principalId,
       Number(url.searchParams.get("limit") ?? 30),
