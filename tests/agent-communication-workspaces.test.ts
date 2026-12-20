@@ -77,5 +77,13 @@ describe("separate agent communication workspaces", () => {
     expect(supportRoutes).toContain("deleteTeamMessage");
     expect(supportRoutes).toContain("addTeamMessageReaction");
     expect(supportRoutes).toContain("removeTeamMessageReaction");
+    expect(teamPage).toContain('id="teamFileInput"');
+    expect(teamPage).toContain('id="teamAttachButton"');
+    expect(teamScript).toContain("/attachments");
+    expect(teamScript).toContain("attachmentIds");
+    expect(teamScript).toContain("Security scan pending");
+    expect(supportRoutes).toContain("uploadTeamAttachment");
+    expect(supportRoutes).toContain("readTeamAttachment");
+
   });
 });
