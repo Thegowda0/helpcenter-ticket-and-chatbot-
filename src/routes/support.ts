@@ -61,7 +61,7 @@ import {
   deleteTeamMessage, editTeamMessage, getTeamConversation, getTeamMessageThread, listTeamConversations, listTeamStaff,
   markTeamConversationRead, pinTeamMessage, removeTeamMember, removeTeamMessageReaction,
   searchTeamMessages, sendTeamMessage, setTeamConversationSaved, unpinTeamMessage,
-  transferTeamOwnership,
+  transferTeamOwnership, updateTeamPresence,
 } from "../support/team-messaging";
 import {
   assignAgentEmailThread, createEmailMailbox, getAgentEmailThread, listAgentEmailMailboxes,
@@ -738,6 +738,17 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
       limit: Number(url.searchParams.get("limit") ?? 50),
     });
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamPresence && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{
+      clientId?: unknown; active?: unknown; conversationId?: unknown; isTyping?: unknown;
+    }>(request,4096);
+    const data = await updateTeamPresence(database,{
+      principalId:context.principalId,clientId:body.clientId,active:body.active,
+      conversationId:body.conversationId,isTyping:body.isTyping,
+    });
+    return jsonResponse({data},{headers:{"Cache-Control":"no-store"}});
   }
   if (teamStaff && request.method === "GET") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
