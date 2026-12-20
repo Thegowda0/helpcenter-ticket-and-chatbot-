@@ -1320,4 +1320,10 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_team_attachment_scan_events_attachment ON support_team_attachment_scan_events(attachment_id,created_at DESC)"
     ]
   },
+  {
+    id: "0061_team_message_search_index",
+    statements: [
+      "CREATE INDEX idx_support_team_messages_created ON support_team_messages(created_at DESC,message_id DESC)"
+    ]
+  },
 ];
