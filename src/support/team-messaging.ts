@@ -340,7 +340,7 @@ export async function sendTeamMessage(database: D1Database, input: {
         WHERE conversation_id=? AND status='active'
           AND EXISTS (SELECT 1 FROM support_team_members
             WHERE conversation_id=c.conversation_id AND principal_id=? AND left_at IS NULL)`,
-    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at, input.conversationId, input.conversationId, input.senderPrincipalId),
+    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at, input.conversationId, input.senderPrincipalId),
   ];
   for (const principalId of mentions) {
     statements.push(database.prepare(
