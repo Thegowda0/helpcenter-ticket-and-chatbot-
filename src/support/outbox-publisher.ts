@@ -44,7 +44,7 @@ function parsePayload(value: string): Record<string, unknown> {
 }
 
 export async function resolveTeamMessageRecipients(
-  database: D1Database, conversationId: string, senderPrincipalId: string, nowIso = new Date().toISOString(),
+  database: D1Database, conversationId: string, senderPrincipalId: string, nowIso = new Date().toISOString(), messageId = "",
 ): Promise<RecipientRow[]> {
   const teamMembers = await database.prepare(
     `SELECT p.principal_id,p.principal_type
@@ -62,8 +62,17 @@ export async function resolveTeamMessageRecipients(
           SELECT 1 FROM support_team_notification_preferences pref
            WHERE pref.conversation_id=m.conversation_id AND pref.principal_id=p.principal_id
              AND (pref.muted_until_at IS NULL OR pref.muted_until_at>?)
+        )
+        AND COALESCE((SELECT settings.notify_mode FROM support_team_notification_settings settings
+          WHERE settings.principal_id=p.principal_id),'all')<>'off'
+        AND (
+          COALESCE((SELECT settings.notify_mode FROM support_team_notification_settings settings
+            WHERE settings.principal_id=p.principal_id),'all')<>'mentions'
+          OR EXISTS (SELECT 1 FROM support_team_mentions mention
+            WHERE mention.message_id=? AND mention.conversation_id=m.conversation_id
+              AND mention.principal_id=p.principal_id)
         )`,
-  ).bind(conversationId,senderPrincipalId,nowIso).all<RecipientRow>();
+  ).bind(conversationId,senderPrincipalId,nowIso,messageId).all<RecipientRow>();
   if (!teamMembers.success) throw new Error("Could not resolve internal Team message recipients");
   return teamMembers.results;
 }
@@ -88,6 +97,7 @@ async function resolveRecipients(
         : row.aggregate_id;
       const teamMembers = await resolveTeamMessageRecipients(
         database,teamConversationId,String(payload.sender_principal_id ?? ""),new Date().toISOString(),
+        typeof payload.message_id === "string" ? payload.message_id : "",
       );
       return { conversationId: teamConversationId, recipients: teamMembers, visibility: "internal" };
     }

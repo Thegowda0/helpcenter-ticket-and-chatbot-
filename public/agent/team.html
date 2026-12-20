@@ -14,6 +14,7 @@
 @media(max-width:680px){.team-topbar{height:58px;padding:0 10px;gap:8px}.brand{min-width:auto;font-size:0}.brand small{display:none}.team-search{height:40px;padding:0 11px}.top-actions{gap:3px}.presence{font-size:0;padding:7px}.presence i{margin:0}.team-layout{height:calc(100dvh - 58px);grid-template-columns:52px minmax(0,1fr)}.team-sidebar{display:none}.app-rail{padding:14px 3px}.rail-link{width:44px;min-height:50px}.chat-main{padding:7px}.chat-surface{border-radius:13px}.chat-heading{padding:0 13px}.team-note{align-items:flex-start;margin:9px 10px 0;font-size:11px}.chat-body{padding:18px}}
 @media(max-width:380px){.team-search{min-width:0}.profile{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+.team-settings-button{width:34px;height:34px;display:grid;place-items:center;border:1px solid #414141;border-radius:50%;background:#292929;color:#e7e7e7;font-size:17px;cursor:pointer}.team-settings-button:hover{background:#3a3a3a}.team-notification-check{display:flex!important;grid-template-columns:auto minmax(0,1fr);align-items:flex-start;gap:10px!important;padding:10px 11px;border:1px solid #e4e9ef;border-radius:9px;background:#fbfcfe}.team-notification-check input{width:16px;height:16px;margin:1px 0 0;accent-color:#315f91}.team-notification-check span{display:grid;gap:4px}.team-notification-check strong{color:#3e4b5a;font-size:12px}.team-notification-check small{color:#8792a0;font-size:10px;line-height:1.45}.team-notification-footer{display:flex;gap:8px;flex-wrap:wrap}.team-notification-footer button{font-size:10px}
 [hidden]{display:none!important}
 
 .team-sidebar button.side-link{width:100%;border:0;background:transparent;text-align:left;cursor:pointer}.team-sidebar button.side-link.active,.team-sidebar button.side-link:hover{background:#e9eef8;color:#17385d}.side-heading button{width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:#536579;font-size:18px;cursor:pointer}.side-heading button:hover{background:#edf1f7}
@@ -61,7 +62,7 @@
   <a class="brand" href="/agent/team.html" aria-label="HelpCenter Team"><span class="brand-mark">H</span><span>HelpCenter <small>TEAM</small></span></a>
   <label class="team-search" aria-label="Search conversations"><span>⌕</span><input id="teamSearch" type="search" placeholder="Search colleagues and conversations"></label>
   <button id="teamSearchMessagesButton" class="team-search-action" type="button">Search messages</button>
-  <div class="top-actions"><span class="presence"><i></i>Agent</span><span id="teamProfile" class="profile" aria-label="Signed-in agent">A</span></div>
+  <div class="top-actions"><span class="presence"><i></i>Agent</span><button id="teamNotificationSettingsButton" class="team-settings-button" type="button" aria-label="Team notification settings" title="Team notification settings">⚙</button><span id="teamProfile" class="profile" aria-label="Signed-in agent">A</span></div>
 </header>
 <div id="workspace" class="team-layout" hidden>
   <nav class="app-rail" aria-label="HelpCenter workspaces">
@@ -151,6 +152,24 @@
     <div id="teamMemberList" class="team-member-list"></div>
     <form id="teamAddMemberForm" class="team-add-member" hidden><label>Add colleague<select id="teamAddMemberSelect"><option value="">Choose a colleague…</option></select></label><button class="team-primary" type="submit">Add</button></form>
   </section>
+</div>
+<div id="teamNotificationSettingsDialog" class="team-dialog" hidden>
+  <form id="teamNotificationSettingsForm" class="team-dialog-card">
+    <header class="team-dialog-head"><div><small>YOUR TEAM PREFERENCES</small><h2>Notification settings</h2><p>Choose which internal Team messages should alert you and how alerts are delivered.</p></div><button id="teamNotificationSettingsClose" type="button" aria-label="Close">×</button></header>
+    <div class="team-dialog-fields">
+      <label>Notify me about
+        <select id="teamNotificationMode">
+          <option value="all">All Team messages</option>
+          <option value="mentions">Only when I am @mentioned</option>
+          <option value="off">No Team message alerts</option>
+        </select>
+      </label>
+      <label class="team-notification-check"><input id="teamDesktopAlertsEnabled" type="checkbox"> <span><strong>Desktop alerts</strong><small>Show browser notifications when the Team page is in the background.</small></span></label>
+      <label class="team-notification-check"><input id="teamSoundAlertsEnabled" type="checkbox"> <span><strong>Sound alerts</strong><small>Play a short sound when a new Team message arrives.</small></span></label>
+    </div>
+    <div class="team-dialog-actions"><span id="teamNotificationSettingsStatus" role="status"></span><button class="team-primary" type="submit">Save settings</button></div>
+    <div class="team-notification-footer"><button id="teamEnableDesktopAlerts" type="button" class="team-people-button">Enable on this device</button><button id="teamTestSound" type="button" class="team-people-button">Test sound</button></div>
+  </form>
 </div>
 <section id="auth" hidden class="team-note" style="margin:18px"><strong>Staff sign-in required.</strong><p>Sign in with your HelpCenter staff account to continue.</p><a href="https://hckimg.site/support-agent/">Staff sign in</a></section>
 <script src="/assets/session-bootstrap.js" data-page="agent-team" defer></script>

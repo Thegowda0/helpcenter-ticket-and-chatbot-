@@ -219,3 +219,8 @@ Adds session-scoped Team presence and ephemeral typing state. Each browser tab c
 ### 0064_team_notification_preferences
 
 Adds a private per-staff, per-conversation mute preference. An agent can mute for one hour, eight hours, one day, seven days or until manually unmuted. The preference is applied when Team message recipients are resolved for realtime and web-push fan-out; messages, history, unread counts and mention counts remain available to active members.
+
+
+### 0065_team_notification_settings
+
+Adds one per-staff notification preference row for Team messages. The alert mode is `all`, `mentions` or `off`; browser desktop alerts and sound are independent boolean settings. Alert mode is applied to Team realtime recipient fan-out, while the desktop setting controls Team Web Push enqueueing only. Customer Support and Mail alerts are unaffected.

@@ -89,7 +89,7 @@
       // Keep notification/realtime behavior available on every interactive
       // customer and staff workspace, including the standalone notifications page.
       // Attachments are loaded only on pages that render an upload control.
-      const notificationPages = ["customer","ticket","create-ticket","notifications","agent"];
+      const notificationPages = ["customer","ticket","create-ticket","notifications","agent","agent-team"];
       const attachmentPages = ["customer","ticket","create-ticket","agent"];
       const prerequisites = [];
       if (notificationPages.includes(page)) {

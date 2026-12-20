@@ -87,8 +87,13 @@ export async function enqueueWebPushDeliveries(db:D1Database,eventId:string,reci
    WHERE o.event_id=? AND o.event_type='message.created' AND m.visibility<>'public'
      AND support_push_subscriptions.principal_id IN (SELECT customer_principal.principal_id FROM support_principals AS customer_principal WHERE customer_principal.principal_type='customer')
  )
+ AND (
+   (SELECT event_type FROM support_outbox WHERE event_id=?)<>'team.message.created'
+   OR COALESCE((SELECT settings.desktop_alerts_enabled FROM support_team_notification_settings settings
+     WHERE settings.principal_id=support_push_subscriptions.principal_id),1)=1
+ )
  AND (SELECT event_type FROM support_outbox WHERE event_id=?) IN (${eventTypes.map(()=>'?').join(',')})`)
- .bind(eventId,now,Date.parse(now),...ids,eventId,eventId,eventId,eventId,eventId,eventId,...eventTypes).run();
+ .bind(eventId,now,Date.parse(now),...ids,eventId,eventId,eventId,eventId,eventId,eventId,eventId,...eventTypes).run();
  if(!result.success)throw Error("Could not enqueue Web Push deliveries");
 }
 export async function flushWebPushDeliveries(env:Env,options:{now?:Date;fetcher?:typeof fetch;limit?:number}={}){

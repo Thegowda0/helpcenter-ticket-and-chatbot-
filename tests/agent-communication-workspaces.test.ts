@@ -57,6 +57,13 @@ describe("separate agent communication workspaces", () => {
     expect(sessionBootstrap).toContain('/assets/agent-team.js');
     expect(teamPage).toContain('id="teamCreateDialog"');
     expect(teamPage).toContain('id="teamComposer"');
+    expect(teamPage).toContain('id="teamNotificationSettingsDialog"');
+    expect(teamPage).toContain('id="teamNotificationMode"');
+    expect(teamPage).toContain('id="teamDesktopAlertsEnabled"');
+    expect(teamPage).toContain('id="teamSoundAlertsEnabled"');
+    expect(sessionBootstrap).toContain('"agent-team"]);');
+    expect(teamScript).toContain("connectTeamRealtime");
+    expect(teamScript).toContain("/v1/agent/team/notification-settings");
     expect(teamScript).toContain("/v1/agent/team/conversations");
     expect(teamScript).toContain("/v1/agent/team/direct");
     expect(teamScript).toContain("/v1/agent/team/groups");

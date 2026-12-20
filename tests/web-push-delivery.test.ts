@@ -222,5 +222,23 @@ describe("encrypted Web Push delivery",()=>{
   sqlite.close();
  });
 
+ it("respects the per-agent desktop-alert preference for Team messages only",async()=>{
+  const sqlite=new SQLiteD1();const db=sqlite as unknown as D1Database;await applyMigrations(db,migrations);
+  const at="2026-12-20T12:00:00.000Z",key="A".repeat(87),auth="B".repeat(22);
+  await sqlite.prepare("INSERT INTO support_principals(principal_id,principal_type,status,created_at,updated_at) VALUES ('team-agent','agent','active',?,?)").bind(at,at).run();
+  await sqlite.prepare("INSERT INTO support_team_notification_settings(principal_id,notify_mode,desktop_alerts_enabled,sound_alerts_enabled,updated_at) VALUES ('team-agent','all',0,1,?)").bind(at).run();
+  await sqlite.prepare("INSERT INTO support_push_subscriptions(subscription_id,principal_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES ('team-sub','team-agent','https://push.example.test/team',?,?,?,?)").bind(key,auth,at,at).run();
+  await sqlite.prepare("INSERT INTO support_outbox(event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at) VALUES ('team-off','conversation','team-conv','team.message.created','team-off',?,'pending',0,?,?),('team-on','conversation','team-conv','team.message.created','team-on',?,'pending',0,?,?)")
+   .bind(JSON.stringify({team_conversation_id:"team-conv",message_id:"m-off"}),at,at,JSON.stringify({team_conversation_id:"team-conv",message_id:"m-on"}),at,at).run();
+  await enqueueWebPushDeliveries(db,"team-off",[{principal_id:"team-agent"}],at);
+  let disabled=await sqlite.prepare("SELECT COUNT(*) AS count FROM support_web_push_deliveries WHERE event_id='team-off'").first<{count:number}>();
+  expect(disabled?.count).toBe(0);
+  await sqlite.prepare("UPDATE support_team_notification_settings SET desktop_alerts_enabled=1 WHERE principal_id='team-agent'").run();
+  await enqueueWebPushDeliveries(db,"team-on",[{principal_id:"team-agent"}],at);
+  const enabled=await sqlite.prepare("SELECT principal_id FROM support_web_push_deliveries WHERE event_id='team-on'").all<{principal_id:string}>();
+  expect(enabled.results.map(row=>row.principal_id)).toEqual(["team-agent"]);
+  sqlite.close();
+ });
+
 
 });

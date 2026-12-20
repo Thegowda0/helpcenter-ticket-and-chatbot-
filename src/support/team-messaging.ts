@@ -1107,6 +1107,61 @@ export async function setTeamConversationMuted(database: D1Database, input: {
   return {conversationId:input.conversationId,muted:input.muted,mutedUntilAt:input.muted ? mutedUntilAt : null};
 }
 
+export type TeamNotificationMode = "all" | "mentions" | "off";
+
+export interface TeamNotificationSettings {
+  notifyMode: TeamNotificationMode;
+  desktopAlertsEnabled: boolean;
+  soundAlertsEnabled: boolean;
+}
+
+const DEFAULT_TEAM_NOTIFICATION_SETTINGS: TeamNotificationSettings = {
+  notifyMode: "all", desktopAlertsEnabled: true, soundAlertsEnabled: true,
+};
+
+export async function getTeamNotificationSettings(database: D1Database, principalId: string): Promise<TeamNotificationSettings> {
+  const row = await database.prepare(
+    `SELECT notify_mode AS notifyMode,desktop_alerts_enabled AS desktopAlertsEnabled,
+            sound_alerts_enabled AS soundAlertsEnabled
+       FROM support_team_notification_settings WHERE principal_id=? LIMIT 1`,
+  ).bind(principalId).first<{
+    notifyMode: TeamNotificationMode; desktopAlertsEnabled: number; soundAlertsEnabled: number;
+  }>();
+  if (!row) return {...DEFAULT_TEAM_NOTIFICATION_SETTINGS};
+  return {
+    notifyMode: row.notifyMode,
+    desktopAlertsEnabled: row.desktopAlertsEnabled === 1,
+    soundAlertsEnabled: row.soundAlertsEnabled === 1,
+  };
+}
+
+export async function updateTeamNotificationSettings(database: D1Database, input: {
+  principalId: string; notifyMode?: unknown; desktopAlertsEnabled?: unknown; soundAlertsEnabled?: unknown;
+}, now = new Date()): Promise<TeamNotificationSettings> {
+  const current = await getTeamNotificationSettings(database,input.principalId);
+  const notifyMode = input.notifyMode === undefined ? current.notifyMode : input.notifyMode;
+  const desktopAlertsEnabled = input.desktopAlertsEnabled === undefined ? current.desktopAlertsEnabled : input.desktopAlertsEnabled;
+  const soundAlertsEnabled = input.soundAlertsEnabled === undefined ? current.soundAlertsEnabled : input.soundAlertsEnabled;
+  if (notifyMode !== "all" && notifyMode !== "mentions" && notifyMode !== "off") {
+    throw new HttpError(400,"team_notification_mode_invalid","Choose all messages, @mentions only or notifications off.");
+  }
+  if (typeof desktopAlertsEnabled !== "boolean" || typeof soundAlertsEnabled !== "boolean") {
+    throw new HttpError(400,"team_notification_channel_invalid","Desktop and sound notification settings must be enabled or disabled.");
+  }
+  const result = await database.prepare(
+    `INSERT INTO support_team_notification_settings
+      (principal_id,notify_mode,desktop_alerts_enabled,sound_alerts_enabled,updated_at)
+     VALUES (?,?,?,?,?)
+     ON CONFLICT(principal_id) DO UPDATE SET
+       notify_mode=excluded.notify_mode,
+       desktop_alerts_enabled=excluded.desktop_alerts_enabled,
+       sound_alerts_enabled=excluded.sound_alerts_enabled,
+       updated_at=excluded.updated_at`,
+  ).bind(input.principalId,notifyMode,desktopAlertsEnabled?1:0,soundAlertsEnabled?1:0,now.toISOString()).run();
+  if (!result.success) throw new HttpError(503,"team_notification_settings_save_failed","Your Team notification settings could not be saved.");
+  return {notifyMode,desktopAlertsEnabled,soundAlertsEnabled};
+}
+
 export async function markTeamConversationRead(database: D1Database, conversationId: string, principalId: string, now = new Date()) {
   const result = await database.prepare(
     `UPDATE support_team_members

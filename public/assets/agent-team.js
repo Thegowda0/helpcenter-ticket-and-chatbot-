@@ -13,7 +13,8 @@
     messageSearchResults: [], messageSearchCursor: null, messageSearchBusy: false,
     thread: null, threadBusy: false,
     presenceClientId: crypto.randomUUID(), presenceQueue: Promise.resolve(),
-    presenceTimer: null, typingStopTimer: null, isTyping: false,
+    presenceTimer: null, typingStopTimer: null, isTyping: false, realtimeConnection: null,
+    notificationSettings: {notifyMode:"all",desktopAlertsEnabled:true,soundAlertsEnabled:true},
   };
   const text = value => String(value == null ? "" : value);
   const byId = id => document.getElementById(id);
@@ -506,6 +507,101 @@
     } finally {
       button.disabled = false;
     }
+  }
+  function applyNotificationSettings(settings) {
+    state.notificationSettings = {
+      notifyMode:["all","mentions","off"].includes(settings?.notifyMode) ? settings.notifyMode : "all",
+      desktopAlertsEnabled:settings?.desktopAlertsEnabled !== false,
+      soundAlertsEnabled:settings?.soundAlertsEnabled !== false,
+    };
+    window.HCNotifications?.setTeamPreferences?.(state.notificationSettings);
+    $("teamNotificationMode").value = state.notificationSettings.notifyMode;
+    $("teamDesktopAlertsEnabled").checked = state.notificationSettings.desktopAlertsEnabled;
+    $("teamSoundAlertsEnabled").checked = state.notificationSettings.soundAlertsEnabled;
+  }
+  async function loadNotificationSettings() {
+    const settings = await api("/v1/agent/team/notification-settings");
+    applyNotificationSettings(settings || {});
+  }
+  async function saveNotificationSettings(event) {
+    event.preventDefault();
+    const button = $("teamNotificationSettingsForm").querySelector('button[type="submit"]');
+    const status = $("teamNotificationSettingsStatus");
+    button.disabled = true;
+    status.textContent = "Saving…";
+    try {
+      const settings = await api("/v1/agent/team/notification-settings",{
+        method:"PUT",
+        body:JSON.stringify({
+          notifyMode:$("teamNotificationMode").value,
+          desktopAlertsEnabled:$("teamDesktopAlertsEnabled").checked,
+          soundAlertsEnabled:$("teamSoundAlertsEnabled").checked,
+        }),
+      });
+      applyNotificationSettings(settings || {});
+      status.textContent = "Your Team notification settings have been saved.";
+    } catch(error) {
+      status.textContent = error.message || "Your notification settings could not be saved.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+  function openNotificationSettings() {
+    $("teamNotificationSettingsStatus").textContent = "";
+    applyNotificationSettings(state.notificationSettings);
+    $("teamNotificationSettingsDialog").hidden = false;
+  }
+  function closeNotificationSettings() {
+    $("teamNotificationSettingsDialog").hidden = true;
+  }
+  async function enableDesktopAlertsOnDevice() {
+    const status = $("teamNotificationSettingsStatus");
+    const button = $("teamEnableDesktopAlerts");
+    button.disabled = true;
+    status.textContent = "Enabling browser notifications…";
+    try {
+      if (!window.HCNotifications?.enablePush) throw new Error("Browser notification setup is not available on this page.");
+      await window.HCNotifications.enablePush();
+      status.textContent = "This device is registered for browser notifications.";
+    } catch(error) {
+      status.textContent = error.message || "Browser notifications could not be enabled.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+  function testTeamNotificationSound() {
+    if (!window.HCNotifications?.playSound) {
+      $("teamNotificationSettingsStatus").textContent = "Sound playback is not available in this browser.";
+      return;
+    }
+    window.HCNotifications.playSound();
+    $("teamNotificationSettingsStatus").textContent = "Sound test played. Browser audio may require a click or key press first.";
+  }
+  function connectTeamRealtime() {
+    if (!window.HCRealtime?.connect) return;
+    state.realtimeConnection = window.HCRealtime.connect({
+      principalId:state.principalId,
+      onEvent:event => {
+        if (!event || event.eventType !== "team.message.created") return;
+        const data = event.data || {};
+        if (data.actorPrincipalId === state.principalId) return;
+        const conversationId = typeof data.teamConversationId === "string" ? data.teamConversationId : "";
+        if (!conversationId) return;
+        const messageId = typeof data.messageId === "string" ? data.messageId : "";
+        const url = "/agent/team.html?conversation="+encodeURIComponent(conversationId)
+          +(messageId ? "&messageId="+encodeURIComponent(messageId) : "");
+        if (window.HCNotifications?.notify) {
+          Promise.resolve(window.HCNotifications.notify({...event,url})).catch(()=>{});
+        }
+        loadConversations().catch(()=>{});
+        if (state.selectedId === conversationId) refreshCurrentConversation().catch(()=>{});
+      },
+      onStatus:status => {
+        if (status === "polling") {
+          // Existing eight-second list/history refresh remains the realtime fallback.
+        }
+      },
+    });
   }
   function renderDetail() {
     if (!state.detail) return;
@@ -1065,6 +1161,14 @@
     $("teamThreadReply").addEventListener("click",replyInThread);
     $("teamSaveConversationButton").addEventListener("click",saveCurrentConversation);
     $("teamMuteConversationButton").addEventListener("click",toggleConversationMute);
+    $("teamNotificationSettingsButton").addEventListener("click",openNotificationSettings);
+    $("teamNotificationSettingsClose").addEventListener("click",closeNotificationSettings);
+    $("teamNotificationSettingsDialog").addEventListener("click",event=>{
+      if(event.target === $("teamNotificationSettingsDialog")) closeNotificationSettings();
+    });
+    $("teamNotificationSettingsForm").addEventListener("submit",saveNotificationSettings);
+    $("teamEnableDesktopAlerts").addEventListener("click",enableDesktopAlertsOnDevice);
+    $("teamTestSound").addEventListener("click",testTeamNotificationSound);
     $("teamPinnedList").addEventListener("click",event=>{
       const button = event.target.closest("[data-pinned-message-id]");
       if (!button) return;
@@ -1094,6 +1198,7 @@
         if(!$("teamMembersDialog").hidden)closeMembersDialog();
         if(!$("teamMessageSearchDialog").hidden)closeMessageSearch();
         if(!$("teamThreadDialog").hidden)closeThread();
+        if(!$("teamNotificationSettingsDialog").hidden)closeNotificationSettings();
         $("teamSidebar").classList.remove("open");
       }
     });
@@ -1107,6 +1212,7 @@
       if(state.refreshTimer)clearInterval(state.refreshTimer);
       if(state.presenceTimer)clearInterval(state.presenceTimer);
       if(state.searchTimer)clearTimeout(state.searchTimer);
+      state.realtimeConnection?.close?.();
       stopTyping(false);
       void publishPresence(false,false);
     },{once:true});
@@ -1115,6 +1221,9 @@
     $("teamProfile").textContent=initials(boot.displayName||boot.name||"Agent");
     $("teamProfile").title=text(boot.displayName||boot.name||"Agent");
     bindEvents();
+    try { await loadNotificationSettings(); }
+    catch(error) { notice(error.message || "Notification settings could not be loaded.","error"); }
+    connectTeamRealtime();
     await publishPresence(true,false);
     await loadConversations();
     const initialUrl = new URL(location.href);
