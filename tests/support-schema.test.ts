@@ -61,6 +61,7 @@ describe("support domain migration", () => {
       "0056_live_chat_typing_presence",
       "0057_shared_email_inbox",
       "0058_internal_team_messaging",
+      "0059_team_message_reactions",
     ]);
     expect(support).toBeDefined();
   });
