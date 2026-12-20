@@ -1,0 +1,420 @@
+import type { Env } from "../env";
+import { HttpError } from "../http/errors";
+
+const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const MAX_BODY_CHARS = 200_000;
+const MAX_ATTACHMENT_COUNT = 10;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+export interface InboundEmailAttachment {
+  fileName?: string | null;
+  contentType?: string | null;
+  content: Uint8Array;
+}
+
+export interface InboundEmailPayload {
+  envelopeFrom: string;
+  envelopeTo: string;
+  messageId: string | null;
+  inReplyTo: string | null;
+  references: string[];
+  senderName?: string | null;
+  subject?: string | null;
+  text?: string | null;
+  html?: string | null;
+  to?: string[];
+  cc?: string[];
+  attachments?: InboundEmailAttachment[];
+  receivedAt?: string | null;
+}
+
+export function normalizeEmailAddress(value: string): string {
+  return value.trim().replace(/^<|>$/g, "").toLowerCase();
+}
+
+function normalizedSubject(value: string): string {
+  return value.trim().replace(/^(\s*(re|fw|fwd)\s*:\s*)+/i, "").replace(/\s+/g, " ").toLowerCase().slice(0, 300);
+}
+
+function cleanText(value: string, limit: number): string {
+  return value.replace(/\u0000/g, "").replace(/\r\n?/g, "\n").slice(0, limit);
+}
+
+function preview(value: string): string {
+  return cleanText(value, MAX_BODY_CHARS).replace(/\s+/g, " ").trim().slice(0, 240);
+}
+
+function safeFileName(value: string): string {
+  const safe = value.normalize("NFKC").replace(/[\\/]/g, "_").replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[^A-Za-z0-9._ -]/g, "_").trim().slice(0, 120);
+  return safe || "email-attachment";
+}
+
+function hex(bytes: Uint8Array): string {
+  return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+}
+
+function uniqueReferences(references: string[]): string[] {
+  return [...new Set(references.map(value => value.trim()).filter(value => value.length > 0 && value.length <= 998))].slice(-20);
+}
+
+async function pickAutomaticAssignee(database: D1Database): Promise<string | null> {
+  const candidates = await database.prepare(
+    `SELECT p.principal_id AS principalId,
+            COUNT(t.thread_id) AS openEmailCount
+       FROM support_principals p
+       JOIN principal_roles r ON r.principal_id=p.principal_id AND r.revoked_at IS NULL
+       LEFT JOIN support_email_threads t
+         ON t.assigned_agent_principal_id=p.principal_id AND t.status='open'
+      WHERE p.status='active' AND p.principal_type IN ('agent','admin')
+        AND r.role IN ('agent','supervisor','admin')
+      GROUP BY p.principal_id
+      ORDER BY openEmailCount ASC, p.display_name COLLATE NOCASE ASC, p.principal_id ASC
+      LIMIT 1`,
+  ).first<{ principalId: string; openEmailCount: number }>();
+  return candidates?.principalId ?? null;
+}
+
+async function findThreadForInbound(
+  database: D1Database,
+  mailboxId: string,
+  senderEmail: string,
+  subjectKey: string,
+  inReplyTo: string | null,
+  references: string[],
+): Promise<{ threadId: string; status: string; assignedAgentPrincipalId: string | null } | null> {
+  const headerCandidates = uniqueReferences([...(inReplyTo ? [inReplyTo] : []), ...references]);
+  for (const header of headerCandidates) {
+    const match = await database.prepare(
+      `SELECT t.thread_id AS threadId,t.status,t.assigned_agent_principal_id AS assignedAgentPrincipalId
+         FROM support_email_messages m
+         JOIN support_email_threads t ON t.thread_id=m.thread_id
+        WHERE m.mailbox_id=? AND m.internet_message_id=? AND t.status<>'archived'
+        LIMIT 1`,
+    ).bind(mailboxId, header).first<{ threadId: string; status: string; assignedAgentPrincipalId: string | null }>();
+    if (match) return match;
+  }
+  if (!subjectKey) return null;
+  return database.prepare(
+    `SELECT thread_id AS threadId,status,assigned_agent_principal_id AS assignedAgentPrincipalId
+       FROM support_email_threads
+      WHERE mailbox_id=? AND requester_email=? AND normalized_subject=?
+        AND status='open'
+      ORDER BY last_message_at DESC LIMIT 1`,
+  ).bind(mailboxId, senderEmail, subjectKey)
+    .first<{ threadId: string; status: string; assignedAgentPrincipalId: string | null }>();
+}
+
+/**
+ * Stores an inbound Cloudflare Email Routing event as a durable mailbox thread.
+ * Envelope addresses, not spoofable From/To MIME headers, decide mailbox routing
+ * and sender identity. Message-ID deduplication makes provider retries safe.
+ */
+export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, now = new Date()) {
+  if (!env.DB) throw new Error("email_inbox_database_not_configured");
+  const senderEmail = normalizeEmailAddress(input.envelopeFrom);
+  const recipientEmail = normalizeEmailAddress(input.envelopeTo);
+  if (!EMAIL_RE.test(senderEmail) || !EMAIL_RE.test(recipientEmail)) throw new Error("email_envelope_address_invalid");
+
+  const mailbox = await env.DB.prepare(
+    "SELECT mailbox_id AS mailboxId,email_address AS emailAddress,assignment_mode AS assignmentMode FROM support_email_mailboxes WHERE email_address=? COLLATE NOCASE AND is_active=1 LIMIT 1",
+  ).bind(recipientEmail).first<{ mailboxId: string; emailAddress: string; assignmentMode: "automatic" | "manual" }>();
+  if (!mailbox) return { matched: false as const, duplicate: false, threadId: null };
+
+  const internetMessageId = input.messageId?.trim().slice(0, 998) || null;
+  if (internetMessageId) {
+    const duplicate = await env.DB.prepare(
+      "SELECT message_id AS messageId,thread_id AS threadId FROM support_email_messages WHERE mailbox_id=? AND internet_message_id=? LIMIT 1",
+    ).bind(mailbox.mailboxId, internetMessageId).first<{ messageId: string; threadId: string }>();
+    if (duplicate) return { matched: true as const, duplicate: true, threadId: duplicate.threadId };
+  }
+
+  const rawAttachments = input.attachments ?? [];
+  if (rawAttachments.length > MAX_ATTACHMENT_COUNT) throw new Error("email_attachment_count_exceeded");
+  if (rawAttachments.length && !env.SUPPORT_ATTACHMENTS) throw new Error("email_attachment_storage_not_configured");
+
+  const subject = cleanText(input.subject?.trim() || "(no subject)", 500);
+  const subjectKey = normalizedSubject(subject) || "(no subject)";
+  const textBody = cleanText(input.text ?? "", MAX_BODY_CHARS);
+  const htmlBody = cleanText(input.html ?? "", MAX_BODY_CHARS);
+  const receivedAtCandidate = input.receivedAt ? Date.parse(input.receivedAt) : NaN;
+  const createdAt = Number.isFinite(receivedAtCandidate) ? new Date(receivedAtCandidate).toISOString() : now.toISOString();
+  const references = uniqueReferences(input.references);
+  const priorThread = await findThreadForInbound(env.DB, mailbox.mailboxId, senderEmail, subjectKey, input.inReplyTo, references);
+  const threadId = priorThread?.threadId ?? crypto.randomUUID();
+  const messageId = crypto.randomUUID();
+  const assignedAgentPrincipalId = priorThread?.assignedAgentPrincipalId ??
+    (mailbox.assignmentMode === "automatic" ? await pickAutomaticAssignee(env.DB) : null);
+  const senderName = cleanText(input.senderName ?? "", 160) || null;
+  const attachments: Array<{ attachmentId: string; objectKey: string; fileName: string; contentType: string; byteSize: number; sha256: string }> = [];
+  const uploadedKeys: string[] = [];
+
+  try {
+    for (const attachment of rawAttachments) {
+      const bytes = attachment.content instanceof Uint8Array ? attachment.content : new Uint8Array(attachment.content);
+      if (!bytes.byteLength || bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new Error("email_attachment_size_invalid");
+      const fileName = safeFileName(attachment.fileName || "email-attachment");
+      const contentType = (attachment.contentType || "application/octet-stream").slice(0, 160);
+      const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+      const attachmentId = crypto.randomUUID();
+      const objectKey = "email-attachments/" + mailbox.mailboxId + "/" + attachmentId;
+      await env.SUPPORT_ATTACHMENTS!.put(objectKey, bytes, {
+        httpMetadata: { contentType: "application/octet-stream", contentDisposition: 'attachment; filename="' + fileName.replace(/["\\]/g, "_") + '"' },
+        customMetadata: { attachmentId, mailboxId: mailbox.mailboxId },
+      });
+      uploadedKeys.push(objectKey);
+      attachments.push({ attachmentId, objectKey, fileName, contentType, byteSize: bytes.byteLength, sha256: digest });
+    }
+
+    const statements: D1PreparedStatement[] = [];
+    if (!priorThread) {
+      statements.push(env.DB.prepare(
+        `INSERT INTO support_email_threads
+          (thread_id,mailbox_id,requester_email,requester_name,subject,normalized_subject,status,
+           assigned_agent_principal_id,assigned_by_principal_id,message_count,last_message_at,
+           last_message_preview,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,'open',?,NULL,0,?,'',?,?)`,
+      ).bind(threadId, mailbox.mailboxId, senderEmail, senderName, subject, subjectKey,
+        assignedAgentPrincipalId, createdAt, createdAt, createdAt));
+      if (assignedAgentPrincipalId) {
+        statements.push(env.DB.prepare(
+          `INSERT INTO support_email_assignment_events
+            (event_id,thread_id,actor_principal_id,previous_agent_principal_id,assigned_agent_principal_id,assignment_type,created_at)
+           SELECT ?,?, ?,NULL,?,'automatic',?
+            WHERE ?='automatic'`,
+        ).bind(crypto.randomUUID(), threadId, assignedAgentPrincipalId, assignedAgentPrincipalId, createdAt, mailbox.assignmentMode));
+      }
+    }
+    statements.push(env.DB.prepare(
+      `INSERT INTO support_email_messages
+        (message_id,thread_id,mailbox_id,direction,internet_message_id,in_reply_to,references_json,
+         sender_email,sender_name,to_json,cc_json,subject,text_body,html_body,send_status,created_at)
+       VALUES (?,?,?,'inbound',?,?,?,?,?,?,?,?,?,?,'received',?)`,
+    ).bind(messageId, threadId, mailbox.mailboxId, internetMessageId, input.inReplyTo?.slice(0, 998) ?? null,
+      JSON.stringify(references), senderEmail, senderName,
+      JSON.stringify((input.to ?? [recipientEmail]).slice(0, 100)),
+      JSON.stringify((input.cc ?? []).slice(0, 100)), subject, textBody, htmlBody, createdAt));
+    for (const attachment of attachments) {
+      statements.push(env.DB.prepare(
+        `INSERT INTO support_email_attachments
+          (attachment_id,message_id,object_key,file_name,content_type,byte_size,sha256_hex,scan_status,created_at)
+         VALUES (?,?,?,?,?,?,?,'pending',?)`,
+      ).bind(attachment.attachmentId, messageId, attachment.objectKey, attachment.fileName,
+        attachment.contentType, attachment.byteSize, attachment.sha256, createdAt));
+    }
+    statements.push(env.DB.prepare(
+      `UPDATE support_email_threads
+          SET message_count=message_count+1,last_message_at=?,last_message_preview=?,updated_at=?
+        WHERE thread_id=?`,
+    ).bind(createdAt, preview(textBody || subject), now.toISOString(), threadId));
+
+    const result = await env.DB.batch(statements);
+    if (result.some(item => !item.success)) throw new Error("email_inbox_persist_failed");
+  } catch (error) {
+    if (env.SUPPORT_ATTACHMENTS && uploadedKeys.length) {
+      await Promise.all(uploadedKeys.map(key => env.SUPPORT_ATTACHMENTS!.delete(key).catch(() => undefined)));
+    }
+    // A concurrent duplicate delivery may have won the unique Message-ID gate.
+    if (internetMessageId) {
+      const existing = await env.DB.prepare(
+        "SELECT thread_id AS threadId FROM support_email_messages WHERE mailbox_id=? AND internet_message_id=? LIMIT 1",
+      ).bind(mailbox.mailboxId, internetMessageId).first<{ threadId: string }>();
+      if (existing) return { matched: true as const, duplicate: true, threadId: existing.threadId };
+    }
+    throw error;
+  }
+
+  return { matched: true as const, duplicate: false, threadId, messageId, attachments: attachments.length };
+}
+
+export async function listAgentEmailMailboxes(database: D1Database) {
+  const rows = await database.prepare(
+    "SELECT mailbox_id AS mailboxId,email_address AS emailAddress,display_name AS displayName,assignment_mode AS assignmentMode FROM support_email_mailboxes WHERE is_active=1 ORDER BY display_name COLLATE NOCASE",
+  ).all<{ mailboxId: string; emailAddress: string; displayName: string; assignmentMode: string }>();
+  if (!rows.success) throw new HttpError(503, "email_mailboxes_unavailable", "Email mailboxes could not be loaded.");
+  return rows.results;
+}
+
+export async function createEmailMailbox(database: D1Database, input: {
+  emailAddress?: unknown; displayName?: unknown; assignmentMode?: unknown; actorPrincipalId: string;
+}, now = new Date()) {
+  const emailAddress = typeof input.emailAddress === "string" ? normalizeEmailAddress(input.emailAddress) : "";
+  const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
+  const assignmentMode = input.assignmentMode === "manual" ? "manual" : input.assignmentMode === "automatic" || input.assignmentMode === undefined ? "automatic" : "";
+  if (!EMAIL_RE.test(emailAddress) || emailAddress.length > 254) throw new HttpError(400, "email_mailbox_address_invalid", "Enter a valid email address for this shared mailbox.");
+  if (!displayName || displayName.length > 120) throw new HttpError(400, "email_mailbox_name_invalid", "Mailbox name must contain 1 to 120 characters.");
+  if (!assignmentMode) throw new HttpError(400, "email_mailbox_assignment_mode_invalid", "Choose automatic or manual assignment.");
+  const mailboxId = crypto.randomUUID();
+  const at = now.toISOString();
+  const result = await database.prepare(
+    "INSERT INTO support_email_mailboxes (mailbox_id,email_address,display_name,assignment_mode,is_active,created_by_principal_id,created_at,updated_at) VALUES (?,?,?,?,1,?,?,?)",
+  ).bind(mailboxId, emailAddress, displayName, assignmentMode, input.actorPrincipalId, at, at).run();
+  if (!result.success || result.meta.changes !== 1) throw new HttpError(409, "email_mailbox_create_failed", "The mailbox could not be created. Check whether this address is already configured.");
+  return { mailboxId, emailAddress, displayName, assignmentMode, isActive: true };
+}
+
+export async function listAgentEmailThreads(database: D1Database, input: {
+  principalId: string; elevated: boolean; mailboxId?: string; folder: string; search?: string; limit?: number;
+}) {
+  const limit = Math.max(1, Math.min(50, Math.floor(input.limit ?? 30)));
+  const search = (input.search ?? "").trim().slice(0, 120);
+  if (!["inbox", "assigned", "unassigned", "closed"].includes(input.folder)) {
+    throw new HttpError(400, "email_folder_invalid", "Choose Inbox, Assigned, Unassigned or Closed.");
+  }
+  if (!input.elevated && input.folder === "unassigned") throw new HttpError(403, "email_unassigned_forbidden", "Only supervisors and administrators can view the unassigned email queue.");
+  const rows = await database.prepare(
+    `SELECT t.thread_id AS threadId,t.mailbox_id AS mailboxId,b.display_name AS mailboxName,
+            b.email_address AS mailboxAddress,t.requester_email AS requesterEmail,
+            t.requester_name AS requesterName,t.subject,t.status,
+            t.assigned_agent_principal_id AS assignedAgentPrincipalId,agent.display_name AS assignedAgentName,
+            t.message_count AS messageCount,t.last_message_at AS lastMessageAt,
+            t.last_message_preview AS lastMessagePreview,
+            CASE WHEN reads.last_read_at IS NULL OR reads.last_read_at < t.last_message_at THEN 1 ELSE 0 END AS unread
+       FROM support_email_threads t
+       JOIN support_email_mailboxes b ON b.mailbox_id=t.mailbox_id
+       LEFT JOIN support_principals agent ON agent.principal_id=t.assigned_agent_principal_id
+       LEFT JOIN support_email_thread_reads reads ON reads.thread_id=t.thread_id AND reads.principal_id=?
+      WHERE (?='' OR t.mailbox_id=?)
+        AND (?='' OR t.subject LIKE '%'||?||'%' OR t.requester_email LIKE '%'||?||'%' OR t.requester_name LIKE '%'||?||'%')
+        AND (
+          (?='closed' AND t.status='closed')
+          OR (?<>'closed' AND t.status='open')
+        )
+        AND (
+          ?=1 OR t.assigned_agent_principal_id=?
+        )
+        AND (
+          ?='inbox'
+          OR (?='assigned' AND t.assigned_agent_principal_id IS NOT NULL)
+          OR (?='unassigned' AND t.assigned_agent_principal_id IS NULL)
+          OR (?='closed' AND t.status='closed')
+        )
+      ORDER BY unread DESC,t.last_message_at DESC,t.thread_id DESC
+      LIMIT ?`,
+  ).bind(
+    input.principalId, input.mailboxId ?? "", input.mailboxId ?? "",
+    search, search, search, search,
+    input.folder, input.folder,
+    input.elevated ? 1 : 0, input.principalId,
+    input.folder, input.folder, input.folder, input.folder,
+    limit,
+  ).all<{
+    threadId: string; mailboxId: string; mailboxName: string; mailboxAddress: string;
+    requesterEmail: string; requesterName: string | null; subject: string; status: string;
+    assignedAgentPrincipalId: string | null; assignedAgentName: string | null; messageCount: number;
+    lastMessageAt: string; lastMessagePreview: string; unread: number;
+  }>();
+  if (!rows.success) throw new HttpError(503, "email_threads_unavailable", "The email inbox could not be loaded.");
+  return { items: rows.results.map(row => ({ ...row, unread: row.unread === 1 })) };
+}
+
+async function assertEmailThreadAccess(database: D1Database, threadId: string, principalId: string, elevated: boolean) {
+  const thread = await database.prepare(
+    "SELECT thread_id AS threadId,mailbox_id AS mailboxId,requester_email AS requesterEmail,requester_name AS requesterName,subject,status,assigned_agent_principal_id AS assignedAgentPrincipalId FROM support_email_threads WHERE thread_id=? LIMIT 1",
+  ).bind(threadId).first<{
+    threadId: string; mailboxId: string; requesterEmail: string; requesterName: string | null;
+    subject: string; status: string; assignedAgentPrincipalId: string | null;
+  }>();
+  if (!thread) throw new HttpError(404, "email_thread_not_found", "The email conversation was not found.");
+  if (!elevated && thread.assignedAgentPrincipalId !== principalId) {
+    throw new HttpError(403, "email_thread_forbidden", "This email conversation is not assigned to your account.");
+  }
+  return thread;
+}
+
+export async function getAgentEmailThread(database: D1Database, threadId: string, principalId: string, elevated: boolean) {
+  const thread = await assertEmailThreadAccess(database, threadId, principalId, elevated);
+  const messages = await database.prepare(
+    `SELECT message_id AS messageId,direction,internet_message_id AS internetMessageId,
+            sender_email AS senderEmail,sender_name AS senderName,to_json AS toJson,cc_json AS ccJson,
+            subject,text_body AS textBody,send_status AS sendStatus,created_at AS createdAt
+       FROM support_email_messages WHERE thread_id=? ORDER BY created_at ASC,message_id ASC`,
+  ).bind(threadId).all<{
+    messageId: string; direction: string; internetMessageId: string | null; senderEmail: string;
+    senderName: string | null; toJson: string; ccJson: string; subject: string;
+    textBody: string; sendStatus: string; createdAt: string;
+  }>();
+  if (!messages.success) throw new HttpError(503, "email_messages_unavailable", "Email messages could not be loaded.");
+  const messageIds = messages.results.map(item => item.messageId);
+  const attachments: Record<string, Array<{ attachmentId: string; fileName: string; contentType: string; byteSize: number; scanStatus: string }>> = {};
+  for (const messageId of messageIds) {
+    const page = await database.prepare(
+      "SELECT attachment_id AS attachmentId,file_name AS fileName,content_type AS contentType,byte_size AS byteSize,scan_status AS scanStatus FROM support_email_attachments WHERE message_id=? ORDER BY created_at",
+    ).bind(messageId).all<{ attachmentId: string; fileName: string; contentType: string; byteSize: number; scanStatus: string }>();
+    attachments[messageId] = page.success ? page.results : [];
+  }
+  return {
+    thread,
+    messages: messages.results.map(message => ({
+      ...message,
+      to: JSON.parse(message.toJson) as string[],
+      cc: JSON.parse(message.ccJson) as string[],
+      attachments: attachments[message.messageId] ?? [],
+    })),
+  };
+}
+
+export async function markAgentEmailThreadRead(database: D1Database, threadId: string, principalId: string, elevated: boolean, now = new Date()) {
+  await assertEmailThreadAccess(database, threadId, principalId, elevated);
+  const result = await database.prepare(
+    `INSERT INTO support_email_thread_reads (thread_id,principal_id,last_read_at) VALUES (?,?,?)
+     ON CONFLICT(thread_id,principal_id) DO UPDATE SET last_read_at=excluded.last_read_at`,
+  ).bind(threadId, principalId, now.toISOString()).run();
+  if (!result.success) throw new HttpError(503, "email_read_state_unavailable", "The email conversation could not be marked as read.");
+  return { threadId, read: true };
+}
+
+export async function assignAgentEmailThread(database: D1Database, input: {
+  threadId: string; actorPrincipalId: string; targetAgentPrincipalId: string | null; elevated: boolean;
+}, now = new Date()) {
+  const thread = await assertEmailThreadAccess(database, input.threadId, input.actorPrincipalId, input.elevated);
+  if (!input.elevated && input.targetAgentPrincipalId !== input.actorPrincipalId) {
+    throw new HttpError(403, "email_assignment_forbidden", "Agents may claim an unassigned email for themselves.");
+  }
+  if (input.targetAgentPrincipalId) {
+    const target = await database.prepare(
+      `SELECT p.principal_id AS principalId FROM support_principals p
+        JOIN principal_roles r ON r.principal_id=p.principal_id AND r.revoked_at IS NULL
+       WHERE p.principal_id=? AND p.status='active'
+         AND r.role IN ('agent','supervisor','admin') LIMIT 1`,
+    ).bind(input.targetAgentPrincipalId).first<{ principalId: string }>();
+    if (!target) throw new HttpError(400, "email_assignment_target_invalid", "Choose an active support agent.");
+  }
+  const assignmentType = input.elevated ? (input.targetAgentPrincipalId ? "manual" : "unassign") : "claim";
+  const at = now.toISOString();
+  const updated = await database.batch([
+    database.prepare(
+      "UPDATE support_email_threads SET assigned_agent_principal_id=?,assigned_by_principal_id=?,updated_at=? WHERE thread_id=?",
+    ).bind(input.targetAgentPrincipalId, input.actorPrincipalId, at, input.threadId),
+    database.prepare(
+      `INSERT INTO support_email_assignment_events
+        (event_id,thread_id,actor_principal_id,previous_agent_principal_id,assigned_agent_principal_id,assignment_type,created_at)
+       VALUES (?,?,?,?,?,?,?)`,
+    ).bind(crypto.randomUUID(), input.threadId, input.actorPrincipalId, thread.assignedAgentPrincipalId,
+      input.targetAgentPrincipalId, assignmentType, at),
+  ]);
+  if (updated.some(item => !item.success)) throw new HttpError(503, "email_assignment_failed", "The email conversation could not be assigned.");
+  return { threadId: input.threadId, assignedAgentPrincipalId: input.targetAgentPrincipalId };
+}
+
+export async function readAgentEmailAttachment(env: Env, database: D1Database, threadId: string, attachmentId: string, principalId: string, elevated: boolean) {
+  if (!env.SUPPORT_ATTACHMENTS) throw new HttpError(503, "email_attachment_storage_unavailable", "Email attachment storage is unavailable.");
+  await assertEmailThreadAccess(database, threadId, principalId, elevated);
+  const row = await database.prepare(
+    `SELECT a.object_key AS objectKey,a.file_name AS fileName,a.byte_size AS byteSize,
+            a.scan_status AS scanStatus,m.thread_id AS threadId
+       FROM support_email_attachments a JOIN support_email_messages m ON m.message_id=a.message_id
+      WHERE a.attachment_id=? AND m.thread_id=? LIMIT 1`,
+  ).bind(attachmentId, threadId).first<{ objectKey: string; fileName: string; byteSize: number; scanStatus: string; threadId: string }>();
+  if (!row || row.scanStatus !== "clean") throw new HttpError(423, "email_attachment_scan_pending", "This attachment is unavailable until its security scan completes.");
+  const object = await env.SUPPORT_ATTACHMENTS.get(row.objectKey);
+  if (!object) throw new HttpError(404, "email_attachment_not_found", "The email attachment could not be found.");
+  const safeName = row.fileName.replace(/["\\\r\n]/g, "_");
+  return new Response(object.body, { headers: {
+    "Content-Type": "application/octet-stream",
+    "Content-Disposition": 'attachment; filename="' + safeName + '"',
+    "Content-Length": String(row.byteSize),
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
