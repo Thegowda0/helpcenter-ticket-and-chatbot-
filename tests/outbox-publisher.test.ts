@@ -39,7 +39,9 @@ function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticket
         return statement(sql, args);
       },
       async first<T>() {
-        if (sql.includes("SELECT COALESCE(")) return { conversationId: "conversation-1" } as T;
+        if (sql.includes("SELECT COALESCE(")) {
+          return (outbox.event_type === "team.message.created" ? null : { conversationId: "conversation-1" }) as T;
+        }
         if (sql.includes("SELECT visibility FROM support_messages")) return { visibility: "public" } as T;
         return null;
       },
@@ -53,6 +55,12 @@ function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticket
             return { success: true, results: [{ ...outbox }] as T[] };
           }
           return { success: true, results: [] as T[] };
+        }
+        if (sql.includes("FROM support_team_members") && sql.includes("support_principals")) {
+          return { success: true, results: [
+            { principal_id: "agent-b", principal_type: "agent" },
+            { principal_id: "agent-c", principal_type: "agent" },
+          ] as T[] };
         }
         if (sql.includes("FROM support_conversation_participants")) {
           return { success: true, results: [
@@ -153,6 +161,38 @@ function makeDatabase(now: Date, transfer = false, ticketCreated = false, ticket
 }
 
 describe("recipient-scoped realtime outbox delivery", () => {
+  it("fans out metadata-only Team notifications to active members, excluding the sender", async () => {
+    const now = new Date("2026-12-05T10:00:00.000Z");
+    const { database, deliveries, outbox } = makeDatabase(now, false, false, false, false, false, {
+      type: "team.message.created",
+      aggregateType: "conversation",
+      payload: {
+        team_conversation_id: "team-conversation-1",
+        message_id: "team-message-1",
+        sender_principal_id: "agent-a",
+        body: "This private message must never enter the outbox payload.",
+      },
+    });
+    const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
+    const result = await flushSupportOutbox(
+      { DB: database, ABLY_API_KEY: "app:secret" },
+      { now, fetcher },
+    );
+    expect(result).toMatchObject({ claimed:1, delivered:1, retried:0, dead:0 });
+    expect(deliveries.map(row => row.principal_id).sort()).toEqual(["agent-b","agent-c"]);
+    expect(deliveries.every(row => row.status==="delivered")).toBe(true);
+    expect(outbox.status).toBe("delivered");
+    const payloads = (fetcher.mock.calls as unknown as Array<[RequestInfo | URL,RequestInit]>)
+      .map(call => JSON.parse(String(call[1]?.body)) as Array<{data:{data:Record<string,unknown>}}>)
+      .flat().map(item => item.data.data);
+    expect(payloads.every(payload => payload.eventType==="team.message.created" &&
+      payload.teamConversationId==="team-conversation-1" &&
+      payload.messageId==="team-message-1" &&
+      payload.actorPrincipalId==="agent-a")).toBe(true);
+    expect(JSON.stringify(payloads)).not.toContain("This private message must never enter");
+    expect(JSON.stringify(outbox.payload_json)).not.toContain("This private message must never enter");
+  });
+
   it("does not republish to successful recipients when another recipient fails", async () => {
     const now = new Date("2026-12-05T10:00:00.000Z");
     const { database, deliveries, outbox } = makeDatabase(now);
