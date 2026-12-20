@@ -209,7 +209,7 @@ export async function listTeamConversations(database: D1Database, input: {
       ORDER BY c.last_message_at DESC,c.conversation_id DESC LIMIT ?`,
   ).bind(
     input.principalId, input.principalId, input.principalId, input.principalId,
-    type, type, type, type, input.principalId, type, input.principalId,
+    type, type, type, type, input.principalId, type,
     search, search, input.principalId, search, search, limit,
   ).all<{
     conversationId: string; conversationType: TeamConversationType; name: string | null;
