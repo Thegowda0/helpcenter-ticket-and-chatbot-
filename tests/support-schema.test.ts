@@ -65,6 +65,7 @@ describe("support domain migration", () => {
       "0060_team_file_attachments",
       "0061_team_message_search_index",
       "0062_team_pins_and_saved_conversations",
+      "0063_team_presence_and_typing",
     ]);
     expect(support).toBeDefined();
   });
