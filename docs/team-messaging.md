@@ -13,7 +13,7 @@ Team data is stored only in `support_team_*` tables. Messages do not enter custo
 - Send messages with client idempotency keys, reply-to references and explicit @mention targets.
 - Edit or soft-delete your own messages within 15 minutes of sending; apply or remove supported emoji reactions on messages you can read.
 - Upload up to five PDF, JPG, PNG, GIF, WebP or TXT files (maximum 10 MB each) with a Team message.
-- Open recent message history and search conversations by group name or colleague.
+- Open recent message history and search historical message text or attachment filenames across active memberships. Filter by conversation, sender, inclusive date range and messages with files; results open the surrounding message history.
 - See member-specific unread counts and mentions, and mark a conversation read.
 - Add or remove group members according to group ownership/moderator permissions. Supervisors and administrators can administer membership.
 - Receive staff notifications for new Team messages; notification payloads contain identifiers and routing metadata, not message bodies.
@@ -38,6 +38,8 @@ Migration `0059_team_message_reactions` adds the independent member-scoped react
 
 Migration `0060_team_file_attachments` adds Team-only private attachment metadata, scan leases, retry state and scanner event history. File objects use the existing private `SUPPORT_ATTACHMENTS` R2 bucket and are processed by the existing private `ATTACHMENT_SCANNER` service binding.
 
+Migration `0061_team_message_search_index` adds a chronological index for bounded date-ordered Team message search. Search uses only the caller's active conversation memberships, excludes deleted messages and returns no message content for conversations the caller has left or never joined.
+
 Message persistence and a `team.message.created` outbox event are committed in the same D1 batch. Authors may edit or soft-delete their own messages for 15 minutes after sending; soft deletion preserves the sequence/tombstone, clears the message's mentions and reactions, and repairs the latest conversation preview. Reactions are unique per member/message/emoji, idempotent, and limited to the seven emojis exposed by the UI. Reaction queries require active conversation membership. Files are first stored as staged objects with a 24-hour expiry and `scan_status='pending'`. A message can attach only staged files uploaded by its sender to the same conversation; message creation and attachment linking are committed together. Attached files remain unavailable while pending and are downloadable only after the scanner returns a digest-matched `clean` verdict. Rejected files are blocked; scanner/network failures retain quarantine and retry with backoff. Downloads require current active Team membership and are served as private, no-store attachments with `nosniff`. Soft-deleting a message marks its attachments for private R2 cleanup. A scheduled worker scans pending Team files and purges expired/orphaned/deleted staged objects. The outbox publisher resolves recipients from active Team membership and publishes a metadata-only event to each member's private notification channel. The body is not copied into the outbox or push payload. The UI uses a short polling fallback for conversation lists and message history.
 
 ## Not included in this increment
@@ -45,8 +47,8 @@ Message persistence and a `team.message.created` outbox event are committed in t
 - voice/video calls or screen sharing;
 - pinned messages or threaded reply trees;
 - administrator-defined global spaces and cross-site policy controls;
-- full-text search over historical message bodies;
+- cross-workspace search across customer email, Support tickets and Team messages;
 - message retention and export controls;
 - encrypted-at-rest end-to-end private messaging.
 
-Apply migrations 0058, 0059 and 0060 to staging before deploying the Worker. Verify the private R2 `SUPPORT_ATTACHMENTS` and scanner `ATTACHMENT_SCANNER` bindings. Test a direct conversation, group creation, membership removal, @mention, unread/read behavior, upload/quarantine, clean and rejected scan results, authorized downloads and expiry cleanup with controlled staff accounts.
+Apply migrations 0058, 0059, 0060 and 0061 to staging before deploying the Worker. Verify the private R2 `SUPPORT_ATTACHMENTS` and scanner `ATTACHMENT_SCANNER` bindings. Test a direct conversation, group creation, membership removal, @mention, unread/read behavior, upload/quarantine, clean and rejected scan results, authorized downloads and expiry cleanup with controlled staff accounts.
