@@ -315,7 +315,9 @@
           if (target) target.scrollIntoView({block:"center",behavior:"smooth"});
         });
       }
-      await api("/v1/agent/team/conversations/"+encodeURIComponent(id)+"/read",{method:"POST",body:"{}"});
+      if (!state.highlightMessageId) {
+        await api("/v1/agent/team/conversations/"+encodeURIComponent(id)+"/read",{method:"POST",body:"{}"});
+      }
       await loadConversations().catch(() => {});
       if (!(options && options.noUrl)) {
         const url = new URL(location.href);
@@ -374,6 +376,9 @@
     const senderSelect = $("teamMessageSearchSender");
     if (senderSelect) {
       senderSelect.replaceChildren(node("option","","Anyone in my conversations"));
+      const selfOption = node("option","",(boot.displayName || boot.name || "You") + " (you)");
+      selfOption.value = state.principalId;
+      senderSelect.append(selfOption);
       for (const person of state.staff) {
         const option = node("option","",person.displayName + (person.email ? " · "+person.email : ""));
         option.value = person.principalId;
