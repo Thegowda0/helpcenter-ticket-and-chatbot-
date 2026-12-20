@@ -375,7 +375,6 @@ export async function sendTeamMessage(database: D1Database, input: {
     }
   }
   const messageId = crypto.randomUUID();
-  const at = now.toISOString();
   const preview = body.replace(/\s+/g, " ").slice(0, 240);
   const statements: D1PreparedStatement[] = [
     database.prepare(
@@ -384,8 +383,14 @@ export async function sendTeamMessage(database: D1Database, input: {
               last_message_at=?,last_message_preview=?,updated_at=?
         WHERE conversation_id=? AND status='active'
           AND EXISTS (SELECT 1 FROM support_team_members
-            WHERE conversation_id=? AND principal_id=? AND left_at IS NULL)`,
-    ).bind(at, preview, at, input.conversationId, input.conversationId, input.senderPrincipalId),
+            WHERE conversation_id=? AND principal_id=? AND left_at IS NULL)
+          AND (SELECT COUNT(*) FROM support_team_attachments a
+            WHERE a.attachment_id IN (SELECT value FROM json_each(?))
+              AND a.conversation_id=? AND a.uploaded_by_principal_id=?
+              AND a.status='staged' AND a.scan_status IN ('pending','clean')
+              AND a.expires_at>?)=?`,
+    ).bind(at, preview, at, input.conversationId, input.conversationId, input.senderPrincipalId,
+      JSON.stringify(attachmentIds),input.conversationId,input.senderPrincipalId,at,attachmentIds.length),
     database.prepare(
       `INSERT INTO support_team_messages
         (message_id,conversation_id,sequence,sender_principal_id,client_message_id,body,reply_to_message_id,created_at)
@@ -393,9 +398,26 @@ export async function sendTeamMessage(database: D1Database, input: {
          FROM support_team_conversations c
         WHERE conversation_id=? AND status='active'
           AND EXISTS (SELECT 1 FROM support_team_members
-            WHERE conversation_id=c.conversation_id AND principal_id=? AND left_at IS NULL)`,
-    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at, input.conversationId, input.senderPrincipalId),
+            WHERE conversation_id=c.conversation_id AND principal_id=? AND left_at IS NULL)
+          AND (SELECT COUNT(*) FROM support_team_attachments a
+            WHERE a.attachment_id IN (SELECT value FROM json_each(?))
+              AND a.conversation_id=? AND a.uploaded_by_principal_id=?
+              AND a.status='staged' AND a.scan_status IN ('pending','clean')
+              AND a.expires_at>?)=?`,
+    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at,
+      input.conversationId,input.senderPrincipalId,JSON.stringify(attachmentIds),
+      input.conversationId,input.senderPrincipalId,at,attachmentIds.length),
   ];
+  if (attachmentIds.length) {
+    statements.push(database.prepare(
+      `UPDATE support_team_attachments
+          SET message_id=?,status='attached',attached_at=?,expires_at=NULL
+        WHERE attachment_id IN (SELECT value FROM json_each(?))
+          AND conversation_id=? AND uploaded_by_principal_id=?
+          AND status='staged' AND scan_status IN ('pending','clean') AND expires_at>?
+          AND EXISTS (SELECT 1 FROM support_team_messages WHERE message_id=? AND conversation_id=?)`,
+    ).bind(messageId,at,JSON.stringify(attachmentIds),input.conversationId,input.senderPrincipalId,at,messageId,input.conversationId));
+  }
   for (const principalId of mentions) {
     statements.push(database.prepare(
       `INSERT INTO support_team_mentions (message_id,conversation_id,principal_id,created_at)
@@ -417,7 +439,8 @@ export async function sendTeamMessage(database: D1Database, input: {
 
   try {
     const result = await database.batch(statements);
-    if (result.some(item => !item.success)) throw new Error("team_message_save_failed");
+    if (result.some(item => !item.success) || result[1]?.meta?.changes !== 1 ||
+        (attachmentIds.length && result[2]?.meta?.changes !== attachmentIds.length)) throw new Error("team_message_save_failed");
     const saved = await database.prepare(
       "SELECT sequence FROM support_team_messages WHERE message_id=? LIMIT 1",
     ).bind(messageId).first<{ sequence: number }>();
@@ -522,6 +545,11 @@ export async function deleteTeamMessage(database: D1Database, input: {
       `DELETE FROM support_team_reactions WHERE message_id=? AND EXISTS
         (SELECT 1 FROM support_team_messages WHERE message_id=? AND deleted_at=?)`,
     ).bind(input.messageId, input.messageId, at),
+    database.prepare(
+      `UPDATE support_team_attachments SET status='deleted',deleted_at=?
+        WHERE message_id=? AND status='attached'
+          AND EXISTS (SELECT 1 FROM support_team_messages WHERE message_id=? AND deleted_at=?)`,
+    ).bind(at,input.messageId,input.messageId,at),
     database.prepare(
       `UPDATE support_team_conversations
           SET message_count=CASE WHEN message_count>0 THEN message_count-1 ELSE 0 END,
