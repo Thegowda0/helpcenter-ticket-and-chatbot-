@@ -429,10 +429,10 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const agentEmailMailboxes = url.pathname === "/v1/agent/email-mailboxes";
   const adminEmailMailboxes = url.pathname === "/v1/admin/email-mailboxes";
   const agentEmailThreads = url.pathname === "/v1/agent/emails";
-  const agentEmailThreadMatch = /^\\/v1\\/agent\\/emails\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  const agentEmailThreadReadMatch = /^\\/v1\\/agent\\/emails\\/([A-Za-z0-9._:-]{1,128})\\/read$/.exec(url.pathname);
-  const agentEmailThreadAssignmentMatch = /^\\/v1\\/agent\\/emails\\/([A-Za-z0-9._:-]{1,128})\\/assignment$/.exec(url.pathname);
-  const agentEmailAttachmentMatch = /^\\/v1\\/agent\\/emails\\/([A-Za-z0-9._:-]{1,128})\\/attachments\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const agentEmailThreadMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const agentEmailThreadReadMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
+  const agentEmailThreadAssignmentMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
+  const agentEmailAttachmentMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
   const publicKnowledgeFaqs = url.pathname === "/v1/public/knowledge/faqs";
   const publicKnowledgeArticles = url.pathname === "/v1/public/knowledge/articles";
