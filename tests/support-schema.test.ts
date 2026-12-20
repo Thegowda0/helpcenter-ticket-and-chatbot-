@@ -66,6 +66,7 @@ describe("support domain migration", () => {
       "0061_team_message_search_index",
       "0062_team_pins_and_saved_conversations",
       "0063_team_presence_and_typing",
+      "0064_team_notification_preferences",
     ]);
     expect(support).toBeDefined();
   });
@@ -133,6 +134,17 @@ describe("support domain migration", () => {
     expect(sql).toContain("PRIMARY KEY(conversation_id,principal_id)");
     expect(sql).toContain("idx_support_team_saved_conversations_principal");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds private, member-specific Team notification mute preferences", () => {
+    const migration = migrations.find(item => item.id === "0064_team_notification_preferences");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(migrationSql).toContain("CREATE TABLE support_team_notification_preferences");
+    expect(migrationSql).toContain("PRIMARY KEY(conversation_id,principal_id)");
+    expect(migrationSql).toContain("muted_until_at TEXT");
+    expect(migrationSql).toContain("idx_support_team_notification_preferences_principal");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_team_messages/i);
   });
 
   it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {

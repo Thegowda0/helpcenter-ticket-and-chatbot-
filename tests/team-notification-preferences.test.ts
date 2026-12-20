@@ -67,7 +67,10 @@ describe("Team per-conversation notification preferences", () => {
 
     const afterExpiry = new Date("2026-12-20T11:00:01.000Z");
     const resumedRecipients = await resolveTeamMessageRecipients(db,conversationId,"agent-1",afterExpiry.toISOString());
-    expect(resumedRecipients.map(row=>row.principal_id)).toEqual(["agent-2","agent-3","agent-4"]);
+    expect(resumedRecipients.map(row=>row.principal_id)).toEqual(["agent-3","agent-4"]);
+    expect((await listTeamConversations(db,{principalId:"agent-2"},afterExpiry)).items[0]).toMatchObject({
+      isMuted:1,unreadCount:1,
+    });
     expect((await listTeamConversations(db,{principalId:"agent-3"},afterExpiry)).items[0]).toMatchObject({
       isMuted:0,unreadCount:1,
     });
