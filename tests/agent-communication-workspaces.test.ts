@@ -62,6 +62,9 @@ describe("separate agent communication workspaces", () => {
     expect(teamScript).toContain("/v1/agent/team/groups");
     expect(teamScript).toContain("/v1/agent/team/staff");
     expect(teamScript).toContain("mentionPrincipalIds");
+    expect(teamScript).toContain("/owner");
+    expect(teamScript).toContain("Make owner");
+    expect(supportRoutes).toContain("transferTeamOwnership");
     expect(supportRoutes).toContain("sendTeamMessage");
     expect(teamPage).toContain("Your team conversations");
     expect(mailPage).not.toMatch(/Example Customer|sample@|Test User/i);
