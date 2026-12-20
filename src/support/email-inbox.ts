@@ -222,7 +222,7 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
     }
     statements.push(env.DB.prepare(
       `UPDATE support_email_threads
-          SET message_count=message_count+1,last_message_at=?,last_message_preview=?,updated_at=?
+          SET status='open',message_count=message_count+1,last_message_at=?,last_message_preview=?,updated_at=?
         WHERE thread_id=?`,
     ).bind(createdAt, preview(textBody || subject), now.toISOString(), threadId));
 
