@@ -20,7 +20,7 @@ Team data is stored only in `support_team_*` tables. Messages do not enter custo
 
 Every API requires a valid HelpCenter staff session and an active agent, supervisor or administrator role. A staff member must be an active member of a conversation to read its details or messages. Platform administrators do not receive blanket read access to private direct messages or groups merely by holding the admin role.
 
-Group creation automatically makes the creator the owner. Owners and moderators can add members. Members can leave a group; group ownership must be transferred before an ordinary owner leaves or is removed. Direct message membership cannot be edited.
+Group creation automatically makes the creator the owner. Owners and moderators can add members. Owners can transfer ownership to another active group member; they become a moderator and can then leave. Members can leave a group; group ownership must be transferred before an ordinary owner leaves or is removed. Direct message membership cannot be edited.
 
 A message can mention only active staff who are already members of that conversation. Mention recipients are stored independently from message text. The unread cursor is stored per conversation/member pair, so reading one conversation does not clear unread state elsewhere.
 
