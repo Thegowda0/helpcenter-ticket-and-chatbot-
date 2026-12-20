@@ -6,6 +6,7 @@ const teamPage = readFileSync(new URL("../public/agent/team.html", import.meta.u
 const supportPage = readFileSync(new URL("../public/agent.html", import.meta.url), "utf8");
 const sessionBootstrap = readFileSync(new URL("../public/assets/session-bootstrap.js", import.meta.url), "utf8");
 const mailScript = readFileSync(new URL("../public/assets/agent-email.js", import.meta.url), "utf8");
+const teamScript = readFileSync(new URL("../public/assets/agent-team.js", import.meta.url), "utf8");
 const supportRoutes = readFileSync(new URL("../src/routes/support.ts", import.meta.url), "utf8");
 
 describe("separate agent communication workspaces", () => {
@@ -53,6 +54,15 @@ describe("separate agent communication workspaces", () => {
     expect(mailScript).toContain("Idempotency-Key");
     expect(supportRoutes).toContain("sendAgentEmailReply");
     expect(sessionBootstrap).toContain('/assets/agent-email.js');
+    expect(sessionBootstrap).toContain('/assets/agent-team.js');
+    expect(teamPage).toContain('id="teamCreateDialog"');
+    expect(teamPage).toContain('id="teamComposer"');
+    expect(teamScript).toContain("/v1/agent/team/conversations");
+    expect(teamScript).toContain("/v1/agent/team/direct");
+    expect(teamScript).toContain("/v1/agent/team/groups");
+    expect(teamScript).toContain("/v1/agent/team/staff");
+    expect(teamScript).toContain("mentionPrincipalIds");
+    expect(supportRoutes).toContain("sendTeamMessage");
     expect(teamPage).toContain("Your team conversations will appear here");
     expect(mailPage).not.toMatch(/Example Customer|sample@|Test User/i);
     expect(teamPage).not.toMatch(/Example Customer|sample@|Test User/i);
