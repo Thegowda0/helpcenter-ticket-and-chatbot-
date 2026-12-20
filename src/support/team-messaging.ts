@@ -428,38 +428,49 @@ export async function transferTeamOwnership(database: D1Database, input: {
 }, now = new Date()) {
   const actor = await assertTeamMembership(database, input.conversationId, input.actorPrincipalId);
   if (actor.conversationType !== "group") throw new HttpError(409, "team_direct_membership_locked", "Direct message ownership cannot be changed.");
-  if (actor.memberRole !== "owner" && !input.elevated) {
-    throw new HttpError(403, "team_group_manage_forbidden", "Only a group owner or administrator can transfer ownership.");
+  const owner = await database.prepare(
+    "SELECT principal_id AS principalId FROM support_team_members WHERE conversation_id=? AND member_role='owner' AND left_at IS NULL LIMIT 1",
+  ).bind(input.conversationId).first<{ principalId: string }>();
+  if (!owner) throw new HttpError(409, "team_group_owner_missing", "This group has no active owner. Ask an administrator to resolve the membership.");
+  if (owner.principalId !== input.actorPrincipalId && !input.elevated) {
+    throw new HttpError(403, "team_group_manage_forbidden", "Only the current group owner or an administrator can transfer ownership.");
   }
   const targetPrincipalId = typeof input.targetPrincipalId === "string" ? input.targetPrincipalId.trim() : "";
-  if (!ID_RE.test(targetPrincipalId) || targetPrincipalId === input.actorPrincipalId) {
+  if (!ID_RE.test(targetPrincipalId) || targetPrincipalId === owner.principalId) {
     throw new HttpError(400, "team_group_owner_target_invalid", "Choose another active member of this group.");
   }
   const target = await database.prepare(
     "SELECT member_role AS memberRole FROM support_team_members WHERE conversation_id=? AND principal_id=? AND left_at IS NULL LIMIT 1",
   ).bind(input.conversationId, targetPrincipalId).first<{ memberRole: TeamMemberRole }>();
   if (!target) throw new HttpError(404, "team_group_member_not_found", "The new owner must already be a member of this group.");
+  if (target.memberRole === "owner") throw new HttpError(409, "team_group_owner_target_invalid", "That colleague already owns this group.");
   const at = now.toISOString();
   const result = await database.batch([
     database.prepare(
-      "UPDATE support_team_members SET member_role='moderator' WHERE conversation_id=? AND principal_id=? AND left_at IS NULL AND member_role='owner'",
-    ).bind(input.conversationId, input.actorPrincipalId),
+      `UPDATE support_team_members SET member_role='moderator'
+        WHERE conversation_id=? AND principal_id=? AND member_role='owner' AND left_at IS NULL
+          AND EXISTS (SELECT 1 FROM support_team_members
+            WHERE conversation_id=? AND principal_id=? AND left_at IS NULL)`,
+    ).bind(input.conversationId, owner.principalId, input.conversationId, targetPrincipalId),
     database.prepare(
-      "UPDATE support_team_members SET member_role='owner' WHERE conversation_id=? AND principal_id=? AND left_at IS NULL",
-    ).bind(input.conversationId, targetPrincipalId),
+      `UPDATE support_team_members SET member_role='owner'
+        WHERE conversation_id=? AND principal_id=? AND left_at IS NULL
+          AND EXISTS (SELECT 1 FROM support_team_members
+            WHERE conversation_id=? AND principal_id=? AND member_role='moderator' AND left_at IS NULL)`,
+    ).bind(input.conversationId, targetPrincipalId, input.conversationId, owner.principalId),
     database.prepare(
       `INSERT INTO support_team_member_events
         (event_id,conversation_id,actor_principal_id,target_principal_id,event_type,created_at)
        VALUES (?,?,?,?,'role_changed',?),(?,?,?,?,'role_changed',?)`,
     ).bind(
-      crypto.randomUUID(), input.conversationId, input.actorPrincipalId, input.actorPrincipalId, at,
+      crypto.randomUUID(), input.conversationId, input.actorPrincipalId, owner.principalId, at,
       crypto.randomUUID(), input.conversationId, input.actorPrincipalId, targetPrincipalId, at,
     ),
   ]);
   if (result.some(item => !item.success) || result[0]?.meta?.changes !== 1 || result[1]?.meta?.changes !== 1) {
     throw new HttpError(409, "team_group_owner_transfer_conflict", "Group ownership changed before this transfer could be completed.");
   }
-  return { conversationId: input.conversationId, previousOwnerPrincipalId: input.actorPrincipalId, ownerPrincipalId: targetPrincipalId };
+  return { conversationId: input.conversationId, previousOwnerPrincipalId: owner.principalId, ownerPrincipalId: targetPrincipalId };
 }
 
 export async function removeTeamMember(database: D1Database, input: {
@@ -475,7 +486,7 @@ export async function removeTeamMember(database: D1Database, input: {
     "SELECT member_role AS memberRole FROM support_team_members WHERE conversation_id=? AND principal_id=? AND left_at IS NULL LIMIT 1",
   ).bind(input.conversationId, input.targetPrincipalId).first<{ memberRole: TeamMemberRole }>();
   if (!target) throw new HttpError(404, "team_group_member_not_found", "The group member was not found.");
-  if (target.memberRole === "owner" && !input.elevated) {
+  if (target.memberRole === "owner") {
     throw new HttpError(409, "team_group_owner_leave_forbidden", "Transfer group ownership before removing the owner.");
   }
   const at = now.toISOString();
