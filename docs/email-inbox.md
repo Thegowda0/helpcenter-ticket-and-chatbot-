@@ -34,8 +34,8 @@ Replies are saved with an idempotency key before the provider request. A success
 
 ## Access and assignment
 
-- Agents can see and reply to email threads assigned to them. They can claim an unassigned thread for themselves when it is available to them.
-- Supervisors and administrators can review the unassigned queue and assign threads to active staff.
+- Agents can see and reply to email threads assigned to them.
+- Supervisors and administrators can review the unassigned queue, claim threads themselves or assign threads to active staff.
 - Administrators can register shared mailbox addresses and choose automatic or manual assignment.
 - Each agent has a separate read receipt for a thread.
 - Email attachment downloads are authorized against the thread assignment and allowed only after a clean scan verdict.
