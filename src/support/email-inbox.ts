@@ -76,8 +76,8 @@ async function pickAutomaticAssignee(database: D1Database): Promise<string | nul
       GROUP BY p.principal_id
       ORDER BY openEmailCount ASC, p.display_name COLLATE NOCASE ASC, p.principal_id ASC
       LIMIT 1`,
-  ).first<{ principalId: string; openEmailCount: number }>();
-  return candidates?.principalId ?? null;
+  ).all<{ principalId: string; openEmailCount: number }>();
+  return candidates.success ? candidates.results[0]?.principalId ?? null : null;
 }
 
 async function findThreadForInbound(
