@@ -251,6 +251,7 @@ export async function getTeamConversation(database: D1Database, conversationId: 
     createdAt: row.createdAt, editedAt: row.editedAt,
     mentions: JSON.parse(row.mentionsJson) as string[],
     reactions: [] as Array<{ emoji: string; count: number; reactedByMe: boolean }>,
+    attachments: [] as Array<{ attachmentId:string; fileName:string; contentType:string; byteSize:number; scanStatus:string; available:boolean; downloadUrl:string|null }>,
   }));
   if (messages.length) {
     const messageIds = messages.map(message => message.messageId);
