@@ -202,3 +202,7 @@ Adds a separate reaction ledger for internal Team messages. Each active conversa
 ### 0060_team_file_attachments
 
 Adds Team-only file attachment metadata and scan history. Uploads are staged in the private support R2 bucket, limited to approved PDF/image/text formats and 10 MB each, and linked to a Team message only by an active conversation member who uploaded the file. The existing private attachment scanner must return a digest-matched clean verdict before downloads are enabled. Pending/rejected files remain quarantined; scheduled cleanup removes expired staged files and files orphaned by message deletion.
+
+### 0061_team_message_search_index
+
+Adds a descending chronological index on Team message timestamps and identifiers to support paginated history search. The search implementation still applies active-membership filtering and excludes deleted messages; the index does not change existing message records.
