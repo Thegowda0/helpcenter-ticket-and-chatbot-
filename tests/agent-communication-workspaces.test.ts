@@ -98,6 +98,12 @@ describe("separate agent communication workspaces", () => {
     expect(teamScript).toContain("team-reply-count");
     expect(teamScript).toContain("loadEarlierThreadReplies");
     expect(supportRoutes).toContain("getTeamMessageThread");
+    expect(teamPage).toContain('id="teamLiveStatus"');
+    expect(teamScript).toContain("/v1/agent/team/presence");
+    expect(teamScript).toContain("updateTypingFromInput");
+    expect(teamScript).toContain("publishPresence");
+    expect(supportRoutes).toContain("updateTeamPresence");
+    expect(supportRoutes).toContain('url.pathname === "/v1/agent/team/presence"');
     expect(teamPage).toContain('id="teamMessageSearchDialog"');
     expect(teamPage).toContain('id="teamMessageSearchConversation"');
     expect(teamPage).toContain('id="teamMessageSearchSender"');
