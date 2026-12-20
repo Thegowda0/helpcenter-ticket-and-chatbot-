@@ -157,7 +157,7 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("notify_mode IN ('all','mentions','off')");
     expect(migrationSql).toContain("desktop_alerts_enabled INTEGER NOT NULL DEFAULT 1");
     expect(migrationSql).toContain("sound_alerts_enabled INTEGER NOT NULL DEFAULT 1");
-    expect(migrationSql).toContain("PRIMARY KEY (principal_id)");
+    expect(migrationSql).toContain("principal_id TEXT PRIMARY KEY NOT NULL");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
