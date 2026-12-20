@@ -55,6 +55,10 @@ CREATE TABLE support_email_attachments (
   content_type TEXT NOT NULL,
   byte_size INTEGER NOT NULL CHECK(byte_size BETWEEN 1 AND 10485760),
   sha256_hex TEXT NOT NULL CHECK(length(sha256_hex)=64),
+  scan_status TEXT NOT NULL DEFAULT 'pending' CHECK(scan_status IN ('pending','clean','rejected','error')),
+  scan_attempts INTEGER NOT NULL DEFAULT 0 CHECK(scan_attempts >= 0),
+  scan_next_attempt_at TEXT,
+  scan_last_error TEXT,
   created_at TEXT NOT NULL
 );
 
