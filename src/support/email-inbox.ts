@@ -418,3 +418,76 @@ export async function readAgentEmailAttachment(env: Env, database: D1Database, t
     "X-Content-Type-Options": "nosniff",
   } });
 }
+
+/**
+ * Uses the same private ClamAV scanner service as support-chat attachments.
+ * Email attachments remain unavailable until a matching SHA-256 clean verdict
+ * has been persisted.
+ */
+export async function scanPendingEmailAttachments(env: Env, limit = 10, now = new Date()) {
+  if (!env.DB || !env.SUPPORT_ATTACHMENTS || !env.ATTACHMENT_SCANNER) {
+    return { examined: 0, clean: 0, rejected: 0, failed: 0, scannerConfigured: false };
+  }
+  const rows = await env.DB.prepare(
+    `SELECT attachment_id AS attachmentId,object_key AS objectKey,sha256_hex AS sha256,
+            content_type AS contentType,byte_size AS byteSize,scan_attempts AS scanAttempts
+       FROM support_email_attachments
+      WHERE scan_status='pending'
+        AND (scan_next_attempt_at IS NULL OR scan_next_attempt_at<=?)
+      ORDER BY created_at ASC LIMIT ?`,
+  ).bind(now.toISOString(), Math.max(1, Math.min(20, limit))).all<{
+    attachmentId: string; objectKey: string; sha256: string; contentType: string; byteSize: number; scanAttempts: number;
+  }>();
+  if (!rows.success) throw new Error("email_attachment_scan_queue_unavailable");
+  const result = { examined: 0, clean: 0, rejected: 0, failed: 0, scannerConfigured: true };
+  for (const row of rows.results) {
+    result.examined++;
+    try {
+      if (!Number.isInteger(row.byteSize) || row.byteSize < 1 || row.byteSize > MAX_ATTACHMENT_BYTES) throw new Error("email_attachment_size_invalid");
+      const object = await env.SUPPORT_ATTACHMENTS.get(row.objectKey);
+      if (!object) throw new Error("email_attachment_object_missing");
+      const bytes = await object.arrayBuffer();
+      if (bytes.byteLength !== row.byteSize) throw new Error("email_attachment_size_mismatch");
+      const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+      if (digest !== row.sha256) throw new Error("email_attachment_digest_mismatch");
+      const response = await env.ATTACHMENT_SCANNER.fetch("https://attachment-scanner.internal/v1/scan", {
+        method: "POST",
+        headers: {
+          "Content-Type": row.contentType,
+          "X-Attachment-Id": row.attachmentId,
+          "X-Content-SHA256": row.sha256,
+          "X-Content-Length": String(row.byteSize),
+        },
+        body: bytes,
+        signal: AbortSignal.timeout(65_000),
+      });
+      if (!response.ok) throw new Error("email_attachment_scanner_unavailable");
+      const verdict = await response.json() as { verdict?: unknown; sha256?: unknown };
+      if ((verdict.verdict !== "clean" && verdict.verdict !== "rejected") || verdict.sha256 !== row.sha256) {
+        throw new Error("email_attachment_scanner_invalid_verdict");
+      }
+      const updated = await env.DB.prepare(
+        `UPDATE support_email_attachments
+            SET scan_status=?,scan_attempts=scan_attempts+1,scan_next_attempt_at=NULL,scan_last_error=NULL
+          WHERE attachment_id=? AND scan_status='pending'`,
+      ).bind(verdict.verdict, row.attachmentId).run();
+      if (updated.success && updated.meta.changes === 1) {
+        if (verdict.verdict === "clean") result.clean++;
+        else result.rejected++;
+      } else result.failed++;
+    } catch (error) {
+      result.failed++;
+      const attempt = row.scanAttempts + 1;
+      const delayMs = Math.min(30 * 60 * 1000, 30_000 * (2 ** Math.min(6, attempt - 1)));
+      const retryAt = new Date(now.getTime() + delayMs).toISOString();
+      const rawError = error instanceof Error ? error.message : "";
+      const errorCode = /^[a-z0-9_]{1,80}$/i.test(rawError) ? rawError : "email_attachment_scan_failed";
+      await env.DB.prepare(
+        `UPDATE support_email_attachments SET scan_attempts=scan_attempts+1,
+          scan_next_attempt_at=?,scan_last_error=?
+          WHERE attachment_id=? AND scan_status='pending'`,
+      ).bind(retryAt, errorCode, row.attachmentId).run().catch(() => undefined);
+    }
+  }
+  return result;
+}
