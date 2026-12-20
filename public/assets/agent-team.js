@@ -12,6 +12,8 @@
     refreshTimer: null, createType: "direct", highlightMessageId: null, highlightSequence: 0,
     messageSearchResults: [], messageSearchCursor: null, messageSearchBusy: false,
     thread: null, threadBusy: false,
+    presenceClientId: crypto.randomUUID(), presenceQueue: Promise.resolve(),
+    presenceTimer: null, typingStopTimer: null, isTyping: false,
   };
   const text = value => String(value == null ? "" : value);
   const byId = id => document.getElementById(id);
@@ -47,6 +49,46 @@
     }
     if (!response.ok) throw new Error(payload.message || payload.error || "The Team request could not be completed.");
     return payload.data;
+  }
+  function publishPresence(active = true, typing = state.isTyping) {
+    if (!state.principalId) return Promise.resolve();
+    const payload = {
+      clientId:state.presenceClientId,active,
+      conversationId:active ? (state.selectedId || null) : null,
+      isTyping:active && Boolean(typing) && Boolean(state.selectedId),
+    };
+    const request = () => api("/v1/agent/team/presence",{
+      method:"POST",body:JSON.stringify(payload),
+    }).catch(() => {});
+    state.presenceQueue = state.presenceQueue.catch(() => {}).then(request);
+    return state.presenceQueue;
+  }
+  function stopTyping(publish = true) {
+    if (state.typingStopTimer) window.clearTimeout(state.typingStopTimer);
+    state.typingStopTimer = null;
+    if (state.isTyping) {
+      state.isTyping = false;
+      if (publish) void publishPresence(true,false);
+    }
+  }
+  function updateTypingFromInput() {
+    const hasText = Boolean($("teamMessageInput").value.trim());
+    if (!state.selectedId || !hasText) {
+      stopTyping();
+      return;
+    }
+    if (!state.isTyping) {
+      state.isTyping = true;
+      void publishPresence(true,true);
+    }
+    if (state.typingStopTimer) window.clearTimeout(state.typingStopTimer);
+    state.typingStopTimer = window.setTimeout(() => {
+      state.typingStopTimer = null;
+      if (state.isTyping) {
+        state.isTyping = false;
+        void publishPresence(true,false);
+      }
+    },2000);
   }
   function notice(message, kind = "info") {
     const el = $("teamNotice");
@@ -124,6 +166,8 @@
   }
   function renderHome() {
     state.selectedId = "";
+    stopTyping(false);
+    void publishPresence(true,false);
     state.detail = null;
     $("teamHeading").textContent = "Team conversations";
     $("teamSubheading").textContent = "Internal communication between HelpCenter staff";
@@ -442,6 +486,16 @@
     $("teamSubheading").textContent = conv.conversationType === "group"
       ? detail.members.length + " members · Group space"
       : "Direct message · Private to both colleagues";
+    const peers = detail.members.filter(member=>member.principalId!==state.principalId);
+    const typingPeers = peers.filter(member=>member.isTyping);
+    const activePeers = peers.filter(member=>member.isOnline);
+    const liveStatus = $("teamLiveStatus");
+    liveStatus.classList.toggle("typing",typingPeers.length>0);
+    liveStatus.textContent = typingPeers.length
+      ? typingPeers.map(member=>member.displayName).join(", ")+(typingPeers.length===1?" is typing…":" are typing…")
+      : activePeers.length
+        ? activePeers.length+" colleague"+(activePeers.length===1?"":"s")+" active now"
+        : "No colleagues active right now";
     $("teamMembersButton").textContent = "People · " + detail.members.length;
     $("teamSaveConversationButton").textContent = conv.isSaved ? "★ Saved" : "☆ Save";
     $("teamSaveConversationButton").setAttribute("aria-pressed",conv.isSaved ? "true" : "false");
@@ -499,6 +553,8 @@
       state.pendingSend = null;
     }
     state.selectedId = id;
+    stopTyping(false);
+    void publishPresence(true,false);
     state.detail = null;
     $("teamHeading").textContent = "Loading conversation…";
     $("teamSubheading").textContent = "Loading messages";
@@ -707,6 +763,7 @@
         }),
       });
       $("teamMessageInput").value = "";
+      stopTyping();
       state.pendingSend = null;
       state.pendingAttachments = [];
       state.mentionIds.clear();
@@ -738,6 +795,10 @@
       row.append(node("span","team-avatar",initials(member.displayName)));
       const info = node("div","member-info");
       info.append(node("strong","",member.displayName),node("small","",member.email || member.memberRole));
+      const presence = node("small","team-member-presence");
+      presence.append(node("span","team-presence-dot"+(member.isOnline?" online":"")));
+      presence.append(document.createTextNode(member.isTyping ? "Typing…" : member.isOnline ? "Active now" : "Away"));
+      info.append(presence);
       row.append(info);
       row.append(node("small","",member.memberRole));
       const canTransferOwnership = state.detail.conversation.conversationType === "group" &&
@@ -981,6 +1042,7 @@
     $("teamMembersDialog").addEventListener("click",event=>{if(event.target===$("teamMembersDialog"))closeMembersDialog();});
     $("teamAddMemberForm").addEventListener("submit",addMember);
     $("teamComposer").addEventListener("submit",sendMessage);
+    $("teamMessageInput").addEventListener("input",updateTypingFromInput);
     $("teamAttachButton").addEventListener("click",()=>$("teamFileInput").click());
     $("teamFileInput").addEventListener("change",uploadSelectedFiles);
     $("teamMentionButton").addEventListener("click",()=>{
@@ -1000,15 +1062,25 @@
         $("teamSidebar").classList.remove("open");
       }
     });
-    window.addEventListener("focus",()=>{if(!document.hidden){loadConversations().catch(()=>{});refreshCurrentConversation().catch(()=>{});}});
-    document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadConversations().catch(()=>{});refreshCurrentConversation().catch(()=>{});}});
-    window.addEventListener("pageshow",()=>{if(!document.hidden){loadConversations().catch(()=>{});refreshCurrentConversation().catch(()=>{});}});
-    window.addEventListener("pagehide",()=>{if(state.refreshTimer)clearInterval(state.refreshTimer);if(state.searchTimer)clearTimeout(state.searchTimer);},{once:true});
+    window.addEventListener("focus",()=>{if(!document.hidden){void publishPresence(true,state.isTyping);loadConversations().catch(()=>{});refreshCurrentConversation().catch(()=>{});}});
+    document.addEventListener("visibilitychange",()=>{
+      if(document.hidden){stopTyping(false);void publishPresence(false,false);}
+      else {void publishPresence(true,false);loadConversations().catch(()=>{});refreshCurrentConversation().catch(()=>{});}
+    });
+    window.addEventListener("pageshow",()=>{if(!document.hidden){void publishPresence(true,state.isTyping);loadConversations().catch(()=>{});refreshCurrentConversation().catch(()=>{});}});
+    window.addEventListener("pagehide",()=>{
+      if(state.refreshTimer)clearInterval(state.refreshTimer);
+      if(state.presenceTimer)clearInterval(state.presenceTimer);
+      if(state.searchTimer)clearTimeout(state.searchTimer);
+      stopTyping(false);
+      void publishPresence(false,false);
+    },{once:true});
   }
   async function initialize() {
     $("teamProfile").textContent=initials(boot.displayName||boot.name||"Agent");
     $("teamProfile").title=text(boot.displayName||boot.name||"Agent");
     bindEvents();
+    await publishPresence(true,false);
     await loadConversations();
     const initialUrl = new URL(location.href);
     const requested = initialUrl.searchParams.get("conversation");
@@ -1022,6 +1094,9 @@
       loadConversations().catch(()=>{});
       refreshCurrentConversation().catch(()=>{});
     },8000);
+    state.presenceTimer=window.setInterval(()=>{
+      if(!document.hidden)void publishPresence(true,state.isTyping);
+    },10000);
   }
   if(state.principalId) initialize().catch(error=>notice(error.message||"Team could not be loaded.","error"));
 })();
