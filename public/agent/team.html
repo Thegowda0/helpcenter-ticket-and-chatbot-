@@ -32,6 +32,18 @@
 .team-reaction-chip:hover{background:#f3f7fb;border-color:#bac9d8}
 .team-reaction-chip.active{background:#eaf2fb;border-color:#91b5d8;color:#275d8c;font-weight:700}
 .team-edited-label{display:block;margin-top:4px;color:#98a2ae;font-size:10px}
+
+.team-compose-actions #teamAttachButton{min-height:29px;padding:0 9px;border:1px solid #dce3ec;border-radius:8px;background:#fff;color:#536b83;font-size:11px;cursor:pointer}
+.team-pending-files{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 8px}
+.team-pending-file{display:flex;align-items:center;gap:7px;max-width:100%;padding:5px 8px;border:1px solid #dce5ee;border-radius:9px;background:#f5f8fb;color:#4c6177;font-size:10px}
+.team-pending-file span{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-pending-file small{color:#8291a1}
+.team-pending-file button{border:0;background:transparent;color:#9a5c5c;cursor:pointer;font-size:13px}
+.team-message-attachments{display:grid;gap:6px;margin-top:8px}
+.team-message-attachment{display:flex;align-items:center;gap:8px;max-width:100%;width:max-content;padding:7px 10px;border:1px solid #e1e7ee;border-radius:9px;background:#fafbfd;color:#49627d;font-size:11px}
+.team-message-attachment:hover{background:#f1f5fa}
+.team-message-attachment small{color:#8d98a6;font-size:9px}
+.team-attachment-waiting{padding:6px 9px;border-radius:8px;background:#f5f6f8;color:#838c98;font-size:10px}
 </style>
 </head>
 <body>
@@ -71,9 +83,11 @@
         <form id="teamComposer" class="team-composer">
           <div id="teamReplyBanner" class="team-reply-banner" hidden><span id="teamReplyText"></span><button id="teamCancelReply" type="button" aria-label="Cancel reply">×</button></div>
           <div id="teamMentionPicker" class="team-mention-picker" hidden></div>
+          <div id="teamPendingFiles" class="team-pending-files" aria-live="polite" hidden></div>
+          <input id="teamFileInput" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain" multiple hidden>
           <label class="team-compose-box" for="teamMessageInput">
             <textarea id="teamMessageInput" rows="2" maxlength="8000" placeholder="Write a message to your team…" required></textarea>
-            <div class="team-compose-actions"><button id="teamMentionButton" type="button" title="Mention a colleague">@</button><span>Internal · Only conversation members can read this</span><button id="teamSendButton" class="team-primary" type="submit">Send</button></div>
+            <div class="team-compose-actions"><button id="teamMentionButton" type="button" title="Mention a colleague">@</button><button id="teamAttachButton" type="button" title="Attach files">Attach</button><span>Internal · Only conversation members can read this</span><button id="teamSendButton" class="team-primary" type="submit">Send</button></div>
           </label>
         </form>
       </section>
