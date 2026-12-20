@@ -38,7 +38,6 @@ Message persistence and a `team.message.created` outbox event are committed in t
 ## Not included in this increment
 
 - file/image attachments, voice/video calls or screen sharing;
-- file/image attachments, voice/video calls or screen sharing;
 - pinned messages or threaded reply trees;
 - administrator-defined global spaces and cross-site policy controls;
 - full-text search over historical message bodies;
