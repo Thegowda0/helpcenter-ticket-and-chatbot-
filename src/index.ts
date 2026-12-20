@@ -14,6 +14,7 @@ import { dispatchWaitingSupportTickets } from "./support/ticket-routing";
 import { dispatchWaitingLiveChats } from "./support/live-chat-routing";
 import { convertStaleGuestLiveChatsToTickets } from "./support/guest-live-chat-conversion";
 import { ingestInboundEmail, scanPendingEmailAttachments } from "./support/email-inbox";
+import { purgeExpiredStagedTeamAttachments, scanPendingTeamAttachments } from "./support/team-attachments";
 
 function mayReleaseTicketCapacity(request: Request): boolean {
   if (request.method !== "POST") return false;
@@ -151,6 +152,14 @@ export default {
         if (result.examined || result.failed) console.info("support_email.attachment_scan_batch", result);
       }).catch((error) => {
         console.error("support_email.attachment_scan_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await scanPendingTeamAttachments(env, 10).then((result) => {
+        if (result.examined || result.failed) console.info("support_team.attachment_scan_batch", result);
+      }).catch((error) => {
+        console.error("support_team.attachment_scan_failed", error instanceof Error ? error.message : "unknown_error");
+      });
+      await purgeExpiredStagedTeamAttachments(env, new Date(), 100).catch((error) => {
+        console.error("support_team.attachment_cleanup_failed", error instanceof Error ? error.message : "unknown_error");
       });
       await purgeExpiredStagedAttachments(env, new Date(), 100).catch((error) => {
         console.error("support_attachments.cleanup_failed", error instanceof Error ? error.message : "unknown_error");
