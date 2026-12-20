@@ -52,7 +52,7 @@ async function send(env:Env,row:PushRow,fetcher:typeof fetch){
   row.event_type==="live_chat.accepted"&&customer?"A support agent has joined your live chat.":
   row.event_type==="live_chat.ended"&&customer?"Your live support conversation has ended.":
   row.event_type==="live_chat.expired"&&customer?"We could not connect you to an agent before the waiting limit.":"You have a new support update.";
- const liveChatId=row.live_chat_id||"";
+ const liveChatId=row.live_chat_id||String(teamPayload.live_chat_id||"");
  const waitingQuery=row.event_type==="live_chat.requested"?"&queue=waiting":"";
  const teamUrl=teamConversationId?"/agent/team.html?conversation="+encodeURIComponent(teamConversationId)+(teamMessageId?"&messageId="+encodeURIComponent(teamMessageId):""):"";
  const url=teamUrl||(row.is_guest&&row.guest_ai_conversation_id?"/knowledge.html?hc-ai-open="+encodeURIComponent(row.guest_ai_conversation_id):row.ticket_id?(customer?"/?ticket=":"/agent.html?ticket=")+encodeURIComponent(row.ticket_id):liveChatId?(customer?"/?liveChat=":"/agent.html?chat=")+encodeURIComponent(liveChatId)+(customer?"":waitingQuery):(customer?"/":"/agent.html"));
