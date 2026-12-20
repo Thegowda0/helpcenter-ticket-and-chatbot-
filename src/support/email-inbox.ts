@@ -269,7 +269,9 @@ export async function createEmailMailbox(database: D1Database, input: {
   emailAddress?: unknown; displayName?: unknown; assignmentMode?: unknown; actorPrincipalId: string;
 }, now = new Date()) {
   const emailAddress = typeof input.emailAddress === "string" ? normalizeEmailAddress(input.emailAddress) : "";
-  const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
+  const displayName = typeof input.displayName === "string"
+    ? input.displayName.replace(/[\u0000-\u001f\u007f<>"]/g, " ").replace(/\s+/g, " ").trim()
+    : "";
   const assignmentMode = input.assignmentMode === "manual" ? "manual" : input.assignmentMode === "automatic" || input.assignmentMode === undefined ? "automatic" : "";
   if (!EMAIL_RE.test(emailAddress) || emailAddress.length > 254) throw new HttpError(400, "email_mailbox_address_invalid", "Enter a valid email address for this shared mailbox.");
   if (!displayName || displayName.length > 120) throw new HttpError(400, "email_mailbox_name_invalid", "Mailbox name must contain 1 to 120 characters.");
