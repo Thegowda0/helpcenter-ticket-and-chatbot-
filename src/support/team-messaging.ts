@@ -318,7 +318,7 @@ export async function listTeamStaff(database: D1Database, search = "") {
 
 export async function sendTeamMessage(database: D1Database, input: {
   conversationId: string; senderPrincipalId: string; body?: unknown;
-  clientMessageId?: unknown; mentionPrincipalIds?: unknown; replyToMessageId?: unknown;
+  clientMessageId?: unknown; mentionPrincipalIds?: unknown; replyToMessageId?: unknown; attachmentIds?: unknown;
 }, now = new Date()) {
   const member = await assertTeamMembership(database, input.conversationId, input.senderPrincipalId);
   const body = safeBody(input.body);
@@ -333,6 +333,22 @@ export async function sendTeamMessage(database: D1Database, input: {
     "SELECT message_id AS messageId,sequence FROM support_team_messages WHERE conversation_id=? AND sender_principal_id=? AND client_message_id=? LIMIT 1",
   ).bind(input.conversationId, input.senderPrincipalId, clientMessageId).first<{ messageId: string; sequence: number }>();
   if (existing) return { ...existing, duplicate: true };
+
+  const attachmentIds = normalizeTeamAttachmentIds(input.attachmentIds);
+  const at = now.toISOString();
+  if (attachmentIds.length) {
+    const ready = await database.prepare(
+      `SELECT COUNT(*) AS total FROM support_team_attachments
+        WHERE attachment_id IN (SELECT value FROM json_each(?))
+          AND conversation_id=? AND uploaded_by_principal_id=?
+          AND status='staged' AND scan_status IN ('pending','clean')
+          AND expires_at>?`,
+    ).bind(JSON.stringify(attachmentIds),input.conversationId,input.senderPrincipalId,at)
+      .first<{total:number}>();
+    if ((ready?.total ?? 0) !== attachmentIds.length) {
+      throw new HttpError(409,"team_attachment_not_ready","One or more files are expired, unavailable, or do not belong to this conversation.");
+    }
+  }
 
   const replyToMessageId = typeof input.replyToMessageId === "string" ? input.replyToMessageId.trim() : null;
   if (replyToMessageId) {
