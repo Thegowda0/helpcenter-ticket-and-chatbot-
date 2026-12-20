@@ -74,7 +74,8 @@ async function pickAutomaticAssignee(database: D1Database): Promise<string | nul
       WHERE p.status='active' AND p.principal_type IN ('agent','admin')
         AND r.role IN ('agent','supervisor','admin')
       GROUP BY p.principal_id
-      ORDER BY openEmailCount ASC, p.display_name COLLATE NOCASE ASC, p.principal_id ASC
+      ORDER BY CASE WHEN r.role='agent' THEN 0 ELSE 1 END ASC,
+               openEmailCount ASC, p.display_name COLLATE NOCASE ASC, p.principal_id ASC
       LIMIT 1`,
   ).all<{ principalId: string; openEmailCount: number }>();
   return candidates.success ? candidates.results[0]?.principalId ?? null : null;
