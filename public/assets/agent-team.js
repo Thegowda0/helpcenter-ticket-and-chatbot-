@@ -159,8 +159,12 @@
       : "Direct message · Private to both colleagues";
     $("teamMembersButton").textContent = "People · " + detail.members.length;
     $("teamComposer").hidden = false;
-    $("teamReplyBanner").hidden = true;
-    renderMessages(false);
+    const replyTarget = state.replyToMessageId
+      ? detail.messages.find(message => message.messageId === state.replyToMessageId)
+      : null;
+    $("teamReplyBanner").hidden = !replyTarget;
+    if (replyTarget) $("teamReplyText").textContent = "Replying to " + replyTarget.senderName + ": " + replyTarget.body.slice(0,100);
+    renderMessages(true);
     setView();
   }
   function renderMentionPicker() {
@@ -199,6 +203,11 @@
   async function openConversation(conversationId, options) {
     const id = conversationId;
     if (!id) return;
+    if (state.selectedId !== id) {
+      state.replyToMessageId = null;
+      state.mentionIds.clear();
+      state.pendingSend = null;
+    }
     state.selectedId = id;
     state.detail = null;
     $("teamHeading").textContent = "Loading conversation…";
@@ -426,7 +435,12 @@
       const button=event.target.closest("[data-conversation-id]");
       if(button) openConversation(button.dataset.conversationId);
     }));
-    $("teamBackToList").addEventListener("click",renderHome);
+    $("teamBackToList").addEventListener("click",()=>{
+      renderHome();
+      const url = new URL(location.href);
+      url.searchParams.delete("conversation");
+      history.replaceState(null,"",url.pathname+url.search);
+    });
     $("teamSidebarToggle").addEventListener("click",()=>$("teamSidebar").classList.toggle("open"));
     $("teamMembersButton").addEventListener("click",()=>openMembersDialog());
     $("teamMembersClose").addEventListener("click",closeMembersDialog);
@@ -434,9 +448,9 @@
     $("teamAddMemberForm").addEventListener("submit",addMember);
     $("teamComposer").addEventListener("submit",sendMessage);
     $("teamMentionButton").addEventListener("click",()=>{
-      $("teamMentionPicker").hidden=!$("teamMentionPicker").hidden;
+      const show = $("teamMentionPicker").hidden;
       renderMentionPicker();
-      $("teamMentionPicker").hidden=false;
+      $("teamMentionPicker").hidden = !show;
     });
     $("teamCancelReply").addEventListener("click",()=>{
       state.replyToMessageId=null;$("teamReplyBanner").hidden=true;
