@@ -77,7 +77,7 @@ export async function createTeamDirectConversation(database: D1Database, input: 
   }
   await requireActiveStaff(database, input.actorPrincipalId);
   await requireActiveStaff(database, targetPrincipalId);
-  const directKey = [input.actorPrincipalId, targetPrincipalId].sort().join(":");
+  const directKey = JSON.stringify([input.actorPrincipalId, targetPrincipalId].sort());
   const existing = await database.prepare(
     "SELECT conversation_id AS conversationId FROM support_team_conversations WHERE direct_key=? AND status='active' LIMIT 1",
   ).bind(directKey).first<{ conversationId: string }>();
