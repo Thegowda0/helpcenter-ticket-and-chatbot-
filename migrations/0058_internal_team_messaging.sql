@@ -24,6 +24,9 @@ CREATE UNIQUE INDEX idx_support_team_direct_key
 CREATE INDEX idx_support_team_conversations_activity
   ON support_team_conversations(status,last_message_at DESC,conversation_id DESC);
 
+CREATE UNIQUE INDEX idx_support_team_active_owner_unique
+  ON support_team_members(conversation_id) WHERE member_role='owner' AND left_at IS NULL;
+
 CREATE TABLE support_team_members (
   conversation_id TEXT NOT NULL REFERENCES support_team_conversations(conversation_id) ON DELETE RESTRICT,
   principal_id TEXT NOT NULL REFERENCES support_principals(principal_id) ON DELETE RESTRICT,
