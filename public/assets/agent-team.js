@@ -11,6 +11,7 @@
     pendingSend: null, pendingAttachments: [], busy: false, detailBusy: false, searchTimer: null,
     refreshTimer: null, createType: "direct", highlightMessageId: null, highlightSequence: 0,
     messageSearchResults: [], messageSearchCursor: null, messageSearchBusy: false,
+    thread: null, threadBusy: false,
   };
   const text = value => String(value == null ? "" : value);
   const byId = id => document.getElementById(id);
@@ -148,7 +149,22 @@
       time.title = fullTime(message.createdAt);
       meta.append(name,time);
       const body = node("div","team-message-body",message.body);
-      content.append(meta,body);
+      content.append(meta);
+      if (message.replyContext) {
+        const quoted = node("button","team-reply-context");
+        quoted.type = "button";
+        quoted.title = "Jump to the original message";
+        quoted.append(
+          node("strong","","↳ "+message.replyContext.senderName),
+          node("span","",message.replyContext.body),
+        );
+        quoted.addEventListener("click",()=>openConversation(state.selectedId,{
+          aroundSequence:Number(message.replyContext.sequence),
+          highlightMessageId:message.replyContext.messageId,
+        }));
+        content.append(quoted);
+      }
+      content.append(body);
       if (message.mentions?.length) {
         const chips = node("div","team-message-mentions");
         message.mentions.forEach(id => chips.append(node("span","team-mention-chip","@"+(memberMap.get(id)||"colleague"))));
@@ -164,6 +180,13 @@
         $("teamMessageInput").focus();
       });
       actions.append(reply);
+      if (Number(message.replyCount) > 0) {
+        const replies = node("button","team-reply-count",Number(message.replyCount)+" "+(Number(message.replyCount)===1?"reply":"replies"));
+        replies.type = "button";
+        replies.setAttribute("aria-label","View "+message.replyCount+" replies");
+        replies.addEventListener("click",()=>openThread(message.messageId));
+        actions.append(replies);
+      }
       const pin = node("button","team-message-pin"+(message.isPinned ? " active" : ""),message.isPinned ? "Unpin" : "Pin");
       pin.type = "button";
       pin.title = message.isPinned ? "Remove this message from the pinned list" : "Pin this message for conversation members";
@@ -269,6 +292,109 @@
       chip.append(remove);
       container.append(chip);
     }
+  }
+
+  function renderThreadFileList(container,files) {
+    if (!files?.length) return;
+    const row = node("div","team-thread-reply-files");
+    for (const file of files) {
+      if (file.available && file.downloadUrl) {
+        const link = node("a","", "↧ "+file.fileName);
+        link.href = file.downloadUrl;
+        link.setAttribute("download",file.fileName);
+        row.append(link);
+      } else {
+        row.append(node("span","",file.fileName+" · scan pending"));
+      }
+    }
+    container.append(row);
+  }
+  function renderThread() {
+    const thread = state.thread;
+    if (!thread) return;
+    const parent = $("teamThreadParent");
+    parent.replaceChildren();
+    const head = node("div","team-thread-reply-head");
+    head.append(node("strong","",thread.parent.senderName),node("time","",fullTime(thread.parent.createdAt)));
+    parent.append(head,node("p","",thread.parent.body));
+    renderThreadFileList(parent,thread.parent.attachments);
+    const list = $("teamThreadReplies");
+    list.replaceChildren();
+    if (!thread.replies.length) {
+      list.append(node("div","team-thread-empty","No replies yet. Start the discussion with a reply."));
+    } else {
+      for (const reply of thread.replies) {
+        const card = node("article","team-thread-reply");
+        const meta = node("div","team-thread-reply-head");
+        meta.append(node("strong","",reply.senderName),node("time","",fullTime(reply.createdAt)));
+        card.append(meta,node("p","",reply.body));
+        renderThreadFileList(card,reply.attachments);
+        list.append(card);
+      }
+    }
+    $("teamThreadTitle").textContent = Number(thread.replyCount)+" "+(Number(thread.replyCount)===1?"reply":"replies");
+    $("teamThreadDescription").textContent = "Replies to this message · visible to active members of this conversation";
+    $("teamThreadCount").textContent = thread.replies.length+" loaded";
+    $("teamThreadMore").hidden = !thread.hasMore;
+    $("teamThreadMore").disabled = state.threadBusy;
+  }
+  async function openThread(messageId) {
+    if (!messageId || state.threadBusy) return;
+    state.threadBusy = true;
+    state.thread = null;
+    $("teamThreadDialog").hidden = false;
+    $("teamThreadParent").replaceChildren();
+    $("teamThreadReplies").replaceChildren(node("div","team-thread-empty","Loading replies…"));
+    $("teamThreadStatus").textContent = "";
+    $("teamThreadMore").hidden = true;
+    $("teamThreadReply").disabled = true;
+    try {
+      const data = await api("/v1/agent/team/messages/"+encodeURIComponent(messageId)+"/thread?limit=30");
+      if (state.selectedId !== data.conversationId) throw new Error("This conversation is no longer open.");
+      state.thread = {...data,rootMessageId:messageId};
+      renderThread();
+      $("teamThreadReply").disabled = false;
+    } catch(error) {
+      $("teamThreadStatus").textContent = error.message || "The message thread could not be loaded.";
+      $("teamThreadReplies").replaceChildren(node("div","team-thread-empty",error.message || "The message thread could not be loaded."));
+    } finally {
+      state.threadBusy = false;
+      $("teamThreadMore").disabled = false;
+    }
+  }
+  async function loadEarlierThreadReplies() {
+    if (!state.thread?.hasMore || state.threadBusy) return;
+    state.threadBusy = true;
+    $("teamThreadMore").disabled = true;
+    try {
+      const params = new URLSearchParams({limit:"30",beforeSequence:String(state.thread.nextBeforeSequence)});
+      const data = await api("/v1/agent/team/messages/"+encodeURIComponent(state.thread.rootMessageId)+"/thread?"+params.toString());
+      if (state.thread?.rootMessageId !== data.parent.messageId) return;
+      const existing = new Set(state.thread.replies.map(reply=>reply.messageId));
+      const earlier = data.replies.filter(reply=>!existing.has(reply.messageId));
+      state.thread.replies = earlier.concat(state.thread.replies);
+      state.thread.hasMore = data.hasMore;
+      state.thread.nextBeforeSequence = data.nextBeforeSequence;
+      renderThread();
+    } catch(error) {
+      $("teamThreadStatus").textContent = error.message || "Earlier replies could not be loaded.";
+    } finally {
+      state.threadBusy = false;
+      $("teamThreadMore").disabled = false;
+    }
+  }
+  function closeThread() {
+    $("teamThreadDialog").hidden = true;
+    state.thread = null;
+  }
+  function replyInThread() {
+    if (!state.thread || !state.detail) return;
+    const parent = state.thread.parent;
+    state.replyToMessageId = parent.messageId;
+    $("teamReplyText").textContent = "Replying to "+parent.senderName+": "+parent.body.slice(0,100);
+    $("teamReplyBanner").hidden = false;
+    closeThread();
+    $("teamMessageInput").focus();
   }
   function renderPinnedMessages() {
     const detail = state.detail;
@@ -563,7 +689,7 @@
         state.pendingSend.attachmentKey !== attachmentKey) {
       state.pendingSend = {
         body,conversationId:state.selectedId,clientMessageId:crypto.randomUUID(),
-        attachmentIds,attachmentKey,
+        attachmentIds,attachmentKey,replyToMessageId:state.replyToMessageId,
       };
     }
     const attempt = state.pendingSend;
@@ -575,7 +701,7 @@
         body:JSON.stringify({
           body:attempt.body,clientMessageId:attempt.clientMessageId,
           mentionPrincipalIds:[...state.mentionIds],
-          replyToMessageId:state.replyToMessageId,
+          replyToMessageId:attempt.replyToMessageId,
           attachmentIds:attempt.attachmentIds,
         }),
       });
@@ -837,6 +963,10 @@
     });
     $("teamSidebarToggle").addEventListener("click",()=>$("teamSidebar").classList.toggle("open"));
     $("teamMembersButton").addEventListener("click",()=>openMembersDialog());
+    $("teamThreadClose").addEventListener("click",closeThread);
+    $("teamThreadDialog").addEventListener("click",event=>{if(event.target===$("teamThreadDialog"))closeThread();});
+    $("teamThreadMore").addEventListener("click",loadEarlierThreadReplies);
+    $("teamThreadReply").addEventListener("click",replyInThread);
     $("teamSaveConversationButton").addEventListener("click",saveCurrentConversation);
     $("teamPinnedList").addEventListener("click",event=>{
       const button = event.target.closest("[data-pinned-message-id]");
@@ -865,6 +995,7 @@
         if(!$("teamCreateDialog").hidden)closeCreateDialog();
         if(!$("teamMembersDialog").hidden)closeMembersDialog();
         if(!$("teamMessageSearchDialog").hidden)closeMessageSearch();
+        if(!$("teamThreadDialog").hidden)closeThread();
         $("teamSidebar").classList.remove("open");
       }
     });
