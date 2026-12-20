@@ -98,7 +98,7 @@
       }
       if (attachmentPages.includes(page)) prerequisites.push(loadScript("/assets/attachments.js"));
       await Promise.all(prerequisites);
-      const app = page === "customer" ? "/assets/app.js" : page === "create-ticket" ? "/assets/customer/create-ticket.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "agent-email" ? "/assets/agent-email.js" : page === "agent-team" ? null : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
+      const app = page === "customer" ? "/assets/app.js" : page === "create-ticket" ? "/assets/customer/create-ticket.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "agent-email" ? "/assets/agent-email.js" : page === "agent-team" ? "/assets/agent-team.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
       if (app) await loadScript(app);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Please sign in through your account.";
