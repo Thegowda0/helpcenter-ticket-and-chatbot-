@@ -213,7 +213,7 @@ export async function listTeamConversations(database: D1Database, input: {
   return { items: rows.results };
 }
 
-export async function getTeamConversation(database: D1Database, conversationId: string, principalId: string, limit = 50) {
+export async function getTeamConversation(database: D1Database, conversationId: string, principalId: string, limit = 50, aroundSequence = 0) {
   const member = await assertTeamMembership(database, conversationId, principalId);
   const members = await database.prepare(
     `SELECT m.principal_id AS principalId,p.display_name AS displayName,p.email_normalized AS email,
@@ -229,6 +229,10 @@ export async function getTeamConversation(database: D1Database, conversationId: 
   }>();
   if (!members.success) throw new HttpError(503, "team_members_unavailable", "Conversation members could not be loaded.");
   const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+  const around = aroundSequence ?? 0;
+  if (around !== 0 && (!Number.isSafeInteger(around) || around < 1)) {
+    throw new HttpError(400, "team_message_sequence_invalid", "The requested message position is invalid.");
+  }
   const rows = await database.prepare(
     `SELECT msg.message_id AS messageId,msg.sequence,msg.sender_principal_id AS senderPrincipalId,
             sender.display_name AS senderName,msg.body,msg.reply_to_message_id AS replyToMessageId,
@@ -238,13 +242,18 @@ export async function getTeamConversation(database: D1Database, conversationId: 
        FROM support_team_messages msg
        JOIN support_principals sender ON sender.principal_id=msg.sender_principal_id
       WHERE msg.conversation_id=? AND msg.deleted_at IS NULL
-      ORDER BY msg.sequence DESC LIMIT ?`,
-  ).bind(conversationId, bounded).all<{
+        AND (?=0 OR (msg.sequence >= CASE WHEN ? > 30 THEN ? - 30 ELSE 1 END
+                     AND msg.sequence <= ? + 30))
+      ORDER BY CASE WHEN ? > 0 THEN msg.sequence END ASC,
+               CASE WHEN ? = 0 THEN msg.sequence END DESC
+      LIMIT ?`,
+  ).bind(conversationId, around, around, around, around, around, around, bounded).all<{
     messageId: string; sequence: number; senderPrincipalId: string; senderName: string | null;
     body: string; replyToMessageId: string | null; createdAt: string; editedAt: string | null; mentionsJson: string;
   }>();
   if (!rows.success) throw new HttpError(503, "team_messages_unavailable", "Team messages could not be loaded.");
-  const messages = rows.results.reverse().map(row => ({
+  const orderedRows = around > 0 ? rows.results : [...rows.results].reverse();
+  const messages = orderedRows.map(row => ({
     messageId: row.messageId, sequence: row.sequence,
     senderPrincipalId: row.senderPrincipalId, senderName: row.senderName ?? "HelpCenter staff",
     body: row.body, replyToMessageId: row.replyToMessageId,
@@ -296,9 +305,155 @@ export async function getTeamConversation(database: D1Database, conversationId: 
     },
     members: members.results.map(row => ({ ...row, displayName: row.displayName ?? "HelpCenter staff" })),
     messages,
-    hasMore: rows.results.length === bounded && (rows.results[0]?.sequence ?? 0) > 1,
-    nextBeforeSequence: rows.results.length === bounded ? rows.results[0]?.sequence ?? null : null,
-    latestSequence: latest,
+    hasMore: around > 0
+      ? (orderedRows[0]?.sequence ?? 0) > 1
+      : rows.results.length === bounded && (rows.results[0]?.sequence ?? 0) > 1,
+    nextBeforeSequence: around > 0
+      ? orderedRows[0]?.sequence ?? null
+      : rows.results.length === bounded ? rows.results[0]?.sequence ?? null : null,
+    hasMoreAfter: around > 0 && (orderedRows.at(-1)?.sequence ?? 0) < member.lastMessageSequence,
+    latestSequence: member.lastMessageSequence || latest,
+  };
+}
+
+
+function validateTeamSearchDate(value: unknown, endOfDay: boolean, field: string): string {
+  if (value === undefined || value === null || value === "") return "";
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+    throw new HttpError(400, "team_message_search_date_invalid", `The ${field} date must use YYYY-MM-DD format.`);
+  }
+  const date = new Date(value + "T00:00:00.000Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    throw new HttpError(400, "team_message_search_date_invalid", `The ${field} date is not valid.`);
+  }
+  return endOfDay ? value + "T23:59:59.999Z" : value + "T00:00:00.000Z";
+}
+
+function teamSearchExcerpt(body: string, query: string): string {
+  const compact = body.replace(/\\s+/g, " ").trim();
+  if (!query) return compact.slice(0, 260);
+  const index = compact.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
+  if (index < 0) return compact.slice(0, 260);
+  const start = Math.max(0, index - 90);
+  const end = Math.min(compact.length, index + query.length + 130);
+  return (start > 0 ? "…" : "") + compact.slice(start, end) + (end < compact.length ? "…" : "");
+}
+
+export async function searchTeamMessages(database: D1Database, input: {
+  principalId: string;
+  query?: unknown;
+  conversationId?: unknown;
+  senderPrincipalId?: unknown;
+  from?: unknown;
+  to?: unknown;
+  attachmentsOnly?: boolean;
+  before?: unknown;
+  beforeMessageId?: unknown;
+  limit?: number;
+}) {
+  const query = typeof input.query === "string" ? input.query.trim() : "";
+  if (query.length === 1 || query.length > 100) {
+    throw new HttpError(400, "team_message_search_query_invalid", "Enter at least two characters, up to 100 characters.");
+  }
+  const conversationId = typeof input.conversationId === "string" ? input.conversationId.trim() : "";
+  const senderPrincipalId = typeof input.senderPrincipalId === "string" ? input.senderPrincipalId.trim() : "";
+  if (conversationId && !ID_RE.test(conversationId)) {
+    throw new HttpError(400, "team_message_search_conversation_invalid", "The conversation filter is invalid.");
+  }
+  if (senderPrincipalId && !ID_RE.test(senderPrincipalId)) {
+    throw new HttpError(400, "team_message_search_sender_invalid", "The sender filter is invalid.");
+  }
+  const from = validateTeamSearchDate(input.from, false, "Start");
+  const to = validateTeamSearchDate(input.to, true, "End");
+  if (from && to && from > to) {
+    throw new HttpError(400, "team_message_search_date_range_invalid", "The end date must be on or after the start date.");
+  }
+  const attachmentsOnly = input.attachmentsOnly === true;
+  if (!query && !conversationId && !senderPrincipalId && !from && !to && !attachmentsOnly) {
+    throw new HttpError(400, "team_message_search_filter_required", "Enter a phrase or choose at least one search filter.");
+  }
+  const before = typeof input.before === "string" ? input.before : "";
+  const beforeMessageId = typeof input.beforeMessageId === "string" ? input.beforeMessageId : "";
+  if (Boolean(before) !== Boolean(beforeMessageId)) {
+    throw new HttpError(400, "team_message_search_cursor_invalid", "The search continuation token is invalid.");
+  }
+  if (before) {
+    const timestamp = Date.parse(before);
+    if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== before || !ID_RE.test(beforeMessageId)) {
+      throw new HttpError(400, "team_message_search_cursor_invalid", "The search continuation token is invalid.");
+    }
+  }
+  const requestedLimit = Number.isFinite(input.limit) ? Math.floor(input.limit as number) : 25;
+  const bounded = Math.max(1, Math.min(50, requestedLimit || 25));
+  const rows = await database.prepare(
+    `SELECT msg.message_id AS messageId,msg.sequence,msg.conversation_id AS conversationId,
+            msg.sender_principal_id AS senderPrincipalId,sender.display_name AS senderName,
+            msg.body,msg.created_at AS createdAt,c.conversation_type AS conversationType,
+            CASE WHEN c.conversation_type='group' THEN c.name ELSE COALESCE((
+              SELECT p2.display_name FROM support_team_members m2
+              JOIN support_principals p2 ON p2.principal_id=m2.principal_id
+              WHERE m2.conversation_id=c.conversation_id AND m2.left_at IS NULL
+                AND m2.principal_id<>? ORDER BY p2.display_name COLLATE NOCASE LIMIT 1
+            ),'Direct message') END AS conversationLabel,
+            COALESCE((SELECT json_group_array(json_object(
+              'attachmentId',a.attachment_id,'fileName',a.file_name,
+              'contentType',a.content_type,'byteSize',a.byte_size,'scanStatus',a.scan_status
+            )) FROM support_team_attachments a
+              WHERE a.message_id=msg.message_id AND a.status='attached'),'[]') AS attachmentsJson
+       FROM support_team_messages msg
+       JOIN support_team_conversations c ON c.conversation_id=msg.conversation_id
+       JOIN support_team_members mine ON mine.conversation_id=msg.conversation_id
+         AND mine.principal_id=? AND mine.left_at IS NULL
+       JOIN support_principals sender ON sender.principal_id=msg.sender_principal_id
+      WHERE c.status='active' AND msg.deleted_at IS NULL
+        AND (?='' OR msg.conversation_id=?)
+        AND (?='' OR msg.sender_principal_id=?)
+        AND (?='' OR msg.created_at>=?)
+        AND (?='' OR msg.created_at<=?)
+        AND (?=0 OR EXISTS (
+          SELECT 1 FROM support_team_attachments ax
+           WHERE ax.message_id=msg.message_id AND ax.status='attached'
+        ))
+        AND (?='' OR instr(lower(msg.body),lower(?))>0
+          OR instr(lower(COALESCE(sender.display_name,'')),lower(?))>0
+          OR EXISTS (SELECT 1 FROM support_team_attachments aq
+            WHERE aq.message_id=msg.message_id AND aq.status='attached'
+              AND instr(lower(aq.file_name),lower(?))>0))
+        AND (?='' OR msg.created_at<? OR (msg.created_at=? AND msg.message_id<?))
+      ORDER BY msg.created_at DESC,msg.message_id DESC
+      LIMIT ?`,
+  ).bind(
+    input.principalId, input.principalId,
+    conversationId, conversationId,
+    senderPrincipalId, senderPrincipalId,
+    from, from, to, to,
+    attachmentsOnly ? 1 : 0,
+    query, query, query, query,
+    before, before, before, beforeMessageId,
+    bounded + 1,
+  ).all<{
+    messageId: string; sequence: number; conversationId: string; senderPrincipalId: string;
+    senderName: string | null; body: string; createdAt: string; conversationType: TeamConversationType;
+    conversationLabel: string; attachmentsJson: string;
+  }>();
+  if (!rows.success) throw new HttpError(503, "team_message_search_unavailable", "Team message search could not be completed.");
+  const hasMore = rows.results.length > bounded;
+  const selected = rows.results.slice(0, bounded);
+  const items = selected.map(row => {
+    let attachments: Array<{ attachmentId: string; fileName: string; contentType: string; byteSize: number; scanStatus: string }> = [];
+    try { attachments = JSON.parse(row.attachmentsJson) as typeof attachments; } catch { attachments = []; }
+    return {
+      messageId: row.messageId, sequence: row.sequence, conversationId: row.conversationId,
+      conversationType: row.conversationType, conversationLabel: row.conversationLabel,
+      senderPrincipalId: row.senderPrincipalId, senderName: row.senderName ?? "HelpCenter staff",
+      body: row.body, excerpt: teamSearchExcerpt(row.body, query), createdAt: row.createdAt,
+      attachments,
+    };
+  });
+  const last = selected.at(-1);
+  return {
+    items, hasMore,
+    nextCursor: hasMore && last ? { before: last.createdAt, beforeMessageId: last.messageId } : null,
   };
 }
 
