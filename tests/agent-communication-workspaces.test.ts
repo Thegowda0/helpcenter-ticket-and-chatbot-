@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const mailPage = readFileSync(new URL("../public/agent/email.html", import.meta.url), "utf8");
+const teamPage = readFileSync(new URL("../public/agent/team.html", import.meta.url), "utf8");
+const supportPage = readFileSync(new URL("../public/agent.html", import.meta.url), "utf8");
+const sessionBootstrap = readFileSync(new URL("../public/assets/session-bootstrap.js", import.meta.url), "utf8");
+
+describe("separate agent communication workspaces", () => {
+  it("keeps customer email separate from support tickets and internal team chat", () => {
+    expect(mailPage).toContain('data-page="agent-email"');
+    expect(mailPage).toContain("Customer email workspace");
+    expect(mailPage).toContain('href="/agent/team.html"');
+    expect(mailPage).toContain('href="/agent.html"');
+    expect(teamPage).toContain('data-page="agent-team"');
+    expect(teamPage).toContain("Internal communication");
+    expect(teamPage).toContain('href="/agent/email.html"');
+    expect(teamPage).toContain('href="/agent.html"');
+    expect(supportPage).toContain('href="/agent/email.html"');
+    expect(supportPage).toContain('href="/agent/team.html"');
+    expect(supportPage).toContain("Support inbox");
+  });
+
+  it("authenticates both new workspaces with the existing staff-role boundary", () => {
+    expect(sessionBootstrap).toContain('"agent-email": []');
+    expect(sessionBootstrap).toContain('"agent-team": []');
+    expect(sessionBootstrap).toContain('["agent","agent-email","agent-team"].includes(page)');
+    expect(sessionBootstrap).toContain('["agent","supervisor","admin"].includes(role)');
+    expect(sessionBootstrap).toContain('document.getElementById("workspaceHeader")');
+    expect(sessionBootstrap).toContain('document.getElementById("workspace")');
+  });
+
+  it("uses responsive, reduced-motion layouts and avoids fabricated message data", () => {
+    expect(mailPage).toContain("grid-template-columns:64px 236px minmax(0,1fr)");
+    expect(mailPage).toContain("@media(max-width:680px)");
+    expect(mailPage).toContain("prefers-reduced-motion:reduce");
+    expect(teamPage).toContain("grid-template-columns:64px 250px minmax(0,1fr)");
+    expect(teamPage).toContain("@media(max-width:680px)");
+    expect(teamPage).toContain("prefers-reduced-motion:reduce");
+    expect(mailPage).toContain("No customer emails are being loaded yet");
+    expect(teamPage).toContain("Your team conversations will appear here");
+    expect(mailPage).not.toMatch(/Example Customer|sample@|Test User/i);
+    expect(teamPage).not.toMatch(/Example Customer|sample@|Test User/i);
+  });
+});
