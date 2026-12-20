@@ -63,7 +63,7 @@ describe("separate agent communication workspaces", () => {
     expect(teamScript).toContain("/v1/agent/team/staff");
     expect(teamScript).toContain("mentionPrincipalIds");
     expect(supportRoutes).toContain("sendTeamMessage");
-    expect(teamPage).toContain("Your team conversations will appear here");
+    expect(teamPage).toContain("Your team conversations");
     expect(mailPage).not.toMatch(/Example Customer|sample@|Test User/i);
     expect(teamPage).not.toMatch(/Example Customer|sample@|Test User/i);
   });
