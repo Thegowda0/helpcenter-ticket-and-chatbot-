@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#171717">
+<title>Team conversations · HelpCenter</title>
+<style>
+:root{font-family:Inter,Roboto,Arial,sans-serif;color:#292d32;background:#f2f5fa;--line:#e3e7ed;--muted:#707781;--ink:#202124}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{overflow:hidden}button,input{font:inherit}a{color:inherit;text-decoration:none}
+.team-topbar{height:64px;display:flex;align-items:center;gap:20px;padding:0 22px;background:#171717;color:#eee;border-bottom:1px solid #292929}.brand{display:flex;align-items:center;gap:11px;min-width:240px;font-size:19px}.brand-mark{width:31px;height:31px;display:grid;place-items:center;border-radius:9px;background:#e9f1ff;color:#24559b;font-weight:800}.brand small{font-size:10px;color:#999;letter-spacing:1px;margin-left:5px}.team-search{height:44px;max-width:660px;flex:1;display:flex;align-items:center;gap:12px;padding:0 16px;border-radius:24px;background:#303030;color:#bbb}.team-search input{width:100%;border:0;outline:0;background:transparent;color:white}.top-actions{display:flex;align-items:center;gap:10px;margin-left:auto}.presence{padding:9px 12px;border:1px solid #414141;border-radius:24px;color:#ddd;font-size:12px}.presence i{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#41b883}.profile{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#544e49;color:#fff;font-size:12px;font-weight:800}
+.team-layout{height:calc(100dvh - 64px);min-height:0;display:grid;grid-template-columns:64px 250px minmax(0,1fr);background:#f2f5fa}.app-rail{display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 7px;background:#202020;border-right:1px solid #333}.rail-link{width:48px;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:15px;color:#c7c7c7;font-size:10px}.rail-link span:first-child{font-size:18px}.rail-link.active{background:#3a3a3a;color:white}.team-sidebar{min-height:0;overflow:auto;padding:17px 10px;background:#fff;border-right:1px solid var(--line)}.new-chat{width:100%;min-height:44px;margin-bottom:22px;border:1px solid #d7dce4;border-radius:12px;background:#fff;color:#39424e;font-weight:650;opacity:.65}.side-heading{display:flex;align-items:center;justify-content:space-between;margin:18px 10px 8px;color:#5b626c;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}.side-link{display:flex;align-items:center;gap:11px;min-height:36px;padding:0 11px;border-radius:8px;color:#48515c;font-size:13px}.side-link.active,.side-link:hover{background:#e9eef8;color:#17385d}.side-link .symbol{width:18px;text-align:center;color:#64748b}.chat-main{min-width:0;min-height:0;padding:10px 12px 12px}.chat-surface{height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;border-radius:18px;background:#fff;box-shadow:0 1px 3px #182b4512}.chat-heading{min-height:62px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 22px;border-bottom:1px solid var(--line)}.chat-heading h1{margin:0;font-size:17px;font-weight:600;color:#30353b}.chat-heading small{display:block;margin-top:4px;color:#89919b;font-size:11px}.chat-controls{display:flex;align-items:center;gap:12px;color:#727b86;font-size:11px}.chat-body{flex:1;min-height:0;display:grid;place-items:center;text-align:center;padding:28px}.chat-empty{max-width:440px}.chat-empty-icon{width:64px;height:64px;display:grid;place-items:center;margin:0 auto 16px;border-radius:20px;background:#eef3fb;color:#426895;font-size:26px}.chat-empty h2{margin:0 0 8px;color:#343a40;font-size:18px;font-weight:600}.chat-empty p{margin:0;color:#7a838d;font-size:13px;line-height:1.65}.chat-footer{padding:12px 18px;border-top:1px solid var(--line);color:#9299a2;font-size:11px}.team-note{display:flex;gap:9px;align-items:center;margin:12px 18px 0;padding:10px 12px;border:1px solid #eadfc7;border-radius:9px;background:#fffaf0;color:#78633d;font-size:12px;line-height:1.4}
+@media(max-width:900px){.team-layout{grid-template-columns:58px 210px minmax(0,1fr)}.team-topbar{gap:12px;padding:0 14px}.brand{min-width:190px}}
+@media(max-width:680px){.team-topbar{height:58px;padding:0 10px;gap:8px}.brand{min-width:auto;font-size:0}.brand small{display:none}.team-search{height:40px;padding:0 11px}.top-actions{gap:3px}.presence{font-size:0;padding:7px}.presence i{margin:0}.team-layout{height:calc(100dvh - 58px);grid-template-columns:52px minmax(0,1fr)}.team-sidebar{display:none}.app-rail{padding:14px 3px}.rail-link{width:44px;min-height:50px}.chat-main{padding:7px}.chat-surface{border-radius:13px}.chat-heading{padding:0 13px}.team-note{align-items:flex-start;margin:9px 10px 0;font-size:11px}.chat-body{padding:18px}}
+@media(max-width:380px){.team-search{min-width:0}.profile{width:30px;height:30px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="team-topbar">
+  <a class="brand" href="/agent/team.html" aria-label="HelpCenter Team"><span class="brand-mark">H</span><span>HelpCenter <small>TEAM</small></span></a>
+  <label class="team-search" aria-label="Search conversations"><span>⌕</span><input type="search" placeholder="Search conversations" disabled></label>
+  <div class="top-actions"><span class="presence"><i></i>Agent</span><span class="profile" aria-label="Signed-in agent">A</span></div>
+</header>
+<div class="team-layout">
+  <nav class="app-rail" aria-label="HelpCenter workspaces">
+    <a class="rail-link" href="/agent/email.html"><span>✉</span><span>Mail</span></a>
+    <a class="rail-link active" href="/agent/team.html" aria-current="page"><span>▣</span><span>Team</span></a>
+    <a class="rail-link" href="/agent.html"><span>▤</span><span>Support</span></a>
+  </nav>
+  <aside class="team-sidebar" aria-label="Team communication navigation">
+    <button class="new-chat" type="button" disabled title="Internal messaging service is not connected">＋ New conversation</button>
+    <div class="side-heading">Shortcuts</div>
+    <a class="side-link active" href="/agent/team.html"><span class="symbol">⌂</span>Home</a>
+    <a class="side-link" href="/agent/team.html"><span class="symbol">@</span>Mentions</a>
+    <a class="side-link" href="/agent/team.html"><span class="symbol">☆</span>Starred</a>
+    <div class="side-heading">Direct messages <span>＋</span></div>
+    <div class="side-heading">Spaces <span>＋</span></div>
+    <a class="side-link" href="/agent/team.html"><span class="symbol">▦</span>Browse spaces</a>
+  </aside>
+  <main class="chat-main">
+    <section class="chat-surface" aria-label="Internal team conversations">
+      <div class="chat-heading"><div><h1>Team conversations</h1><small>Internal communication between HelpCenter agents and staff</small></div><div class="chat-controls">Unread <span>◯</span> · Threads</div></div>
+      <div class="team-note" role="status"><strong>Internal messaging connection pending.</strong><span>This workspace is separate from customer email and support tickets. Staff direct messages, group spaces and company/site communication need their own messaging API.</span></div>
+      <div class="chat-body"><div class="chat-empty"><div class="chat-empty-icon">▣</div><h2>Your team conversations will appear here</h2><p>Direct messages, group spaces, colleague mentions and internal threads will be kept in this workspace. Customer email replies will stay in HelpCenter Mail.</p></div></div>
+      <div class="chat-footer">HelpCenter Team · Internal communication</div>
+    </section>
+  </main>
+</div>
+<section id="auth" hidden class="team-note" style="margin:18px"><strong>Staff sign-in required.</strong><p>Sign in with your HelpCenter staff account to continue.</p><a href="https://hckimg.site/support-agent/">Staff sign in</a></section>
+<script src="/assets/session-bootstrap.js" data-page="agent-team" defer></script>
+<script src="/assets/shared/workspace-shell.js" defer></script>
+</body></html>
