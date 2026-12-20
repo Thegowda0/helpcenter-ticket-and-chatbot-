@@ -435,11 +435,11 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const teamDirect = url.pathname === "/v1/agent/team/direct";
   const teamGroups = url.pathname === "/v1/agent/team/groups";
   const teamStaff = url.pathname === "/v1/agent/team/staff";
-  const teamConversationMatch = /^\\/v1\\/agent\\/team\\/conversations\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  const teamMessageMatch = /^\\/v1\\/agent\\/team\\/conversations\\/([A-Za-z0-9._:-]{1,128})\\/messages$/.exec(url.pathname);
-  const teamReadMatch = /^\\/v1\\/agent\\/team\\/conversations\\/([A-Za-z0-9._:-]{1,128})\\/read$/.exec(url.pathname);
-  const teamMembersMatch = /^\\/v1\\/agent\\/team\\/conversations\\/([A-Za-z0-9._:-]{1,128})\\/members$/.exec(url.pathname);
-  const teamMemberMatch = /^\\/v1\\/agent\\/team\\/conversations\\/([A-Za-z0-9._:-]{1,128})\\/members\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const teamConversationMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const teamMessageMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
+  const teamReadMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
+  const teamMembersMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/members$/.exec(url.pathname);
+  const teamMemberMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/members\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const agentEmailMailboxes = url.pathname === "/v1/agent/email-mailboxes";
   const adminEmailMailboxes = url.pathname === "/v1/admin/email-mailboxes";
   const agentEmailThreads = url.pathname === "/v1/agent/emails";
