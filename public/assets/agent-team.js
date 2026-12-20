@@ -319,6 +319,18 @@
         }
         content.append(files);
       }
+      const seenBy = Array.isArray(message.seenBy) ? message.seenBy : [];
+      if (authoredByMe && seenBy.length) {
+        const summary = state.detail.conversation.conversationType === "direct"
+          ? "Seen"
+          : "Seen by " + (seenBy.length > 2
+            ? seenBy.slice(0,2).join(", ") + " +" + (seenBy.length - 2)
+            : seenBy.join(", "));
+        const receipt = node("div","team-read-receipt","✓✓ " + summary);
+        receipt.title = "Read by " + seenBy.join(", ");
+        receipt.setAttribute("aria-label","Read by " + seenBy.join(", "));
+        content.append(receipt);
+      }
       card.append(avatar,content);
       list.append(card);
     }

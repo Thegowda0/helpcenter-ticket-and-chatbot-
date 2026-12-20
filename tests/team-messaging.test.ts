@@ -89,6 +89,42 @@ describe("internal Team messaging", () => {
     expect(readList.items[0]).toMatchObject({ unreadCount:0, mentionCount:0 });
   });
 
+  it("shows read receipts to message authors and excludes inactive or unrelated readers", async () => {
+    const db = await setup();
+    const group = await createTeamGroup(db, {
+      actorPrincipalId:"agent-1", name:"Read Receipts", memberPrincipalIds:["agent-2","agent-3"],
+    });
+    const first = await sendTeamMessage(db, {
+      conversationId:group.conversationId, senderPrincipalId:"agent-1",
+      body:"Please review this update.", clientMessageId:"team-read-receipt-0001",
+    }, new Date("2026-12-20T10:01:00.000Z"));
+    let detail = await getTeamConversation(db,group.conversationId,"agent-1");
+    expect(detail.messages.find(message=>message.messageId===first.messageId)?.seenBy).toEqual([]);
+
+    await markTeamConversationRead(db,group.conversationId,"agent-2");
+    const second = await sendTeamMessage(db, {
+      conversationId:group.conversationId, senderPrincipalId:"agent-2",
+      body:"I have added the next update.", clientMessageId:"team-read-receipt-0002",
+    }, new Date("2026-12-20T10:02:00.000Z"));
+    await markTeamConversationRead(db,group.conversationId,"agent-3");
+
+    detail = await getTeamConversation(db,group.conversationId,"agent-1");
+    expect(detail.messages.find(message=>message.messageId===first.messageId)?.seenBy)
+      .toEqual(["Agent Two","Agent Three"]);
+    expect(detail.messages.find(message=>message.messageId===second.messageId)?.seenBy).toEqual([]);
+
+    const secondAuthorView = await getTeamConversation(db,group.conversationId,"agent-2");
+    expect(secondAuthorView.messages.find(message=>message.messageId===first.messageId)?.seenBy).toEqual([]);
+    expect(secondAuthorView.messages.find(message=>message.messageId===second.messageId)?.seenBy)
+      .toEqual(["Agent Three"]);
+
+    await removeTeamMember(db,{
+      conversationId:group.conversationId,actorPrincipalId:"agent-1",targetPrincipalId:"agent-3",elevated:false,
+    });
+    detail = await getTeamConversation(db,group.conversationId,"agent-1");
+    expect(detail.messages.find(message=>message.messageId===first.messageId)?.seenBy).toEqual(["Agent Two"]);
+  });
+
   it("deduplicates retried message sends with the same client message ID", async () => {
     const db = await setup();
     const direct = await createTeamDirectConversation(db, { actorPrincipalId:"agent-1", targetPrincipalId:"agent-2" });

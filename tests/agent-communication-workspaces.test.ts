@@ -63,6 +63,9 @@ describe("separate agent communication workspaces", () => {
     expect(teamPage).toContain('id="teamSoundAlertsEnabled"');
     expect(sessionBootstrap).toContain('["customer","ticket","create-ticket","notifications","agent","agent-team"]');
     expect(teamScript).toContain("connectTeamRealtime");
+    expect(teamScript).toContain("message.seenBy");
+    expect(teamScript).toContain("team-read-receipt");
+    expect(teamPage).toContain(".team-read-receipt");
     expect(teamScript).toContain("/v1/agent/team/notification-settings");
     expect(teamScript).toContain("/v1/agent/team/conversations");
     expect(teamScript).toContain("/v1/agent/team/direct");

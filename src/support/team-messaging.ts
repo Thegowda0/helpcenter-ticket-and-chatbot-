@@ -286,6 +286,7 @@ export async function getTeamConversation(database: D1Database, conversationId: 
   const members = await database.prepare(
     `SELECT m.principal_id AS principalId,p.display_name AS displayName,p.email_normalized AS email,
             m.member_role AS memberRole,m.joined_at AS joinedAt,
+            m.last_read_sequence AS lastReadSequence,
             CASE WHEN EXISTS (
               SELECT 1 FROM support_team_presence presence
                WHERE presence.principal_id=m.principal_id AND presence.last_seen_at>=?
@@ -305,7 +306,8 @@ export async function getTeamConversation(database: D1Database, conversationId: 
     new Date(now.getTime()-45_000).toISOString(),conversationId,
   ).all<{
     principalId: string; displayName: string | null; email: string | null;
-    memberRole: TeamMemberRole; joinedAt: string; isOnline: number; isTyping: number;
+    memberRole: TeamMemberRole; joinedAt: string; lastReadSequence: number;
+    isOnline: number; isTyping: number;
   }>();
   if (!members.success) throw new HttpError(503, "team_members_unavailable", "Conversation members could not be loaded.");
   const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 50));
@@ -353,9 +355,19 @@ export async function getTeamConversation(database: D1Database, conversationId: 
     replyCount: row.replyCount,
     createdAt: row.createdAt, editedAt: row.editedAt,
     mentions: JSON.parse(row.mentionsJson) as string[],
+    seenBy: [] as string[],
     reactions: [] as Array<{ emoji: string; count: number; reactedByMe: boolean }>,
     attachments: [] as Array<{ attachmentId:string; fileName:string; contentType:string; byteSize:number; scanStatus:string; available:boolean; downloadUrl:string|null }>,
   }));
+  // Read receipts are returned only for messages authored by the current viewer.
+  // A member's read cursor is conversation-scoped, so it covers every message
+  // at or below that sequence and automatically excludes members who have left.
+  for (const message of messages) {
+    if (message.senderPrincipalId !== principalId) continue;
+    message.seenBy = members.results
+      .filter(reader => reader.principalId !== principalId && reader.lastReadSequence >= message.sequence)
+      .map(reader => reader.displayName ?? "HelpCenter staff");
+  }
   if (messages.length) {
     const messageIds = messages.map(message => message.messageId);
     const reactions = await database.prepare(

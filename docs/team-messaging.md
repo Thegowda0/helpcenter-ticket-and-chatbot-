@@ -16,7 +16,7 @@ Team data is stored only in `support_team_*` tables. Messages do not enter custo
 - Save conversations to a private per-staff Saved list without changing other members' conversation lists.
 - Upload up to five PDF, JPG, PNG, GIF, WebP or TXT files (maximum 10 MB each) with a Team message.
 - Open recent message history and search historical message text or attachment filenames across active memberships. Filter by conversation, sender, inclusive date range and messages with files; results open the surrounding message history.
-- See member-specific unread counts and mentions, and mark a conversation read.
+- See member-specific unread counts and mentions, and mark a conversation read. Message authors see per-message read receipts when other active members have read through that message; receipts are limited to the members of that conversation.
 - See which conversation members are active now, who is typing in the open conversation, and each member's presence in the People panel. Presence is session-scoped, renewed by short heartbeats, and automatically expires; typing expires after 15 seconds without a refresh.
 - Add or remove group members according to group ownership/moderator permissions. Supervisors and administrators can administer membership.
 - Configure personal Team alerts: all messages, @mentions only or off; desktop browser alerts and sound can be enabled independently. Conversation mute remains a per-conversation override. Notification payloads contain identifiers and routing metadata, not message bodies.
@@ -27,7 +27,7 @@ Every API requires a valid HelpCenter staff session and an active agent, supervi
 
 Group creation automatically makes the creator the owner. Owners and moderators can add members. Owners can transfer ownership to another active group member; they become a moderator and can then leave. Members can leave a group; group ownership must be transferred before an ordinary owner leaves or is removed. Direct message membership cannot be edited.
 
-A message can mention only active staff who are already members of that conversation. Mention recipients are stored independently from message text. The unread cursor is stored per conversation/member pair, so reading one conversation does not clear unread state elsewhere.
+A message can mention only active staff who are already members of that conversation. Mention recipients are stored independently from message text. The unread cursor is stored per conversation/member pair, so reading one conversation does not clear unread state elsewhere. The same cursor powers per-message read receipts: an author can see which active members have read through each of their messages. Receipts are calculated from active membership and current read cursors, are not stored as a separate event stream, and are not returned for messages authored by other members in the viewer's response.
 
 ## Data and delivery
 
