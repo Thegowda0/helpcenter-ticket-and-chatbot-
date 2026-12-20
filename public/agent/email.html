@@ -25,12 +25,12 @@
 </style>
 </head>
 <body>
-<header class="mail-topbar">
+<header id="workspaceHeader" class="mail-topbar" hidden>
   <a class="brand" href="/agent/email.html" aria-label="HelpCenter Mail"><span class="brand-mark">H</span><span>HelpCenter <small>MAIL</small></span></a>
   <label class="search-wrap" aria-label="Search mail"><span aria-hidden="true">⌕</span><input type="search" placeholder="Search mail" disabled><span aria-hidden="true">☷</span></label>
   <div class="top-actions"><span class="presence" title="Agent presence"><i></i> Agent</span><button class="round-action" type="button" title="Help" disabled>?</button><button class="round-action" type="button" title="Settings" disabled>⚙</button><span class="profile" aria-label="Signed-in agent">A</span></div>
 </header>
-<div class="mail-layout">
+<div id="workspace" class="mail-layout" hidden>
   <nav class="app-rail" aria-label="HelpCenter workspaces">
     <a class="rail-link active" href="/agent/email.html" aria-current="page"><span>✉</span><span>Mail</span></a>
     <a class="rail-link" href="/agent/team.html"><span>▣</span><span>Team</span></a>
@@ -61,5 +61,5 @@
 </div>
 <section id="auth" hidden class="transport-note" style="margin:18px"><strong>Staff sign-in required.</strong><p>Sign in with your HelpCenter staff account to continue.</p><a href="https://hckimg.site/support-agent/">Staff sign in</a></section>
 <script src="/assets/session-bootstrap.js" data-page="agent-email" defer></script>
-<script src="/assets/shared/workspace-shell.js" defer></script>
+
 </body></html>
