@@ -59,7 +59,7 @@ import { readTeamAttachment, uploadTeamAttachment } from "../support/team-attach
 import {
   addTeamMember, addTeamMessageReaction, createTeamDirectConversation, createTeamGroup,
   deleteTeamMessage, editTeamMessage, getTeamConversation, listTeamConversations, listTeamStaff,
-  markTeamConversationRead, removeTeamMember, removeTeamMessageReaction, sendTeamMessage,
+  markTeamConversationRead, removeTeamMember, removeTeamMessageReaction, searchTeamMessages, sendTeamMessage,
   transferTeamOwnership,
 } from "../support/team-messaging";
 import {
@@ -438,6 +438,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const teamDirect = url.pathname === "/v1/agent/team/direct";
   const teamGroups = url.pathname === "/v1/agent/team/groups";
   const teamStaff = url.pathname === "/v1/agent/team/staff";
+  const teamMessageSearch = url.pathname === "/v1/agent/team/search";
   const teamConversationMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const teamMessageMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/messages$/.exec(url.pathname);
   const teamReadMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
