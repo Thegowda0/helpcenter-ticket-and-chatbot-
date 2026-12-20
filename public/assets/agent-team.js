@@ -372,6 +372,42 @@
       info.append(node("strong","",member.displayName),node("small","",member.email || member.memberRole));
       row.append(info);
       row.append(node("small","",member.memberRole));
+      const canTransferOwnership = state.detail.conversation.conversationType === "group" &&
+        member.principalId !== state.principalId && member.memberRole !== "owner" &&
+        (state.elevated || state.detail.conversation.memberRole === "owner");
+      if (canTransferOwnership) {
+        const transfer = node("button","","Make owner");
+        transfer.type = "button";
+        transfer.addEventListener("click",async () => {
+          if (!confirm("Transfer ownership of this group space to "+member.displayName+"?")) return;
+          try {
+            await api("/v1/agent/team/conversations/"+encodeURIComponent(state.selectedId)+"/owner",{
+              method:"POST",body:JSON.stringify({principalId:member.principalId}),
+            });
+            await refreshCurrentConversation();
+            openMembersDialog();
+          } catch(error) { notice(error.message,"error"); }
+        });
+        row.append(transfer);
+      }
+      if (state.detail.conversation.conversationType === "group" && member.principalId === state.principalId) {
+        const leave = node("button","",member.memberRole === "owner" ? "Transfer first" : "Leave");
+        leave.type = "button";
+        leave.disabled = member.memberRole === "owner";
+        leave.title = member.memberRole === "owner" ? "Transfer group ownership before leaving." : "Leave this group space";
+        if (member.memberRole !== "owner") leave.addEventListener("click",async () => {
+          if (!confirm("Leave this group space? You will no longer be able to read its messages.")) return;
+          try {
+            await api("/v1/agent/team/conversations/"+encodeURIComponent(state.selectedId)+"/members/"+encodeURIComponent(state.principalId),{method:"DELETE"});
+            closeMembersDialog();
+            renderHome();
+            const url = new URL(location.href); url.searchParams.delete("conversation");
+            history.replaceState(null,"",url.pathname+url.search);
+            await loadConversations();
+          } catch(error) { notice(error.message,"error"); }
+        });
+        row.append(leave);
+      }
       if (canManage && member.memberRole !== "owner" && member.principalId !== state.principalId) {
         const remove = node("button","","Remove");
         remove.type = "button";
