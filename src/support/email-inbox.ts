@@ -163,7 +163,9 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
       if (!bytes.byteLength || bytes.byteLength > MAX_ATTACHMENT_BYTES) throw new Error("email_attachment_size_invalid");
       const fileName = safeFileName(attachment.fileName || "email-attachment");
       const contentType = (attachment.contentType || "application/octet-stream").slice(0, 160);
-      const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+      const digestInput = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(digestInput).set(bytes);
+      const digest = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", digestInput)));
       const attachmentId = crypto.randomUUID();
       const objectKey = "email-attachments/" + mailbox.mailboxId + "/" + attachmentId;
       await env.SUPPORT_ATTACHMENTS!.put(objectKey, bytes, {
