@@ -55,6 +55,7 @@ import { recordKnowledgeArticleView, recordKnowledgeSearchActivity, getKnowledge
 import { getIntegrationReadiness } from "../support/integration-readiness";
 import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowledgeSearchSynonym, deleteKnowledgeSearchSynonym } from "../support/knowledge-search-synonyms";
 import { getWorkspaceSettings, updateWorkspaceSettings } from "../support/workspace-settings";
+import { readTeamAttachment, uploadTeamAttachment } from "../support/team-attachments";
 import {
   addTeamMember, addTeamMessageReaction, createTeamDirectConversation, createTeamGroup,
   deleteTeamMessage, editTeamMessage, getTeamConversation, listTeamConversations, listTeamStaff,
@@ -445,6 +446,8 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const teamOwnerMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/owner$/.exec(url.pathname);
   const teamSingleMessageMatch = /^\/v1\/agent\/team\/messages\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const teamMessageReactionsMatch = /^\/v1\/agent\/team\/messages\/([A-Za-z0-9._:-]{1,128})\/reactions$/.exec(url.pathname);
+  const teamAttachmentCollectionMatch = /^\/v1\/agent\/team\/conversations\/([A-Za-z0-9._:-]{1,128})\/attachments$/.exec(url.pathname);
+  const teamAttachmentDownloadMatch = /^\/v1\/agent\/team\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const agentEmailMailboxes = url.pathname === "/v1/agent/email-mailboxes";
   const adminEmailMailboxes = url.pathname === "/v1/admin/email-mailboxes";
   const agentEmailThreads = url.pathname === "/v1/agent/emails";
@@ -474,7 +477,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !teamConversations && !teamDirect && !teamGroups && !teamStaff && !teamConversationMatch && !teamMessageMatch && !teamReadMatch && !teamMembersMatch && !teamMemberMatch && !teamOwnerMatch && !teamSingleMessageMatch && !teamMessageReactionsMatch && !agentEmailMailboxes && !adminEmailMailboxes && !agentEmailThreads && !agentEmailThreadMatch && !agentEmailThreadReadMatch && !agentEmailThreadAssignmentMatch && !agentEmailAttachmentMatch && !agentEmailReplyMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !teamConversations && !teamDirect && !teamGroups && !teamStaff && !teamConversationMatch && !teamMessageMatch && !teamReadMatch && !teamMembersMatch && !teamMemberMatch && !teamOwnerMatch && !teamSingleMessageMatch && !teamMessageReactionsMatch && !teamAttachmentCollectionMatch && !teamAttachmentDownloadMatch && !agentEmailMailboxes && !adminEmailMailboxes && !agentEmailThreads && !agentEmailThreadMatch && !agentEmailThreadReadMatch && !agentEmailThreadAssignmentMatch && !agentEmailAttachmentMatch && !agentEmailReplyMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -738,13 +741,37 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     const body = await readJson<{
       body?: unknown; clientMessageId?: unknown; mentionPrincipalIds?: unknown; replyToMessageId?: unknown;
+      attachmentIds?: unknown;
     }>(request, 16 * 1024);
     const data = await sendTeamMessage(database, {
       conversationId: teamMessageMatch[1], senderPrincipalId: context.principalId,
       body: body.body, clientMessageId: body.clientMessageId ?? request.headers.get("idempotency-key"),
       mentionPrincipalIds: body.mentionPrincipalIds, replyToMessageId: body.replyToMessageId,
+      attachmentIds: body.attachmentIds,
     });
     return jsonResponse({ data }, { status: data.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamAttachmentCollectionMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const contentLength = Number(request.headers.get("content-length") ?? 0);
+    if (contentLength > 11 * 1024 * 1024) {
+      throw new HttpError(413, "team_attachment_size_invalid", "Team files must be 10 MB or smaller.");
+    }
+    let form: FormData;
+    try { form = await request.formData(); }
+    catch { throw new HttpError(400, "team_attachment_form_invalid", "Choose a valid file to upload."); }
+    const file = form.get("file");
+    if (typeof File === "undefined" || !(file instanceof File)) {
+      throw new HttpError(400, "team_attachment_file_required", "Choose a file to upload.");
+    }
+    const data = await uploadTeamAttachment(env, {
+      database, conversationId: teamAttachmentCollectionMatch[1], principalId: context.principalId, file,
+    });
+    return jsonResponse({ data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (teamAttachmentDownloadMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    return readTeamAttachment(env, database, teamAttachmentDownloadMatch[1], context.principalId);
   }
   if (teamSingleMessageMatch) {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
