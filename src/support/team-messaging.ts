@@ -1,0 +1,445 @@
+import { HttpError } from "../http/errors";
+
+const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
+const CLIENT_ID_RE = /^[A-Za-z0-9._:-]{8,128}$/;
+const MAX_GROUP_MEMBERS = 50;
+const MAX_MESSAGE_LENGTH = 8000;
+
+type TeamConversationType = "direct" | "group";
+type TeamMemberRole = "owner" | "moderator" | "member";
+
+function safeName(value: unknown): string {
+  return typeof value === "string"
+    ? value.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100)
+    : "";
+}
+
+function safeBody(value: unknown): string {
+  return typeof value === "string"
+    ? value.replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim()
+    : "";
+}
+
+async function activeStaffIds(database: D1Database, principalIds: string[]): Promise<string[]> {
+  const unique = [...new Set(principalIds)];
+  if (!unique.length || unique.length > MAX_GROUP_MEMBERS) return [];
+  const placeholders = unique.map(() => "?").join(",");
+  const rows = await database.prepare(
+    `SELECT p.principal_id AS principalId
+       FROM support_principals p
+      WHERE p.principal_id IN (${placeholders})
+        AND p.status='active'
+        AND p.principal_type IN ('agent','admin')
+        AND EXISTS (
+          SELECT 1 FROM principal_roles r
+           WHERE r.principal_id=p.principal_id AND r.revoked_at IS NULL
+             AND r.role IN ('agent','supervisor','admin')
+        )`,
+  ).bind(...unique).all<{ principalId: string }>();
+  if (!rows.success) throw new HttpError(503, "team_staff_unavailable", "Active staff accounts could not be checked.");
+  return rows.results.map(row => row.principalId);
+}
+
+async function requireActiveStaff(database: D1Database, principalId: string): Promise<void> {
+  const found = await activeStaffIds(database, [principalId]);
+  if (!found.includes(principalId)) throw new HttpError(403, "team_staff_access_required", "Only active HelpCenter staff can use Team conversations.");
+}
+
+async function assertTeamMembership(database: D1Database, conversationId: string, principalId: string) {
+  const row = await database.prepare(
+    `SELECT c.conversation_id AS conversationId,c.conversation_type AS conversationType,
+            c.name,c.status,c.created_by_principal_id AS createdByPrincipalId,
+            m.member_role AS memberRole,m.last_read_sequence AS lastReadSequence,
+            c.last_message_sequence AS lastMessageSequence
+       FROM support_team_conversations c
+       JOIN support_team_members m ON m.conversation_id=c.conversation_id
+      WHERE c.conversation_id=? AND m.principal_id=? AND m.left_at IS NULL
+      LIMIT 1`,
+  ).bind(conversationId, principalId).first<{
+    conversationId: string; conversationType: TeamConversationType; name: string | null;
+    status: string; createdByPrincipalId: string; memberRole: TeamMemberRole;
+    lastReadSequence: number; lastMessageSequence: number;
+  }>();
+  if (!row || row.status !== "active") throw new HttpError(404, "team_conversation_not_found", "The Team conversation was not found.");
+  return row;
+}
+
+function canManageMembership(memberRole: TeamMemberRole, elevated: boolean): boolean {
+  return elevated || memberRole === "owner" || memberRole === "moderator";
+}
+
+export async function createTeamDirectConversation(database: D1Database, input: {
+  actorPrincipalId: string; targetPrincipalId?: unknown;
+}, now = new Date()) {
+  const targetPrincipalId = typeof input.targetPrincipalId === "string" ? input.targetPrincipalId.trim() : "";
+  if (!ID_RE.test(targetPrincipalId) || targetPrincipalId === input.actorPrincipalId) {
+    throw new HttpError(400, "team_direct_target_invalid", "Choose another active HelpCenter staff member.");
+  }
+  await requireActiveStaff(database, input.actorPrincipalId);
+  await requireActiveStaff(database, targetPrincipalId);
+  const directKey = [input.actorPrincipalId, targetPrincipalId].sort().join(":");
+  const existing = await database.prepare(
+    "SELECT conversation_id AS conversationId FROM support_team_conversations WHERE direct_key=? AND status='active' LIMIT 1",
+  ).bind(directKey).first<{ conversationId: string }>();
+  if (existing) return { conversationId: existing.conversationId, conversationType: "direct" as const, created: false };
+
+  const conversationId = crypto.randomUUID();
+  const at = now.toISOString();
+  try {
+    const result = await database.batch([
+      database.prepare(
+        `INSERT INTO support_team_conversations
+          (conversation_id,conversation_type,name,direct_key,status,created_by_principal_id,
+           last_message_sequence,message_count,last_message_at,last_message_preview,created_at,updated_at)
+         VALUES (?,'direct',NULL,?,'active',?,0,0,?,'',?,?)`,
+      ).bind(conversationId, directKey, input.actorPrincipalId, at, at, at),
+      database.prepare(
+        `INSERT INTO support_team_members
+          (conversation_id,principal_id,member_role,added_by_principal_id,joined_at,last_read_sequence)
+         VALUES (?,?,'member',?,?,0),(?,?,'member',?,?,0)`,
+      ).bind(conversationId, input.actorPrincipalId, input.actorPrincipalId, at,
+        conversationId, targetPrincipalId, input.actorPrincipalId, at),
+    ]);
+    if (result.some(item => !item.success)) throw new Error("team_direct_create_failed");
+    return { conversationId, conversationType: "direct" as const, created: true };
+  } catch {
+    const raced = await database.prepare(
+      "SELECT conversation_id AS conversationId FROM support_team_conversations WHERE direct_key=? AND status='active' LIMIT 1",
+    ).bind(directKey).first<{ conversationId: string }>();
+    if (raced) return { conversationId: raced.conversationId, conversationType: "direct" as const, created: false };
+    throw new HttpError(503, "team_direct_create_failed", "The direct conversation could not be created.");
+  }
+}
+
+export async function createTeamGroup(database: D1Database, input: {
+  actorPrincipalId: string; name?: unknown; memberPrincipalIds?: unknown;
+}, now = new Date()) {
+  await requireActiveStaff(database, input.actorPrincipalId);
+  const name = safeName(input.name);
+  if (!name || name.length < 2) throw new HttpError(400, "team_group_name_invalid", "Group spaces need a name between 2 and 100 characters.");
+  const requested = Array.isArray(input.memberPrincipalIds)
+    ? input.memberPrincipalIds.filter((value): value is string => typeof value === "string").map(value => value.trim())
+    : [];
+  if (requested.length > MAX_GROUP_MEMBERS - 1) throw new HttpError(400, "team_group_size_exceeded", "A group space can contain at most 50 staff members.");
+  const members = [...new Set([input.actorPrincipalId, ...requested])];
+  const active = await activeStaffIds(database, members);
+  if (active.length !== members.length) throw new HttpError(400, "team_group_member_invalid", "One or more selected people are not active HelpCenter staff.");
+  const conversationId = crypto.randomUUID();
+  const at = now.toISOString();
+  const statements: D1PreparedStatement[] = [
+    database.prepare(
+      `INSERT INTO support_team_conversations
+        (conversation_id,conversation_type,name,direct_key,status,created_by_principal_id,
+         last_message_sequence,message_count,last_message_at,last_message_preview,created_at,updated_at)
+       VALUES (?,'group',?,NULL,'active',?,0,0,?,'',?,?)`,
+    ).bind(conversationId, name, input.actorPrincipalId, at, at, at),
+  ];
+  for (const principalId of members) {
+    statements.push(database.prepare(
+      `INSERT INTO support_team_members
+        (conversation_id,principal_id,member_role,added_by_principal_id,joined_at,last_read_sequence)
+       VALUES (?,?,?, ?,?,0)`,
+    ).bind(conversationId, principalId, principalId === input.actorPrincipalId ? "owner" : "member",
+      input.actorPrincipalId, at));
+    if (principalId !== input.actorPrincipalId) {
+      statements.push(database.prepare(
+        `INSERT INTO support_team_member_events
+          (event_id,conversation_id,actor_principal_id,target_principal_id,event_type,created_at)
+         VALUES (?,?,?,?,'added',?)`,
+      ).bind(crypto.randomUUID(), conversationId, input.actorPrincipalId, principalId, at));
+    }
+  }
+  const result = await database.batch(statements);
+  if (result.some(item => !item.success)) throw new HttpError(503, "team_group_create_failed", "The group space could not be created.");
+  return { conversationId, conversationType: "group" as const, name, memberCount: members.length };
+}
+
+export async function listTeamConversations(database: D1Database, input: {
+  principalId: string; type?: string; search?: string; limit?: number;
+}) {
+  const type = input.type ?? "all";
+  if (!["all", "direct", "group", "mentions"].includes(type)) {
+    throw new HttpError(400, "team_conversation_filter_invalid", "Choose All, Direct messages, Groups or Mentions.");
+  }
+  const search = (input.search ?? "").trim().slice(0, 100);
+  const limit = Math.max(1, Math.min(60, Math.floor(input.limit ?? 50)));
+  const rows = await database.prepare(
+    `SELECT c.conversation_id AS conversationId,c.conversation_type AS conversationType,
+            c.name,c.message_count AS messageCount,c.last_message_sequence AS lastMessageSequence,
+            c.last_message_at AS lastMessageAt,c.last_message_preview AS lastMessagePreview,
+            mine.member_role AS memberRole,mine.last_read_sequence AS lastReadSequence,
+            (SELECT COUNT(*) FROM support_team_members m2
+              WHERE m2.conversation_id=c.conversation_id AND m2.left_at IS NULL) AS memberCount,
+            (SELECT p.display_name FROM support_team_members m2
+              JOIN support_principals p ON p.principal_id=m2.principal_id
+             WHERE m2.conversation_id=c.conversation_id AND m2.left_at IS NULL
+               AND m2.principal_id<>? ORDER BY p.display_name COLLATE NOCASE LIMIT 1) AS otherMemberName,
+            (SELECT COUNT(*) FROM support_team_messages msg
+              WHERE msg.conversation_id=c.conversation_id AND msg.sequence>mine.last_read_sequence
+                AND msg.sender_principal_id<>?) AS unreadCount,
+            (SELECT COUNT(*) FROM support_team_mentions mention
+              JOIN support_team_messages msg ON msg.message_id=mention.message_id
+             WHERE mention.conversation_id=c.conversation_id AND mention.principal_id=?
+               AND msg.sequence>mine.last_read_sequence) AS mentionCount
+       FROM support_team_conversations c
+       JOIN support_team_members mine ON mine.conversation_id=c.conversation_id
+      WHERE mine.principal_id=? AND mine.left_at IS NULL AND c.status='active'
+        AND (?='all' OR c.conversation_type=? OR (?='mentions' AND EXISTS (
+          SELECT 1 FROM support_team_mentions m
+          JOIN support_team_messages msg ON msg.message_id=m.message_id
+          WHERE m.conversation_id=c.conversation_id AND m.principal_id=?
+            AND msg.sequence>mine.last_read_sequence
+        )))
+        AND (?='' OR COALESCE(c.name,'') LIKE '%'||?||'%' OR EXISTS (
+          SELECT 1 FROM support_team_members sm JOIN support_principals p ON p.principal_id=sm.principal_id
+           WHERE sm.conversation_id=c.conversation_id AND sm.left_at IS NULL
+             AND sm.principal_id<>? AND (p.display_name LIKE '%'||?||'%' OR p.email_normalized LIKE '%'||?||'%')
+        ))
+      ORDER BY c.last_message_at DESC,c.conversation_id DESC LIMIT ?`,
+  ).bind(
+    input.principalId, input.principalId, input.principalId, input.principalId,
+    type, type, type, input.principalId,
+    search, search, input.principalId, search, search, limit,
+  ).all<{
+    conversationId: string; conversationType: TeamConversationType; name: string | null;
+    messageCount: number; lastMessageSequence: number; lastMessageAt: string; lastMessagePreview: string;
+    memberRole: TeamMemberRole; lastReadSequence: number; memberCount: number; otherMemberName: string | null;
+    unreadCount: number; mentionCount: number;
+  }>();
+  if (!rows.success) throw new HttpError(503, "team_conversation_list_unavailable", "Team conversations could not be loaded.");
+  return { items: rows.results };
+}
+
+export async function getTeamConversation(database: D1Database, conversationId: string, principalId: string, limit = 50) {
+  const member = await assertTeamMembership(database, conversationId, principalId);
+  const members = await database.prepare(
+    `SELECT m.principal_id AS principalId,p.display_name AS displayName,p.email_normalized AS email,
+            m.member_role AS memberRole,m.joined_at AS joinedAt
+       FROM support_team_members m
+       JOIN support_principals p ON p.principal_id=m.principal_id
+      WHERE m.conversation_id=? AND m.left_at IS NULL
+      ORDER BY CASE m.member_role WHEN 'owner' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END,
+               p.display_name COLLATE NOCASE,p.principal_id`,
+  ).bind(conversationId).all<{
+    principalId: string; displayName: string | null; email: string | null;
+    memberRole: TeamMemberRole; joinedAt: string;
+  }>();
+  if (!members.success) throw new HttpError(503, "team_members_unavailable", "Conversation members could not be loaded.");
+  const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 50));
+  const rows = await database.prepare(
+    `SELECT msg.message_id AS messageId,msg.sequence,msg.sender_principal_id AS senderPrincipalId,
+            sender.display_name AS senderName,msg.body,msg.reply_to_message_id AS replyToMessageId,
+            msg.created_at AS createdAt,msg.edited_at AS editedAt,
+            COALESCE((SELECT json_group_array(mention.principal_id) FROM support_team_mentions mention
+                       WHERE mention.message_id=msg.message_id),'[]') AS mentionsJson
+       FROM support_team_messages msg
+       JOIN support_principals sender ON sender.principal_id=msg.sender_principal_id
+      WHERE msg.conversation_id=? AND msg.deleted_at IS NULL
+      ORDER BY msg.sequence DESC LIMIT ?`,
+  ).bind(conversationId, bounded).all<{
+    messageId: string; sequence: number; senderPrincipalId: string; senderName: string | null;
+    body: string; replyToMessageId: string | null; createdAt: string; editedAt: string | null; mentionsJson: string;
+  }>();
+  if (!rows.success) throw new HttpError(503, "team_messages_unavailable", "Team messages could not be loaded.");
+  const messages = rows.results.reverse().map(row => ({
+    messageId: row.messageId, sequence: row.sequence,
+    senderPrincipalId: row.senderPrincipalId, senderName: row.senderName ?? "HelpCenter staff",
+    body: row.body, replyToMessageId: row.replyToMessageId,
+    createdAt: row.createdAt, editedAt: row.editedAt,
+    mentions: JSON.parse(row.mentionsJson) as string[],
+  }));
+  const latest = messages.at(-1)?.sequence ?? 0;
+  return {
+    conversation: {
+      conversationId: member.conversationId, conversationType: member.conversationType,
+      name: member.name, memberRole: member.memberRole,
+      lastReadSequence: member.lastReadSequence, lastMessageSequence: member.lastMessageSequence,
+    },
+    members: members.results.map(row => ({ ...row, displayName: row.displayName ?? "HelpCenter staff" })),
+    messages,
+    hasMore: rows.results.length === bounded && (rows.results[0]?.sequence ?? 0) > 1,
+    nextBeforeSequence: rows.results.length === bounded ? rows.results[0]?.sequence ?? null : null,
+    latestSequence: latest,
+  };
+}
+
+export async function listTeamStaff(database: D1Database, search = "") {
+  const query = search.trim().slice(0, 100);
+  const rows = await database.prepare(
+    `SELECT p.principal_id AS principalId,p.display_name AS displayName,p.email_normalized AS email
+       FROM support_principals p
+      WHERE p.status='active' AND p.principal_type IN ('agent','admin')
+        AND EXISTS (SELECT 1 FROM principal_roles r WHERE r.principal_id=p.principal_id
+          AND r.revoked_at IS NULL AND r.role IN ('agent','supervisor','admin'))
+        AND (?='' OR p.display_name LIKE '%'||?||'%' OR p.email_normalized LIKE '%'||?||'%')
+      ORDER BY p.display_name COLLATE NOCASE,p.principal_id LIMIT 100`,
+  ).bind(query, query, query).all<{ principalId: string; displayName: string | null; email: string | null }>();
+  if (!rows.success) throw new HttpError(503, "team_staff_list_unavailable", "Staff directory could not be loaded.");
+  return { items: rows.results.map(row => ({ ...row, displayName: row.displayName ?? "HelpCenter staff" })) };
+}
+
+export async function sendTeamMessage(database: D1Database, input: {
+  conversationId: string; senderPrincipalId: string; body?: unknown;
+  clientMessageId?: unknown; mentionPrincipalIds?: unknown; replyToMessageId?: unknown;
+}, now = new Date()) {
+  const member = await assertTeamMembership(database, input.conversationId, input.senderPrincipalId);
+  const body = safeBody(input.body);
+  if (!body || body.length > MAX_MESSAGE_LENGTH) {
+    throw new HttpError(400, "team_message_body_invalid", "Team messages must contain between 1 and 8,000 characters.");
+  }
+  const clientMessageId = typeof input.clientMessageId === "string" ? input.clientMessageId.trim() : "";
+  if (!CLIENT_ID_RE.test(clientMessageId)) {
+    throw new HttpError(400, "team_message_idempotency_required", "A unique client message ID is required.");
+  }
+  const existing = await database.prepare(
+    "SELECT message_id AS messageId,sequence FROM support_team_messages WHERE conversation_id=? AND sender_principal_id=? AND client_message_id=? LIMIT 1",
+  ).bind(input.conversationId, input.senderPrincipalId, clientMessageId).first<{ messageId: string; sequence: number }>();
+  if (existing) return { ...existing, duplicate: true };
+
+  const replyToMessageId = typeof input.replyToMessageId === "string" ? input.replyToMessageId.trim() : null;
+  if (replyToMessageId) {
+    const reply = await database.prepare(
+      "SELECT message_id FROM support_team_messages WHERE message_id=? AND conversation_id=? AND deleted_at IS NULL LIMIT 1",
+    ).bind(replyToMessageId, input.conversationId).first<{ message_id: string }>();
+    if (!reply) throw new HttpError(400, "team_reply_target_invalid", "The message being replied to is not in this conversation.");
+  }
+  const rawMentions = Array.isArray(input.mentionPrincipalIds)
+    ? input.mentionPrincipalIds.filter((id): id is string => typeof id === "string").map(id => id.trim())
+    : [];
+  if (rawMentions.length > 20) throw new HttpError(400, "team_mentions_exceeded", "A message can mention up to 20 colleagues.");
+  const mentions = [...new Set(rawMentions)].filter(id => id !== input.senderPrincipalId);
+  if (mentions.length) {
+    const active = await activeStaffIds(database, mentions);
+    if (active.length !== mentions.length) throw new HttpError(400, "team_mention_target_invalid", "One or more mentioned colleagues are not active staff.");
+    const placeholders = mentions.map(() => "?").join(",");
+    const inConversation = await database.prepare(
+      `SELECT principal_id AS principalId FROM support_team_members
+        WHERE conversation_id=? AND left_at IS NULL AND principal_id IN (${placeholders})`,
+    ).bind(input.conversationId, ...mentions).all<{ principalId: string }>();
+    if (!inConversation.success || inConversation.results.length !== mentions.length) {
+      throw new HttpError(400, "team_mention_target_not_member", "You can only mention members of this conversation.");
+    }
+  }
+  const messageId = crypto.randomUUID();
+  const at = now.toISOString();
+  const preview = body.replace(/\s+/g, " ").slice(0, 240);
+  const statements: D1PreparedStatement[] = [
+    database.prepare(
+      `UPDATE support_team_conversations
+          SET last_message_sequence=last_message_sequence+1,message_count=message_count+1,
+              last_message_at=?,last_message_preview=?,updated_at=?
+        WHERE conversation_id=? AND status='active'`,
+    ).bind(at, preview, at, input.conversationId),
+    database.prepare(
+      `INSERT INTO support_team_messages
+        (message_id,conversation_id,sequence,sender_principal_id,client_message_id,body,reply_to_message_id,created_at)
+       SELECT ?,conversation_id,last_message_sequence,?,?,?,?,?
+         FROM support_team_conversations WHERE conversation_id=?`,
+    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at, input.conversationId),
+  ];
+  for (const principalId of mentions) {
+    statements.push(database.prepare(
+      `INSERT INTO support_team_mentions (message_id,conversation_id,principal_id,created_at)
+       VALUES (?,?,?,?)`,
+    ).bind(messageId, input.conversationId, principalId, at));
+  }
+  const outboxPayload = JSON.stringify({
+    team_conversation_id: input.conversationId, message_id: messageId,
+    sender_principal_id: input.senderPrincipalId, sequence_hint: null,
+  });
+  statements.push(database.prepare(
+    `INSERT INTO support_outbox
+      (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at)
+     VALUES (?,'conversation',?,'team.message.created',?,?,'pending',0,?,?)
+     ON CONFLICT(event_key) DO NOTHING`,
+  ).bind(crypto.randomUUID(), input.conversationId, "team.message.created:" + input.conversationId + ":" + messageId,
+    outboxPayload, at, at));
+
+  try {
+    const result = await database.batch(statements);
+    if (result.some(item => !item.success)) throw new Error("team_message_save_failed");
+    const saved = await database.prepare(
+      "SELECT sequence FROM support_team_messages WHERE message_id=? LIMIT 1",
+    ).bind(messageId).first<{ sequence: number }>();
+    if (!saved) throw new Error("team_message_sequence_missing");
+    return { messageId, sequence: saved.sequence, duplicate: false };
+  } catch (error) {
+    const duplicate = await database.prepare(
+      "SELECT message_id AS messageId,sequence FROM support_team_messages WHERE conversation_id=? AND sender_principal_id=? AND client_message_id=? LIMIT 1",
+    ).bind(input.conversationId, input.senderPrincipalId, clientMessageId).first<{ messageId: string; sequence: number }>();
+    if (duplicate) return { ...duplicate, duplicate: true };
+    throw new HttpError(503, "team_message_save_failed", "The Team message could not be saved. Please retry.");
+  }
+}
+
+export async function markTeamConversationRead(database: D1Database, conversationId: string, principalId: string, now = new Date()) {
+  const result = await database.prepare(
+    `UPDATE support_team_members
+        SET last_read_sequence=(SELECT last_message_sequence FROM support_team_conversations WHERE conversation_id=?)
+      WHERE conversation_id=? AND principal_id=? AND left_at IS NULL
+        AND EXISTS (SELECT 1 FROM support_team_conversations c WHERE c.conversation_id=? AND c.status='active')`,
+  ).bind(conversationId, conversationId, principalId, conversationId).run();
+  if (!result.success || result.meta.changes !== 1) throw new HttpError(404, "team_conversation_not_found", "The Team conversation was not found.");
+  return { conversationId, read: true, readAt: now.toISOString() };
+}
+
+export async function addTeamMember(database: D1Database, input: {
+  conversationId: string; actorPrincipalId: string; targetPrincipalId?: unknown; elevated: boolean;
+}, now = new Date()) {
+  const actor = await assertTeamMembership(database, input.conversationId, input.actorPrincipalId);
+  if (actor.conversationType !== "group") throw new HttpError(409, "team_direct_membership_locked", "Direct message membership cannot be changed.");
+  if (!canManageMembership(actor.memberRole, input.elevated)) throw new HttpError(403, "team_group_manage_forbidden", "Only group owners, moderators or administrators can add members.");
+  const target = typeof input.targetPrincipalId === "string" ? input.targetPrincipalId.trim() : "";
+  if (!ID_RE.test(target)) throw new HttpError(400, "team_group_member_invalid", "Choose an active HelpCenter staff member.");
+  await requireActiveStaff(database, target);
+  const at = now.toISOString();
+  const result = await database.batch([
+    database.prepare(
+      `INSERT INTO support_team_members
+        (conversation_id,principal_id,member_role,added_by_principal_id,joined_at,left_at,last_read_sequence)
+       VALUES (?,?,'member',?,?,NULL,0)
+       ON CONFLICT(conversation_id,principal_id) DO UPDATE SET
+         member_role='member',added_by_principal_id=excluded.added_by_principal_id,
+         joined_at=excluded.joined_at,left_at=NULL,last_read_sequence=0`,
+    ).bind(input.conversationId, target, input.actorPrincipalId, at),
+    database.prepare(
+      `INSERT INTO support_team_member_events
+        (event_id,conversation_id,actor_principal_id,target_principal_id,event_type,created_at)
+       VALUES (?,?,?,?,'added',?)`,
+    ).bind(crypto.randomUUID(), input.conversationId, input.actorPrincipalId, target, at),
+  ]);
+  if (result.some(item => !item.success)) throw new HttpError(503, "team_group_member_add_failed", "The colleague could not be added.");
+  return { conversationId: input.conversationId, principalId: target, added: true };
+}
+
+export async function removeTeamMember(database: D1Database, input: {
+  conversationId: string; actorPrincipalId: string; targetPrincipalId: string; elevated: boolean;
+}, now = new Date()) {
+  const actor = await assertTeamMembership(database, input.conversationId, input.actorPrincipalId);
+  if (actor.conversationType !== "group") throw new HttpError(409, "team_direct_membership_locked", "Direct message membership cannot be changed.");
+  const selfLeave = input.actorPrincipalId === input.targetPrincipalId;
+  if (!selfLeave && !canManageMembership(actor.memberRole, input.elevated)) {
+    throw new HttpError(403, "team_group_manage_forbidden", "Only group owners, moderators or administrators can remove members.");
+  }
+  const target = await database.prepare(
+    "SELECT member_role AS memberRole FROM support_team_members WHERE conversation_id=? AND principal_id=? AND left_at IS NULL LIMIT 1",
+  ).bind(input.conversationId, input.targetPrincipalId).first<{ memberRole: TeamMemberRole }>();
+  if (!target) throw new HttpError(404, "team_group_member_not_found", "The group member was not found.");
+  if (target.memberRole === "owner" && !input.elevated) {
+    throw new HttpError(409, "team_group_owner_leave_forbidden", "Transfer group ownership before removing the owner.");
+  }
+  const at = now.toISOString();
+  const eventType = selfLeave ? "left" : "removed";
+  const result = await database.batch([
+    database.prepare(
+      "UPDATE support_team_members SET left_at=? WHERE conversation_id=? AND principal_id=? AND left_at IS NULL",
+    ).bind(at, input.conversationId, input.targetPrincipalId),
+    database.prepare(
+      `INSERT INTO support_team_member_events
+        (event_id,conversation_id,actor_principal_id,target_principal_id,event_type,created_at)
+       VALUES (?,?,?,?,?,?)`,
+    ).bind(crypto.randomUUID(), input.conversationId, input.actorPrincipalId, input.targetPrincipalId, eventType, at),
+  ]);
+  if (result.some(item => !item.success)) throw new HttpError(503, "team_group_member_remove_failed", "The colleague could not be removed.");
+  return { conversationId: input.conversationId, principalId: input.targetPrincipalId, removed: true };
+}
