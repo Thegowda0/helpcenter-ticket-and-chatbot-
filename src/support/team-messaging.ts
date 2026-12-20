@@ -189,12 +189,18 @@ export async function listTeamConversations(database: D1Database, input: {
        FROM support_team_conversations c
        JOIN support_team_members mine ON mine.conversation_id=c.conversation_id
       WHERE mine.principal_id=? AND mine.left_at IS NULL AND c.status='active'
-        AND (?='all' OR c.conversation_type=? OR (?='mentions' AND EXISTS (
-          SELECT 1 FROM support_team_mentions m
-          JOIN support_team_messages msg ON msg.message_id=m.message_id
-          WHERE m.conversation_id=c.conversation_id AND m.principal_id=?
-            AND msg.sequence>mine.last_read_sequence
-        )))
+        AND (?='all'
+          OR (? IN ('direct','group') AND c.conversation_type=?)
+          OR (?='mentions' AND EXISTS (
+            SELECT 1 FROM support_team_mentions m
+            JOIN support_team_messages msg ON msg.message_id=m.message_id
+            WHERE m.conversation_id=c.conversation_id AND m.principal_id=?
+              AND msg.sequence>mine.last_read_sequence
+          ))
+          OR (?='saved' AND EXISTS (
+            SELECT 1 FROM support_team_saved_conversations saved
+            WHERE saved.conversation_id=c.conversation_id AND saved.principal_id=mine.principal_id
+          )))
         AND (?='' OR COALESCE(c.name,'') LIKE '%'||?||'%' OR EXISTS (
           SELECT 1 FROM support_team_members sm JOIN support_principals p ON p.principal_id=sm.principal_id
            WHERE sm.conversation_id=c.conversation_id AND sm.left_at IS NULL
