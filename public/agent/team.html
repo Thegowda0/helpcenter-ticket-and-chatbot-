@@ -15,13 +15,22 @@
 @media(max-width:380px){.team-search{min-width:0}.profile{width:30px;height:30px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
 [hidden]{display:none!important}
+
+.team-sidebar button.side-link{width:100%;border:0;background:transparent;text-align:left;cursor:pointer}.team-sidebar button.side-link.active,.team-sidebar button.side-link:hover{background:#e9eef8;color:#17385d}.side-heading button{width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:#536579;font-size:18px;cursor:pointer}.side-heading button:hover{background:#edf1f7}
+.team-conversation-list{display:grid;gap:2px}.team-conversation-item{width:100%;min-height:37px;display:flex;align-items:center;gap:9px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#46505b;text-align:left;font-size:12px;cursor:pointer}.team-conversation-item:hover,.team-conversation-item.active{background:#eaf0f8;color:#17395d}.team-conversation-item .team-item-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.team-conversation-item .team-unread{min-width:18px;padding:2px 5px;border-radius:10px;background:#e1eaf6;color:#315477;font-size:10px;text-align:center}.team-side-empty{padding:7px 10px;color:#929aa4;font-size:11px;line-height:1.45}
+.team-heading-left{display:flex;align-items:center;gap:10px;min-width:0}.team-heading-left h1{max-width:min(62vw,680px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.team-back{width:34px;height:34px;border:0;border-radius:50%;background:#edf1f6;color:#425369;font-size:18px;cursor:pointer}.team-people-button{height:32px;padding:0 11px;border:1px solid #dce2ea;border-radius:8px;background:#fff;color:#435064;cursor:pointer}.team-notice{margin:10px 18px 0;padding:10px 12px;border:1px solid #eed9bd;border-radius:9px;background:#fff9ef;color:#80613b;font-size:12px;line-height:1.5}.team-notice.error{border-color:#f0c5c5;background:#fff4f4;color:#943c3c}
+.team-conversation-view{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}.team-message-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:18px 24px;display:flex;flex-direction:column;gap:12px}.team-message{max-width:920px;width:100%;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:start}.team-avatar{width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#e8edf5;color:#415a78;font-size:11px;font-weight:800}.team-message-content{min-width:0}.team-message-meta{display:flex;align-items:center;gap:10px;margin:1px 0 5px;color:#303944;font-size:11px}.team-message-meta time{color:#89919b;font-size:10px}.team-message-body{color:#343b44;font-size:13px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.team-message-mentions{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}.team-mention-chip{padding:2px 7px;border-radius:10px;background:#eef3fb;color:#486788;font-size:10px}.team-message-actions{display:flex;gap:8px;margin-top:5px;opacity:.15;transition:opacity .15s}.team-message:hover .team-message-actions,.team-message:focus-within .team-message-actions{opacity:1}.team-message-actions button{border:0;background:transparent;color:#6b7889;font-size:10px;cursor:pointer}.team-composer{padding:12px 18px 15px;border-top:1px solid #e5e9ef;background:#fff}.team-compose-box{display:grid;gap:8px;padding:11px 12px;border:1px solid #d9e0e8;border-radius:12px;background:#fbfcfe}.team-compose-box textarea{width:100%;min-height:52px;max-height:180px;resize:vertical;border:0;outline:0;background:transparent;color:#28323e;font-size:13px;line-height:1.55}.team-compose-actions{display:flex;align-items:center;gap:10px}.team-compose-actions span{flex:1;color:#969eaa;font-size:10px}.team-compose-actions>button:first-child{width:29px;height:29px;border:1px solid #dce3ec;border-radius:8px;background:#fff;color:#436486;font-weight:700;cursor:pointer}.team-primary{min-height:35px;padding:0 14px;border:0;border-radius:8px;background:#315f91;color:#fff;font-size:12px;font-weight:700;cursor:pointer}.team-primary:disabled{opacity:.5;cursor:wait}.team-reply-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px;padding:7px 10px;border-left:3px solid #7197bd;border-radius:4px;background:#f1f5fa;color:#61748b;font-size:11px}.team-reply-banner button{border:0;background:transparent;color:#61748b;font-size:17px;cursor:pointer}.team-mention-picker{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;padding:8px;border:1px solid #e2e7ee;border-radius:9px;background:#fbfcff}.team-mention-choice{display:flex;align-items:center;gap:5px;padding:5px 8px;border-radius:16px;background:#eef3f8;color:#52667d;font-size:10px;cursor:pointer}.team-mention-choice input{accent-color:#315f91}
+.chat-body .team-primary{margin-top:18px}.team-dialog{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#1118}.team-dialog-card{width:min(100%,480px);max-height:min(90dvh,700px);display:flex;flex-direction:column;gap:14px;overflow:auto;padding:21px;border:1px solid #e0e5ec;border-radius:15px;background:#fff;box-shadow:0 22px 70px #16263a33}.team-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}.team-dialog-head small{color:#6685a9;font-size:9px;font-weight:800;letter-spacing:.12em}.team-dialog-head h2{margin:5px 0;color:#293440;font-size:18px}.team-dialog-head p{margin:0;color:#85909c;font-size:11px;line-height:1.5}.team-dialog-head>button{width:30px;height:30px;border:0;border-radius:50%;background:#eef1f5;color:#566270;font-size:20px;cursor:pointer}.team-create-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;border-radius:9px;background:#f0f3f7}.team-create-tabs button{min-height:33px;border:0;border-radius:7px;background:transparent;color:#6c7785;font-size:11px;cursor:pointer}.team-create-tabs button.active{background:#fff;color:#294f77;box-shadow:0 1px 3px #14263b14;font-weight:700}.team-dialog-fields{display:grid;gap:11px}.team-dialog-fields label,.team-add-member label{display:grid;gap:6px;color:#4e5a67;font-size:11px}.team-dialog-fields select,.team-dialog-fields input,.team-add-member select{width:100%;height:38px;padding:0 10px;border:1px solid #dce2e9;border-radius:8px;background:#fff;color:#2e3945;font-size:12px}.team-staff-label{color:#4e5a67;font-size:11px}.team-staff-picker{max-height:180px;display:grid;gap:3px;overflow:auto;padding:6px;border:1px solid #e4e9ef;border-radius:8px}.team-staff-option{display:flex;align-items:center;gap:8px;padding:7px;border-radius:6px;color:#465261;font-size:11px}.team-staff-option:hover{background:#f4f7fa}.team-staff-option input{accent-color:#315f91}.team-dialog-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}.team-dialog-actions span{color:#9a6470;font-size:10px}.team-member-list{display:grid;gap:6px;max-height:260px;overflow:auto}.team-member-row{display:flex;align-items:center;gap:9px;padding:8px;border-radius:8px;background:#f7f9fb}.team-member-row .member-info{flex:1;min-width:0}.team-member-row strong{display:block;color:#354253;font-size:11px}.team-member-row small{display:block;color:#8a94a0;font-size:10px}.team-member-row button{border:0;background:transparent;color:#a35b5b;font-size:10px;cursor:pointer}.team-add-member{display:flex;align-items:flex-end;gap:9px;padding-top:9px;border-top:1px solid #e8ebf0}.team-add-member label{flex:1}
+@media(max-width:680px){.team-layout{grid-template-columns:52px minmax(0,1fr)}.team-sidebar{position:fixed;z-index:20;top:58px;bottom:0;left:52px;width:min(82vw,290px);display:block;transform:translateX(-120%);transition:transform .18s ease;box-shadow:8px 0 24px #182c461a}.team-sidebar.open{transform:translateX(0)}.chat-heading{min-height:58px;padding:0 11px}.team-heading-left h1{max-width:52vw;font-size:15px}.chat-controls{gap:6px}.team-message-list{padding:13px 11px}.team-composer{padding:9px}.team-compose-actions span{font-size:9px}.team-dialog-card{padding:16px}.team-notice{margin:8px 9px 0}.team-back{display:grid;place-items:center}.team-back[hidden]{display:none}}
+@media(prefers-reduced-motion:reduce){.team-sidebar{transition:none}.team-message-actions{transition:none}}
+
 </style>
 </head>
 <body>
 <header id="workspaceHeader" class="team-topbar" hidden>
   <a class="brand" href="/agent/team.html" aria-label="HelpCenter Team"><span class="brand-mark">H</span><span>HelpCenter <small>TEAM</small></span></a>
-  <label class="team-search" aria-label="Search conversations"><span>⌕</span><input type="search" placeholder="Search conversations" disabled></label>
-  <div class="top-actions"><span class="presence"><i></i>Agent</span><span class="profile" aria-label="Signed-in agent">A</span></div>
+  <label class="team-search" aria-label="Search conversations"><span>⌕</span><input id="teamSearch" type="search" placeholder="Search colleagues and conversations"></label>
+  <div class="top-actions"><span class="presence"><i></i>Agent</span><span id="teamProfile" class="profile" aria-label="Signed-in agent">A</span></div>
 </header>
 <div id="workspace" class="team-layout" hidden>
   <nav class="app-rail" aria-label="HelpCenter workspaces">
@@ -29,24 +38,56 @@
     <a class="rail-link active" href="/agent/team.html" aria-current="page"><span>▣</span><span>Team</span></a>
     <a class="rail-link" href="/agent.html"><span>▤</span><span>Support</span></a>
   </nav>
-  <aside class="team-sidebar" aria-label="Team communication navigation">
-    <button class="new-chat" type="button" disabled title="Internal messaging service is not connected">＋ New conversation</button>
+  <aside id="teamSidebar" class="team-sidebar" aria-label="Team communication navigation">
+    <button id="teamNewButton" class="new-chat" type="button">＋ New conversation</button>
     <div class="side-heading">Shortcuts</div>
-    <a class="side-link active" href="/agent/team.html"><span class="symbol">⌂</span>Home</a>
-    <a class="side-link" href="/agent/team.html"><span class="symbol">@</span>Mentions</a>
-    <a class="side-link" href="/agent/team.html"><span class="symbol">☆</span>Starred</a>
-    <div class="side-heading">Direct messages <span>＋</span></div>
-    <div class="side-heading">Spaces <span>＋</span></div>
-    <a class="side-link" href="/agent/team.html"><span class="symbol">▦</span>Browse spaces</a>
+    <button class="side-link active" type="button" data-team-filter="all"><span class="symbol">⌂</span>All conversations</button>
+    <button class="side-link" type="button" data-team-filter="mentions"><span class="symbol">@</span>Mentions</button>
+    <div class="side-heading"><span>Direct messages</span><button id="teamNewDirect" type="button" aria-label="New direct message">＋</button></div>
+    <div id="teamDirectList" class="team-conversation-list"><span class="team-side-empty">Loading direct messages…</span></div>
+    <div class="side-heading"><span>Spaces</span><button id="teamNewGroup" type="button" aria-label="Create group space">＋</button></div>
+    <div id="teamGroupList" class="team-conversation-list"><span class="team-side-empty">Loading spaces…</span></div>
   </aside>
   <main class="chat-main">
     <section class="chat-surface" aria-label="Internal team conversations">
-      <div class="chat-heading"><div><h1>Team conversations</h1><small>Internal communication between HelpCenter agents and staff</small></div><div class="chat-controls">Unread <span>◯</span> · Threads</div></div>
-      <div class="team-note" role="status"><strong>Internal messaging connection pending.</strong><span>This workspace is separate from customer email and support tickets. Staff direct messages, group spaces and company/site communication need their own messaging API.</span></div>
-      <div class="chat-body"><div class="chat-empty"><div class="chat-empty-icon">▣</div><h2>Your team conversations will appear here</h2><p>Direct messages, group spaces, colleague mentions and internal threads will be kept in this workspace. Customer email replies will stay in HelpCenter Mail.</p></div></div>
+      <header class="chat-heading">
+        <div class="team-heading-left"><button id="teamBackToList" class="team-back" type="button" hidden aria-label="Back to conversations">←</button><div><h1 id="teamHeading">Team conversations</h1><small id="teamSubheading">Internal communication between HelpCenter staff</small></div></div>
+        <div class="chat-controls"><span id="teamUnreadCount">Unread 0</span><button id="teamMembersButton" class="team-people-button" type="button" hidden>People</button></div>
+      </header>
+      <div id="teamNotice" class="team-notice" role="status" hidden></div>
+      <section id="teamHomeView" class="chat-body">
+        <div class="chat-empty"><div class="chat-empty-icon">▣</div><h2>Your team conversations</h2><p>Start a direct message with a colleague or create a group space for your team. Messages here are visible only to active members of the conversation.</p><button id="teamHomeNew" class="team-primary" type="button">＋ Start a conversation</button></div>
+      </section>
+      <section id="teamConversationView" class="team-conversation-view" hidden>
+        <div id="teamConversationMessages" class="team-message-list" aria-live="polite"></div>
+        <form id="teamComposer" class="team-composer">
+          <div id="teamReplyBanner" class="team-reply-banner" hidden><span id="teamReplyText"></span><button id="teamCancelReply" type="button" aria-label="Cancel reply">×</button></div>
+          <div id="teamMentionPicker" class="team-mention-picker" hidden></div>
+          <label class="team-compose-box" for="teamMessageInput">
+            <textarea id="teamMessageInput" rows="2" maxlength="8000" placeholder="Write a message to your team…" required></textarea>
+            <div class="team-compose-actions"><button id="teamMentionButton" type="button" title="Mention a colleague">@</button><span>Internal · Only conversation members can read this</span><button id="teamSendButton" class="team-primary" type="submit">Send</button></div>
+          </label>
+        </form>
+      </section>
       <div class="chat-footer">HelpCenter Team · Internal communication</div>
     </section>
   </main>
+</div>
+<div id="teamCreateDialog" class="team-dialog" hidden>
+  <form id="teamCreateForm" class="team-dialog-card">
+    <header class="team-dialog-head"><div><small>INTERNAL TEAM</small><h2>New conversation</h2><p>Choose a direct message or create a group space.</p></div><button id="teamCreateClose" type="button" aria-label="Close">×</button></header>
+    <div class="team-create-tabs"><button type="button" class="active" data-create-type="direct">Direct message</button><button type="button" data-create-type="group">Group space</button></div>
+    <div id="teamDirectFields" class="team-dialog-fields"><label>Colleague<select id="teamDirectTarget" required><option value="">Choose a colleague…</option></select></label></div>
+    <div id="teamGroupFields" class="team-dialog-fields" hidden><label>Space name<input id="teamGroupName" type="text" maxlength="100" placeholder="e.g. Operations Team"></label><div class="team-staff-label">Add colleagues</div><div id="teamGroupTargets" class="team-staff-picker"></div></div>
+    <div class="team-dialog-actions"><span id="teamCreateStatus" role="status"></span><button id="teamCreateSubmit" class="team-primary" type="submit">Start chat</button></div>
+  </form>
+</div>
+<div id="teamMembersDialog" class="team-dialog" hidden>
+  <section class="team-dialog-card">
+    <header class="team-dialog-head"><div><small>CONVERSATION MEMBERS</small><h2 id="teamMembersTitle">People</h2><p id="teamMembersDescription">Only members can view this conversation.</p></div><button id="teamMembersClose" type="button" aria-label="Close">×</button></header>
+    <div id="teamMemberList" class="team-member-list"></div>
+    <form id="teamAddMemberForm" class="team-add-member" hidden><label>Add colleague<select id="teamAddMemberSelect"><option value="">Choose a colleague…</option></select></label><button class="team-primary" type="submit">Add</button></form>
+  </section>
 </div>
 <section id="auth" hidden class="team-note" style="margin:18px"><strong>Staff sign-in required.</strong><p>Sign in with your HelpCenter staff account to continue.</p><a href="https://hckimg.site/support-agent/">Staff sign in</a></section>
 <script src="/assets/session-bootstrap.js" data-page="agent-team" defer></script>
