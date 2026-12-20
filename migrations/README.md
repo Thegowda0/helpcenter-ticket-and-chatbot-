@@ -194,3 +194,7 @@ Adds shared email mailbox configuration, customer email threads, inbound/outboun
 ### 0058_internal_team_messaging
 
 Adds the private internal Team collaboration model: unique one-to-one direct conversations, named group spaces, explicit group membership and roles, ordered message sequences, per-member unread cursors, @mention targets and membership audit events. Team data is stored in its own `support_team_*` tables and is never written into customer email or support-chat transcripts. Message creation and its metadata-only outbox event are committed together. The outbox payload carries conversation/message/sender identifiers only; message bodies remain in the Team message table and are available only through member-authorized APIs.
+
+### 0059_team_message_reactions
+
+Adds a separate reaction ledger for internal Team messages. Each active conversation member can add one instance of each supported emoji to a message, remove only their own reaction, and see aggregate counts with their own reaction state. Reactions are not added to customer tickets, live chats or email threads.
