@@ -76,6 +76,12 @@
       if (["agent","agent-email","agent-team"].includes(page) && !session.roles?.some(role => ["agent","supervisor","admin"].includes(role))) { showNotice("Staff access required", "This account does not have an active HelpCenter staff role."); return; }
       if (["admin","dashboard","settings"].includes(page) && !session.roles?.some(role => ["supervisor","admin"].includes(role))) { showNotice("Administrator access required", "This account does not have supervisor or administrator permissions."); return; }
       window.__HC_BOOTSTRAP__ = session;
+      if (["agent-email","agent-team"].includes(page)) {
+        const header = document.getElementById("workspaceHeader");
+        const workspace = document.getElementById("workspace");
+        if (header) header.hidden = false;
+        if (workspace) workspace.hidden = false;
+      }
       if (["agent","agent-email","agent-team"].includes(page)) window.__HC_AGENT_BOOTSTRAP__ = session;
       if (page === "admin") window.__HC_ADMIN_BOOTSTRAP__ = session;
       if (page === "dashboard") window.__HC_DASHBOARD_BOOTSTRAP__ = session;
