@@ -253,14 +253,13 @@ export async function getTeamConversation(database: D1Database, conversationId: 
   }));
   if (messages.length) {
     const messageIds = messages.map(message => message.messageId);
-    const placeholders = messageIds.map(() => "?").join(",");
     const reactions = await database.prepare(
       `SELECT message_id AS messageId,emoji,COUNT(*) AS reactionCount,
               MAX(CASE WHEN principal_id=? THEN 1 ELSE 0 END) AS reactedByMe
          FROM support_team_reactions
-        WHERE message_id IN (${placeholders})
+        WHERE message_id IN (SELECT value FROM json_each(?))
         GROUP BY message_id,emoji ORDER BY emoji`,
-    ).bind(principalId, ...messageIds).all<{
+    ).bind(principalId, JSON.stringify(messageIds)).all<{
       messageId: string; emoji: string; reactionCount: number; reactedByMe: number;
     }>();
     if (!reactions.success) throw new HttpError(503, "team_reactions_unavailable", "Team reactions could not be loaded.");
