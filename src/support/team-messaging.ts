@@ -319,7 +319,7 @@ export async function getTeamConversation(database: D1Database, conversationId: 
 
 function validateTeamSearchDate(value: unknown, endOfDay: boolean, field: string): string {
   if (value === undefined || value === null || value === "") return "";
-  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw new HttpError(400, "team_message_search_date_invalid", `The ${field} date must use YYYY-MM-DD format.`);
   }
   const date = new Date(value + "T00:00:00.000Z");
@@ -330,7 +330,7 @@ function validateTeamSearchDate(value: unknown, endOfDay: boolean, field: string
 }
 
 function teamSearchExcerpt(body: string, query: string): string {
-  const compact = body.replace(/\\s+/g, " ").trim();
+  const compact = body.replace(/\s+/g, " ").trim();
   if (!query) return compact.slice(0, 260);
   const index = compact.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
   if (index < 0) return compact.slice(0, 260);
