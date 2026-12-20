@@ -140,7 +140,7 @@
       actions.append(reply);
       const authoredByMe = message.senderPrincipalId === state.principalId;
       const ageMs = Date.now() - new Date(message.createdAt).getTime();
-      const canChange = authoredByMe && !message.editedAt?.deletedAt && Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 15 * 60 * 1000;
+      const canChange = authoredByMe && Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 15 * 60 * 1000;
       if (canChange) {
         const edit = node("button","","Edit");
         edit.type = "button";
