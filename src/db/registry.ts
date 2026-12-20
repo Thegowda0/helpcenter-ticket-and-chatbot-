@@ -1140,6 +1140,7 @@ export const migrations: readonly Migration[] = [
         mailbox_id TEXT NOT NULL REFERENCES support_email_mailboxes(mailbox_id) ON DELETE RESTRICT,
         direction TEXT NOT NULL CHECK(direction IN ('inbound','outbound')),
         internet_message_id TEXT,
+        client_message_id TEXT,
         in_reply_to TEXT,
         references_json TEXT NOT NULL DEFAULT '[]',
         sender_email TEXT NOT NULL,
@@ -1152,7 +1153,8 @@ export const migrations: readonly Migration[] = [
         send_status TEXT NOT NULL DEFAULT 'received' CHECK(send_status IN ('received','queued','sent','failed')),
         provider_message_id TEXT,
         created_at TEXT NOT NULL,
-        UNIQUE(mailbox_id,internet_message_id)
+        UNIQUE(mailbox_id,internet_message_id),
+        UNIQUE(mailbox_id,client_message_id)
       )`,
       `CREATE TABLE support_email_attachments (
         attachment_id TEXT PRIMARY KEY NOT NULL,
