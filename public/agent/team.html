@@ -17,12 +17,12 @@
 </style>
 </head>
 <body>
-<header class="team-topbar">
+<header id="workspaceHeader" class="team-topbar" hidden>
   <a class="brand" href="/agent/team.html" aria-label="HelpCenter Team"><span class="brand-mark">H</span><span>HelpCenter <small>TEAM</small></span></a>
   <label class="team-search" aria-label="Search conversations"><span>⌕</span><input type="search" placeholder="Search conversations" disabled></label>
   <div class="top-actions"><span class="presence"><i></i>Agent</span><span class="profile" aria-label="Signed-in agent">A</span></div>
 </header>
-<div class="team-layout">
+<div id="workspace" class="team-layout" hidden>
   <nav class="app-rail" aria-label="HelpCenter workspaces">
     <a class="rail-link" href="/agent/email.html"><span>✉</span><span>Mail</span></a>
     <a class="rail-link active" href="/agent/team.html" aria-current="page"><span>▣</span><span>Team</span></a>
@@ -49,5 +49,5 @@
 </div>
 <section id="auth" hidden class="team-note" style="margin:18px"><strong>Staff sign-in required.</strong><p>Sign in with your HelpCenter staff account to continue.</p><a href="https://hckimg.site/support-agent/">Staff sign in</a></section>
 <script src="/assets/session-bootstrap.js" data-page="agent-team" defer></script>
-<script src="/assets/shared/workspace-shell.js" defer></script>
+
 </body></html>
