@@ -84,6 +84,14 @@ describe("separate agent communication workspaces", () => {
     expect(teamScript).toContain("Security scan pending");
     expect(supportRoutes).toContain("uploadTeamAttachment");
     expect(supportRoutes).toContain("readTeamAttachment");
+    expect(teamPage).toContain('data-team-filter="saved"');
+    expect(teamPage).toContain('id="teamSaveConversationButton"');
+    expect(teamPage).toContain('id="teamPinnedPanel"');
+    expect(teamScript).toContain("/saved");
+    expect(teamScript).toContain("/pin");
+    expect(teamScript).toContain("renderPinnedMessages");
+    expect(supportRoutes).toContain("pinTeamMessage");
+    expect(supportRoutes).toContain("setTeamConversationSaved");
     expect(teamPage).toContain('id="teamMessageSearchDialog"');
     expect(teamPage).toContain('id="teamMessageSearchConversation"');
     expect(teamPage).toContain('id="teamMessageSearchSender"');
