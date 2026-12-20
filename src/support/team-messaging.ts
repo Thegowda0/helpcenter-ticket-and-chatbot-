@@ -328,14 +328,19 @@ export async function sendTeamMessage(database: D1Database, input: {
       `UPDATE support_team_conversations
           SET last_message_sequence=last_message_sequence+1,message_count=message_count+1,
               last_message_at=?,last_message_preview=?,updated_at=?
-        WHERE conversation_id=? AND status='active'`,
+        WHERE conversation_id=? AND status='active'
+          AND EXISTS (SELECT 1 FROM support_team_members
+            WHERE conversation_id=? AND principal_id=? AND left_at IS NULL)`,
     ).bind(at, preview, at, input.conversationId, input.conversationId, input.senderPrincipalId),
     database.prepare(
       `INSERT INTO support_team_messages
         (message_id,conversation_id,sequence,sender_principal_id,client_message_id,body,reply_to_message_id,created_at)
        SELECT ?,conversation_id,last_message_sequence,?,?,?,?,?
-         FROM support_team_conversations WHERE conversation_id=?`,
-    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at, input.conversationId, input.senderPrincipalId),
+         FROM support_team_conversations c
+        WHERE conversation_id=? AND status='active'
+          AND EXISTS (SELECT 1 FROM support_team_members
+            WHERE conversation_id=c.conversation_id AND principal_id=? AND left_at IS NULL)`,
+    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at, input.conversationId, input.conversationId, input.senderPrincipalId),
   ];
   for (const principalId of mentions) {
     statements.push(database.prepare(
@@ -350,7 +355,8 @@ export async function sendTeamMessage(database: D1Database, input: {
   statements.push(database.prepare(
     `INSERT INTO support_outbox
       (event_id,aggregate_type,aggregate_id,event_type,event_key,payload_json,status,attempts,available_at,created_at)
-     VALUES (?,'conversation',?,'team.message.created',?,?,'pending',0,?,?)
+     SELECT ?,'conversation',?,'team.message.created',?,?,'pending',0,?,?
+      WHERE EXISTS (SELECT 1 FROM support_team_messages WHERE message_id=?)
      ON CONFLICT(event_key) DO NOTHING`,
   ).bind(crypto.randomUUID(), input.conversationId, "team.message.created:" + input.conversationId + ":" + messageId,
     outboxPayload, at, at, messageId));
