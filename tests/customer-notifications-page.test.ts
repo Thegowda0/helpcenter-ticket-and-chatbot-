@@ -11,7 +11,7 @@ describe("customer notification centre",()=>{
   expect(bootstrap).toContain('notifications: ["/assets/customer/notifications.js"]');
   expect(bootstrap).toContain('["customer","ticket","account","notifications","create-ticket"].includes(page)');
   expect(bootstrap).toContain('page === "notifications" ? "/assets/customer/notifications.js"');
-  expect(bootstrap).toContain('const notificationPages = ["customer","ticket","create-ticket","notifications","agent"]');
+  expect(bootstrap).toContain('const notificationPages = ["customer","ticket","create-ticket","notifications","agent","agent-team"]');
   expect(bootstrap).toContain('prerequisites.push(loadScript("/assets/realtime.js"))');
   expect(bootstrap).toContain('prerequisites.push(loadScript("/assets/notifications.js"))');
   expect(page).toContain('data-page="notifications"');
