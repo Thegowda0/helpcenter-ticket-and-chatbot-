@@ -4,6 +4,8 @@ const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9._:-]{8,128}$/;
 const MAX_GROUP_MEMBERS = 50;
 const MAX_MESSAGE_LENGTH = 8000;
+const TEAM_MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
+const TEAM_REACTION_EMOJIS = new Set(["👍", "❤️", "😂", "👀", "🎉", "✅", "🙏"]);
 
 type TeamConversationType = "direct" | "group";
 type TeamMemberRole = "owner" | "moderator" | "member";
@@ -247,7 +249,29 @@ export async function getTeamConversation(database: D1Database, conversationId: 
     body: row.body, replyToMessageId: row.replyToMessageId,
     createdAt: row.createdAt, editedAt: row.editedAt,
     mentions: JSON.parse(row.mentionsJson) as string[],
+    reactions: [] as Array<{ emoji: string; count: number; reactedByMe: boolean }>,
   }));
+  if (messages.length) {
+    const messageIds = messages.map(message => message.messageId);
+    const placeholders = messageIds.map(() => "?").join(",");
+    const reactions = await database.prepare(
+      `SELECT message_id AS messageId,emoji,COUNT(*) AS reactionCount,
+              MAX(CASE WHEN principal_id=? THEN 1 ELSE 0 END) AS reactedByMe
+         FROM support_team_reactions
+        WHERE message_id IN (${placeholders})
+        GROUP BY message_id,emoji ORDER BY emoji`,
+    ).bind(principalId, ...messageIds).all<{
+      messageId: string; emoji: string; reactionCount: number; reactedByMe: number;
+    }>();
+    if (!reactions.success) throw new HttpError(503, "team_reactions_unavailable", "Team reactions could not be loaded.");
+    const byMessage = new Map<string, Array<{ emoji: string; count: number; reactedByMe: boolean }>>();
+    for (const reaction of reactions.results) {
+      const items = byMessage.get(reaction.messageId) ?? [];
+      items.push({ emoji: reaction.emoji, count: reaction.reactionCount, reactedByMe: reaction.reactedByMe === 1 });
+      byMessage.set(reaction.messageId, items);
+    }
+    for (const message of messages) message.reactions = byMessage.get(message.messageId) ?? [];
+  }
   const latest = messages.at(-1)?.sequence ?? 0;
   return {
     conversation: {
@@ -376,6 +400,167 @@ export async function sendTeamMessage(database: D1Database, input: {
     if (duplicate) return { ...duplicate, duplicate: true };
     throw new HttpError(503, "team_message_save_failed", "The Team message could not be saved. Please retry.");
   }
+}
+
+async function getActiveTeamMessage(database: D1Database, messageId: string, principalId: string) {
+  const row = await database.prepare(
+    `SELECT msg.message_id AS messageId,msg.conversation_id AS conversationId,
+            msg.sender_principal_id AS senderPrincipalId,msg.body,msg.created_at AS createdAt,
+            msg.deleted_at AS deletedAt
+       FROM support_team_messages msg
+       JOIN support_team_conversations c ON c.conversation_id=msg.conversation_id
+       JOIN support_team_members m ON m.conversation_id=c.conversation_id
+      WHERE msg.message_id=? AND m.principal_id=? AND m.left_at IS NULL AND c.status='active'
+      LIMIT 1`,
+  ).bind(messageId, principalId).first<{
+    messageId: string; conversationId: string; senderPrincipalId: string;
+    body: string; createdAt: string; deletedAt: string | null;
+  }>();
+  if (!row) throw new HttpError(404, "team_message_not_found", "The Team message was not found.");
+  return row;
+}
+
+export async function editTeamMessage(database: D1Database, input: {
+  messageId: string; actorPrincipalId: string; body?: unknown;
+}, now = new Date()) {
+  const row = await getActiveTeamMessage(database, input.messageId, input.actorPrincipalId);
+  if (row.senderPrincipalId !== input.actorPrincipalId) {
+    throw new HttpError(403, "team_message_edit_forbidden", "You can edit only your own Team messages.");
+  }
+  if (row.deletedAt) throw new HttpError(409, "team_message_deleted", "A deleted message cannot be edited.");
+  const body = safeBody(input.body);
+  if (!body || body.length > MAX_MESSAGE_LENGTH) {
+    throw new HttpError(400, "team_message_body_invalid", "Team messages must contain between 1 and 8,000 characters.");
+  }
+  const cutoff = new Date(now.getTime() - TEAM_MESSAGE_EDIT_WINDOW_MS).toISOString();
+  if (row.createdAt < cutoff || row.createdAt > now.toISOString()) {
+    throw new HttpError(409, "team_message_edit_window_expired", "Messages can be edited for 15 minutes after they are sent.");
+  }
+  const at = now.toISOString();
+  const preview = body.replace(/\\s+/g, " ").slice(0, 240);
+  const result = await database.batch([
+    database.prepare(
+      `UPDATE support_team_messages SET body=?,edited_at=?
+        WHERE message_id=? AND sender_principal_id=? AND deleted_at IS NULL
+          AND created_at>=? AND created_at<=?
+          AND EXISTS (SELECT 1 FROM support_team_members m
+            JOIN support_team_conversations c ON c.conversation_id=m.conversation_id
+            WHERE m.conversation_id=support_team_messages.conversation_id
+              AND m.principal_id=? AND m.left_at IS NULL AND c.status='active')`,
+    ).bind(body, at, input.messageId, input.actorPrincipalId, cutoff, at, input.actorPrincipalId),
+    database.prepare(
+      `UPDATE support_team_conversations SET last_message_preview=?
+        WHERE conversation_id=? AND last_message_sequence=(
+          SELECT sequence FROM support_team_messages WHERE message_id=? AND edited_at=? AND deleted_at IS NULL
+        )`,
+    ).bind(preview, row.conversationId, input.messageId, at),
+  ]);
+  if (result.some(item => !item.success) || result[0]?.meta?.changes !== 1) {
+    throw new HttpError(409, "team_message_edit_conflict", "The message could not be edited. Refresh and try again.");
+  }
+  return { messageId: input.messageId, editedAt: at, body };
+}
+
+export async function deleteTeamMessage(database: D1Database, input: {
+  messageId: string; actorPrincipalId: string;
+}, now = new Date()) {
+  const row = await getActiveTeamMessage(database, input.messageId, input.actorPrincipalId);
+  if (row.senderPrincipalId !== input.actorPrincipalId) {
+    throw new HttpError(403, "team_message_delete_forbidden", "You can delete only your own Team messages.");
+  }
+  if (row.deletedAt) return { messageId: input.messageId, deleted: true, duplicate: true };
+  const cutoff = new Date(now.getTime() - TEAM_MESSAGE_EDIT_WINDOW_MS).toISOString();
+  const at = now.toISOString();
+  if (row.createdAt < cutoff || row.createdAt > at) {
+    throw new HttpError(409, "team_message_delete_window_expired", "Messages can be deleted for 15 minutes after they are sent.");
+  }
+  const result = await database.batch([
+    database.prepare(
+      `UPDATE support_team_messages SET deleted_at=?,body='Message deleted'
+        WHERE message_id=? AND sender_principal_id=? AND deleted_at IS NULL
+          AND created_at>=? AND created_at<=?
+          AND EXISTS (SELECT 1 FROM support_team_members m
+            JOIN support_team_conversations c ON c.conversation_id=m.conversation_id
+            WHERE m.conversation_id=support_team_messages.conversation_id
+              AND m.principal_id=? AND m.left_at IS NULL AND c.status='active')`,
+    ).bind(at, input.messageId, input.actorPrincipalId, cutoff, at, input.actorPrincipalId),
+    database.prepare(
+      `DELETE FROM support_team_mentions WHERE message_id=? AND EXISTS
+        (SELECT 1 FROM support_team_messages WHERE message_id=? AND deleted_at=?)`,
+    ).bind(input.messageId, input.messageId, at),
+    database.prepare(
+      `DELETE FROM support_team_reactions WHERE message_id=? AND EXISTS
+        (SELECT 1 FROM support_team_messages WHERE message_id=? AND deleted_at=?)`,
+    ).bind(input.messageId, input.messageId, at),
+    database.prepare(
+      `UPDATE support_team_conversations
+          SET message_count=CASE WHEN message_count>0 THEN message_count-1 ELSE 0 END,
+              last_message_preview=CASE WHEN last_message_sequence=(
+                SELECT sequence FROM support_team_messages WHERE message_id=?
+              ) THEN COALESCE((
+                SELECT substr(replace(body,char(10),' '),1,240) FROM support_team_messages
+                 WHERE conversation_id=? AND deleted_at IS NULL ORDER BY sequence DESC LIMIT 1
+              ),'') ELSE last_message_preview END,
+              last_message_at=CASE WHEN last_message_sequence=(
+                SELECT sequence FROM support_team_messages WHERE message_id=?
+              ) THEN COALESCE((
+                SELECT created_at FROM support_team_messages
+                 WHERE conversation_id=? AND deleted_at IS NULL ORDER BY sequence DESC LIMIT 1
+              ),created_at) ELSE last_message_at END
+        WHERE conversation_id=? AND EXISTS (
+          SELECT 1 FROM support_team_messages WHERE message_id=? AND deleted_at=?
+        )`,
+    ).bind(input.messageId, row.conversationId, input.messageId, row.conversationId,
+      row.conversationId, input.messageId, at),
+  ]);
+  if (result.some(item => !item.success) || result[0]?.meta?.changes !== 1) {
+    throw new HttpError(409, "team_message_delete_conflict", "The message could not be deleted. Refresh and try again.");
+  }
+  return { messageId: input.messageId, deleted: true, duplicate: false };
+}
+
+function validateTeamReactionEmoji(value: unknown): string {
+  const emoji = typeof value === "string" ? value.trim() : "";
+  if (!TEAM_REACTION_EMOJIS.has(emoji)) {
+    throw new HttpError(400, "team_reaction_emoji_invalid", "Choose one of the supported Team reaction emojis.");
+  }
+  return emoji;
+}
+
+export async function addTeamMessageReaction(database: D1Database, input: {
+  messageId: string; principalId: string; emoji?: unknown;
+}, now = new Date()) {
+  const emoji = validateTeamReactionEmoji(input.emoji);
+  await getActiveTeamMessage(database, input.messageId, input.principalId);
+  const result = await database.prepare(
+    `INSERT INTO support_team_reactions (message_id,principal_id,emoji,created_at)
+      SELECT msg.message_id,?,?,? FROM support_team_messages msg
+      JOIN support_team_conversations c ON c.conversation_id=msg.conversation_id
+      JOIN support_team_members m ON m.conversation_id=c.conversation_id
+     WHERE msg.message_id=? AND msg.deleted_at IS NULL
+       AND c.status='active' AND m.principal_id=? AND m.left_at IS NULL
+     ON CONFLICT(message_id,principal_id,emoji) DO NOTHING`,
+  ).bind(input.principalId, emoji, now.toISOString(), input.messageId, input.principalId).run();
+  if (!result.success) throw new HttpError(503, "team_reaction_save_failed", "The reaction could not be saved.");
+  return { messageId: input.messageId, emoji, added: result.meta.changes === 1 };
+}
+
+export async function removeTeamMessageReaction(database: D1Database, input: {
+  messageId: string; principalId: string; emoji?: unknown;
+}) {
+  const emoji = validateTeamReactionEmoji(input.emoji);
+  await getActiveTeamMessage(database, input.messageId, input.principalId);
+  const result = await database.prepare(
+    `DELETE FROM support_team_reactions
+      WHERE message_id=? AND principal_id=? AND emoji=?
+        AND EXISTS (SELECT 1 FROM support_team_messages msg
+          JOIN support_team_conversations c ON c.conversation_id=msg.conversation_id
+          JOIN support_team_members m ON m.conversation_id=c.conversation_id
+          WHERE msg.message_id=support_team_reactions.message_id AND msg.deleted_at IS NULL
+            AND c.status='active' AND m.principal_id=? AND m.left_at IS NULL)`,
+  ).bind(input.messageId, input.principalId, emoji, input.principalId).run();
+  if (!result.success) throw new HttpError(503, "team_reaction_remove_failed", "The reaction could not be removed.");
+  return { messageId: input.messageId, emoji, removed: result.meta.changes === 1 };
 }
 
 export async function markTeamConversationRead(database: D1Database, conversationId: string, principalId: string, now = new Date()) {
