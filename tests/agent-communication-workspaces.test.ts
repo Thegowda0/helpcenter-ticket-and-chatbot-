@@ -92,6 +92,12 @@ describe("separate agent communication workspaces", () => {
     expect(teamScript).toContain("renderPinnedMessages");
     expect(supportRoutes).toContain("pinTeamMessage");
     expect(supportRoutes).toContain("setTeamConversationSaved");
+    expect(teamPage).toContain('id="teamThreadDialog"');
+    expect(teamScript).toContain("/thread?limit=30");
+    expect(teamScript).toContain("team-reply-context");
+    expect(teamScript).toContain("team-reply-count");
+    expect(teamScript).toContain("loadEarlierThreadReplies");
+    expect(supportRoutes).toContain("getTeamMessageThread");
     expect(teamPage).toContain('id="teamMessageSearchDialog"');
     expect(teamPage).toContain('id="teamMessageSearchConversation"');
     expect(teamPage).toContain('id="teamMessageSearchSender"');
