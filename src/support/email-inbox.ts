@@ -68,13 +68,16 @@ async function pickAutomaticAssignee(database: D1Database): Promise<string | nul
     `SELECT p.principal_id AS principalId,
             COUNT(t.thread_id) AS openEmailCount
        FROM support_principals p
-       JOIN principal_roles r ON r.principal_id=p.principal_id AND r.revoked_at IS NULL
        LEFT JOIN support_email_threads t
          ON t.assigned_agent_principal_id=p.principal_id AND t.status='open'
       WHERE p.status='active' AND p.principal_type IN ('agent','admin')
-        AND r.role IN ('agent','supervisor','admin')
+        AND EXISTS (
+          SELECT 1 FROM principal_roles r
+           WHERE r.principal_id=p.principal_id AND r.revoked_at IS NULL
+             AND r.role IN ('agent','supervisor','admin')
+        )
       GROUP BY p.principal_id
-      ORDER BY CASE WHEN r.role='agent' THEN 0 ELSE 1 END ASC,
+      ORDER BY CASE WHEN p.principal_type='agent' THEN 0 ELSE 1 END ASC,
                openEmailCount ASC, p.display_name COLLATE NOCASE ASC, p.principal_id ASC
       LIMIT 1`,
   ).all<{ principalId: string; openEmailCount: number }>();
