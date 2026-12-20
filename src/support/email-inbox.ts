@@ -54,8 +54,13 @@ function hex(bytes: Uint8Array): string {
   return [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
 }
 
+function safeMessageId(value: string | null | undefined): string | null {
+  const candidate = value?.trim() ?? "";
+  return candidate.length <= 998 && /^<[^\\s<>]{1,990}>$/.test(candidate) ? candidate : null;
+}
+
 function uniqueReferences(references: string[]): string[] {
-  return [...new Set(references.map(value => value.trim()).filter(value => value.length > 0 && value.length <= 998))].slice(-20);
+  return [...new Set(references.map(value => safeMessageId(value)).filter((value): value is string => value !== null))].slice(-20);
 }
 
 async function pickAutomaticAssignee(database: D1Database): Promise<string | null> {
@@ -121,7 +126,7 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
   ).bind(recipientEmail).first<{ mailboxId: string; emailAddress: string; assignmentMode: "automatic" | "manual" }>();
   if (!mailbox) return { matched: false as const, duplicate: false, threadId: null };
 
-  const internetMessageId = input.messageId?.trim().slice(0, 998) || null;
+  const internetMessageId = safeMessageId(input.messageId);
   if (internetMessageId) {
     const duplicate = await env.DB.prepare(
       "SELECT message_id AS messageId,thread_id AS threadId FROM support_email_messages WHERE mailbox_id=? AND internet_message_id=? LIMIT 1",
@@ -133,7 +138,7 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
   if (rawAttachments.length > MAX_ATTACHMENT_COUNT) throw new Error("email_attachment_count_exceeded");
   if (rawAttachments.length && !env.SUPPORT_ATTACHMENTS) throw new Error("email_attachment_storage_not_configured");
 
-  const subject = cleanText(input.subject?.trim() || "(no subject)", 500);
+  const subject = cleanText(input.subject?.trim() || "(no subject)", 500).replace(/\\s+/g, " ").trim();
   const subjectKey = normalizedSubject(subject) || "(no subject)";
   const htmlBody = cleanText(input.html ?? "", MAX_BODY_CHARS);
   const htmlFallback = htmlBody.replace(/<\s*(script|style)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, " ")
@@ -143,8 +148,8 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
   const textBody = cleanText(input.text || htmlFallback, MAX_BODY_CHARS);
   const receivedAtCandidate = input.receivedAt ? Date.parse(input.receivedAt) : NaN;
   const createdAt = Number.isFinite(receivedAtCandidate) ? new Date(receivedAtCandidate).toISOString() : now.toISOString();
-  const references = uniqueReferences(input.references);
-  const priorThread = await findThreadForInbound(env.DB, mailbox.mailboxId, senderEmail, subjectKey, input.inReplyTo, references);
+  const inReplyTo = safeMessageId(input.inReplyTo);\n  const references = uniqueReferences(input.references);
+  const priorThread = await findThreadForInbound(env.DB, mailbox.mailboxId, senderEmail, subjectKey, inReplyTo, references);
   const threadId = priorThread?.threadId ?? crypto.randomUUID();
   const messageId = crypto.randomUUID();
   const newlyAssignedAgentPrincipalId = priorThread && !priorThread.assignedAgentPrincipalId && mailbox.assignmentMode === "automatic"
@@ -210,7 +215,7 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
         (message_id,thread_id,mailbox_id,direction,internet_message_id,in_reply_to,references_json,
          sender_email,sender_name,to_json,cc_json,subject,text_body,html_body,send_status,created_at)
        VALUES (?,?,?,'inbound',?,?,?,?,?,?,?,?,?,?,'received',?)`,
-    ).bind(messageId, threadId, mailbox.mailboxId, internetMessageId, input.inReplyTo?.slice(0, 998) ?? null,
+    ).bind(messageId, threadId, mailbox.mailboxId, internetMessageId, inReplyTo,
       JSON.stringify(references), senderEmail, senderName,
       JSON.stringify((input.to ?? [recipientEmail]).slice(0, 100)),
       JSON.stringify((input.cc ?? []).slice(0, 100)), subject, textBody, htmlBody, createdAt));
