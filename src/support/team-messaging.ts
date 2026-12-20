@@ -71,6 +71,62 @@ function canManageMembership(memberRole: TeamMemberRole, elevated: boolean): boo
   return elevated || memberRole === "owner" || memberRole === "moderator";
 }
 
+export async function updateTeamPresence(database: D1Database, input: {
+  principalId: string; clientId?: unknown; active?: unknown;
+  conversationId?: unknown; isTyping?: unknown;
+}, now = new Date()) {
+  const clientId = typeof input.clientId === "string" ? input.clientId.trim() : "";
+  if (!CLIENT_ID_RE.test(clientId)) {
+    throw new HttpError(400,"team_presence_client_invalid","The Team browser session identifier is invalid.");
+  }
+  if (typeof input.active !== "boolean") {
+    throw new HttpError(400,"team_presence_active_invalid","Team presence must specify whether this browser session is active.");
+  }
+  if (input.isTyping !== undefined && typeof input.isTyping !== "boolean") {
+    throw new HttpError(400,"team_presence_typing_invalid","Typing status must be a boolean value.");
+  }
+  const conversationId = input.conversationId === undefined || input.conversationId === null
+    ? "" : typeof input.conversationId === "string" ? input.conversationId.trim() : "";
+  if (input.conversationId !== undefined && input.conversationId !== null &&
+      (typeof input.conversationId !== "string" || (conversationId !== "" && !ID_RE.test(conversationId)))) {
+    throw new HttpError(400,"team_presence_conversation_invalid","The Team conversation identifier is invalid.");
+  }
+  if (!input.active) {
+    const result = await database.prepare(
+      "DELETE FROM support_team_presence WHERE principal_id=? AND client_id=?",
+    ).bind(input.principalId,clientId).run();
+    if (!result.success) throw new HttpError(503,"team_presence_clear_failed","Team presence could not be cleared.");
+    return {active:false,conversationId:null,isTyping:false};
+  }
+  await requireActiveStaff(database,input.principalId);
+  if (conversationId) await assertTeamMembership(database,conversationId,input.principalId);
+  const isTyping = input.isTyping === true;
+  if (isTyping && !conversationId) {
+    throw new HttpError(400,"team_presence_typing_conversation_required","Typing status requires an open Team conversation.");
+  }
+  const at = now.toISOString();
+  const typingUntil = isTyping ? new Date(now.getTime()+15_000).toISOString() : null;
+  const staleBefore = new Date(now.getTime()-120_000).toISOString();
+  const results = await database.batch([
+    database.prepare(
+      `INSERT INTO support_team_presence
+        (principal_id,client_id,conversation_id,last_seen_at,typing_until_at)
+       VALUES (?,?,?,?,?)
+       ON CONFLICT(principal_id,client_id) DO UPDATE SET
+         conversation_id=excluded.conversation_id,
+         last_seen_at=excluded.last_seen_at,
+         typing_until_at=excluded.typing_until_at`,
+    ).bind(input.principalId,clientId,conversationId || null,at,typingUntil),
+    database.prepare(
+      "DELETE FROM support_team_presence WHERE principal_id=? AND last_seen_at<? AND client_id<>?",
+    ).bind(input.principalId,staleBefore,clientId),
+  ]);
+  if (results.some(result=>!result.success)) {
+    throw new HttpError(503,"team_presence_update_failed","Team presence could not be updated.");
+  }
+  return {active:true,conversationId:conversationId || null,isTyping,lastSeenAt:at};
+}
+
 export async function createTeamDirectConversation(database: D1Database, input: {
   actorPrincipalId: string; targetPrincipalId?: unknown;
 }, now = new Date()) {
@@ -221,19 +277,31 @@ export async function listTeamConversations(database: D1Database, input: {
   return { items: rows.results };
 }
 
-export async function getTeamConversation(database: D1Database, conversationId: string, principalId: string, limit = 50, aroundSequence = 0) {
+export async function getTeamConversation(database: D1Database, conversationId: string, principalId: string, limit = 50, aroundSequence = 0, now = new Date()) {
   const member = await assertTeamMembership(database, conversationId, principalId);
   const members = await database.prepare(
     `SELECT m.principal_id AS principalId,p.display_name AS displayName,p.email_normalized AS email,
-            m.member_role AS memberRole,m.joined_at AS joinedAt
+            m.member_role AS memberRole,m.joined_at AS joinedAt,
+            CASE WHEN EXISTS (
+              SELECT 1 FROM support_team_presence presence
+               WHERE presence.principal_id=m.principal_id AND presence.last_seen_at>=?
+            ) THEN 1 ELSE 0 END AS isOnline,
+            CASE WHEN EXISTS (
+              SELECT 1 FROM support_team_presence presence
+               WHERE presence.principal_id=m.principal_id AND presence.conversation_id=?
+                 AND presence.typing_until_at>? AND presence.last_seen_at>=?
+            ) THEN 1 ELSE 0 END AS isTyping
        FROM support_team_members m
        JOIN support_principals p ON p.principal_id=m.principal_id
       WHERE m.conversation_id=? AND m.left_at IS NULL
       ORDER BY CASE m.member_role WHEN 'owner' THEN 0 WHEN 'moderator' THEN 1 ELSE 2 END,
                p.display_name COLLATE NOCASE,p.principal_id`,
-  ).bind(conversationId).all<{
+  ).bind(
+    new Date(now.getTime()-45_000).toISOString(),conversationId,now.toISOString(),
+    new Date(now.getTime()-45_000).toISOString(),conversationId,
+  ).all<{
     principalId: string; displayName: string | null; email: string | null;
-    memberRole: TeamMemberRole; joinedAt: string;
+    memberRole: TeamMemberRole; joinedAt: string; isOnline: number; isTyping: number;
   }>();
   if (!members.success) throw new HttpError(503, "team_members_unavailable", "Conversation members could not be loaded.");
   const bounded = Math.max(1, Math.min(100, Math.floor(limit) || 50));
@@ -353,7 +421,10 @@ export async function getTeamConversation(database: D1Database, conversationId: 
       pinnedByPrincipalId:pin.pinnedByPrincipalId,pinnedByName:pin.pinnedByName ?? "HelpCenter staff",
       pinnedAt:pin.pinnedAt,
     })),
-    members: members.results.map(row => ({ ...row, displayName: row.displayName ?? "HelpCenter staff" })),
+    members: members.results.map(row => ({
+       ...row,displayName:row.displayName ?? "HelpCenter staff",
+       isOnline:row.isOnline===1,isTyping:row.isTyping===1,
+     })),
     messages,
     hasMore: around > 0
       ? (orderedRows[0]?.sequence ?? 0) > 1
