@@ -57,6 +57,7 @@ import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowle
 import { getWorkspaceSettings, updateWorkspaceSettings } from "../support/workspace-settings";
 import {
   assignAgentEmailThread, createEmailMailbox, getAgentEmailThread, listAgentEmailMailboxes,
+  sendAgentEmailReply,
   listAgentEmailThreads, markAgentEmailThreadRead, readAgentEmailAttachment,
 } from "../support/email-inbox";
 
@@ -432,6 +433,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const agentEmailThreadMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const agentEmailThreadReadMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/read$/.exec(url.pathname);
   const agentEmailThreadAssignmentMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/assignment$/.exec(url.pathname);
+  const agentEmailReplyMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/reply$/.exec(url.pathname);
   const agentEmailAttachmentMatch = /^\/v1\/agent\/emails\/([A-Za-z0-9._:-]{1,128})\/attachments\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
   const publicKnowledgeFaqs = url.pathname === "/v1/public/knowledge/faqs";
@@ -454,7 +456,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !agentEmailMailboxes && !adminEmailMailboxes && !agentEmailThreads && !agentEmailThreadMatch && !agentEmailThreadReadMatch && !agentEmailThreadAssignmentMatch && !agentEmailAttachmentMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !agentEmailMailboxes && !adminEmailMailboxes && !agentEmailThreads && !agentEmailThreadMatch && !agentEmailThreadReadMatch && !agentEmailThreadAssignmentMatch && !agentEmailAttachmentMatch && !agentEmailReplyMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -722,6 +724,19 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     });
     return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
   }
+  if (agentEmailReplyMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ content?: unknown; clientMessageId?: unknown }>(request, 16 * 1024);
+    const data = await sendAgentEmailReply(env, database, {
+      threadId: agentEmailReplyMatch[1],
+      principalId: context.principalId,
+      elevated: context.roles.some(role => role === "supervisor" || role === "admin"),
+      content: body.content,
+      clientMessageId: body.clientMessageId ?? request.headers.get("idempotency-key"),
+    });
+    return jsonResponse({ data }, { status: data.duplicate ? 200 : 201, headers: { "Cache-Control": "no-store" } });
+  }
+
   if (agentEmailAttachmentMatch && request.method === "GET") {
     requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
     return readAgentEmailAttachment(env, database, agentEmailAttachmentMatch[1], agentEmailAttachmentMatch[2],
