@@ -5,6 +5,8 @@ const mailPage = readFileSync(new URL("../public/agent/email.html", import.meta.
 const teamPage = readFileSync(new URL("../public/agent/team.html", import.meta.url), "utf8");
 const supportPage = readFileSync(new URL("../public/agent.html", import.meta.url), "utf8");
 const sessionBootstrap = readFileSync(new URL("../public/assets/session-bootstrap.js", import.meta.url), "utf8");
+const mailScript = readFileSync(new URL("../public/assets/agent-email.js", import.meta.url), "utf8");
+const supportRoutes = readFileSync(new URL("../src/routes/support.ts", import.meta.url), "utf8");
 
 describe("separate agent communication workspaces", () => {
   it("keeps customer email separate from support tickets and internal team chat", () => {
@@ -42,7 +44,15 @@ describe("separate agent communication workspaces", () => {
     expect(teamPage).toContain("@media(max-width:680px)");
     expect(teamPage).toContain("prefers-reduced-motion:reduce");
     expect(teamPage).toContain("[hidden]{display:none!important}");
-    expect(mailPage).toContain("No customer emails are being loaded yet");
+    expect(mailPage).toContain('id="mailList"');
+    expect(mailPage).toContain('id="mailDetailView"');
+    expect(mailPage).toContain('id="mailboxForm"');
+    expect(mailScript).toContain("/v1/agent/email-mailboxes");
+    expect(mailScript).toContain("/v1/agent/emails?");
+    expect(mailScript).toContain("/reply");
+    expect(mailScript).toContain("Idempotency-Key");
+    expect(supportRoutes).toContain("sendAgentEmailReply");
+    expect(sessionBootstrap).toContain('/assets/agent-email.js');
     expect(teamPage).toContain("Your team conversations will appear here");
     expect(mailPage).not.toMatch(/Example Customer|sample@|Test User/i);
     expect(teamPage).not.toMatch(/Example Customer|sample@|Test User/i);
