@@ -118,6 +118,7 @@
     $("teamConversationView").hidden = !selected;
     $("teamBackToList").hidden = !selected;
     $("teamMembersButton").hidden = !selected;
+    $("teamSaveConversationButton").hidden = !selected;
     $("teamSidebarToggle").hidden = selected;
   }
   function renderHome() {
@@ -355,8 +356,8 @@
     renderSidebar();
     if (state.selectedId) {
       const selected = state.conversations.find(item => item.conversationId === state.selectedId);
-      if (!selected && state.filter === "mentions") {
-        // Keep an already open thread visible after its mention is marked read.
+      if (!selected && (state.filter === "mentions" || state.filter === "saved")) {
+        // Keep an open thread visible after its mention is read or it is unsaved.
         return;
       }
     }
