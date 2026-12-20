@@ -329,13 +329,13 @@ export async function sendTeamMessage(database: D1Database, input: {
           SET last_message_sequence=last_message_sequence+1,message_count=message_count+1,
               last_message_at=?,last_message_preview=?,updated_at=?
         WHERE conversation_id=? AND status='active'`,
-    ).bind(at, preview, at, input.conversationId),
+    ).bind(at, preview, at, input.conversationId, input.conversationId, input.senderPrincipalId),
     database.prepare(
       `INSERT INTO support_team_messages
         (message_id,conversation_id,sequence,sender_principal_id,client_message_id,body,reply_to_message_id,created_at)
        SELECT ?,conversation_id,last_message_sequence,?,?,?,?,?
          FROM support_team_conversations WHERE conversation_id=?`,
-    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at, input.conversationId),
+    ).bind(messageId, input.senderPrincipalId, clientMessageId, body, replyToMessageId, at, input.conversationId, input.senderPrincipalId),
   ];
   for (const principalId of mentions) {
     statements.push(database.prepare(
@@ -353,7 +353,7 @@ export async function sendTeamMessage(database: D1Database, input: {
      VALUES (?,'conversation',?,'team.message.created',?,?,'pending',0,?,?)
      ON CONFLICT(event_key) DO NOTHING`,
   ).bind(crypto.randomUUID(), input.conversationId, "team.message.created:" + input.conversationId + ":" + messageId,
-    outboxPayload, at, at));
+    outboxPayload, at, at, messageId));
 
   try {
     const result = await database.batch(statements);
@@ -392,6 +392,11 @@ export async function addTeamMember(database: D1Database, input: {
   const target = typeof input.targetPrincipalId === "string" ? input.targetPrincipalId.trim() : "";
   if (!ID_RE.test(target)) throw new HttpError(400, "team_group_member_invalid", "Choose an active HelpCenter staff member.");
   await requireActiveStaff(database, target);
+  if (target === input.actorPrincipalId) throw new HttpError(409, "team_group_member_exists", "You are already a member of this group space.");
+  const existingMember = await database.prepare(
+    "SELECT left_at AS leftAt FROM support_team_members WHERE conversation_id=? AND principal_id=? LIMIT 1",
+  ).bind(input.conversationId, target).first<{ leftAt: string | null }>();
+  if (existingMember?.leftAt === null) throw new HttpError(409, "team_group_member_exists", "That colleague is already a member of this group space.");
   const at = now.toISOString();
   const result = await database.batch([
     database.prepare(
