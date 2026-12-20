@@ -203,7 +203,6 @@ export default {
         to: (email.to ?? []).map(item => item.address ?? "").filter(Boolean),
         cc: (email.cc ?? []).map(item => item.address ?? "").filter(Boolean),
         attachments,
-        receivedAt: header("date") || null,
       });
       if (!result.matched) {
         message.setReject("This recipient is not configured as an active HelpCenter mailbox.");
