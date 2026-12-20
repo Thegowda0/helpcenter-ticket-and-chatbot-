@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import {
-  createTeamDirectConversation, searchTeamMessages, sendTeamMessage,
+  createTeamDirectConversation, getTeamConversation, searchTeamMessages, sendTeamMessage,
 } from "../src/support/team-messaging";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -112,6 +112,24 @@ describe("member-scoped Team message history search", () => {
     expect(secondPage.items).toHaveLength(1);
     expect(secondPage.items[0].messageId).not.toBe(firstPage.items[0].messageId);
     expect(secondPage.hasMore).toBe(true);
+  });
+
+  it("loads a bounded message window around a historical search result", async () => {
+    const { database, direct } = await setup();
+    for (let index = 1; index <= 65; index++) {
+      await sendTeamMessage(database, {
+        conversationId: direct.conversationId, senderPrincipalId: index % 2 ? "agent-1" : "agent-2",
+        body: "Historical sequence " + index,
+        clientMessageId: "team-search-center-" + String(index).padStart(4, "0"),
+      }, new Date(Date.UTC(2026, 6, 1, 0, 0, index)));
+    }
+    const detail = await getTeamConversation(database, direct.conversationId, "agent-2", 61, 35);
+    expect(detail.messages).toHaveLength(61);
+    expect(detail.messages[0].sequence).toBe(5);
+    expect(detail.messages.at(-1)?.sequence).toBe(65);
+    expect(detail.messages.some(message => message.sequence === 35)).toBe(true);
+    expect(detail.latestSequence).toBe(65);
+    expect(detail.hasMore).toBe(true);
   });
 
   it("rejects empty, malformed and reversed search filters", async () => {
