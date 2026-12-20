@@ -3,7 +3,7 @@ import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import {
   createEmailMailbox, getAgentEmailThread, ingestInboundEmail,
-  listAgentEmailThreads, markAgentEmailThreadRead,
+  listAgentEmailThreads, markAgentEmailThreadRead, sendAgentEmailReply,
 } from "../src/support/email-inbox";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -140,4 +140,81 @@ describe("shared customer email inbox", () => {
     expect(row?.scanStatus).toBe("pending");
     expect(await bucket.get(row!.objectKey)).not.toBeNull();
   });
+  it("sends a threaded SMTP2GO reply, persists the provider result, and deduplicates retries", async () => {
+    const { db } = await setup();
+    const inbound = await ingestInboundEmail({ DB: db } as never, {
+      envelopeFrom: "customer@example.net", envelopeTo: "support@example.test",
+      messageId: "<customer-message@example.net>", inReplyTo: null, references: [],
+      subject: "Order update", text: "Please share the latest status.", attachments: [],
+      receivedAt: "2026-12-20T08:01:00.000Z",
+    });
+    const requests: Array<{url:string;headers:Record<string,string>;body:Record<string,unknown>}> = [];
+    const fetcher = async (url: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({
+        url: String(url),
+        headers: Object.fromEntries(new Headers(init?.headers).entries()),
+        body: JSON.parse(String(init?.body || "{}")),
+      });
+      return new Response(JSON.stringify({
+        data: { succeeded: 1, failed: 0, email_id: "smtp2go-123" },
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    };
+    const input = {
+      threadId: inbound.threadId!,
+      principalId: "agent-1",
+      elevated: false,
+      content: "Thank you for contacting support. We are checking your order.",
+      clientMessageId: "reply-attempt-12345678",
+    };
+    const sent = await sendAgentEmailReply(
+      { SMTP2GO_API_KEY: "test-api-key" } as never, db, input, fetcher as typeof fetch,
+      new Date("2026-12-20T08:05:00.000Z"),
+    );
+    expect(sent).toMatchObject({ status: "sent", duplicate: false, providerMessageId: "smtp2go-123" });
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe("https://api.smtp2go.com/v3/email/send");
+    expect(requests[0].headers["X-Smtp2go-Api-Key"]).toBe("test-api-key");
+    expect(requests[0].body).toMatchObject({
+      sender: "Customer Support <support@example.test>",
+      to: ["customer@example.net"],
+      subject: "Re: Order update",
+      text_body: input.content,
+      fastaccept: true,
+    });
+    expect((requests[0].body.custom_headers as Array<{header:string;value:string}>).some(header =>
+      header.header === "In-Reply-To" && header.value === "<customer-message@example.net>")).toBe(true);
+
+    const retry = await sendAgentEmailReply(
+      { SMTP2GO_API_KEY: "test-api-key" } as never, db, input, fetcher as typeof fetch,
+      new Date("2026-12-20T08:06:00.000Z"),
+    );
+    expect(retry).toMatchObject({ status: "sent", duplicate: true, messageId: sent.messageId });
+    expect(requests).toHaveLength(1);
+    const messages = await db.prepare(
+      "SELECT direction,send_status AS sendStatus FROM support_email_messages WHERE thread_id=? ORDER BY created_at,message_id",
+    ).bind(inbound.threadId).all<{direction:string;sendStatus:string}>();
+    expect(messages.results).toEqual([
+      { direction: "inbound", sendStatus: "received" },
+      { direction: "outbound", sendStatus: "sent" },
+    ]);
+  });
+
+  it("does not call SMTP2GO when its API key is absent", async () => {
+    const { db } = await setup();
+    const inbound = await ingestInboundEmail({ DB: db } as never, {
+      envelopeFrom: "customer@example.net", envelopeTo: "support@example.test",
+      messageId: "<customer-message-2@example.net>", inReplyTo: null, references: [],
+      subject: "Need help", text: "Please advise.", attachments: [],
+    });
+    let called = false;
+    await expect(sendAgentEmailReply({} as never, db, {
+      threadId: inbound.threadId!, principalId: "agent-1", elevated: false,
+      content: "Thanks", clientMessageId: "reply-without-key-1234",
+    }, async () => {
+      called = true;
+      return new Response("{}",{status:200});
+    })).rejects.toMatchObject({ code: "smtp2go_not_configured" });
+    expect(called).toBe(false);
+  });
+
 });
