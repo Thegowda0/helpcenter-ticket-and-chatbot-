@@ -60,8 +60,25 @@ describe("support domain migration", () => {
       "0055_guest_ticket_access_per_ticket",
       "0056_live_chat_typing_presence",
       "0057_shared_email_inbox",
+      "0058_internal_team_messaging",
     ]);
     expect(support).toBeDefined();
+  });
+
+  it("adds private Team conversation, membership, message and mention tables", () => {
+    const migration = migrations.find(item => item.id === "0058_internal_team_messaging");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    for (const table of [
+      "support_team_conversations",
+      "support_team_members",
+      "support_team_messages",
+      "support_team_mentions",
+      "support_team_member_events",
+    ]) expect(migrationSql).toContain("CREATE TABLE " + table);
+    expect(migrationSql).toContain("UNIQUE(conversation_id,sender_principal_id,client_message_id)");
+    expect(migrationSql).toContain("member_role IN ('owner','moderator','member')");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {
