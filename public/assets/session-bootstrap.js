@@ -8,6 +8,8 @@
     account: ["/assets/customer/account.js"],
     notifications: ["/assets/customer/notifications.js"],
     agent: ["/assets/realtime.js", "/assets/notifications.js", "/assets/attachments.js", "/assets/agent.js"],
+    "agent-email": [],
+    "agent-team": [],
     admin: ["/assets/admin.js"], dashboard: ["/assets/dashboard.js"], settings: ["/assets/admin/settings.js"]
   };
   const customerPage = ["customer","ticket","account","notifications","create-ticket"].includes(page);
@@ -22,7 +24,7 @@
     if (!includeBridge) return;
     const bridge = customerPage
       ? { href:"https://hckimg.site/help-center/", label:"Sign in with your main-site customer account" }
-      : page === "agent"
+      : ["agent","agent-email","agent-team"].includes(page)
         ? { href:"https://hckimg.site/support-agent/", label:"Continue with your main-site staff account" }
         : { href:"https://hckimg.site/support-administration/", label:"Continue with your main-site administrator account" };
     const linkRow = document.createElement("p");
@@ -71,10 +73,10 @@
       await exchangeFragmentAssertion();
       const session = await currentSession();
       if (customerPage && !session.roles?.includes("customer")) { showNotice("Customer access required", "This account does not have an active HelpCenter customer role."); return; }
-      if (page === "agent" && !session.roles?.some(role => ["agent","supervisor","admin"].includes(role))) { showNotice("Staff access required", "This account does not have an active HelpCenter staff role."); return; }
+      if (["agent","agent-email","agent-team"].includes(page) && !session.roles?.some(role => ["agent","supervisor","admin"].includes(role))) { showNotice("Staff access required", "This account does not have an active HelpCenter staff role."); return; }
       if (["admin","dashboard","settings"].includes(page) && !session.roles?.some(role => ["supervisor","admin"].includes(role))) { showNotice("Administrator access required", "This account does not have supervisor or administrator permissions."); return; }
       window.__HC_BOOTSTRAP__ = session;
-      if (page === "agent") window.__HC_AGENT_BOOTSTRAP__ = session;
+      if (["agent","agent-email","agent-team"].includes(page)) window.__HC_AGENT_BOOTSTRAP__ = session;
       if (page === "admin") window.__HC_ADMIN_BOOTSTRAP__ = session;
       if (page === "dashboard") window.__HC_DASHBOARD_BOOTSTRAP__ = session;
       if (page === "settings") window.__HC_SETTINGS_BOOTSTRAP__ = session;
@@ -90,8 +92,8 @@
       }
       if (attachmentPages.includes(page)) prerequisites.push(loadScript("/assets/attachments.js"));
       await Promise.all(prerequisites);
-      const app = page === "customer" ? "/assets/app.js" : page === "create-ticket" ? "/assets/customer/create-ticket.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
-      await loadScript(app);
+      const app = page === "customer" ? "/assets/app.js" : page === "create-ticket" ? "/assets/customer/create-ticket.js" : page === "ticket" ? "/assets/customer/ticket.js" : page === "account" ? "/assets/customer/account.js" : page === "notifications" ? "/assets/customer/notifications.js" : page === "agent" ? "/assets/agent.js" : page === "agent-email" || page === "agent-team" ? null : page === "dashboard" ? "/assets/dashboard.js" : page === "settings" ? "/assets/admin/settings.js" : "/assets/admin.js";
+      if (app) await loadScript(app);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Please sign in through your account.";
       if (page === "customer" && message.includes("Add a valid email address")) {
