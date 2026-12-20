@@ -9,7 +9,8 @@
     filter: "all", search: "", conversations: [], selectedId: "",
     detail: null, staff: [], mentionIds: new Set(), replyToMessageId: null,
     pendingSend: null, pendingAttachments: [], busy: false, detailBusy: false, searchTimer: null,
-    refreshTimer: null, createType: "direct",
+    refreshTimer: null, createType: "direct", highlightMessageId: null, highlightSequence: 0,
+    messageSearchResults: [], messageSearchCursor: null, messageSearchBusy: false,
   };
   const text = value => String(value == null ? "" : value);
   const byId = id => document.getElementById(id);
@@ -112,7 +113,8 @@
     const memberMap = new Map(detail.members.map(member => [member.principalId,member.displayName]));
     list.replaceChildren();
     for (const message of detail.messages) {
-      const card = node("article","team-message");
+      const card = node("article","team-message" + (message.messageId === state.highlightMessageId ? " search-highlight" : ""));
+      card.dataset.messageId = message.messageId;
       const avatar = node("span","team-avatar",initials(message.senderName));
       const content = node("div","team-message-content");
       const meta = node("div","team-message-meta");
@@ -287,6 +289,8 @@
   async function openConversation(conversationId, options) {
     const id = conversationId;
     if (!id) return;
+    state.highlightMessageId = options && options.highlightMessageId ? options.highlightMessageId : null;
+    state.highlightSequence = options && Number(options.aroundSequence) > 0 ? Number(options.aroundSequence) : 0;
     if (state.selectedId !== id) {
       state.replyToMessageId = null;
       state.mentionIds.clear();
@@ -298,15 +302,28 @@
     $("teamSubheading").textContent = "Loading messages";
     setView();
     try {
-      const data = await api("/v1/agent/team/conversations/"+encodeURIComponent(id)+"?limit=60");
+      const detailQuery = new URLSearchParams({limit:state.highlightSequence ? "61" : "60"});
+      if (state.highlightSequence) detailQuery.set("aroundSequence",String(state.highlightSequence));
+      const data = await api("/v1/agent/team/conversations/"+encodeURIComponent(id)+"?"+detailQuery.toString());
       if (state.selectedId !== id) return;
       state.detail = data;
       renderDetail();
+      if (state.highlightMessageId) {
+        window.requestAnimationFrame(() => {
+          const target = Array.from($("teamConversationMessages").querySelectorAll("[data-message-id]"))
+            .find(card => card.dataset.messageId === state.highlightMessageId);
+          if (target) target.scrollIntoView({block:"center",behavior:"smooth"});
+        });
+      }
       await api("/v1/agent/team/conversations/"+encodeURIComponent(id)+"/read",{method:"POST",body:"{}"});
       await loadConversations().catch(() => {});
       if (!(options && options.noUrl)) {
         const url = new URL(location.href);
         url.searchParams.set("conversation",id);
+        if (state.highlightSequence) url.searchParams.set("messageSequence",String(state.highlightSequence));
+        else url.searchParams.delete("messageSequence");
+        if (state.highlightMessageId) url.searchParams.set("messageId",state.highlightMessageId);
+        else url.searchParams.delete("messageId");
         history.replaceState(null,"",url.pathname+url.search);
       }
       $("teamSidebar").classList.remove("open");
@@ -319,7 +336,7 @@
     }
   }
   async function refreshCurrentConversation() {
-    if (!state.selectedId || state.detailBusy) return;
+    if (!state.selectedId || state.detailBusy || state.highlightMessageId) return;
     const id = state.selectedId;
     state.detailBusy = true;
     const previousSequence = state.detail?.conversation?.lastMessageSequence || 0;
@@ -353,6 +370,15 @@
       const option = node("option","",person.displayName + (person.email ? " · "+person.email : ""));
       option.value = person.principalId;
       select.append(option);
+    }
+    const senderSelect = $("teamMessageSearchSender");
+    if (senderSelect) {
+      senderSelect.replaceChildren(node("option","","Anyone in my conversations"));
+      for (const person of state.staff) {
+        const option = node("option","",person.displayName + (person.email ? " · "+person.email : ""));
+        option.value = person.principalId;
+        senderSelect.append(option);
+      }
     }
     const picker = $("teamGroupTargets");
     picker.replaceChildren();
@@ -586,7 +612,124 @@
       openMembersDialog();
     } catch(error) { notice(error.message,"error"); }
   }
+
+  function closeMessageSearch() {
+    $("teamMessageSearchDialog").hidden = true;
+  }
+  function renderMessageSearchResults() {
+    const container = $("teamMessageSearchResults");
+    container.replaceChildren();
+    if (!state.messageSearchResults.length) {
+      container.append(node("div","team-search-empty","No matching messages were found. Try another phrase or filter."));
+      return;
+    }
+    for (const item of state.messageSearchResults) {
+      const button = node("button","team-search-result");
+      button.type = "button";
+      button.dataset.searchMessageId = item.messageId;
+      button.dataset.conversationId = item.conversationId;
+      button.dataset.sequence = String(item.sequence);
+      const meta = node("div","team-search-result-meta");
+      meta.append(
+        node("span","",item.senderName),
+        node("span","","· "+item.conversationLabel),
+        node("time","",fullTime(item.createdAt)),
+      );
+      const excerpt = node("div","team-search-result-excerpt",item.excerpt || item.body);
+      button.append(meta,excerpt);
+      if (item.attachments?.length) {
+        button.append(node("div","team-search-result-files","Files: "+item.attachments.map(file=>file.fileName).join(", ")));
+      }
+      container.append(button);
+    }
+  }
+  function populateMessageSearchFilters() {
+    const conversations = $("teamMessageSearchConversation");
+    conversations.replaceChildren(node("option","","All accessible conversations"));
+    for (const item of state.conversations) {
+      const option = node("option","",conversationLabel(item));
+      option.value = item.conversationId;
+      conversations.append(option);
+    }
+  }
+  async function openMessageSearch() {
+    $("teamMessageSearchDialog").hidden = false;
+    $("teamMessageSearchQuery").value = $("teamSearch").value.trim();
+    $("teamMessageSearchStatus").textContent = "Results are limited to your active Team memberships.";
+    $("teamMessageSearchResults").replaceChildren();
+    $("teamMessageSearchMore").hidden = true;
+    state.messageSearchResults = [];
+    state.messageSearchCursor = null;
+    populateMessageSearchFilters();
+    try { await loadStaff(); }
+    catch(error) { $("teamMessageSearchStatus").textContent = error.message || "Staff filters could not be loaded."; }
+    $("teamMessageSearchQuery").focus();
+  }
+  async function runTeamMessageSearch(append = false) {
+    if (state.messageSearchBusy) return;
+    const params = new URLSearchParams({limit:"25"});
+    const query = $("teamMessageSearchQuery").value.trim();
+    const conversation = $("teamMessageSearchConversation").value;
+    const sender = $("teamMessageSearchSender").value;
+    const from = $("teamMessageSearchFrom").value;
+    const to = $("teamMessageSearchTo").value;
+    if (query) params.set("q",query);
+    if (conversation) params.set("conversation",conversation);
+    if (sender) params.set("sender",sender);
+    if (from) params.set("from",from);
+    if (to) params.set("to",to);
+    if ($("teamMessageSearchAttachments").checked) params.set("attachmentsOnly","1");
+    if (append) {
+      if (!state.messageSearchCursor) return;
+      params.set("before",state.messageSearchCursor.before);
+      params.set("beforeMessageId",state.messageSearchCursor.beforeMessageId);
+    } else {
+      state.messageSearchResults = [];
+      state.messageSearchCursor = null;
+    }
+    state.messageSearchBusy = true;
+    $("teamMessageSearchSubmit").disabled = true;
+    $("teamMessageSearchMore").disabled = true;
+    $("teamMessageSearchStatus").textContent = "Searching your Team history…";
+    try {
+      const data = await api("/v1/agent/team/search?"+params.toString());
+      state.messageSearchResults = append
+        ? state.messageSearchResults.concat(data.items || [])
+        : (data.items || []);
+      state.messageSearchCursor = data.nextCursor || null;
+      renderMessageSearchResults();
+      $("teamMessageSearchMore").hidden = !state.messageSearchCursor;
+      $("teamMessageSearchStatus").textContent = state.messageSearchResults.length
+        ? "Showing "+state.messageSearchResults.length+" matching messages."
+        : "No matching messages.";
+    } catch(error) {
+      $("teamMessageSearchStatus").textContent = error.message || "Message search failed.";
+      if (!append) renderMessageSearchResults();
+    } finally {
+      state.messageSearchBusy = false;
+      $("teamMessageSearchSubmit").disabled = false;
+      $("teamMessageSearchMore").disabled = false;
+    }
+  }
+  function chooseMessageSearchResult(event) {
+    const button = event.target.closest("[data-search-message-id]");
+    if (!button) return;
+    const messageId = button.dataset.searchMessageId;
+    const conversationId = button.dataset.conversationId;
+    const sequence = Number(button.dataset.sequence);
+    closeMessageSearch();
+    openConversation(conversationId,{
+      aroundSequence:sequence,
+      highlightMessageId:messageId,
+    });
+  }
   function bindEvents() {
+    $("teamSearchMessagesButton").addEventListener("click",openMessageSearch);
+    $("teamMessageSearchClose").addEventListener("click",closeMessageSearch);
+    $("teamMessageSearchDialog").addEventListener("click",event=>{if(event.target===$("teamMessageSearchDialog"))closeMessageSearch();});
+    $("teamMessageSearchForm").addEventListener("submit",event=>{event.preventDefault();runTeamMessageSearch(false);});
+    $("teamMessageSearchMore").addEventListener("click",()=>runTeamMessageSearch(true));
+    $("teamMessageSearchResults").addEventListener("click",chooseMessageSearchResult);
     $("teamNewButton").addEventListener("click",()=>openCreateDialog("direct"));
     $("teamNewDirect").addEventListener("click",()=>openCreateDialog("direct"));
     $("teamNewGroup").addEventListener("click",()=>openCreateDialog("group"));
@@ -631,6 +774,7 @@
       if(event.key==="Escape"){
         if(!$("teamCreateDialog").hidden)closeCreateDialog();
         if(!$("teamMembersDialog").hidden)closeMembersDialog();
+        if(!$("teamMessageSearchDialog").hidden)closeMessageSearch();
         $("teamSidebar").classList.remove("open");
       }
     });
@@ -644,8 +788,13 @@
     $("teamProfile").title=text(boot.displayName||boot.name||"Agent");
     bindEvents();
     await loadConversations();
-    const requested = new URL(location.href).searchParams.get("conversation");
-    if(requested) await openConversation(requested,{noUrl:true});
+    const initialUrl = new URL(location.href);
+    const requested = initialUrl.searchParams.get("conversation");
+    if(requested) await openConversation(requested,{
+      noUrl:true,
+      aroundSequence:Number(initialUrl.searchParams.get("messageSequence")||0),
+      highlightMessageId:initialUrl.searchParams.get("messageId")||null,
+    });
     state.refreshTimer=window.setInterval(()=>{
       if(document.hidden)return;
       loadConversations().catch(()=>{});
