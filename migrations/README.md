@@ -210,3 +210,7 @@ Adds a descending chronological index on Team message timestamps and identifiers
 ### 0062_team_pins_and_saved_conversations
 
 Adds a shared Team message pin ledger (up to ten per conversation) and a personal saved-conversation ledger keyed by staff principal. Pins are exposed only to active conversation members and are removed when their message is deleted. Saved conversations remain private to each staff member and appear only in that person's Saved filter.
+
+### 0063_team_presence_and_typing
+
+Adds session-scoped Team presence and ephemeral typing state. Each browser tab can renew its own presence lease, associate with one active Team conversation, and publish a short typing lease. Conversation detail responses expose active/typing flags only for current members. Online state expires after 45 seconds without a heartbeat; typing expires after 15 seconds.
