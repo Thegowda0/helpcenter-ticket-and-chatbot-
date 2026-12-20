@@ -3,7 +3,7 @@ import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import {
   addTeamMember, createTeamDirectConversation, createTeamGroup, getTeamConversation,
-  listTeamConversations, markTeamConversationRead, removeTeamMember, sendTeamMessage,
+  listTeamConversations, markTeamConversationRead, removeTeamMember, sendTeamMessage, transferTeamOwnership,
 } from "../src/support/team-messaging";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -122,6 +122,30 @@ describe("internal Team messaging", () => {
     });
     await expect(getTeamConversation(db,group.conversationId,"agent-3"))
       .rejects.toMatchObject({ code:"team_conversation_not_found" });
+  });
+
+  it("transfers group ownership before the former owner leaves", async () => {
+    const db = await setup();
+    const group = await createTeamGroup(db, {
+      actorPrincipalId:"agent-1", name:"Incident Response", memberPrincipalIds:["agent-2","agent-3"],
+    });
+    const transferred = await transferTeamOwnership(db, {
+      conversationId:group.conversationId, actorPrincipalId:"agent-1",
+      targetPrincipalId:"agent-2", elevated:false,
+    });
+    expect(transferred).toMatchObject({
+      previousOwnerPrincipalId:"agent-1", ownerPrincipalId:"agent-2",
+    });
+    const afterTransfer = await getTeamConversation(db, group.conversationId, "agent-1");
+    expect(afterTransfer.conversation.memberRole).toBe("moderator");
+    expect(afterTransfer.members.find(member=>member.principalId==="agent-2")?.memberRole).toBe("owner");
+    await removeTeamMember(db, {
+      conversationId:group.conversationId, actorPrincipalId:"agent-1",
+      targetPrincipalId:"agent-1", elevated:false,
+    });
+    await expect(getTeamConversation(db,group.conversationId,"agent-1"))
+      .rejects.toMatchObject({code:"team_conversation_not_found"});
+    expect((await getTeamConversation(db,group.conversationId,"agent-2")).conversation.memberRole).toBe("owner");
   });
 
   it("prevents mentioning non-members and replying to a message from another conversation", async () => {
