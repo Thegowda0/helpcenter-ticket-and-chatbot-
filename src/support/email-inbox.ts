@@ -491,3 +491,130 @@ export async function scanPendingEmailAttachments(env: Env, limit = 10, now = ne
   }
   return result;
 }
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character] ?? character);
+}
+
+function smtp2goBaseUrl(env: Env): string {
+  const raw = (env.SMTP2GO_API_BASE_URL ?? "https://api.smtp2go.com/v3").replace(/\/+$/, "");
+  let parsed: URL;
+  try { parsed = new URL(raw); } catch { throw new HttpError(503, "smtp2go_endpoint_invalid", "SMTP2GO endpoint configuration is invalid."); }
+  const allowedHosts = new Set(["api.smtp2go.com", "us-api.smtp2go.com", "eu-api.smtp2go.com", "eu2-api.smtp2go.com", "au-api.smtp2go.com"]);
+  if (parsed.protocol !== "https:" || !allowedHosts.has(parsed.hostname) || parsed.username || parsed.password || parsed.pathname !== "/v3") {
+    throw new HttpError(503, "smtp2go_endpoint_invalid", "SMTP2GO endpoint must use an official HTTPS v3 API host.");
+  }
+  return parsed.origin + "/v3";
+}
+
+export async function sendAgentEmailReply(env: Env, database: D1Database, input: {
+  threadId: string;
+  principalId: string;
+  elevated: boolean;
+  content?: unknown;
+  clientMessageId?: unknown;
+}, fetcher: typeof fetch = fetch, now = new Date()) {
+  if (!env.SMTP2GO_API_KEY) throw new HttpError(503, "smtp2go_not_configured", "Outbound customer email is not configured. Ask an administrator to connect SMTP2GO.");
+  const content = typeof input.content === "string" ? cleanText(input.content.trim(), 12_000) : "";
+  const clientMessageId = typeof input.clientMessageId === "string" ? input.clientMessageId.trim() : "";
+  if (!content) throw new HttpError(400, "email_reply_empty", "Write a message before sending.");
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(clientMessageId)) {
+    throw new HttpError(400, "email_reply_idempotency_required", "A unique client message ID is required.");
+  }
+  const thread = await assertEmailThreadAccess(database, input.threadId, input.principalId, input.elevated);
+  if (thread.status !== "open") throw new HttpError(409, "email_thread_closed", "Reopen this email conversation before replying.");
+  const mailbox = await database.prepare(
+    "SELECT email_address AS emailAddress,display_name AS displayName FROM support_email_mailboxes WHERE mailbox_id=? AND is_active=1 LIMIT 1",
+  ).bind(thread.mailboxId).first<{ emailAddress: string; displayName: string }>();
+  if (!mailbox) throw new HttpError(409, "email_mailbox_inactive", "This shared mailbox is no longer active.");
+
+  const existing = await database.prepare(
+    "SELECT message_id AS messageId,send_status AS sendStatus,provider_message_id AS providerMessageId FROM support_email_messages WHERE mailbox_id=? AND client_message_id=? LIMIT 1",
+  ).bind(thread.mailboxId, clientMessageId).first<{ messageId: string; sendStatus: string; providerMessageId: string | null }>();
+  if (existing) {
+    if (existing.sendStatus === "sent") return { messageId: existing.messageId, status: "sent", providerMessageId: existing.providerMessageId, duplicate: true };
+    throw new HttpError(409, "email_reply_attempt_exists", "This reply attempt already exists. Check its delivery status before creating another reply.");
+  }
+
+  const previous = await database.prepare(
+    "SELECT internet_message_id AS internetMessageId,references_json AS referencesJson FROM support_email_messages WHERE thread_id=? ORDER BY created_at DESC,message_id DESC LIMIT 1",
+  ).bind(input.threadId).first<{ internetMessageId: string | null; referencesJson: string }>();
+  const previousReferences = previous?.referencesJson ? JSON.parse(previous.referencesJson) as string[] : [];
+  const refs = uniqueReferences([...(previousReferences ?? []), ...(previous?.internetMessageId ? [previous.internetMessageId] : [])]);
+  const domain = mailbox.emailAddress.split("@")[1];
+  const messageId = crypto.randomUUID();
+  const internetMessageId = "<" + messageId + "@" + domain + ">";
+  const at = now.toISOString();
+  const subject = /^re\s*:/i.test(thread.subject) ? thread.subject : "Re: " + thread.subject;
+  const htmlBody = "<div style=\"font-family:Arial,sans-serif;white-space:normal;line-height:1.55\">" +
+    escapeHtml(content).replace(/\n/g, "<br>") + "</div>";
+  const inserted = await database.batch([
+    database.prepare(
+      `INSERT INTO support_email_messages
+        (message_id,thread_id,mailbox_id,direction,internet_message_id,client_message_id,in_reply_to,
+         references_json,sender_email,sender_name,to_json,cc_json,subject,text_body,html_body,send_status,created_at)
+       VALUES (?,?,?,'outbound',?,?,?,?,?,?,?,?,?,?,?,'queued',?)`,
+    ).bind(messageId, input.threadId, thread.mailboxId, internetMessageId, clientMessageId,
+      previous?.internetMessageId ?? null, JSON.stringify(refs), mailbox.emailAddress, mailbox.displayName,
+      JSON.stringify([thread.requesterEmail]), "[]", subject, content, htmlBody, at),
+    database.prepare(
+      "UPDATE support_email_threads SET message_count=message_count+1,last_message_at=?,last_message_preview=?,updated_at=? WHERE thread_id=?",
+    ).bind(at, preview(content), at, input.threadId),
+  ]);
+  if (inserted.some(result => !result.success)) throw new HttpError(503, "email_reply_persist_failed", "The reply could not be saved before sending.");
+
+  const customHeaders: Array<{ header: string; value: string }> = [
+    { header: "Message-ID", value: internetMessageId },
+    { header: "X-HelpCenter-Thread-ID", value: input.threadId },
+  ];
+  if (previous?.internetMessageId) customHeaders.push({ header: "In-Reply-To", value: previous.internetMessageId });
+  if (refs.length) customHeaders.push({ header: "References", value: refs.join(" ") });
+
+  let providerMessageId: string | null = null;
+  try {
+    const response = await fetcher(smtp2goBaseUrl(env) + "/email/send", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-Smtp2go-Api-Key": env.SMTP2GO_API_KEY,
+      },
+      body: JSON.stringify({
+        sender: mailbox.displayName + " <" + mailbox.emailAddress + ">",
+        to: [thread.requesterEmail],
+        subject,
+        text_body: content,
+        html_body: htmlBody,
+        custom_headers: customHeaders,
+        fastaccept: true,
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const payload = await response.json().catch(() => ({})) as {
+      request_id?: string;
+      data?: { succeeded?: number; failed?: number; failures?: unknown[]; email_id?: string; error?: string };
+      error?: string;
+    };
+    const succeeded = Number(payload.data?.succeeded ?? 0);
+    const failed = Number(payload.data?.failed ?? (payload.data?.failures?.length ?? 0));
+    if (!response.ok || succeeded < 1 || failed > 0) {
+      const reason = payload.data?.error || payload.error || "SMTP2GO did not accept the reply.";
+      throw new Error(reason.slice(0, 300));
+    }
+    providerMessageId = payload.data?.email_id ?? payload.request_id ?? null;
+    const saved = await database.prepare(
+      "UPDATE support_email_messages SET send_status='sent',provider_message_id=? WHERE message_id=? AND send_status='queued'",
+    ).bind(providerMessageId, messageId).run();
+    if (!saved.success || saved.meta.changes !== 1) throw new Error("email_reply_delivery_state_persist_failed");
+    return { messageId, internetMessageId, status: "sent", providerMessageId, duplicate: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "smtp2go_delivery_failed";
+    await database.prepare(
+      "UPDATE support_email_messages SET send_status='failed' WHERE message_id=? AND send_status='queued'",
+    ).bind(messageId).run().catch(() => undefined);
+    throw new HttpError(502, "email_reply_delivery_failed",
+      "The reply was saved but SMTP2GO could not confirm delivery. Check the conversation before retrying to avoid duplicates.");
+  }
+}
