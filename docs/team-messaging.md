@@ -33,6 +33,8 @@ Migration `0058_internal_team_messaging` creates:
 - ordered messages with sender-scoped client idempotency;
 - mention records and membership audit events.
 
+Migration `0059_team_message_reactions` adds the independent member-scoped reaction ledger.
+
 Message persistence and a `team.message.created` outbox event are committed in the same D1 batch. Authors may edit or soft-delete their own messages for 15 minutes after sending; soft deletion preserves the sequence/tombstone, clears the message's mentions and reactions, and repairs the latest conversation preview. Reactions are unique per member/message/emoji, idempotent, and limited to the seven emojis exposed by the UI. Reaction queries require active conversation membership. The outbox publisher resolves recipients from active Team membership and publishes a metadata-only event to each member's private notification channel. The body is not copied into the outbox or push payload. The UI uses a short polling fallback for conversation lists and message history.
 
 ## Not included in this increment
