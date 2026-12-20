@@ -62,6 +62,7 @@ describe("support domain migration", () => {
       "0057_shared_email_inbox",
       "0058_internal_team_messaging",
       "0059_team_message_reactions",
+      "0060_team_file_attachments",
     ]);
     expect(support).toBeDefined();
   });
@@ -92,6 +93,22 @@ describe("support domain migration", () => {
     expect(sql).toContain("idx_support_team_reactions_message");
     expect(sql).toContain("emoji IN ('👍','❤️','😂','👀','🎉','✅','🙏')");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds private Team file metadata, scanner leases and scan history", () => {
+    const migration = migrations.find(item => item.id === "0060_team_file_attachments");
+    const migrationSql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    for (const table of ["support_team_attachments","support_team_attachment_scan_events"]) {
+      expect(migrationSql).toContain("CREATE TABLE " + table);
+    }
+    expect(migrationSql).toContain("REFERENCES support_team_conversations");
+    expect(migrationSql).toContain("REFERENCES support_team_messages");
+    expect(migrationSql).toContain("sha256_hex TEXT NOT NULL CHECK(length(sha256_hex)=64)");
+    expect(migrationSql).toContain("scan_status IN ('pending','clean','rejected','error')");
+    expect(migrationSql).toContain("scan_lease_token");
+    expect(migrationSql).toContain("idx_support_team_attachments_cleanup");
+    expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {
