@@ -206,3 +206,7 @@ Adds Team-only file attachment metadata and scan history. Uploads are staged in 
 ### 0061_team_message_search_index
 
 Adds a descending chronological index on Team message timestamps and identifiers to support paginated history search. The search implementation still applies active-membership filtering and excludes deleted messages; the index does not change existing message records.
+
+### 0062_team_pins_and_saved_conversations
+
+Adds a shared Team message pin ledger (up to ten per conversation) and a personal saved-conversation ledger keyed by staff principal. Pins are exposed only to active conversation members and are removed when their message is deleted. Saved conversations remain private to each staff member and appear only in that person's Saved filter.
