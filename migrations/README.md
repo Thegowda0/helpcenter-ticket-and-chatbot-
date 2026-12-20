@@ -198,3 +198,7 @@ Adds the private internal Team collaboration model: unique one-to-one direct con
 ### 0059_team_message_reactions
 
 Adds a separate reaction ledger for internal Team messages. Each active conversation member can add one instance of each supported emoji to a message, remove only their own reaction, and see aggregate counts with their own reaction state. Reactions are not added to customer tickets, live chats or email threads.
+
+### 0060_team_file_attachments
+
+Adds Team-only file attachment metadata and scan history. Uploads are staged in the private support R2 bucket, limited to approved PDF/image/text formats and 10 MB each, and linked to a Team message only by an active conversation member who uploaded the file. The existing private attachment scanner must return a digest-matched clean verdict before downloads are enabled. Pending/rejected files remain quarantined; scheduled cleanup removes expired staged files and files orphaned by message deletion.
