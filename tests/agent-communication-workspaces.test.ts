@@ -69,5 +69,13 @@ describe("separate agent communication workspaces", () => {
     expect(teamPage).toContain("Your team conversations");
     expect(mailPage).not.toMatch(/Example Customer|sample@|Test User/i);
     expect(teamPage).not.toMatch(/Example Customer|sample@|Test User/i);
+    expect(teamPage).toContain("team-message-reactions");
+    expect(teamScript).toContain("/reactions");
+    expect(teamScript).toContain("method:\"PATCH\"");
+    expect(teamScript).toContain("method:\"DELETE\"");
+    expect(supportRoutes).toContain("editTeamMessage");
+    expect(supportRoutes).toContain("deleteTeamMessage");
+    expect(supportRoutes).toContain("addTeamMessageReaction");
+    expect(supportRoutes).toContain("removeTeamMessageReaction");
   });
 });
