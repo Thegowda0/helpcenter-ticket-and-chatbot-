@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import {
-  addTeamMember, createTeamDirectConversation, createTeamGroup, getTeamConversation,
-  listTeamConversations, markTeamConversationRead, removeTeamMember, sendTeamMessage, transferTeamOwnership,
+  addTeamMember, addTeamMessageReaction, createTeamDirectConversation, createTeamGroup, deleteTeamMessage,
+  editTeamMessage, getTeamConversation, listTeamConversations, markTeamConversationRead,
+  removeTeamMember, removeTeamMessageReaction, sendTeamMessage, transferTeamOwnership,
 } from "../src/support/team-messaging";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -146,6 +147,84 @@ describe("internal Team messaging", () => {
     await expect(getTeamConversation(db,group.conversationId,"agent-1"))
       .rejects.toMatchObject({code:"team_conversation_not_found"});
     expect((await getTeamConversation(db,group.conversationId,"agent-2")).conversation.memberRole).toBe("owner");
+  });
+
+  it("allows the author to edit a message within 15 minutes and blocks other members", async () => {
+    const db = await setup();
+    const direct = await createTeamDirectConversation(db, { actorPrincipalId:"agent-1", targetPrincipalId:"agent-2" });
+    const sent = await sendTeamMessage(db, {
+      conversationId:direct.conversationId,senderPrincipalId:"agent-1",
+      body:"Please review this.",clientMessageId:"team-message-edit-0001",
+    }, new Date("2026-12-20T10:01:00.000Z"));
+    await expect(editTeamMessage(db, {
+      messageId:sent.messageId,actorPrincipalId:"agent-2",body:"Changed by another person",
+    }, new Date("2026-12-20T10:02:00.000Z"))).rejects.toMatchObject({code:"team_message_edit_forbidden"});
+    const edited = await editTeamMessage(db, {
+      messageId:sent.messageId,actorPrincipalId:"agent-1",body:"Please review the updated details.",
+    }, new Date("2026-12-20T10:05:00.000Z"));
+    expect(edited).toMatchObject({messageId:sent.messageId,body:"Please review the updated details."});
+    const detail = await getTeamConversation(db,direct.conversationId,"agent-2");
+    expect(detail.messages[0]).toMatchObject({
+      body:"Please review the updated details.",editedAt:"2026-12-20T10:05:00.000Z",reactions:[],
+    });
+  });
+
+  it("expires message edits after the 15-minute window", async () => {
+    const db = await setup();
+    const direct = await createTeamDirectConversation(db, { actorPrincipalId:"agent-1", targetPrincipalId:"agent-2" });
+    const sent = await sendTeamMessage(db, {
+      conversationId:direct.conversationId,senderPrincipalId:"agent-1",
+      body:"Original message",clientMessageId:"team-message-edit-expired-01",
+    }, new Date("2026-12-20T10:00:00.000Z"));
+    await expect(editTeamMessage(db, {
+      messageId:sent.messageId,actorPrincipalId:"agent-1",body:"Too late",
+    }, new Date("2026-12-20T10:15:01.000Z"))).rejects.toMatchObject({code:"team_message_edit_window_expired"});
+  });
+
+  it("aggregates member reactions, makes adds idempotent and allows only the actor to remove theirs", async () => {
+    const db = await setup();
+    const direct = await createTeamDirectConversation(db, { actorPrincipalId:"agent-1", targetPrincipalId:"agent-2" });
+    const sent = await sendTeamMessage(db, {
+      conversationId:direct.conversationId,senderPrincipalId:"agent-1",
+      body:"Release is ready.",clientMessageId:"team-message-react-0001",
+    });
+    const first = await addTeamMessageReaction(db,{messageId:sent.messageId,principalId:"agent-2",emoji:"👍"});
+    const duplicate = await addTeamMessageReaction(db,{messageId:sent.messageId,principalId:"agent-2",emoji:"👍"});
+    await addTeamMessageReaction(db,{messageId:sent.messageId,principalId:"agent-1",emoji:"👍"});
+    expect(first.added).toBe(true);
+    expect(duplicate.added).toBe(false);
+    const detail = await getTeamConversation(db,direct.conversationId,"agent-2");
+    expect(detail.messages[0].reactions).toEqual([{emoji:"👍",count:2,reactedByMe:true}]);
+    const removed = await removeTeamMessageReaction(db,{messageId:sent.messageId,principalId:"agent-2",emoji:"👍"});
+    expect(removed.removed).toBe(true);
+    const refreshed = await getTeamConversation(db,direct.conversationId,"agent-2");
+    expect(refreshed.messages[0].reactions).toEqual([{emoji:"👍",count:1,reactedByMe:false}]);
+    await expect(addTeamMessageReaction(db,{messageId:sent.messageId,principalId:"agent-2",emoji:"not-an-emoji"}))
+      .rejects.toMatchObject({code:"team_reaction_emoji_invalid"});
+  });
+
+  it("soft-deletes an author's message, clears reactions and repairs the conversation preview", async () => {
+    const db = await setup();
+    const direct = await createTeamDirectConversation(db, { actorPrincipalId:"agent-1", targetPrincipalId:"agent-2" });
+    const sent = await sendTeamMessage(db, {
+      conversationId:direct.conversationId,senderPrincipalId:"agent-1",
+      body:"Remove this message.",clientMessageId:"team-message-delete-0001",
+    }, new Date("2026-12-20T10:01:00.000Z"));
+    await addTeamMessageReaction(db,{messageId:sent.messageId,principalId:"agent-2",emoji:"❤️"});
+    await expect(deleteTeamMessage(db,{messageId:sent.messageId,actorPrincipalId:"agent-2"},new Date("2026-12-20T10:02:00.000Z")))
+      .rejects.toMatchObject({code:"team_message_delete_forbidden"});
+    const removed = await deleteTeamMessage(db,{messageId:sent.messageId,actorPrincipalId:"agent-1"},new Date("2026-12-20T10:03:00.000Z"));
+    expect(removed).toMatchObject({deleted:true,duplicate:false});
+    const detail = await getTeamConversation(db,direct.conversationId,"agent-2");
+    expect(detail.messages).toHaveLength(0);
+    const conversation = await db.prepare("SELECT message_count AS messageCount,last_message_preview AS preview FROM support_team_conversations WHERE conversation_id=?")
+      .bind(direct.conversationId).first<{messageCount:number;preview:string}>();
+    expect(conversation).toMatchObject({messageCount:0,preview:""});
+    const reactions = await db.prepare("SELECT COUNT(*) AS total FROM support_team_reactions WHERE message_id=?")
+      .bind(sent.messageId).first<{total:number}>();
+    expect(reactions?.total).toBe(0);
+    expect(await deleteTeamMessage(db,{messageId:sent.messageId,actorPrincipalId:"agent-1"},new Date("2026-12-20T10:04:00.000Z")))
+      .toMatchObject({deleted:true,duplicate:true});
   });
 
   it("prevents mentioning non-members and replying to a message from another conversation", async () => {
