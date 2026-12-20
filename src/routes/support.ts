@@ -55,6 +55,10 @@ import { recordKnowledgeArticleView, recordKnowledgeSearchActivity, getKnowledge
 import { getIntegrationReadiness } from "../support/integration-readiness";
 import { listKnowledgeSearchSynonyms, createKnowledgeSearchSynonym, updateKnowledgeSearchSynonym, deleteKnowledgeSearchSynonym } from "../support/knowledge-search-synonyms";
 import { getWorkspaceSettings, updateWorkspaceSettings } from "../support/workspace-settings";
+import {
+  assignAgentEmailThread, createEmailMailbox, getAgentEmailThread, listAgentEmailMailboxes,
+  listAgentEmailThreads, markAgentEmailThreadRead, readAgentEmailAttachment,
+} from "../support/email-inbox";
 
 const TICKET_STATUSES = ["queued", "pending_email", "active", "waiting_agent", "waiting_customer", "closed", "archived", "converted"] as const;
 type KnowledgeArticleRequestBody = {
@@ -422,6 +426,13 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminInvitations = url.pathname === "/v1/admin/invitations";
   const adminInvitationMatch = /^\/v1\/admin\/invitations\/([A-Za-z0-9-]{20,64})$/.exec(url.pathname);
   const integrationReadiness = url.pathname === "/v1/admin/system/integrations";
+  const agentEmailMailboxes = url.pathname === "/v1/agent/email-mailboxes";
+  const adminEmailMailboxes = url.pathname === "/v1/admin/email-mailboxes";
+  const agentEmailThreads = url.pathname === "/v1/agent/emails";
+  const agentEmailThreadMatch = /^\\/v1\\/agent\\/emails\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
+  const agentEmailThreadReadMatch = /^\\/v1\\/agent\\/emails\\/([A-Za-z0-9._:-]{1,128})\\/read$/.exec(url.pathname);
+  const agentEmailThreadAssignmentMatch = /^\\/v1\\/agent\\/emails\\/([A-Za-z0-9._:-]{1,128})\\/assignment$/.exec(url.pathname);
+  const agentEmailAttachmentMatch = /^\\/v1\\/agent\\/emails\\/([A-Za-z0-9._:-]{1,128})\\/attachments\\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const publicKnowledgeCategories = url.pathname === "/v1/public/knowledge/categories";
   const publicKnowledgeFaqs = url.pathname === "/v1/public/knowledge/faqs";
   const publicKnowledgeArticles = url.pathname === "/v1/public/knowledge/articles";
@@ -443,7 +454,7 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   const adminKnowledgeCategoryMatch = /^\/v1\/admin\/knowledge\/categories\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
   const adminKnowledgeArticleRevisionsMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})\/revisions$/.exec(url.pathname);
   const adminKnowledgeArticleMatch = /^\/v1\/admin\/knowledge\/articles\/([A-Za-z0-9._:-]{1,128})$/.exec(url.pathname);
-  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
+  if (!ticketTagsMatch && !adminTicketTags && !adminTicketTagMatch && !messageMatch && !readMatch && !assignmentMatch && !ticketPriorityMatch && !ticketCloseMatch && !ticketReopenMatch && !ticketArchiveMatch && !ticketRetentionMatch && !ticketSlaPauseMatch && !retentionHoldList && !retentionHoldHistory && !retentionPolicyRoute && !retentionPreviewRoute && !slaPolicyRoute && !slaPolicyHistoryRoute && !qualityReviewCollection && !qualityReviewMatch && !slaBreachesRoute && !slaEscalationPolicyRoute && !slaEscalationHistoryRoute && !customerTicketSatisfactionMatch && !ticketSatisfactionReport && !ticketDetailMatch && !ticketListMatch && !presenceMatch && !liveChatCollection && !customerLiveChatCurrent && !customerLiveChatDetail && !customerAiConversationList && !customerAiConversationCurrent && !customerAiConversationMessages && !customerAiEscalation && !customerAiConversationDetail && !realtimeToken && !liveChatAgentCollection && !liveChatTransferTargets && !ticketAssignmentTargets && !ticketTransferTargets && !ticketTransferMatch && !ticketClaimMatch && !ticketAssignmentHistoryMatch && !liveChatTransferHistoryMatch && !liveChatActivityMatch && !liveChatTypingMatch && !liveChatHandoffMatch && !liveChatActionMatch && !outboxMetrics && !attachmentScanMetrics && !attachmentRescanMatch && !outboxReplayMatch && !webPushRetryMatch && !aiJobMetrics && !aiJobRetryMatch && !adminAgentPresence && !agentCannedResponses && !adminCannedResponses && !adminCannedResponseMatch && !adminAgentList && !adminAgentMatch && !adminInvitations && !adminInvitationMatch && !integrationReadiness && !publicKnowledgeCategories && !publicKnowledgeFaqs && !publicKnowledgeArticles && !publicKnowledgeArticleMatch && !publicKnowledgeArticleFeedbackMatch && !publicKnowledgeArticleViewMatch && !publicKnowledgeSearchActivity && !adminKnowledgeFeedback && !adminKnowledgeAnalytics && !adminKnowledgeSynonyms && !adminKnowledgeSynonymMatch && !knowledgeSearch && !knowledgeCategories && !adminKnowledgeArticles && !adminKnowledgeCategories && !adminKnowledgeCategoryMatch && !adminKnowledgeFaqs && !adminKnowledgeFaqMatch && !adminKnowledgeFaqRevisionsMatch && !adminKnowledgeArticleMatch && !adminKnowledgeArticleRevisionsMatch && !agentEmailMailboxes && !adminEmailMailboxes && !agentEmailThreads && !agentEmailThreadMatch && !agentEmailThreadReadMatch && !agentEmailThreadAssignmentMatch && !agentEmailAttachmentMatch && !publicInvitationAccept && !sessionExchange && !sessionStaffExchange && !sessionStaffPassword && !publicStaffSsoConfig && !publicInvitationPasswordAccept && !sessionInfo && !customerProfileRoute && !pushConfig && !pushSubscriptions && !sessionLogout && !conversationAttachmentMatch && !attachmentDownloadMatch) return null;
 
   if (publicKnowledgeArticleViewMatch || publicKnowledgeSearchActivity) {
     if (request.method !== "POST") throw new HttpError(405, "method_not_allowed", "This method is not supported for this endpoint.");
@@ -658,6 +669,65 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
     const settings = await updateWorkspaceSettings(database, { ...body, actorPrincipalId: context.principalId });
     return jsonResponse({ data: settings }, { headers: { "Cache-Control": "no-store" } });
   }
+  if (agentEmailMailboxes && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    return jsonResponse({ data: { items: await listAgentEmailMailboxes(database) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminEmailMailboxes && request.method === "GET") {
+    requireAnyRole(context as never, ["admin"]);
+    return jsonResponse({ data: { items: await listAgentEmailMailboxes(database) } }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (adminEmailMailboxes && request.method === "POST") {
+    requireAnyRole(context as never, ["admin"]);
+    const body = await readJson<{ emailAddress?: unknown; displayName?: unknown; assignmentMode?: unknown }>(request, 4096);
+    const mailbox = await createEmailMailbox(database, { ...body, actorPrincipalId: context.principalId });
+    return jsonResponse({ data: mailbox }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailThreads && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await listAgentEmailThreads(database, {
+      principalId: context.principalId,
+      elevated: context.roles.some(role => role === "supervisor" || role === "admin"),
+      mailboxId: url.searchParams.get("mailboxId") ?? undefined,
+      folder: url.searchParams.get("folder") ?? "inbox",
+      search: url.searchParams.get("q") ?? "",
+      limit: Number(url.searchParams.get("limit") ?? 30),
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailThreadMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await getAgentEmailThread(database, agentEmailThreadMatch[1], context.principalId,
+      context.roles.some(role => role === "supervisor" || role === "admin"));
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailThreadReadMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const data = await markAgentEmailThreadRead(database, agentEmailThreadReadMatch[1], context.principalId,
+      context.roles.some(role => role === "supervisor" || role === "admin"));
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailThreadAssignmentMatch && request.method === "POST") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    const body = await readJson<{ agentPrincipalId?: unknown }>(request, 4096);
+    const elevated = context.roles.some(role => role === "supervisor" || role === "admin");
+    if (body.agentPrincipalId !== null && typeof body.agentPrincipalId !== "string") {
+      throw new HttpError(400, "email_assignment_target_required", "Choose a support agent, or null to return the email to the unassigned queue.");
+    }
+    const data = await assignAgentEmailThread(database, {
+      threadId: agentEmailThreadAssignmentMatch[1],
+      actorPrincipalId: context.principalId,
+      targetAgentPrincipalId: body.agentPrincipalId as string | null,
+      elevated,
+    });
+    return jsonResponse({ data }, { headers: { "Cache-Control": "no-store" } });
+  }
+  if (agentEmailAttachmentMatch && request.method === "GET") {
+    requireAnyRole(context as never, ["agent", "supervisor", "admin"]);
+    return readAgentEmailAttachment(env, database, agentEmailAttachmentMatch[1], agentEmailAttachmentMatch[2],
+      context.principalId, context.roles.some(role => role === "supervisor" || role === "admin"));
+  }
+
   if (integrationReadiness && request.method === "GET") {
     requireAnyRole(context as never, ["admin"]);
     return jsonResponse({ data: getIntegrationReadiness(env) }, { headers: { "Cache-Control": "no-store" } });
