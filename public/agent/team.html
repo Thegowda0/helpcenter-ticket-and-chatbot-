@@ -46,7 +46,10 @@
 .team-attachment-waiting{padding:6px 9px;border-radius:8px;background:#f5f6f8;color:#838c98;font-size:10px}
 .team-search-action{border:1px solid #555;border-radius:22px;background:#343434;color:#fff;padding:10px 14px;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}.team-search-action:hover{background:#454545}
 .team-search-card{width:min(760px,calc(100vw - 28px));max-height:90dvh;overflow:auto}.team-search-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0}.team-search-fields label{display:flex;flex-direction:column;gap:6px;color:#596372;font-size:12px;font-weight:650}.team-search-fields input,.team-search-fields select{width:100%;min-height:40px;border:1px solid #dce2eb;border-radius:9px;background:#fff;padding:8px 10px;color:#252b34}.team-search-query{grid-column:1/-1}.team-search-attachments{display:flex!important;flex-direction:row!important;align-items:center;gap:8px!important}.team-search-attachments input{width:auto;min-height:0}.team-search-results{display:grid;gap:8px;max-height:38vh;overflow:auto;margin-top:14px}.team-search-result{display:block;width:100%;padding:12px;border:1px solid #e4e8ef;border-radius:11px;background:#fff;text-align:left;cursor:pointer}.team-search-result:hover{border-color:#9bb5d8;background:#f7faff}.team-search-result-meta{display:flex;gap:8px;flex-wrap:wrap;color:#687382;font-size:11px;font-weight:650}.team-search-result-excerpt{margin-top:6px;color:#303943;font-size:13px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}.team-search-result-files{margin-top:6px;color:#6d7890;font-size:11px}.team-search-empty{padding:18px;color:#7a8491;font-size:13px;text-align:center}.team-message.search-highlight{outline:2px solid #6e93c9;outline-offset:2px;background:#f5f8ff}
-@media(max-width:680px){.team-search-action{padding:8px 10px;font-size:11px}.team-search-fields{grid-template-columns:1fr}.team-search-query{grid-column:auto}.team-search-card{width:calc(100vw - 18px);padding:16px}.team-search-result-meta{font-size:10px}}</style>
+@media(max-width:680px){.team-search-action{padding:8px 10px;font-size:11px}.team-search-fields{grid-template-columns:1fr}.team-search-query{grid-column:auto}.team-search-card{width:calc(100vw - 18px);padding:16px}.team-search-result-meta{font-size:10px}}
+.team-conversation-row{display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;gap:2px}.team-conversation-row .team-conversation-item{min-width:0}.team-save-conversation{width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:#8792a0;font-size:15px;cursor:pointer}.team-save-conversation:hover,.team-save-conversation.active{background:#f0f4f9;color:#b17b22}.team-pinned-panel{flex-shrink:0;padding:9px 22px;border-bottom:1px solid #e5eaf0;background:#fbfcfe}.team-pinned-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px;color:#4b5c70;font-size:11px}.team-pinned-heading small{color:#97a0aa;font-size:10px}.team-pinned-list{display:flex;gap:7px;overflow-x:auto;padding:1px 0 4px}.team-pinned-item{flex:0 0 auto;max-width:min(360px,70vw);padding:7px 10px;border:1px solid #e0e6ed;border-radius:9px;background:#fff;color:#45576d;text-align:left;cursor:pointer}.team-pinned-item:hover{border-color:#a7bdd5;background:#f4f8fc}.team-pinned-item strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.team-pinned-item span{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px;color:#778493;font-size:10px}.team-message-pin{font-weight:650}.team-message-pin.active{color:#9b6c1d}
+@media(max-width:680px){.team-pinned-panel{padding:8px 11px}.team-pinned-item{max-width:75vw}.team-pinned-list{gap:6px}.chat-controls{font-size:10px}}
+</style>
 </head>
 <body>
 <header id="workspaceHeader" class="team-topbar" hidden>
@@ -66,6 +69,7 @@
     <div class="side-heading">Shortcuts</div>
     <button class="side-link active" type="button" data-team-filter="all"><span class="symbol">⌂</span>All conversations</button>
     <button class="side-link" type="button" data-team-filter="mentions"><span class="symbol">@</span>Mentions</button>
+  <button class="side-link" type="button" data-team-filter="saved"><span class="symbol">★</span>Saved conversations</button>
     <div class="side-heading"><span>Direct messages</span><button id="teamNewDirect" type="button" aria-label="New direct message">＋</button></div>
     <div id="teamDirectList" class="team-conversation-list"><span class="team-side-empty">Loading direct messages…</span></div>
     <div class="side-heading"><span>Spaces</span><button id="teamNewGroup" type="button" aria-label="Create group space">＋</button></div>
@@ -75,13 +79,17 @@
     <section class="chat-surface" aria-label="Internal team conversations">
       <header class="chat-heading">
         <div class="team-heading-left"><button id="teamSidebarToggle" class="team-sidebar-toggle" type="button" aria-label="Open workspace navigation">☰</button><button id="teamBackToList" class="team-back" type="button" hidden aria-label="Back to conversations">←</button><div><h1 id="teamHeading">Team conversations</h1><small id="teamSubheading">Internal communication between HelpCenter staff</small></div></div>
-        <div class="chat-controls"><span id="teamUnreadCount">Unread 0</span><button id="teamMembersButton" class="team-people-button" type="button" hidden>People</button></div>
+        <div class="chat-controls"><span id="teamUnreadCount">Unread 0</span><button id="teamSaveConversationButton" class="team-people-button" type="button" hidden>☆ Save</button><button id="teamMembersButton" class="team-people-button" type="button" hidden>People</button></div>
       </header>
       <div id="teamNotice" class="team-notice" role="status" hidden></div>
       <section id="teamHomeView" class="chat-body">
         <div class="chat-empty"><div class="chat-empty-icon">▣</div><h2>Your team conversations</h2><p>Start a direct message with a colleague or create a group space for your team. Messages here are visible only to active members of the conversation.</p><button id="teamHomeNew" class="team-primary" type="button">＋ Start a conversation</button></div>
       </section>
       <section id="teamConversationView" class="team-conversation-view" hidden>
+        <section id="teamPinnedPanel" class="team-pinned-panel" aria-label="Pinned messages" hidden>
+          <div class="team-pinned-heading"><strong>📌 Pinned messages</strong><small id="teamPinnedCount"></small></div>
+          <div id="teamPinnedList" class="team-pinned-list"></div>
+        </section>
         <div id="teamConversationMessages" class="team-message-list" aria-live="polite"></div>
         <form id="teamComposer" class="team-composer">
           <div id="teamReplyBanner" class="team-reply-banner" hidden><span id="teamReplyText"></span><button id="teamCancelReply" type="button" aria-label="Cancel reply">×</button></div>
