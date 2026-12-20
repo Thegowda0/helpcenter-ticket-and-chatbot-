@@ -672,6 +672,15 @@ export async function supportApiRoute(request: Request, env: Env): Promise<Respo
   }
 
   const { database, context } = await auth(request, env);
+  if ((teamConversations || teamStaff || teamConversationMatch) && request.method !== "GET") {
+    throw new HttpError(405, "method_not_allowed", "Use GET to read internal Team conversations.");
+  }
+  if ((teamDirect || teamGroups || teamMessageMatch || teamReadMatch || teamMembersMatch) && request.method !== "POST") {
+    throw new HttpError(405, "method_not_allowed", "Use POST for this internal Team operation.");
+  }
+  if (teamMemberMatch && request.method !== "DELETE") {
+    throw new HttpError(405, "method_not_allowed", "Use DELETE to remove a member from this Team space.");
+  }
   if (liveChatActivityMatch && request.method !== "GET") throw new HttpError(405,"method_not_allowed","Use GET to read live-chat activity.");
   if (liveChatTypingMatch && request.method !== "POST") throw new HttpError(405,"method_not_allowed","Use POST to update agent typing status.");
   if (workspaceProfileSettingsRoute && request.method === "GET") {
