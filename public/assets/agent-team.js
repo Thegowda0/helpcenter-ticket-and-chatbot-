@@ -138,7 +138,55 @@
         $("teamMessageInput").focus();
       });
       actions.append(reply);
+      const authoredByMe = message.senderPrincipalId === state.principalId;
+      const ageMs = Date.now() - new Date(message.createdAt).getTime();
+      const canChange = authoredByMe && !message.editedAt?.deletedAt && Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 15 * 60 * 1000;
+      if (canChange) {
+        const edit = node("button","","Edit");
+        edit.type = "button";
+        edit.addEventListener("click",async () => {
+          const nextBody = window.prompt("Edit your message",message.body);
+          if (nextBody === null || nextBody.trim() === message.body) return;
+          try {
+            await api("/v1/agent/team/messages/"+encodeURIComponent(message.messageId),{
+              method:"PATCH",body:JSON.stringify({body:nextBody}),
+            });
+            await refreshCurrentConversation();
+            notice("Message updated.");
+          } catch(error) { notice(error.message || "The message could not be edited.","error"); }
+        });
+        const remove = node("button","","Delete");
+        remove.type = "button";
+        remove.addEventListener("click",async () => {
+          if (!window.confirm("Delete this Team message? This cannot be undone.")) return;
+          try {
+            await api("/v1/agent/team/messages/"+encodeURIComponent(message.messageId),{method:"DELETE"});
+            await refreshCurrentConversation();
+            notice("Message deleted.");
+          } catch(error) { notice(error.message || "The message could not be deleted.","error"); }
+        });
+        actions.append(edit,remove);
+      }
       content.append(actions);
+      if (message.editedAt) content.append(node("small","team-edited-label","Edited"));
+      const reactions = node("div","team-message-reactions");
+      for (const emoji of ["👍","❤️","😂","👀","🎉","✅","🙏"]) {
+        const current = (message.reactions || []).find(item => item.emoji === emoji);
+        const reaction = node("button","team-reaction-chip"+(current?.reactedByMe ? " active" : ""),emoji+(current?.count ? " "+current.count : ""));
+        reaction.type = "button";
+        reaction.setAttribute("aria-label",(current?.reactedByMe ? "Remove" : "Add")+" "+emoji+" reaction");
+        reaction.setAttribute("aria-pressed",current?.reactedByMe ? "true" : "false");
+        reaction.addEventListener("click",async () => {
+          try {
+            await api("/v1/agent/team/messages/"+encodeURIComponent(message.messageId)+"/reactions",{
+              method:current?.reactedByMe ? "DELETE" : "POST",body:JSON.stringify({emoji}),
+            });
+            await refreshCurrentConversation();
+          } catch(error) { notice(error.message || "The reaction could not be saved.","error"); }
+        });
+        reactions.append(reaction);
+      }
+      content.append(reactions);
       card.append(avatar,content);
       list.append(card);
     }
