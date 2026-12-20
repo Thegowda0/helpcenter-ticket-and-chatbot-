@@ -82,6 +82,17 @@ describe("support domain migration", () => {
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
+  it("adds member-scoped Team message reactions with a fixed emoji allow-list", () => {
+    const migration = migrations.find(item => item.id === "0059_team_message_reactions");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_team_reactions");
+    expect(sql).toContain("PRIMARY KEY(message_id,principal_id,emoji)");
+    expect(sql).toContain("idx_support_team_reactions_message");
+    expect(sql).toContain("emoji IN ('👍','❤️','😂','👀','🎉','✅','🙏')");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
   it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {
     const migration = migrations.find(item => item.id === "0048_customer_sso_identity_link");
     const migrationSql = migration?.statements.join("\\n") ?? "";
