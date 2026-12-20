@@ -12,6 +12,8 @@ Team data is stored only in `support_team_*` tables. Messages do not enter custo
 - Create a named group space and select colleagues to add.
 - Send messages with client idempotency keys, reply-to references and explicit @mention targets.
 - Edit or soft-delete your own messages within 15 minutes of sending; apply or remove supported emoji reactions on messages you can read.
+- Pin up to ten important messages in a conversation. Pins are visible to all active members and link back to the original message.
+- Save conversations to a private per-staff Saved list without changing other members' conversation lists.
 - Upload up to five PDF, JPG, PNG, GIF, WebP or TXT files (maximum 10 MB each) with a Team message.
 - Open recent message history and search historical message text or attachment filenames across active memberships. Filter by conversation, sender, inclusive date range and messages with files; results open the surrounding message history.
 - See member-specific unread counts and mentions, and mark a conversation read.
@@ -51,4 +53,4 @@ Message persistence and a `team.message.created` outbox event are committed in t
 - message retention and export controls;
 - encrypted-at-rest end-to-end private messaging.
 
-Apply migrations 0058, 0059, 0060 and 0061 to staging before deploying the Worker. Verify the private R2 `SUPPORT_ATTACHMENTS` and scanner `ATTACHMENT_SCANNER` bindings. Test a direct conversation, group creation, membership removal, @mention, unread/read behavior, upload/quarantine, clean and rejected scan results, authorized downloads and expiry cleanup with controlled staff accounts.
+Apply migrations 0058, 0059, 0060, 0061 and 0062 to staging before deploying the Worker. Verify the private R2 `SUPPORT_ATTACHMENTS` and scanner `ATTACHMENT_SCANNER` bindings. Test a direct conversation, group creation, membership removal, @mention, unread/read behavior, upload/quarantine, clean and rejected scan results, authorized downloads and expiry cleanup with controlled staff accounts.
