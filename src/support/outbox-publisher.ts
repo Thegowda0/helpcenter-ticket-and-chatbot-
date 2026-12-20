@@ -67,6 +67,11 @@ async function resolveRecipients(
            JOIN support_principals p ON p.principal_id=m.principal_id
           WHERE m.conversation_id=? AND m.left_at IS NULL AND p.status='active'
             AND p.principal_type IN ('agent','admin')
+            AND EXISTS (
+              SELECT 1 FROM principal_roles r
+               WHERE r.principal_id=p.principal_id AND r.revoked_at IS NULL
+                 AND r.role IN ('agent','supervisor','admin')
+            )
             AND p.principal_id<>?`,
       ).bind(teamConversationId, String(payload.sender_principal_id ?? "")).all<RecipientRow>();
       if (!teamMembers.success) throw new Error("Could not resolve internal Team message recipients");
