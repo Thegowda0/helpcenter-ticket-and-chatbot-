@@ -50,6 +50,7 @@
 <header id="workspaceHeader" class="team-topbar" hidden>
   <a class="brand" href="/agent/team.html" aria-label="HelpCenter Team"><span class="brand-mark">H</span><span>HelpCenter <small>TEAM</small></span></a>
   <label class="team-search" aria-label="Search conversations"><span>⌕</span><input id="teamSearch" type="search" placeholder="Search colleagues and conversations"></label>
+  <button id="teamSearchMessagesButton" class="team-search-action" type="button">Search messages</button>
   <div class="top-actions"><span class="presence"><i></i>Agent</span><span id="teamProfile" class="profile" aria-label="Signed-in agent">A</span></div>
 </header>
 <div id="workspace" class="team-layout" hidden>
@@ -94,6 +95,22 @@
       <div class="chat-footer">HelpCenter Team · Internal communication</div>
     </section>
   </main>
+</div>
+<div id="teamMessageSearchDialog" class="team-dialog" hidden>
+  <form id="teamMessageSearchForm" class="team-dialog-card team-search-card" role="dialog" aria-modal="true" aria-labelledby="teamMessageSearchTitle">
+    <header class="team-dialog-head"><div><small>TEAM HISTORY</small><h2 id="teamMessageSearchTitle">Search messages</h2><p>Search only conversations you are currently a member of.</p></div><button id="teamMessageSearchClose" type="button" aria-label="Close search">×</button></header>
+    <div class="team-search-fields">
+      <label class="team-search-query">Words or phrase<input id="teamMessageSearchQuery" type="search" maxlength="100" placeholder="Search message text or file names"></label>
+      <label>Conversation<select id="teamMessageSearchConversation"><option value="">All accessible conversations</option></select></label>
+      <label>Sender<select id="teamMessageSearchSender"><option value="">Anyone in my conversations</option></select></label>
+      <label>From<input id="teamMessageSearchFrom" type="date"></label>
+      <label>To<input id="teamMessageSearchTo" type="date"></label>
+      <label class="team-search-attachments"><input id="teamMessageSearchAttachments" type="checkbox"> Messages with files only</label>
+    </div>
+    <div class="team-dialog-actions"><span id="teamMessageSearchStatus" role="status">Results are limited to your active Team memberships.</span><button id="teamMessageSearchSubmit" class="team-primary" type="submit">Search</button></div>
+    <div id="teamMessageSearchResults" class="team-search-results" aria-live="polite"></div>
+    <div class="team-dialog-actions"><span></span><button id="teamMessageSearchMore" type="button" hidden>Load more results</button></div>
+  </form>
 </div>
 <div id="teamCreateDialog" class="team-dialog" hidden>
   <form id="teamCreateForm" class="team-dialog-card">
