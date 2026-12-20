@@ -1362,7 +1362,7 @@ export const migrations: readonly Migration[] = [
       "CREATE INDEX idx_support_team_presence_principal_seen ON support_team_presence(principal_id,last_seen_at DESC)",
       "CREATE INDEX idx_support_team_presence_conversation_typing ON support_team_presence(conversation_id,principal_id,typing_until_at)"
     ]
-  },,
+  },
   {
     id: "0064_team_notification_preferences",
     statements: [
