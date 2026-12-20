@@ -17,6 +17,7 @@ Team data is stored only in `support_team_*` tables. Messages do not enter custo
 - Upload up to five PDF, JPG, PNG, GIF, WebP or TXT files (maximum 10 MB each) with a Team message.
 - Open recent message history and search historical message text or attachment filenames across active memberships. Filter by conversation, sender, inclusive date range and messages with files; results open the surrounding message history.
 - See member-specific unread counts and mentions, and mark a conversation read.
+- See which conversation members are active now, who is typing in the open conversation, and each member's presence in the People panel. Presence is session-scoped, renewed by short heartbeats, and automatically expires; typing expires after 15 seconds without a refresh.
 - Add or remove group members according to group ownership/moderator permissions. Supervisors and administrators can administer membership.
 - Receive staff notifications for new Team messages; notification payloads contain identifiers and routing metadata, not message bodies.
 
@@ -42,6 +43,10 @@ Migration `0060_team_file_attachments` adds Team-only private attachment metadat
 
 Migration `0061_team_message_search_index` adds a chronological index for bounded date-ordered Team message search. Search uses only the caller's active conversation memberships, excludes deleted messages and returns no message content for conversations the caller has left or never joined.
 
+Migration `0062_team_pins_and_saved_conversations` adds shared conversation pins and private per-staff saved-conversation records.
+
+Migration `0063_team_presence_and_typing` adds one expiring presence record per staff browser session, with optional active-conversation and typing-expiry fields. Presence is treated as online for 45 seconds after the last heartbeat; typing expires after 15 seconds. The API only accepts active staff sessions and verifies active membership before associating a session with a conversation. The UI sends heartbeats while visible, clears the session on tab hide/close where possible, and relies on expiry as the fallback. Multiple tabs are tracked independently.
+
 Message persistence and a `team.message.created` outbox event are committed in the same D1 batch. Reply context and thread reads are restricted to active conversation members; replies are ordered by message sequence and paginated without mixing unrelated conversation messages. Authors may edit or soft-delete their own messages for 15 minutes after sending; soft deletion preserves the sequence/tombstone, clears the message's mentions and reactions, and repairs the latest conversation preview. Reactions are unique per member/message/emoji, idempotent, and limited to the seven emojis exposed by the UI. Reaction queries require active conversation membership. Files are first stored as staged objects with a 24-hour expiry and `scan_status='pending'`. A message can attach only staged files uploaded by its sender to the same conversation; message creation and attachment linking are committed together. Attached files remain unavailable while pending and are downloadable only after the scanner returns a digest-matched `clean` verdict. Rejected files are blocked; scanner/network failures retain quarantine and retry with backoff. Downloads require current active Team membership and are served as private, no-store attachments with `nosniff`. Soft-deleting a message marks its attachments for private R2 cleanup. A scheduled worker scans pending Team files and purges expired/orphaned/deleted staged objects. The outbox publisher resolves recipients from active Team membership and publishes a metadata-only event to each member's private notification channel. The body is not copied into the outbox or push payload. The UI uses a short polling fallback for conversation lists and message history.
 
 ## Not included in this increment
@@ -53,4 +58,4 @@ Message persistence and a `team.message.created` outbox event are committed in t
 - message retention and export controls;
 - encrypted-at-rest end-to-end private messaging.
 
-Apply migrations 0058, 0059, 0060, 0061 and 0062 to staging before deploying the Worker. Verify the private R2 `SUPPORT_ATTACHMENTS` and scanner `ATTACHMENT_SCANNER` bindings. Test a direct conversation, group creation, membership removal, @mention, unread/read behavior, upload/quarantine, clean and rejected scan results, authorized downloads and expiry cleanup with controlled staff accounts.
+Apply migrations 0058, 0059, 0060, 0061, 0062 and 0063 to staging before deploying the Worker. Verify the private R2 `SUPPORT_ATTACHMENTS` and scanner `ATTACHMENT_SCANNER` bindings. Test a direct conversation, group creation, membership removal, @mention, unread/read behavior, upload/quarantine, clean and rejected scan results, authorized downloads and expiry cleanup with controlled staff accounts.
