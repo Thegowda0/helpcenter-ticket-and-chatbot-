@@ -57,6 +57,21 @@ async function resolveRecipients(
   ).bind(row.aggregate_type === "ticket" ? row.aggregate_id : "", row.aggregate_type === "conversation" ? row.aggregate_id : "", String(payload.conversation_id ?? "")).first<{ conversationId: string | null }>();
   const conversationId = conversation?.conversationId ?? null;
   if (!conversationId) {
+    if (row.event_type === "team.message.created") {
+      const teamConversationId = typeof payload.team_conversation_id === "string"
+        ? payload.team_conversation_id
+        : row.aggregate_id;
+      const teamMembers = await database.prepare(
+        `SELECT p.principal_id,p.principal_type
+           FROM support_team_members m
+           JOIN support_principals p ON p.principal_id=m.principal_id
+          WHERE m.conversation_id=? AND m.left_at IS NULL AND p.status='active'
+            AND p.principal_type IN ('agent','admin')
+            AND p.principal_id<>?`,
+      ).bind(teamConversationId, String(payload.sender_principal_id ?? "")).all<RecipientRow>();
+      if (!teamMembers.success) throw new Error("Could not resolve internal Team message recipients");
+      return { conversationId: teamConversationId, recipients: teamMembers.results, visibility: "internal" };
+    }
     if (row.event_type === "ticket.sla_escalated" || row.event_type === "ticket.sla_escalation_level") {
       const roles = row.event_type === "ticket.sla_escalated" ? ["supervisor","admin"] :
         (Array.isArray(payload.recipient_roles) ? payload.recipient_roles.filter((role): role is string => ["agent","supervisor","admin"].includes(String(role))) : []);
@@ -264,7 +279,9 @@ export async function flushSupportOutbox(
         occurredAt: row.created_at,
       };
       if (typeof payload.message_id === "string") data.messageId = payload.message_id;
-      const actorPrincipalId = row.event_type === "live_chat.accepted" ? payload.agent_principal_id
+      if (typeof payload.team_conversation_id === "string") data.teamConversationId = payload.team_conversation_id;
+      const actorPrincipalId = row.event_type === "team.message.created" ? payload.sender_principal_id
+        : row.event_type === "live_chat.accepted" ? payload.agent_principal_id
         : row.event_type === "live_chat.declined" ? payload.declined_by_principal_id
         : row.event_type === "live_chat.transferred" ? payload.transferred_by_principal_id
         : row.event_type === "live_chat.ended" ? payload.ended_by_principal_id
