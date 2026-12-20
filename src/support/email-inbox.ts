@@ -148,7 +148,8 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
   const textBody = cleanText(input.text || htmlFallback, MAX_BODY_CHARS);
   const receivedAtCandidate = input.receivedAt ? Date.parse(input.receivedAt) : NaN;
   const createdAt = Number.isFinite(receivedAtCandidate) ? new Date(receivedAtCandidate).toISOString() : now.toISOString();
-  const inReplyTo = safeMessageId(input.inReplyTo);\n  const references = uniqueReferences(input.references);
+  const inReplyTo = safeMessageId(input.inReplyTo);
+  const references = uniqueReferences(input.references);
   const priorThread = await findThreadForInbound(env.DB, mailbox.mailboxId, senderEmail, subjectKey, inReplyTo, references);
   const threadId = priorThread?.threadId ?? crypto.randomUUID();
   const messageId = crypto.randomUUID();
