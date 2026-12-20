@@ -140,6 +140,26 @@ describe("shared customer email inbox", () => {
     expect(row?.scanStatus).toBe("pending");
     expect(await bucket.get(row!.objectKey)).not.toBeNull();
   });
+  it("reopens a closed email thread when a customer sends a follow-up", async () => {
+    const { db } = await setup();
+    const original = await ingestInboundEmail({ DB: db } as never, {
+      envelopeFrom: "customer@example.net", envelopeTo: "support@example.test",
+      messageId: "<closed-original@example.net>", inReplyTo: null, references: [],
+      subject: "Delivery update", text: "Original request", attachments: [],
+    });
+    await db.prepare("UPDATE support_email_threads SET status='closed' WHERE thread_id=?").bind(original.threadId).run();
+    const followUp = await ingestInboundEmail({ DB: db } as never, {
+      envelopeFrom: "customer@example.net", envelopeTo: "support@example.test",
+      messageId: "<closed-followup@example.net>", inReplyTo: "<closed-original@example.net>",
+      references: ["<closed-original@example.net>"], subject: "Re: Delivery update",
+      text: "I have another question.", attachments: [],
+    });
+    expect(followUp.threadId).toBe(original.threadId);
+    const detail = await getAgentEmailThread(db, original.threadId!, "agent-1", false);
+    expect(detail.thread.status).toBe("open");
+    expect(detail.messages).toHaveLength(2);
+  });
+
   it("sends a threaded SMTP2GO reply, persists the provider result, and deduplicates retries", async () => {
     const { db } = await setup();
     const inbound = await ingestInboundEmail({ DB: db } as never, {
