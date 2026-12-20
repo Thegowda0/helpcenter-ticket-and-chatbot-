@@ -48,6 +48,14 @@ describe("separate agent communication workspaces", () => {
     expect(mailPage).toContain('id="mailList"');
     expect(mailPage).toContain('id="mailDetailView"');
     expect(mailPage).toContain('id="mailboxForm"');
+    expect(mailPage).toContain('id="mailComposeDialog"');
+    expect(mailPage).toContain('id="mailComposeForm"');
+    expect(mailPage).toContain('id="mailComposeTop"');
+    expect(mailPage).toContain('data-folder="sent"');
+    expect(mailScript).toContain("/v1/agent/emails/compose");
+    expect(mailScript).toContain("sendCompose");
+    expect(supportRoutes).toContain("sendAgentNewEmail");
+    expect(supportRoutes).toContain('url.pathname === "/v1/agent/emails/compose"');
     expect(mailScript).toContain("/v1/agent/email-mailboxes");
     expect(mailScript).toContain("/v1/agent/emails?");
     expect(mailScript).toContain("/reply");

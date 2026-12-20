@@ -3,7 +3,7 @@ import { applyMigrations } from "../src/db/migrations";
 import { migrations } from "../src/db/registry";
 import {
   createEmailMailbox, getAgentEmailThread, ingestInboundEmail,
-  listAgentEmailThreads, markAgentEmailThreadRead, sendAgentEmailReply,
+  listAgentEmailThreads, markAgentEmailThreadRead, sendAgentEmailReply, sendAgentNewEmail,
 } from "../src/support/email-inbox";
 import { SQLiteD1 } from "./sqlite-d1";
 
@@ -217,6 +217,68 @@ describe("shared customer email inbox", () => {
       { direction: "inbound", sendStatus: "received" },
       { direction: "outbound", sendStatus: "sent" },
     ]);
+  });
+
+  it("sends new To/Cc email through SMTP2GO, records its sender and exposes it only in that agent's Sent folder", async () => {
+    const {db,mailbox}=await setup();
+    const requests:Array<{url:string;body:Record<string,unknown>}>=[];
+    const fetcher=async(url:RequestInfo|URL,init?:RequestInit)=>{
+      requests.push({url:String(url),body:JSON.parse(String(init?.body||"{}"))});
+      return new Response(JSON.stringify({data:{succeeded:1,failed:0,email_id:"smtp2go-compose-123"}}),{
+        status:200,headers:{"Content-Type":"application/json"},
+      });
+    };
+    const input={
+      mailboxId:mailbox.mailboxId,principalId:"agent-1",
+      to:["first@example.net","second@example.net"],cc:["copy@example.org"],
+      subject:"Welcome to HelpCenter",content:"Thank you for contacting our team.",
+      clientMessageId:"compose-attempt-12345678",
+    };
+    const sent=await sendAgentNewEmail({SMTP2GO_API_KEY:"test-api-key"} as never,db,input,fetcher as typeof fetch,
+      new Date("2026-12-20T08:05:00.000Z"));
+    expect(sent).toMatchObject({status:"sent",duplicate:false,providerMessageId:"smtp2go-compose-123"});
+    expect(requests).toHaveLength(1);
+    expect(requests[0].url).toBe("https://api.smtp2go.com/v3/email/send");
+    expect(requests[0].body).toMatchObject({
+      sender:"Customer Support <support@example.test>",
+      to:["first@example.net","second@example.net"],
+      cc:["copy@example.org"],
+      subject:input.subject,text_body:input.content,fastaccept:true,
+    });
+    const detail=await getAgentEmailThread(db,sent.threadId,"agent-1",false);
+    expect(detail.messages).toHaveLength(1);
+    expect(detail.messages[0]).toMatchObject({
+      direction:"outbound",senderPrincipalId:"agent-1",to:input.to,cc:input.cc,
+      sendStatus:"sent",subject:input.subject,textBody:input.content,
+    });
+    const ownSent=await listAgentEmailThreads(db,{
+      principalId:"agent-1",elevated:false,mailboxId:mailbox.mailboxId,folder:"sent",
+    });
+    expect(ownSent.items).toHaveLength(1);
+    expect(ownSent.items[0].threadId).toBe(sent.threadId);
+    const otherSent=await listAgentEmailThreads(db,{
+      principalId:"admin-1",elevated:true,mailboxId:mailbox.mailboxId,folder:"sent",
+    });
+    expect(otherSent.items).toHaveLength(0);
+    const retry=await sendAgentNewEmail({SMTP2GO_API_KEY:"test-api-key"} as never,db,input,fetcher as typeof fetch,
+      new Date("2026-12-20T08:06:00.000Z"));
+    expect(retry).toMatchObject({status:"sent",duplicate:true,threadId:sent.threadId,messageId:sent.messageId});
+    expect(requests).toHaveLength(1);
+  });
+
+  it("rejects invalid compose recipients before creating a thread or calling SMTP2GO", async () => {
+    const {db,mailbox}=await setup();
+    let called=false;
+    await expect(sendAgentNewEmail({SMTP2GO_API_KEY:"test-api-key"} as never,db,{
+      mailboxId:mailbox.mailboxId,principalId:"agent-1",to:["not-an-address"],cc:[],
+      subject:"Invalid recipient",content:"Do not send.",clientMessageId:"compose-invalid-123456",
+    },async()=>{
+      called=true;
+      return new Response("{}",{status:200});
+    })).rejects.toMatchObject({code:"email_recipient_invalid"});
+    expect(called).toBe(false);
+    const count=await db.prepare("SELECT COUNT(*) AS total FROM support_email_threads").first<{total:number}>();
+    expect(count?.total).toBe(0);
   });
 
   it("does not call SMTP2GO when its API key is absent", async () => {

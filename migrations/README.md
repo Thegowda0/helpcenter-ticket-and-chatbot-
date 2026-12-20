@@ -224,3 +224,8 @@ Adds a private per-staff, per-conversation mute preference. An agent can mute fo
 ### 0065_team_notification_settings
 
 Adds one per-staff notification preference row for Team messages. The alert mode is `all`, `mentions` or `off`; browser desktop alerts and sound are independent boolean settings. Alert mode is applied to Team realtime recipient fan-out, while the desktop setting controls Team Web Push enqueueing only. Customer Support and Mail alerts are unaffected.
+
+
+### 0066_email_outbound_compose_sender_tracking
+
+Adds a nullable sender-principal reference to outbound shared-mailbox messages, backfills existing outbound replies from their assigned thread owner, and indexes successful sends by sender so each agent can see their own Sent folder. Inbound messages remain without a staff sender principal.

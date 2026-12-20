@@ -72,6 +72,7 @@
       $("mailMailboxList").replaceChildren(element("span","mailbox-empty","No shared mailbox configured."));
       $("mailboxSetupHint").hidden = !state.isAdmin;
       $("mailCompose").disabled = true;
+      $("mailComposeTop").disabled = true;
       $("mailList").replaceChildren();
       $("mailEmpty").hidden = false;
       $("mailCount").textContent = "No mailboxes";
@@ -82,6 +83,7 @@
     }
     select.disabled = false;
     $("mailCompose").disabled = false;
+    $("mailComposeTop").disabled = false;
     $("mailboxSetupHint").hidden = true;
     const sidebar = $("mailMailboxList");
     sidebar.replaceChildren();
@@ -496,6 +498,7 @@
     $("mailAssignee").addEventListener("change",changeAssignment);
     $("mailReplyForm").addEventListener("submit",sendReply);
     $("mailCompose").addEventListener("click",openCompose);
+    $("mailComposeTop").addEventListener("click",openCompose);
     $("mailComposeForm").addEventListener("submit",sendCompose);
     $("mailComposeClose").addEventListener("click",closeCompose);
     $("mailComposeCancel").addEventListener("click",closeCompose);

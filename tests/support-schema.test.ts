@@ -68,6 +68,7 @@ describe("support domain migration", () => {
       "0063_team_presence_and_typing",
       "0064_team_notification_preferences",
       "0065_team_notification_settings",
+      "0066_email_outbound_compose_sender_tracking",
     ]);
     expect(support).toBeDefined();
   });
@@ -159,6 +160,16 @@ describe("support domain migration", () => {
     expect(migrationSql).toContain("sound_alerts_enabled INTEGER NOT NULL DEFAULT 1");
     expect(migrationSql).toContain("principal_id TEXT PRIMARY KEY NOT NULL");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
+  });
+
+  it("adds outbound email sender tracking and a Sent-folder index", () => {
+    const migration=migrations.find(item=>item.id==="0066_email_outbound_compose_sender_tracking");
+    const sql=migration?.statements.join("\\n")??"";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("ALTER TABLE support_email_messages ADD COLUMN sender_principal_id TEXT REFERENCES support_principals");
+    expect(sql).toContain("WHERE direction='outbound' AND sender_principal_id IS NULL");
+    expect(sql).toContain("idx_support_email_messages_sender_sent");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {

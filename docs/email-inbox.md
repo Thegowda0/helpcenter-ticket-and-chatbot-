@@ -44,11 +44,11 @@ Automatic assignment balances the number of open email threads across active sta
 
 ## Current scope and follow-up work
 
-The Mail page currently supports mailbox selection, Inbox / Assigned / Unassigned / Closed folders, search, conversation details, per-agent read state, assignment and customer-facing replies. The UI refreshes the list periodically and when the tab becomes active.
+The Mail page supports mailbox selection, Inbox / Assigned / Unassigned / Closed / Sent folders, search, conversation details, per-agent read state, assignment, customer-facing replies and new outbound compose. Compose sends through the selected shared mailbox, supports multiple To and Cc recipients, creates an assigned outbound conversation and records the sending staff principal. The Sent folder is private to the staff member who sent each message. The UI refreshes the list periodically and when the tab becomes active.
+
+New outbound sends validate recipients on the server, store the message and its sender before calling SMTP2GO, and use a client idempotency key. A provider-accepted retry returns the original message without sending a second email. Failed or ambiguous attempts remain recorded and should be checked in Assigned before another message is created. The initial compose form supports text bodies only; outbound attachments and persistent drafts remain separate work.
 
 The following are not included in this increment:
-
-- new outbound compose threads and sending to arbitrary recipients;
 - sending attachments from agent replies;
 - Starred, Snoozed, Drafts, labels and Gmail-style user-managed filters;
 - SMTP2GO delivery-event webhooks for final delivered/bounced status;
