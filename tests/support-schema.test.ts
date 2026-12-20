@@ -167,7 +167,7 @@ describe("support domain migration", () => {
     const sql=migration?.statements.join("\\n")??"";
     expect(migration).toBeDefined();
     expect(sql).toContain("ALTER TABLE support_email_messages ADD COLUMN sender_principal_id TEXT REFERENCES support_principals");
-    expect(sql).toContain("WHERE direction='outbound' AND sender_principal_id IS NULL");
+    expect(sql).not.toMatch(/UPDATE support_email_messages/i);
     expect(sql).toContain("idx_support_email_messages_sender_sent");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });

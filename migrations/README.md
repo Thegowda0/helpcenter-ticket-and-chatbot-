@@ -228,4 +228,4 @@ Adds one per-staff notification preference row for Team messages. The alert mode
 
 ### 0066_email_outbound_compose_sender_tracking
 
-Adds a nullable sender-principal reference to outbound shared-mailbox messages, backfills existing outbound replies from their assigned thread owner, and indexes successful sends by sender so each agent can see their own Sent folder. Inbound messages remain without a staff sender principal.
+Adds a nullable sender-principal reference to outbound shared-mailbox messages and indexes successful sends by sender so each agent can see their own Sent folder. Legacy outbound messages remain unattributed because their actual sender cannot be reliably reconstructed; the migration does not infer a sender from thread assignment. Inbound messages remain without a staff sender principal.
