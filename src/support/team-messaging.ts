@@ -244,11 +244,18 @@ export async function getTeamConversation(database: D1Database, conversationId: 
   const rows = await database.prepare(
     `SELECT msg.message_id AS messageId,msg.sequence,msg.sender_principal_id AS senderPrincipalId,
             sender.display_name AS senderName,msg.body,msg.reply_to_message_id AS replyToMessageId,
+            parent.sequence AS replyToSequence,parent.body AS replyToBody,
+            parent_sender.display_name AS replyToSenderName,
+            (SELECT COUNT(*) FROM support_team_messages replies
+              WHERE replies.reply_to_message_id=msg.message_id AND replies.deleted_at IS NULL) AS replyCount,
             msg.created_at AS createdAt,msg.edited_at AS editedAt,
             COALESCE((SELECT json_group_array(mention.principal_id) FROM support_team_mentions mention
                        WHERE mention.message_id=msg.message_id),'[]') AS mentionsJson
        FROM support_team_messages msg
        JOIN support_principals sender ON sender.principal_id=msg.sender_principal_id
+       LEFT JOIN support_team_messages parent ON parent.message_id=msg.reply_to_message_id
+         AND parent.conversation_id=msg.conversation_id
+       LEFT JOIN support_principals parent_sender ON parent_sender.principal_id=parent.sender_principal_id
       WHERE msg.conversation_id=? AND msg.deleted_at IS NULL
         AND (?=0 OR (msg.sequence >= CASE WHEN ? > 30 THEN ? - 30 ELSE 1 END
                      AND msg.sequence <= ? + 30))
@@ -257,7 +264,9 @@ export async function getTeamConversation(database: D1Database, conversationId: 
       LIMIT ?`,
   ).bind(conversationId, around, around, around, around, around, around, bounded).all<{
     messageId: string; sequence: number; senderPrincipalId: string; senderName: string | null;
-    body: string; replyToMessageId: string | null; createdAt: string; editedAt: string | null; mentionsJson: string;
+    body: string; replyToMessageId: string | null; replyToSequence: number | null;
+    replyToBody: string | null; replyToSenderName: string | null; replyCount: number;
+    createdAt: string; editedAt: string | null; mentionsJson: string;
   }>();
   if (!rows.success) throw new HttpError(503, "team_messages_unavailable", "Team messages could not be loaded.");
   const orderedRows = around > 0 ? rows.results : [...rows.results].reverse();
@@ -265,6 +274,11 @@ export async function getTeamConversation(database: D1Database, conversationId: 
     messageId: row.messageId, sequence: row.sequence,
     senderPrincipalId: row.senderPrincipalId, senderName: row.senderName ?? "HelpCenter staff",
     body: row.body, replyToMessageId: row.replyToMessageId,
+    replyContext: row.replyToMessageId && row.replyToSequence !== null ? {
+      messageId: row.replyToMessageId, sequence: row.replyToSequence,
+      senderName: row.replyToSenderName ?? "HelpCenter staff", body: row.replyToBody ?? "Message unavailable",
+    } : null,
+    replyCount: row.replyCount,
     createdAt: row.createdAt, editedAt: row.editedAt,
     mentions: JSON.parse(row.mentionsJson) as string[],
     reactions: [] as Array<{ emoji: string; count: number; reactedByMe: boolean }>,
@@ -817,6 +831,78 @@ export async function removeTeamMessageReaction(database: D1Database, input: {
   return { messageId: input.messageId, emoji, removed: result.meta.changes === 1 };
 }
 
+
+
+export async function getTeamMessageThread(database: D1Database, messageId: string, principalId: string, limit = 30, beforeSequence = 0) {
+  const root = await getActiveTeamMessage(database,messageId,principalId);
+  if (beforeSequence !== 0 && (!Number.isSafeInteger(beforeSequence) || beforeSequence < 1)) {
+    throw new HttpError(400,"team_thread_cursor_invalid","The thread continuation position is invalid.");
+  }
+  const parent = await database.prepare(
+    `SELECT msg.message_id AS messageId,msg.sequence,msg.sender_principal_id AS senderPrincipalId,
+            sender.display_name AS senderName,msg.body,msg.created_at AS createdAt,msg.edited_at AS editedAt,
+            msg.deleted_at AS deletedAt
+       FROM support_team_messages msg
+       JOIN support_principals sender ON sender.principal_id=msg.sender_principal_id
+      WHERE msg.message_id=? AND msg.conversation_id=?
+        AND EXISTS (SELECT 1 FROM support_team_members member
+          JOIN support_team_conversations c ON c.conversation_id=member.conversation_id
+          WHERE member.conversation_id=msg.conversation_id AND member.principal_id=?
+            AND member.left_at IS NULL AND c.status='active')
+      LIMIT 1`,
+  ).bind(messageId,root.conversationId,principalId).first<{
+    messageId:string;sequence:number;senderPrincipalId:string;senderName:string|null;
+    body:string;createdAt:string;editedAt:string|null;deletedAt:string|null;
+  }>();
+  if (!parent) throw new HttpError(404,"team_message_not_found","The Team message was not found.");
+  const bounded = Math.max(1,Math.min(100,Math.floor(limit)||30));
+  const count = await database.prepare(
+    `SELECT COUNT(*) AS total FROM support_team_messages reply
+      WHERE reply.conversation_id=? AND reply.reply_to_message_id=? AND reply.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM support_team_members member
+          JOIN support_team_conversations c ON c.conversation_id=member.conversation_id
+          WHERE member.conversation_id=reply.conversation_id AND member.principal_id=?
+            AND member.left_at IS NULL AND c.status='active')`,
+  ).bind(root.conversationId,messageId,principalId).first<{total:number}>();
+  const rows = await database.prepare(
+    `SELECT reply.message_id AS messageId,reply.sequence,reply.sender_principal_id AS senderPrincipalId,
+            sender.display_name AS senderName,reply.body,reply.created_at AS createdAt,
+            reply.edited_at AS editedAt
+       FROM support_team_messages reply
+       JOIN support_principals sender ON sender.principal_id=reply.sender_principal_id
+      WHERE reply.conversation_id=? AND reply.reply_to_message_id=? AND reply.deleted_at IS NULL
+        AND (?=0 OR reply.sequence<?)
+        AND EXISTS (SELECT 1 FROM support_team_members member
+          JOIN support_team_conversations c ON c.conversation_id=member.conversation_id
+          WHERE member.conversation_id=reply.conversation_id AND member.principal_id=?
+            AND member.left_at IS NULL AND c.status='active')
+      ORDER BY reply.sequence DESC LIMIT ?`,
+  ).bind(root.conversationId,messageId,beforeSequence,beforeSequence,principalId,bounded+1).all<{
+    messageId:string;sequence:number;senderPrincipalId:string;senderName:string|null;
+    body:string;createdAt:string;editedAt:string|null;
+  }>();
+  if (!rows.success || !count) throw new HttpError(503,"team_thread_unavailable","The message thread could not be loaded.");
+  const hasMore = rows.results.length > bounded;
+  const replies = rows.results.slice(0,bounded).reverse().map(row=>({
+    ...row,senderName:row.senderName ?? "HelpCenter staff",
+  }));
+  const attachmentIds = [parent.messageId,...replies.map(reply=>reply.messageId)];
+  const attachments = await listTeamMessageAttachments(database,attachmentIds,principalId);
+  const withFiles = (id:string) => (attachments.get(id) ?? []).map(file=>({
+    attachmentId:file.attachmentId,fileName:file.fileName,byteSize:file.byteSize,
+    scanStatus:file.scanStatus,available:file.status==="attached" && file.scanStatus==="clean",
+    downloadUrl:file.status==="attached" && file.scanStatus==="clean"
+      ? "/v1/agent/team/attachments/"+file.attachmentId : null,
+  }));
+  return {
+    conversationId:root.conversationId,
+    parent:{...parent,senderName:parent.senderName ?? "HelpCenter staff",attachments:withFiles(parent.messageId)},
+    replies:replies.map(reply=>({...reply,attachments:withFiles(reply.messageId)})),
+    replyCount:count.total,
+    hasMore,
+    nextBeforeSequence:hasMore ? rows.results[bounded-1]?.sequence ?? null : null,
+  };
+}
 
 const MAX_PINNED_TEAM_MESSAGES = 10;
 
