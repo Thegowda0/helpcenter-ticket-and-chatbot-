@@ -56,7 +56,7 @@ function hex(bytes: Uint8Array): string {
 
 function safeMessageId(value: string | null | undefined): string | null {
   const candidate = value?.trim() ?? "";
-  return candidate.length <= 998 && /^<[^\\s<>]{1,990}>$/.test(candidate) ? candidate : null;
+  return candidate.length <= 998 && /^<[^\s<>]{1,990}>$/.test(candidate) ? candidate : null;
 }
 
 function uniqueReferences(references: string[]): string[] {
@@ -138,7 +138,7 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
   if (rawAttachments.length > MAX_ATTACHMENT_COUNT) throw new Error("email_attachment_count_exceeded");
   if (rawAttachments.length && !env.SUPPORT_ATTACHMENTS) throw new Error("email_attachment_storage_not_configured");
 
-  const subject = cleanText(input.subject?.trim() || "(no subject)", 500).replace(/\\s+/g, " ").trim();
+  const subject = cleanText(input.subject?.trim() || "(no subject)", 500).replace(/\s+/g, " ").trim();
   const subjectKey = normalizedSubject(subject) || "(no subject)";
   const htmlBody = cleanText(input.html ?? "", MAX_BODY_CHARS);
   const htmlFallback = htmlBody.replace(/<\s*(script|style)[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, " ")
