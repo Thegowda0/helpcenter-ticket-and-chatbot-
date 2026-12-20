@@ -64,6 +64,7 @@ describe("support domain migration", () => {
       "0059_team_message_reactions",
       "0060_team_file_attachments",
       "0061_team_message_search_index",
+      "0062_team_pins_and_saved_conversations",
     ]);
     expect(support).toBeDefined();
   });
@@ -119,6 +120,18 @@ describe("support domain migration", () => {
     expect(sql).toContain("idx_support_team_messages_created");
     expect(sql).toContain("ON support_team_messages(created_at DESC,message_id DESC)");
     expect(sql).not.toMatch(/DROP TABLE|DELETE FROM|UPDATE support_team_messages/i);
+  });
+
+  it("adds member-scoped Team pins and per-staff saved conversation records", () => {
+    const migration = migrations.find(item => item.id === "0062_team_pins_and_saved_conversations");
+    const sql = migration?.statements.join("\\n") ?? "";
+    expect(migration).toBeDefined();
+    expect(sql).toContain("CREATE TABLE support_team_message_pins");
+    expect(sql).toContain("PRIMARY KEY(conversation_id,message_id)");
+    expect(sql).toContain("CREATE TABLE support_team_saved_conversations");
+    expect(sql).toContain("PRIMARY KEY(conversation_id,principal_id)");
+    expect(sql).toContain("idx_support_team_saved_conversations_principal");
+    expect(sql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
   it("preserves legacy WordPress links while allowing a separate customer identity for staff-linked users", () => {
