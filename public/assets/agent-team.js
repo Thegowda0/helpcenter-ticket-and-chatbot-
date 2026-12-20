@@ -304,7 +304,7 @@
         link.setAttribute("download",file.fileName);
         row.append(link);
       } else {
-        row.append(node("span","",file.fileName+" · scan pending"));
+        row.append(node("span","",file.fileName+(file.scanStatus==="rejected"?" · blocked by security scan":" · scan pending")));
       }
     }
     container.append(row);
@@ -686,7 +686,8 @@
     const attachmentKey = attachmentIds.join(",");
     if (!state.pendingSend || state.pendingSend.body !== body ||
         state.pendingSend.conversationId !== state.selectedId ||
-        state.pendingSend.attachmentKey !== attachmentKey) {
+        state.pendingSend.attachmentKey !== attachmentKey ||
+        state.pendingSend.replyToMessageId !== state.replyToMessageId) {
       state.pendingSend = {
         body,conversationId:state.selectedId,clientMessageId:crypto.randomUUID(),
         attachmentIds,attachmentKey,replyToMessageId:state.replyToMessageId,
