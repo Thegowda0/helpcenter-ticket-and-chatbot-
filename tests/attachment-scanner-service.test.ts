@@ -31,7 +31,7 @@ describe("private attachment scanner service", () => {
     const env = { CLAMAV_GATEWAY_URL: "https://scanner.example/v1/scan", CLAMAV_GATEWAY_TOKEN: "secret" } as unknown as Env;
     const response = await scanner.fetch(await request(actualHash), env);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ verdict: "clean" });
+    expect(await response.json()).toEqual({ verdict: "clean", sha256: actualHash });
   });
 
   it("rejects non-HTTPS gateway configuration", async () => {
