@@ -19,6 +19,9 @@ describe("separate agent communication workspaces", () => {
     expect(supportPage).toContain('href="/agent/email.html"');
     expect(supportPage).toContain('href="/agent/team.html"');
     expect(supportPage).toContain("Support inbox");
+    const responsiveSupportStyles = readFileSync(new URL("../public/assets/agent-refinement.css", import.meta.url), "utf8");
+    expect(responsiveSupportStyles).toContain("Keep workspace navigation reachable on phones");
+    expect(supportPage).toContain("Email inbox");
   });
 
   it("authenticates both new workspaces with the existing staff-role boundary", () => {
@@ -34,9 +37,11 @@ describe("separate agent communication workspaces", () => {
     expect(mailPage).toContain("grid-template-columns:64px 236px minmax(0,1fr)");
     expect(mailPage).toContain("@media(max-width:680px)");
     expect(mailPage).toContain("prefers-reduced-motion:reduce");
+    expect(mailPage).toContain("[hidden]{display:none!important}");
     expect(teamPage).toContain("grid-template-columns:64px 250px minmax(0,1fr)");
     expect(teamPage).toContain("@media(max-width:680px)");
     expect(teamPage).toContain("prefers-reduced-motion:reduce");
+    expect(teamPage).toContain("[hidden]{display:none!important}");
     expect(mailPage).toContain("No customer emails are being loaded yet");
     expect(teamPage).toContain("Your team conversations will appear here");
     expect(mailPage).not.toMatch(/Example Customer|sample@|Test User/i);
