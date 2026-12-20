@@ -148,11 +148,11 @@ describe("shared customer email inbox", () => {
       subject: "Order update", text: "Please share the latest status.", attachments: [],
       receivedAt: "2026-12-20T08:01:00.000Z",
     });
-    const requests: Array<{url:string;headers:Record<string,string>;body:Record<string,unknown>}> = [];
+    const requests: Array<{url:string;apiKey:string;body:Record<string,unknown>}> = [];
     const fetcher = async (url: RequestInfo | URL, init?: RequestInit) => {
       requests.push({
         url: String(url),
-        headers: Object.fromEntries(new Headers(init?.headers).entries()),
+        apiKey: new Headers(init?.headers).get("X-Smtp2go-Api-Key") || "",
         body: JSON.parse(String(init?.body || "{}")),
       });
       return new Response(JSON.stringify({
@@ -173,7 +173,7 @@ describe("shared customer email inbox", () => {
     expect(sent).toMatchObject({ status: "sent", duplicate: false, providerMessageId: "smtp2go-123" });
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toBe("https://api.smtp2go.com/v3/email/send");
-    expect(requests[0].headers["X-Smtp2go-Api-Key"]).toBe("test-api-key");
+    expect(requests[0].apiKey).toBe("test-api-key");
     expect(requests[0].body).toMatchObject({
       sender: "Customer Support <support@example.test>",
       to: ["customer@example.net"],
