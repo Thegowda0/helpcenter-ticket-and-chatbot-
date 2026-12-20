@@ -570,11 +570,11 @@
     }
   }
   function testTeamNotificationSound() {
-    if (!window.HCNotifications?.playSound) {
+    if (!window.HCNotifications?.playTeamSound) {
       $("teamNotificationSettingsStatus").textContent = "Sound playback is not available in this browser.";
       return;
     }
-    window.HCNotifications.playSound();
+    window.HCNotifications.playTeamSound();
     $("teamNotificationSettingsStatus").textContent = "Sound test played. Browser audio may require a click or key press first.";
   }
   function connectTeamRealtime() {

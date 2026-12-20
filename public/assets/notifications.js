@@ -36,14 +36,16 @@ let audioContext=null,soundEnabled=storageGet(soundPreferenceKey)!=="off";
 let pushDisabled=storageGet(pushDisabledKey)==="1";
 let teamNotificationPreferences={notifyMode:"all",desktopAlertsEnabled:true,soundAlertsEnabled:true};
 let teamNotificationSettingsPromise=Promise.resolve();
-function setTeamNotificationPreferences(value){
+function setTeamNotificationPreferences(value,broadcast=true){
  if(!value||typeof value!=="object")return;
  teamNotificationPreferences={
   notifyMode:["all","mentions","off"].includes(value.notifyMode)?value.notifyMode:"all",
   desktopAlertsEnabled:value.desktopAlertsEnabled!==false,
   soundAlertsEnabled:value.soundAlertsEnabled!==false
  };
+ if(broadcast&&channel)channel.postMessage({type:"team-notification-settings",settings:teamNotificationPreferences});
 }
+
 const seenKey="hc_support_notification_seen_v2:"+notificationScope;
 function loadSeen(){
  try{
@@ -82,6 +84,10 @@ if(channel)channel.addEventListener("message",event=>{
   soundEnabled=message.enabled;
   return;
  }
+ if(message.type==="team-notification-settings"){
+  setTeamNotificationPreferences(message.settings,false);
+  return;
+ }
  if(message.type==="candidate"&&typeof message.id==="string"&&typeof message.tabId==="string"){
   let set=candidateSets.get(message.id);
   if(!set){set=new Map();candidateSets.set(message.id,set);}
@@ -93,7 +99,7 @@ if(hasSession&&bootstrap.principalType!=="customer"){
  teamNotificationSettingsPromise=api("/v1/agent/team/notification-settings")
   .then(setTeamNotificationPreferences).catch(()=>{});
 }
-function playSound(){if(!soundEnabled)return;const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});const now=audioContext.currentTime;[660,880].forEach((frequency,i)=>{const o=audioContext.createOscillator(),g=audioContext.createGain(),start=now+i*.17;o.type="sine";o.frequency.value=frequency;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.13,start+.025);g.gain.exponentialRampToValueAtTime(.0001,start+.15);o.connect(g);g.connect(audioContext.destination);o.start(start);o.stop(start+.16);});}catch{}}
+function playSound(force=false){if(!force&&!soundEnabled)return;const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;try{audioContext ||= new Audio();if(audioContext.state==="suspended")audioContext.resume().catch(()=>{});const now=audioContext.currentTime;[660,880].forEach((frequency,i)=>{const o=audioContext.createOscillator(),g=audioContext.createGain(),start=now+i*.17;o.type="sine";o.frequency.value=frequency;g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(.13,start+.025);g.gain.exponentialRampToValueAtTime(.0001,start+.15);o.connect(g);g.connect(audioContext.destination);o.start(start);o.stop(start+.16);});}catch{}}
 async function deliver(event,id){
  const type=String(event.eventType||""),data=event.data||{};
  const teamMessage=type==="team.message.created";
@@ -109,7 +115,8 @@ async function deliver(event,id){
  const requestedUrl=typeof event.url==="string"&&event.url.startsWith("/")&&!event.url.startsWith("//")?event.url:
   teamMessage&&teamConversationId?"/agent/team.html?conversation="+encodeURIComponent(teamConversationId):
   bootstrap.principalType==="customer"&&liveChatId?"/?liveChat="+encodeURIComponent(liveChatId):bootstrap.principalType==="customer"?"/":"/agent.html";
- if(!teamMessage||teamNotificationPreferences.soundAlertsEnabled)playSound();
+ if(teamMessage){if(teamNotificationPreferences.soundAlertsEnabled)playSound(true);}
+ else playSound();
  if(background){
   if(teamMessage&&!teamNotificationPreferences.desktopAlertsEnabled)return true;
   if(!("Notification"in window)||Notification.permission!=="granted")return false;
@@ -350,7 +357,7 @@ function mount(){
  }
 }
 
-window.HCNotifications={notify,playSound,enablePush,setTeamPreferences:setTeamNotificationPreferences};
+window.HCNotifications={notify,playSound,playTeamSound:()=>playSound(true),enablePush,setTeamPreferences:setTeamNotificationPreferences};
 if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",async event=>{
  if(event.data?.type==="hc-push-subscription-changed"){
   const subscription=event.data.subscription;
