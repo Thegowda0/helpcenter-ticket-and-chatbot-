@@ -135,16 +135,24 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
 
   const subject = cleanText(input.subject?.trim() || "(no subject)", 500);
   const subjectKey = normalizedSubject(subject) || "(no subject)";
-  const textBody = cleanText(input.text ?? "", MAX_BODY_CHARS);
   const htmlBody = cleanText(input.html ?? "", MAX_BODY_CHARS);
+  const htmlFallback = htmlBody.replace(/<\\s*(script|style)[^>]*>[\\s\\S]*?<\\/\\s*\\1\\s*>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">").replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+  const textBody = cleanText(input.text || htmlFallback, MAX_BODY_CHARS);
   const receivedAtCandidate = input.receivedAt ? Date.parse(input.receivedAt) : NaN;
   const createdAt = Number.isFinite(receivedAtCandidate) ? new Date(receivedAtCandidate).toISOString() : now.toISOString();
   const references = uniqueReferences(input.references);
   const priorThread = await findThreadForInbound(env.DB, mailbox.mailboxId, senderEmail, subjectKey, input.inReplyTo, references);
   const threadId = priorThread?.threadId ?? crypto.randomUUID();
   const messageId = crypto.randomUUID();
+  const newlyAssignedAgentPrincipalId = priorThread && !priorThread.assignedAgentPrincipalId && mailbox.assignmentMode === "automatic"
+    ? await pickAutomaticAssignee(env.DB)
+    : null;
   const assignedAgentPrincipalId = priorThread?.assignedAgentPrincipalId ??
-    (mailbox.assignmentMode === "automatic" ? await pickAutomaticAssignee(env.DB) : null);
+    newlyAssignedAgentPrincipalId ??
+    (!priorThread && mailbox.assignmentMode === "automatic" ? await pickAutomaticAssignee(env.DB) : null);
   const senderName = cleanText(input.senderName ?? "", 160) || null;
   const attachments: Array<{ attachmentId: string; objectKey: string; fileName: string; contentType: string; byteSize: number; sha256: string }> = [];
   const uploadedKeys: string[] = [];
@@ -167,6 +175,16 @@ export async function ingestInboundEmail(env: Env, input: InboundEmailPayload, n
     }
 
     const statements: D1PreparedStatement[] = [];
+    if (priorThread && newlyAssignedAgentPrincipalId) {
+      statements.push(env.DB.prepare(
+        "UPDATE support_email_threads SET assigned_agent_principal_id=?,assigned_by_principal_id=NULL,updated_at=? WHERE thread_id=? AND assigned_agent_principal_id IS NULL",
+      ).bind(newlyAssignedAgentPrincipalId, now.toISOString(), threadId));
+      statements.push(env.DB.prepare(
+        `INSERT INTO support_email_assignment_events
+          (event_id,thread_id,actor_principal_id,previous_agent_principal_id,assigned_agent_principal_id,assignment_type,created_at)
+         VALUES (?,?,?,NULL,?,'automatic',?)`,
+      ).bind(crypto.randomUUID(), threadId, newlyAssignedAgentPrincipalId, newlyAssignedAgentPrincipalId, createdAt));
+    }
     if (!priorThread) {
       statements.push(env.DB.prepare(
         `INSERT INTO support_email_threads
@@ -434,13 +452,23 @@ export async function scanPendingEmailAttachments(env: Env, limit = 10, now = ne
        FROM support_email_attachments
       WHERE scan_status='pending'
         AND (scan_next_attempt_at IS NULL OR scan_next_attempt_at<=?)
+        AND (scan_lease_expires_at IS NULL OR scan_lease_expires_at<=?)
       ORDER BY created_at ASC LIMIT ?`,
-  ).bind(now.toISOString(), Math.max(1, Math.min(20, limit))).all<{
+  ).bind(now.toISOString(), now.toISOString(), Math.max(1, Math.min(20, limit))).all<{
     attachmentId: string; objectKey: string; sha256: string; contentType: string; byteSize: number; scanAttempts: number;
   }>();
   if (!rows.success) throw new Error("email_attachment_scan_queue_unavailable");
   const result = { examined: 0, clean: 0, rejected: 0, failed: 0, scannerConfigured: true };
   for (const row of rows.results) {
+    const leaseToken = crypto.randomUUID();
+    const leaseExpiresAt = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
+    const claim = await env.DB.prepare(
+      `UPDATE support_email_attachments
+          SET scan_lease_token=?,scan_lease_expires_at=?
+        WHERE attachment_id=? AND scan_status='pending'
+          AND (scan_lease_token IS NULL OR scan_lease_expires_at<=?)`,
+    ).bind(leaseToken, leaseExpiresAt, row.attachmentId, now.toISOString()).run();
+    if (!claim.success || claim.meta.changes !== 1) continue;
     result.examined++;
     try {
       if (!Number.isInteger(row.byteSize) || row.byteSize < 1 || row.byteSize > MAX_ATTACHMENT_BYTES) throw new Error("email_attachment_size_invalid");
@@ -469,8 +497,8 @@ export async function scanPendingEmailAttachments(env: Env, limit = 10, now = ne
       const updated = await env.DB.prepare(
         `UPDATE support_email_attachments
             SET scan_status=?,scan_attempts=scan_attempts+1,scan_next_attempt_at=NULL,scan_last_error=NULL
-          WHERE attachment_id=? AND scan_status='pending'`,
-      ).bind(verdict.verdict, row.attachmentId).run();
+          WHERE attachment_id=? AND scan_status='pending' AND scan_lease_token=?`,
+      ).bind(verdict.verdict, row.attachmentId, leaseToken).run();
       if (updated.success && updated.meta.changes === 1) {
         if (verdict.verdict === "clean") result.clean++;
         else result.rejected++;
@@ -484,9 +512,13 @@ export async function scanPendingEmailAttachments(env: Env, limit = 10, now = ne
       const errorCode = /^[a-z0-9_]{1,80}$/i.test(rawError) ? rawError : "email_attachment_scan_failed";
       await env.DB.prepare(
         `UPDATE support_email_attachments SET scan_attempts=scan_attempts+1,
-          scan_next_attempt_at=?,scan_last_error=?
-          WHERE attachment_id=? AND scan_status='pending'`,
-      ).bind(retryAt, errorCode, row.attachmentId).run().catch(() => undefined);
+          scan_next_attempt_at=?,scan_last_error=?,scan_lease_token=NULL,scan_lease_expires_at=NULL
+          WHERE attachment_id=? AND scan_status='pending' AND scan_lease_token=?`,
+      ).bind(retryAt, errorCode, row.attachmentId, leaseToken).run().catch(() => undefined);
+    } finally {
+      await env.DB.prepare(
+        "UPDATE support_email_attachments SET scan_lease_token=NULL,scan_lease_expires_at=NULL WHERE attachment_id=? AND scan_lease_token=?",
+      ).bind(row.attachmentId, leaseToken).run().catch(() => undefined);
     }
   }
   return result;
