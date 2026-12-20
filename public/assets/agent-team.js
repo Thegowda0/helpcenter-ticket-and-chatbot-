@@ -65,6 +65,7 @@
     loadConversations().catch(error => notice(error.message,"error"));
   }
   function renderConversationButton(item) {
+    const row = node("div","team-conversation-row");
     const button = node("button","team-conversation-item" + (state.selectedId === item.conversationId ? " active" : ""));
     button.type = "button";
     button.dataset.conversationId = item.conversationId;
@@ -73,7 +74,29 @@
     const label = node("span","team-item-label",conversationLabel(item));
     button.append(icon,label);
     if (Number(item.unreadCount) > 0) button.append(node("span","team-unread",String(item.unreadCount > 99 ? "99+" : item.unreadCount)));
-    return button;
+    const save = node("button","team-save-conversation"+(item.isSaved ? " active" : ""),item.isSaved ? "★" : "☆");
+    save.type = "button";
+    save.dataset.saveConversationId = item.conversationId;
+    save.title = item.isSaved ? "Remove from saved conversations" : "Save conversation";
+    save.setAttribute("aria-label",save.title);
+    save.setAttribute("aria-pressed",item.isSaved ? "true" : "false");
+    save.addEventListener("click",async event=>{
+      event.stopPropagation();
+      try {
+        await api("/v1/agent/team/conversations/"+encodeURIComponent(item.conversationId)+"/saved",{
+          method:item.isSaved ? "DELETE" : "POST",
+        });
+        if (state.detail?.conversation?.conversationId === item.conversationId) {
+          state.detail.conversation.isSaved = !item.isSaved;
+          renderDetail();
+        }
+        await loadConversations();
+        if (state.filter === "saved" && item.isSaved) notice("Conversation removed from Saved.");
+        else notice(item.isSaved ? "Conversation removed from Saved." : "Conversation saved.");
+      } catch(error) { notice(error.message || "The conversation could not be saved.","error"); }
+    });
+    row.append(button,save);
+    return row;
   }
   function renderSidebar() {
     const direct = state.conversations.filter(item => item.conversationType === "direct");
@@ -140,6 +163,20 @@
         $("teamMessageInput").focus();
       });
       actions.append(reply);
+      const pin = node("button","team-message-pin"+(message.isPinned ? " active" : ""),message.isPinned ? "Unpin" : "Pin");
+      pin.type = "button";
+      pin.title = message.isPinned ? "Remove this message from the pinned list" : "Pin this message for conversation members";
+      pin.addEventListener("click",async()=>{
+        try {
+          await api("/v1/agent/team/messages/"+encodeURIComponent(message.messageId)+"/pin",{
+            method:message.isPinned ? "DELETE" : "POST",
+          });
+          state.highlightMessageId = null;
+          await refreshCurrentConversation();
+          notice(message.isPinned ? "Message unpinned." : "Message pinned.");
+        } catch(error) { notice(error.message || "The pin could not be updated.","error"); }
+      });
+      actions.append(pin);
       const authoredByMe = message.senderPrincipalId === state.principalId;
       const ageMs = Date.now() - new Date(message.createdAt).getTime();
       const canChange = authoredByMe && Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= 15 * 60 * 1000;
@@ -232,6 +269,41 @@
       container.append(chip);
     }
   }
+  function renderPinnedMessages() {
+    const detail = state.detail;
+    const panel = $("teamPinnedPanel");
+    const pins = Array.isArray(detail?.pinnedMessages) ? detail.pinnedMessages : [];
+    panel.hidden = !pins.length;
+    $("teamPinnedCount").textContent = pins.length ? pins.length+" of 10" : "";
+    const list = $("teamPinnedList");
+    list.replaceChildren();
+    for (const pin of pins) {
+      const button = node("button","team-pinned-item");
+      button.type = "button";
+      button.dataset.pinnedMessageId = pin.messageId;
+      button.dataset.sequence = String(pin.sequence);
+      const heading = node("strong","",pin.senderName+" · "+fullTime(pin.createdAt));
+      const preview = node("span","",pin.body);
+      button.title = "Pinned by "+pin.pinnedByName+" · "+fullTime(pin.pinnedAt);
+      button.append(heading,preview);
+      list.append(button);
+    }
+  }
+  async function saveCurrentConversation() {
+    if (!state.detail?.conversation?.conversationId) return;
+    const conversation = state.detail.conversation;
+    const saved = Boolean(conversation.isSaved);
+    try {
+      await api("/v1/agent/team/conversations/"+encodeURIComponent(conversation.conversationId)+"/saved",{
+        method:saved ? "DELETE" : "POST",
+      });
+      conversation.isSaved = !saved;
+      $("teamSaveConversationButton").textContent = conversation.isSaved ? "★ Saved" : "☆ Save";
+      $("teamSaveConversationButton").setAttribute("aria-pressed",conversation.isSaved ? "true" : "false");
+      await loadConversations();
+      notice(conversation.isSaved ? "Conversation saved." : "Conversation removed from Saved.");
+    } catch(error) { notice(error.message || "The conversation could not be saved.","error"); }
+  }
   function renderDetail() {
     if (!state.detail) return;
     const detail = state.detail;
@@ -244,12 +316,15 @@
       ? detail.members.length + " members · Group space"
       : "Direct message · Private to both colleagues";
     $("teamMembersButton").textContent = "People · " + detail.members.length;
+    $("teamSaveConversationButton").textContent = conv.isSaved ? "★ Saved" : "☆ Save";
+    $("teamSaveConversationButton").setAttribute("aria-pressed",conv.isSaved ? "true" : "false");
     $("teamComposer").hidden = false;
     const replyTarget = state.replyToMessageId
       ? detail.messages.find(message => message.messageId === state.replyToMessageId)
       : null;
     $("teamReplyBanner").hidden = !replyTarget;
     if (replyTarget) $("teamReplyText").textContent = "Replying to " + replyTarget.senderName + ": " + replyTarget.body.slice(0,100);
+    renderPinnedMessages();
     renderMessages(true);
     setView();
   }
@@ -761,6 +836,15 @@
     });
     $("teamSidebarToggle").addEventListener("click",()=>$("teamSidebar").classList.toggle("open"));
     $("teamMembersButton").addEventListener("click",()=>openMembersDialog());
+    $("teamSaveConversationButton").addEventListener("click",saveCurrentConversation);
+    $("teamPinnedList").addEventListener("click",event=>{
+      const button = event.target.closest("[data-pinned-message-id]");
+      if (!button) return;
+      openConversation(state.selectedId,{
+        aroundSequence:Number(button.dataset.sequence),
+        highlightMessageId:button.dataset.pinnedMessageId,
+      });
+    });
     $("teamMembersClose").addEventListener("click",closeMembersDialog);
     $("teamMembersDialog").addEventListener("click",event=>{if(event.target===$("teamMembersDialog"))closeMembersDialog();});
     $("teamAddMemberForm").addEventListener("submit",addMember);
