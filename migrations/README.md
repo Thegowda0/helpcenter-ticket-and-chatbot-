@@ -184,3 +184,8 @@ Adds one-time-code hash, expiration, attempt count, resend timestamp and hourly 
 ### 0055_guest_ticket_access_per_ticket
 
 Stores OTP state separately for each guest ticket. A browser session can hold more than one ticket; generating or verifying a code for one ticket does not overwrite another ticket's verification state.
+
+
+### 0057_shared_email_inbox
+
+Adds shared email mailbox configuration, customer email threads, inbound/outbound message records, per-agent read state, assignment history and attachment metadata. Attachments are stored in the private support R2 bucket and remain quarantined until the configured private malware scanner returns a digest-matched clean verdict. The migration does not convert email into support tickets or expose internal staff conversations. Apply to staging before enabling Cloudflare Email Routing rules for the configured shared addresses.
