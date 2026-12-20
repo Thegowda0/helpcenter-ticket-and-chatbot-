@@ -74,7 +74,7 @@ describe("Team pinned messages and personal saved conversations", () => {
 
   it("enforces ten pins per conversation and removes a pin when its message is deleted", async () => {
     const {database,direct}=await setup();
-    const savedMessages=[];
+    const savedMessages: Array<{messageId:string}> = [];
     for(let index=1;index<=11;index++) savedMessages.push(await message(database,direct.conversationId,index));
     for(let index=0;index<10;index++) {
       await pinTeamMessage(database,{messageId:savedMessages[index].messageId,principalId:"agent-1"});
