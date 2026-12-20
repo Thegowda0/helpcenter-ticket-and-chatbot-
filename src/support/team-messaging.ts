@@ -161,8 +161,8 @@ export async function listTeamConversations(database: D1Database, input: {
   principalId: string; type?: string; search?: string; limit?: number;
 }) {
   const type = input.type ?? "all";
-  if (!["all", "direct", "group", "mentions"].includes(type)) {
-    throw new HttpError(400, "team_conversation_filter_invalid", "Choose All, Direct messages, Groups or Mentions.");
+  if (!["all", "direct", "group", "mentions", "saved"].includes(type)) {
+    throw new HttpError(400, "team_conversation_filter_invalid", "Choose All, Direct messages, Groups, Mentions or Saved.");
   }
   const search = (input.search ?? "").trim().slice(0, 100);
   const limit = Math.max(1, Math.min(60, Math.floor(input.limit ?? 50)));
@@ -171,6 +171,8 @@ export async function listTeamConversations(database: D1Database, input: {
             c.name,c.message_count AS messageCount,c.last_message_sequence AS lastMessageSequence,
             c.last_message_at AS lastMessageAt,c.last_message_preview AS lastMessagePreview,
             mine.member_role AS memberRole,mine.last_read_sequence AS lastReadSequence,
+            EXISTS (SELECT 1 FROM support_team_saved_conversations saved
+              WHERE saved.conversation_id=c.conversation_id AND saved.principal_id=mine.principal_id) AS isSaved,
             (SELECT COUNT(*) FROM support_team_members m2
               WHERE m2.conversation_id=c.conversation_id AND m2.left_at IS NULL) AS memberCount,
             (SELECT p.display_name FROM support_team_members m2
@@ -201,13 +203,13 @@ export async function listTeamConversations(database: D1Database, input: {
       ORDER BY c.last_message_at DESC,c.conversation_id DESC LIMIT ?`,
   ).bind(
     input.principalId, input.principalId, input.principalId, input.principalId,
-    type, type, type, input.principalId,
+    type, type, type, type, input.principalId, type, input.principalId,
     search, search, input.principalId, search, search, limit,
   ).all<{
     conversationId: string; conversationType: TeamConversationType; name: string | null;
     messageCount: number; lastMessageSequence: number; lastMessageAt: string; lastMessagePreview: string;
     memberRole: TeamMemberRole; lastReadSequence: number; memberCount: number; otherMemberName: string | null;
-    unreadCount: number; mentionCount: number;
+    unreadCount: number; mentionCount: number; isSaved: number;
   }>();
   if (!rows.success) throw new HttpError(503, "team_conversation_list_unavailable", "Team conversations could not be loaded.");
   return { items: rows.results };
@@ -282,6 +284,27 @@ export async function getTeamConversation(database: D1Database, conversationId: 
     }
     for (const message of messages) message.reactions = byMessage.get(message.messageId) ?? [];
   }
+  const pins = await database.prepare(
+    `SELECT pin.message_id AS messageId,msg.sequence,msg.body,msg.created_at AS createdAt,
+            msg.sender_principal_id AS senderPrincipalId,sender.display_name AS senderName,
+            pin.pinned_by_principal_id AS pinnedByPrincipalId,pinner.display_name AS pinnedByName,
+            pin.pinned_at AS pinnedAt
+       FROM support_team_message_pins pin
+       JOIN support_team_messages msg ON msg.message_id=pin.message_id
+       JOIN support_principals sender ON sender.principal_id=msg.sender_principal_id
+       JOIN support_principals pinner ON pinner.principal_id=pin.pinned_by_principal_id
+      WHERE pin.conversation_id=? AND msg.deleted_at IS NULL
+      ORDER BY pin.pinned_at DESC,pin.message_id DESC LIMIT 10`,
+  ).bind(conversationId).all<{
+    messageId:string;sequence:number;body:string;createdAt:string;senderPrincipalId:string;
+    senderName:string|null;pinnedByPrincipalId:string;pinnedByName:string|null;pinnedAt:string;
+  }>();
+  if (!pins.success) throw new HttpError(503,"team_pins_unavailable","Pinned messages could not be loaded.");
+  const pinnedIds = new Set(pins.results.map(pin => pin.messageId));
+  for (const message of messages) (message as typeof message & {isPinned:boolean}).isPinned = pinnedIds.has(message.messageId);
+  const saved = await database.prepare(
+    "SELECT 1 AS saved FROM support_team_saved_conversations WHERE conversation_id=? AND principal_id=? LIMIT 1",
+  ).bind(conversationId,principalId).first<{saved:number}>();
   const attachmentsByMessage = await listTeamMessageAttachments(
     database, messages.map(message => message.messageId), principalId,
   );
@@ -302,7 +325,14 @@ export async function getTeamConversation(database: D1Database, conversationId: 
       conversationId: member.conversationId, conversationType: member.conversationType,
       name: member.name, memberRole: member.memberRole,
       lastReadSequence: member.lastReadSequence, lastMessageSequence: member.lastMessageSequence,
+      isSaved: Boolean(saved),
     },
+    pinnedMessages: pins.results.map(pin => ({
+      messageId:pin.messageId,sequence:pin.sequence,body:pin.body,createdAt:pin.createdAt,
+      senderPrincipalId:pin.senderPrincipalId,senderName:pin.senderName ?? "HelpCenter staff",
+      pinnedByPrincipalId:pin.pinnedByPrincipalId,pinnedByName:pin.pinnedByName ?? "HelpCenter staff",
+      pinnedAt:pin.pinnedAt,
+    })),
     members: members.results.map(row => ({ ...row, displayName: row.displayName ?? "HelpCenter staff" })),
     messages,
     hasMore: around > 0
@@ -702,6 +732,10 @@ export async function deleteTeamMessage(database: D1Database, input: {
         (SELECT 1 FROM support_team_messages WHERE message_id=? AND deleted_at=?)`,
     ).bind(input.messageId, input.messageId, at),
     database.prepare(
+      `DELETE FROM support_team_message_pins WHERE message_id=?
+        AND EXISTS (SELECT 1 FROM support_team_messages WHERE message_id=? AND deleted_at=?)`,
+    ).bind(input.messageId,input.messageId,at),
+    database.prepare(
       `UPDATE support_team_attachments SET status='deleted',deleted_at=?
         WHERE message_id=? AND status='attached'
           AND EXISTS (SELECT 1 FROM support_team_messages WHERE message_id=? AND deleted_at=?)`,
@@ -775,6 +809,92 @@ export async function removeTeamMessageReaction(database: D1Database, input: {
   ).bind(input.messageId, input.principalId, emoji, input.principalId).run();
   if (!result.success) throw new HttpError(503, "team_reaction_remove_failed", "The reaction could not be removed.");
   return { messageId: input.messageId, emoji, removed: result.meta.changes === 1 };
+}
+
+
+const MAX_PINNED_TEAM_MESSAGES = 10;
+
+export async function pinTeamMessage(database: D1Database, input: {
+  messageId: string; principalId: string;
+}, now = new Date()) {
+  const message = await getActiveTeamMessage(database,input.messageId,input.principalId);
+  if (message.deletedAt) throw new HttpError(404,"team_message_not_found","The Team message was not found.");
+  const existing = await database.prepare(
+    "SELECT 1 AS pinned FROM support_team_message_pins WHERE conversation_id=? AND message_id=? LIMIT 1",
+  ).bind(message.conversationId,input.messageId).first<{pinned:number}>();
+  if (existing) return {messageId:input.messageId,conversationId:message.conversationId,pinned:true,duplicate:true};
+  const result = await database.prepare(
+    `INSERT INTO support_team_message_pins (conversation_id,message_id,pinned_by_principal_id,pinned_at)
+      SELECT msg.conversation_id,msg.message_id,?,?
+        FROM support_team_messages msg
+        JOIN support_team_conversations c ON c.conversation_id=msg.conversation_id
+        JOIN support_team_members m ON m.conversation_id=c.conversation_id
+       WHERE msg.message_id=? AND msg.deleted_at IS NULL AND c.status='active'
+         AND m.principal_id=? AND m.left_at IS NULL
+         AND (SELECT COUNT(*) FROM support_team_message_pins pin
+               WHERE pin.conversation_id=msg.conversation_id) < ?
+      ON CONFLICT(conversation_id,message_id) DO NOTHING`,
+  ).bind(input.principalId,now.toISOString(),input.messageId,input.principalId,MAX_PINNED_TEAM_MESSAGES).run();
+  if (!result.success) throw new HttpError(503,"team_pin_save_failed","The message could not be pinned.");
+  if (result.meta.changes !== 1) {
+    const count = await database.prepare(
+      "SELECT COUNT(*) AS total FROM support_team_message_pins WHERE conversation_id=?",
+    ).bind(message.conversationId).first<{total:number}>();
+    if ((count?.total ?? 0) >= MAX_PINNED_TEAM_MESSAGES) {
+      throw new HttpError(409,"team_pin_limit_reached","A conversation can have up to 10 pinned messages. Unpin one before adding another.");
+    }
+    const raced = await database.prepare(
+      "SELECT 1 AS pinned FROM support_team_message_pins WHERE conversation_id=? AND message_id=? LIMIT 1",
+    ).bind(message.conversationId,input.messageId).first<{pinned:number}>();
+    if (raced) return {messageId:input.messageId,conversationId:message.conversationId,pinned:true,duplicate:true};
+    throw new HttpError(409,"team_pin_conflict","The message could not be pinned. Refresh and try again.");
+  }
+  return {messageId:input.messageId,conversationId:message.conversationId,pinned:true,duplicate:false};
+}
+
+export async function unpinTeamMessage(database: D1Database, input: {
+  messageId: string; principalId: string;
+}) {
+  const message = await getActiveTeamMessage(database,input.messageId,input.principalId);
+  if (message.deletedAt) throw new HttpError(404,"team_message_not_found","The Team message was not found.");
+  const result = await database.prepare(
+    `DELETE FROM support_team_message_pins
+      WHERE conversation_id=? AND message_id=? AND EXISTS (
+        SELECT 1 FROM support_team_members m
+        JOIN support_team_conversations c ON c.conversation_id=m.conversation_id
+        WHERE m.conversation_id=? AND m.principal_id=? AND m.left_at IS NULL AND c.status='active'
+      )`,
+  ).bind(message.conversationId,input.messageId,message.conversationId,input.principalId).run();
+  if (!result.success) throw new HttpError(503,"team_pin_remove_failed","The pin could not be removed.");
+  return {messageId:input.messageId,conversationId:message.conversationId,pinned:false,removed:result.meta.changes===1};
+}
+
+export async function setTeamConversationSaved(database: D1Database, input: {
+  conversationId: string; principalId: string; saved: boolean;
+}, now = new Date()) {
+  await assertTeamMembership(database,input.conversationId,input.principalId);
+  if (input.saved) {
+    const result = await database.prepare(
+      `INSERT INTO support_team_saved_conversations (conversation_id,principal_id,saved_at)
+        SELECT c.conversation_id,?,? FROM support_team_conversations c
+         JOIN support_team_members m ON m.conversation_id=c.conversation_id
+        WHERE c.conversation_id=? AND c.status='active'
+          AND m.principal_id=? AND m.left_at IS NULL
+        ON CONFLICT(conversation_id,principal_id) DO NOTHING`,
+    ).bind(input.principalId,now.toISOString(),input.conversationId,input.principalId).run();
+    if (!result.success) throw new HttpError(503,"team_conversation_save_failed","The conversation could not be saved.");
+  } else {
+    const result = await database.prepare(
+      `DELETE FROM support_team_saved_conversations
+        WHERE conversation_id=? AND principal_id=? AND EXISTS (
+          SELECT 1 FROM support_team_members m
+          JOIN support_team_conversations c ON c.conversation_id=m.conversation_id
+          WHERE m.conversation_id=? AND m.principal_id=? AND m.left_at IS NULL AND c.status='active'
+        )`,
+    ).bind(input.conversationId,input.principalId,input.conversationId,input.principalId).run();
+    if (!result.success) throw new HttpError(503,"team_conversation_unsave_failed","The saved conversation could not be removed.");
+  }
+  return {conversationId:input.conversationId,saved:input.saved};
 }
 
 export async function markTeamConversationRead(database: D1Database, conversationId: string, principalId: string, now = new Date()) {
