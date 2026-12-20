@@ -78,6 +78,7 @@ describe("support domain migration", () => {
     ]) expect(migrationSql).toContain("CREATE TABLE " + table);
     expect(migrationSql).toContain("UNIQUE(conversation_id,sender_principal_id,client_message_id)");
     expect(migrationSql).toContain("member_role IN ('owner','moderator','member')");
+    expect(migrationSql).toContain("idx_support_team_active_owner_unique");
     expect(migrationSql).not.toMatch(/DROP TABLE|DELETE FROM/i);
   });
 
