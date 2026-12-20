@@ -215,13 +215,14 @@ export async function createTeamGroup(database: D1Database, input: {
 
 export async function listTeamConversations(database: D1Database, input: {
   principalId: string; type?: string; search?: string; limit?: number;
-}) {
+}, now = new Date()) {
   const type = input.type ?? "all";
   if (!["all", "direct", "group", "mentions", "saved"].includes(type)) {
     throw new HttpError(400, "team_conversation_filter_invalid", "Choose All, Direct messages, Groups, Mentions or Saved.");
   }
   const search = (input.search ?? "").trim().slice(0, 100);
   const limit = Math.max(1, Math.min(60, Math.floor(input.limit ?? 50)));
+  const nowIso = now.toISOString();
   const rows = await database.prepare(
     `SELECT c.conversation_id AS conversationId,c.conversation_type AS conversationType,
             c.name,c.message_count AS messageCount,c.last_message_sequence AS lastMessageSequence,
@@ -229,6 +230,9 @@ export async function listTeamConversations(database: D1Database, input: {
             mine.member_role AS memberRole,mine.last_read_sequence AS lastReadSequence,
             EXISTS (SELECT 1 FROM support_team_saved_conversations saved
               WHERE saved.conversation_id=c.conversation_id AND saved.principal_id=mine.principal_id) AS isSaved,
+            EXISTS (SELECT 1 FROM support_team_notification_preferences pref
+              WHERE pref.conversation_id=c.conversation_id AND pref.principal_id=mine.principal_id
+                AND (pref.muted_until_at IS NULL OR pref.muted_until_at>?)) AS isMuted,
             (SELECT COUNT(*) FROM support_team_members m2
               WHERE m2.conversation_id=c.conversation_id AND m2.left_at IS NULL) AS memberCount,
             (SELECT p.display_name FROM support_team_members m2
@@ -264,14 +268,14 @@ export async function listTeamConversations(database: D1Database, input: {
         ))
       ORDER BY c.last_message_at DESC,c.conversation_id DESC LIMIT ?`,
   ).bind(
-    input.principalId, input.principalId, input.principalId, input.principalId,
+    input.principalId, input.principalId, input.principalId, nowIso, input.principalId,
     type, type, type, type, input.principalId, type,
     search, search, input.principalId, search, search, limit,
   ).all<{
     conversationId: string; conversationType: TeamConversationType; name: string | null;
     messageCount: number; lastMessageSequence: number; lastMessageAt: string; lastMessagePreview: string;
     memberRole: TeamMemberRole; lastReadSequence: number; memberCount: number; otherMemberName: string | null;
-    unreadCount: number; mentionCount: number; isSaved: number;
+    unreadCount: number; mentionCount: number; isSaved: number; isMuted: number;
   }>();
   if (!rows.success) throw new HttpError(503, "team_conversation_list_unavailable", "Team conversations could not be loaded.");
   return { items: rows.results };
@@ -393,6 +397,9 @@ export async function getTeamConversation(database: D1Database, conversationId: 
   const saved = await database.prepare(
     "SELECT 1 AS saved FROM support_team_saved_conversations WHERE conversation_id=? AND principal_id=? LIMIT 1",
   ).bind(conversationId,principalId).first<{saved:number}>();
+  const muted = await database.prepare(
+    "SELECT 1 AS muted FROM support_team_notification_preferences WHERE conversation_id=? AND principal_id=? AND (muted_until_at IS NULL OR muted_until_at>?) LIMIT 1",
+  ).bind(conversationId,principalId,now.toISOString()).first<{muted:number}>();
   const attachmentsByMessage = await listTeamMessageAttachments(
     database, messages.map(message => message.messageId), principalId,
   );
@@ -414,6 +421,7 @@ export async function getTeamConversation(database: D1Database, conversationId: 
       name: member.name, memberRole: member.memberRole,
       lastReadSequence: member.lastReadSequence, lastMessageSequence: member.lastMessageSequence,
       isSaved: Boolean(saved),
+      isMuted: Boolean(muted),
     },
     pinnedMessages: pins.results.map(pin => ({
       messageId:pin.messageId,sequence:pin.sequence,body:pin.body,createdAt:pin.createdAt,
@@ -1058,6 +1066,45 @@ export async function setTeamConversationSaved(database: D1Database, input: {
     if (!result.success) throw new HttpError(503,"team_conversation_unsave_failed","The saved conversation could not be removed.");
   }
   return {conversationId:input.conversationId,saved:input.saved};
+}
+
+export async function setTeamConversationMuted(database: D1Database, input: {
+  conversationId: string; principalId: string; muted: boolean; durationMinutes?: unknown;
+}, now = new Date()) {
+  await assertTeamMembership(database,input.conversationId,input.principalId);
+  if (typeof input.muted !== "boolean") {
+    throw new HttpError(400,"team_notification_preference_invalid","Choose whether Team notifications should be muted.");
+  }
+  let mutedUntilAt: string | null = null;
+  if (input.muted) {
+    const duration = input.durationMinutes === undefined || input.durationMinutes === null
+      ? 0 : Number(input.durationMinutes);
+    if (!Number.isInteger(duration) || ![0,60,480,1440,10080].includes(duration)) {
+      throw new HttpError(400,"team_notification_duration_invalid","Choose 1 hour, 8 hours, 24 hours, 7 days or until manually unmuted.");
+    }
+    mutedUntilAt = duration === 0 ? null : new Date(now.getTime()+duration*60_000).toISOString();
+    const result = await database.prepare(
+      `INSERT INTO support_team_notification_preferences
+        (conversation_id,principal_id,muted_until_at,updated_at)
+       SELECT c.conversation_id,?,?,? FROM support_team_conversations c
+        JOIN support_team_members m ON m.conversation_id=c.conversation_id
+       WHERE c.conversation_id=? AND c.status='active'
+         AND m.principal_id=? AND m.left_at IS NULL
+       ON CONFLICT(conversation_id,principal_id) DO UPDATE SET
+         muted_until_at=excluded.muted_until_at,updated_at=excluded.updated_at`,
+    ).bind(input.principalId,mutedUntilAt,now.toISOString(),input.conversationId,input.principalId).run();
+    if (!result.success) throw new HttpError(503,"team_notification_preference_save_failed","The notification preference could not be saved.");
+  } else {
+    const result = await database.prepare(
+      `DELETE FROM support_team_notification_preferences
+        WHERE conversation_id=? AND principal_id=?
+          AND EXISTS (SELECT 1 FROM support_team_members m
+            JOIN support_team_conversations c ON c.conversation_id=m.conversation_id
+            WHERE m.conversation_id=? AND m.principal_id=? AND m.left_at IS NULL AND c.status='active')`,
+    ).bind(input.conversationId,input.principalId,input.conversationId,input.principalId).run();
+    if (!result.success) throw new HttpError(503,"team_notification_preference_remove_failed","The notification preference could not be removed.");
+  }
+  return {conversationId:input.conversationId,muted:input.muted,mutedUntilAt:input.muted ? mutedUntilAt : null};
 }
 
 export async function markTeamConversationRead(database: D1Database, conversationId: string, principalId: string, now = new Date()) {

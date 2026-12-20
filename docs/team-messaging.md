@@ -19,7 +19,7 @@ Team data is stored only in `support_team_*` tables. Messages do not enter custo
 - See member-specific unread counts and mentions, and mark a conversation read.
 - See which conversation members are active now, who is typing in the open conversation, and each member's presence in the People panel. Presence is session-scoped, renewed by short heartbeats, and automatically expires; typing expires after 15 seconds without a refresh.
 - Add or remove group members according to group ownership/moderator permissions. Supervisors and administrators can administer membership.
-- Receive staff notifications for new Team messages; notification payloads contain identifiers and routing metadata, not message bodies.
+- Receive staff notifications for new Team messages; mute a conversation privately for one hour, eight hours, one day, seven days or until manually unmuted. Muting suppresses realtime and web-push alerts for that staff member only; it does not hide messages or clear unread/mention counts. Notification payloads contain identifiers and routing metadata, not message bodies.
 
 ## Access rules
 
@@ -58,4 +58,7 @@ Message persistence and a `team.message.created` outbox event are committed in t
 - message retention and export controls;
 - encrypted-at-rest end-to-end private messaging.
 
-Apply migrations 0058, 0059, 0060, 0061, 0062 and 0063 to staging before deploying the Worker. Verify the private R2 `SUPPORT_ATTACHMENTS` and scanner `ATTACHMENT_SCANNER` bindings. Test a direct conversation, group creation, membership removal, @mention, unread/read behavior, upload/quarantine, clean and rejected scan results, authorized downloads and expiry cleanup with controlled staff accounts.
+Apply migrations 0058, 0059, 0060, 0061, 0062, 0063 and 0064 to staging before deploying the Worker. Verify the private R2 `SUPPORT_ATTACHMENTS` and scanner `ATTACHMENT_SCANNER` bindings. Test a direct conversation, group creation, membership removal, @mention, unread/read behavior, upload/quarantine, clean and rejected scan results, authorized downloads and expiry cleanup with controlled staff accounts.
+
+
+Migration `0064_team_notification_preferences` adds a member-private mute preference for each conversation. The outbox recipient resolver excludes currently muted members from both realtime and web-push fan-out. Mute expiry is evaluated at fan-out time; after expiry, notifications resume automatically. Mute preferences never affect other members and do not change read cursors, message visibility or conversation membership.

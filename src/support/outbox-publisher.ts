@@ -43,6 +43,31 @@ function parsePayload(value: string): Record<string, unknown> {
   }
 }
 
+export async function resolveTeamMessageRecipients(
+  database: D1Database, conversationId: string, senderPrincipalId: string, nowIso = new Date().toISOString(),
+): Promise<RecipientRow[]> {
+  const teamMembers = await database.prepare(
+    `SELECT p.principal_id,p.principal_type
+       FROM support_team_members m
+       JOIN support_principals p ON p.principal_id=m.principal_id
+      WHERE m.conversation_id=? AND m.left_at IS NULL AND p.status='active'
+        AND p.principal_type IN ('agent','admin')
+        AND EXISTS (
+          SELECT 1 FROM principal_roles r
+           WHERE r.principal_id=p.principal_id AND r.revoked_at IS NULL
+             AND r.role IN ('agent','supervisor','admin')
+        )
+        AND p.principal_id<>?
+        AND NOT EXISTS (
+          SELECT 1 FROM support_team_notification_preferences pref
+           WHERE pref.conversation_id=m.conversation_id AND pref.principal_id=p.principal_id
+             AND (pref.muted_until_at IS NULL OR pref.muted_until_at>?)
+        )`,
+  ).bind(conversationId,senderPrincipalId,nowIso).all<RecipientRow>();
+  if (!teamMembers.success) throw new Error("Could not resolve internal Team message recipients");
+  return teamMembers.results;
+}
+
 async function resolveRecipients(
   database: D1Database,
   row: OutboxRow,
@@ -61,21 +86,10 @@ async function resolveRecipients(
       const teamConversationId = typeof payload.team_conversation_id === "string"
         ? payload.team_conversation_id
         : row.aggregate_id;
-      const teamMembers = await database.prepare(
-        `SELECT p.principal_id,p.principal_type
-           FROM support_team_members m
-           JOIN support_principals p ON p.principal_id=m.principal_id
-          WHERE m.conversation_id=? AND m.left_at IS NULL AND p.status='active'
-            AND p.principal_type IN ('agent','admin')
-            AND EXISTS (
-              SELECT 1 FROM principal_roles r
-               WHERE r.principal_id=p.principal_id AND r.revoked_at IS NULL
-                 AND r.role IN ('agent','supervisor','admin')
-            )
-            AND p.principal_id<>?`,
-      ).bind(teamConversationId, String(payload.sender_principal_id ?? "")).all<RecipientRow>();
-      if (!teamMembers.success) throw new Error("Could not resolve internal Team message recipients");
-      return { conversationId: teamConversationId, recipients: teamMembers.results, visibility: "internal" };
+      const teamMembers = await resolveTeamMessageRecipients(
+        database,teamConversationId,String(payload.sender_principal_id ?? ""),new Date().toISOString(),
+      );
+      return { conversationId: teamConversationId, recipients: teamMembers, visibility: "internal" };
     }
     if (row.event_type === "ticket.sla_escalated" || row.event_type === "ticket.sla_escalation_level") {
       const roles = row.event_type === "ticket.sla_escalated" ? ["supervisor","admin"] :

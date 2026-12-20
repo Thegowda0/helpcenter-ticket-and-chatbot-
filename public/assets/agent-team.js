@@ -116,6 +116,12 @@
     if (item.conversationType === "direct") icon.className = "team-avatar team-side-avatar";
     const label = node("span","team-item-label",conversationLabel(item));
     button.append(icon,label);
+    if (Boolean(item.isMuted)) {
+      const muted = node("span","team-muted-indicator","🔕");
+      muted.title = "Notifications muted for you";
+      muted.setAttribute("aria-label","Notifications muted");
+      button.append(muted);
+    }
     if (Number(item.unreadCount) > 0) button.append(node("span","team-unread",String(item.unreadCount > 99 ? "99+" : item.unreadCount)));
     const save = node("button","team-save-conversation"+(item.isSaved ? " active" : ""),item.isSaved ? "★" : "☆");
     save.type = "button";
@@ -162,6 +168,7 @@
     $("teamBackToList").hidden = !selected;
     $("teamMembersButton").hidden = !selected;
     $("teamSaveConversationButton").hidden = !selected;
+    $("teamMuteControls").hidden = !selected;
     $("teamSidebarToggle").hidden = selected;
   }
   function renderHome() {
@@ -475,6 +482,31 @@
       notice(conversation.isSaved ? "Conversation saved." : "Conversation removed from Saved.");
     } catch(error) { notice(error.message || "The conversation could not be saved.","error"); }
   }
+  async function toggleConversationMute() {
+    const conversation = state.detail?.conversation;
+    if (!conversation?.conversationId) return;
+    const muted = Boolean(conversation.isMuted);
+    const button = $("teamMuteConversationButton");
+    button.disabled = true;
+    try {
+      const durationMinutes = Number($("teamMuteDuration").value);
+      const result = await api("/v1/agent/team/conversations/"+encodeURIComponent(conversation.conversationId)+"/notifications",{
+        method:muted ? "DELETE" : "POST",
+        ...(muted ? {} : {body:JSON.stringify({durationMinutes})}),
+      });
+      conversation.isMuted = Boolean(result.muted);
+      button.textContent = conversation.isMuted ? "Unmute" : "Mute";
+      button.setAttribute("aria-pressed",conversation.isMuted ? "true" : "false");
+      await loadConversations();
+      notice(conversation.isMuted
+        ? (result.mutedUntilAt ? "Notifications muted until "+fullTime(result.mutedUntilAt)+"." : "Notifications muted until you unmute this conversation.")
+        : "Notifications unmuted for this conversation.");
+    } catch(error) {
+      notice(error.message || "The notification preference could not be updated.","error");
+    } finally {
+      button.disabled = false;
+    }
+  }
   function renderDetail() {
     if (!state.detail) return;
     const detail = state.detail;
@@ -499,6 +531,8 @@
     $("teamMembersButton").textContent = "People · " + detail.members.length;
     $("teamSaveConversationButton").textContent = conv.isSaved ? "★ Saved" : "☆ Save";
     $("teamSaveConversationButton").setAttribute("aria-pressed",conv.isSaved ? "true" : "false");
+    $("teamMuteConversationButton").textContent = conv.isMuted ? "Unmute" : "Mute";
+    $("teamMuteConversationButton").setAttribute("aria-pressed",conv.isMuted ? "true" : "false");
     $("teamComposer").hidden = false;
     const replyTarget = state.replyToMessageId
       ? detail.messages.find(message => message.messageId === state.replyToMessageId)
@@ -1030,6 +1064,7 @@
     $("teamThreadMore").addEventListener("click",loadEarlierThreadReplies);
     $("teamThreadReply").addEventListener("click",replyInThread);
     $("teamSaveConversationButton").addEventListener("click",saveCurrentConversation);
+    $("teamMuteConversationButton").addEventListener("click",toggleConversationMute);
     $("teamPinnedList").addEventListener("click",event=>{
       const button = event.target.closest("[data-pinned-message-id]");
       if (!button) return;

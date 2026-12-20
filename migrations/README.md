@@ -214,3 +214,8 @@ Adds a shared Team message pin ledger (up to ten per conversation) and a persona
 ### 0063_team_presence_and_typing
 
 Adds session-scoped Team presence and ephemeral typing state. Each browser tab can renew its own presence lease, associate with one active Team conversation, and publish a short typing lease. Conversation detail responses expose active/typing flags only for current members. Online state expires after 45 seconds without a heartbeat; typing expires after 15 seconds.
+
+
+### 0064_team_notification_preferences
+
+Adds a private per-staff, per-conversation mute preference. An agent can mute for one hour, eight hours, one day, seven days or until manually unmuted. The preference is applied when Team message recipients are resolved for realtime and web-push fan-out; messages, history, unread counts and mention counts remain available to active members.
