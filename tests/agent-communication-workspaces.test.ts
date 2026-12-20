@@ -84,6 +84,14 @@ describe("separate agent communication workspaces", () => {
     expect(teamScript).toContain("Security scan pending");
     expect(supportRoutes).toContain("uploadTeamAttachment");
     expect(supportRoutes).toContain("readTeamAttachment");
+    expect(teamPage).toContain('id="teamMessageSearchDialog"');
+    expect(teamPage).toContain('id="teamMessageSearchConversation"');
+    expect(teamPage).toContain('id="teamMessageSearchSender"');
+    expect(teamPage).toContain('id="teamMessageSearchFrom"');
+    expect(teamPage).toContain('id="teamMessageSearchAttachments"');
+    expect(teamScript).toContain("/v1/agent/team/search?");
+    expect(teamScript).toContain("aroundSequence");
+    expect(supportRoutes).toContain("searchTeamMessages");
 
   });
 });
