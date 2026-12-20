@@ -1,4 +1,5 @@
 import { HttpError } from "../http/errors";
+import { listTeamMessageAttachments, normalizeTeamAttachmentIds } from "./team-attachments";
 
 const ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9._:-]{8,128}$/;
@@ -270,6 +271,20 @@ export async function getTeamConversation(database: D1Database, conversationId: 
       byMessage.set(reaction.messageId, items);
     }
     for (const message of messages) message.reactions = byMessage.get(message.messageId) ?? [];
+  }
+  const attachmentsByMessage = await listTeamMessageAttachments(
+    database, messages.map(message => message.messageId), principalId,
+  );
+  for (const message of messages) {
+    message.attachments = (attachmentsByMessage.get(message.messageId) ?? []).map(attachment => ({
+      attachmentId: attachment.attachmentId,
+      fileName: attachment.fileName,
+      contentType: attachment.contentType,
+      byteSize: attachment.byteSize,
+      scanStatus: attachment.scanStatus,
+      available: attachment.status === "attached" && attachment.scanStatus === "clean",
+      downloadUrl: attachment.scanStatus === "clean" ? "/v1/agent/team/attachments/" + attachment.attachmentId : null,
+    }));
   }
   const latest = messages.at(-1)?.sequence ?? 0;
   return {
