@@ -110,7 +110,7 @@ describe("internal Team messaging", () => {
 
     detail = await getTeamConversation(db,group.conversationId,"agent-1");
     expect(detail.messages.find(message=>message.messageId===first.messageId)?.seenBy)
-      .toEqual(["Agent Two","Agent Three"]);
+      .toEqual(["Agent Three","Agent Two"]);
     expect(detail.messages.find(message=>message.messageId===second.messageId)?.seenBy).toEqual([]);
 
     const secondAuthorView = await getTeamConversation(db,group.conversationId,"agent-2");
