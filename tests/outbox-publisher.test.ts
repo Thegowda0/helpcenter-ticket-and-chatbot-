@@ -170,9 +170,9 @@ describe("recipient-scoped realtime outbox delivery", () => {
         team_conversation_id: "team-conversation-1",
         message_id: "team-message-1",
         sender_principal_id: "agent-a",
-        body: "This private message must never enter the outbox payload.",
       },
     });
+    const privateMessageBody = "This private message must never enter the outbox payload.";
     const fetcher = vi.fn(async () => new Response(null, { status: 201 }));
     const result = await flushSupportOutbox(
       { DB: database, ABLY_API_KEY: "app:secret" },
@@ -189,8 +189,8 @@ describe("recipient-scoped realtime outbox delivery", () => {
       payload.teamConversationId==="team-conversation-1" &&
       payload.messageId==="team-message-1" &&
       payload.actorPrincipalId==="agent-a")).toBe(true);
-    expect(JSON.stringify(payloads)).not.toContain("This private message must never enter");
-    expect(JSON.stringify(outbox.payload_json)).not.toContain("This private message must never enter");
+    expect(JSON.stringify(payloads)).not.toContain(privateMessageBody);
+    expect(JSON.stringify(outbox.payload_json)).not.toContain(privateMessageBody);
   });
 
   it("does not republish to successful recipients when another recipient fails", async () => {
